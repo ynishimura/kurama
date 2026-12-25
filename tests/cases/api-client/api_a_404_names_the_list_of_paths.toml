@@ -1,6 +1,6 @@
 # A path that is a guess is the usual reason of a 404: when the section has an
 # API description, the error names the command that lists the paths there are.
-# It is no hint without a description, for a GraphQL endpoint, which has one
+# It names none without a description, for a GraphQL endpoint, which has one
 # path, or for an operation, whose path is the one described.
 id = "api_a_404_names_the_list_of_paths"
 feature = "api-client"

@@ -1,0 +1,31 @@
+# `call_api` of a call the API refuses is an error, and its result still has
+# the status and the body the API answered: a client has no option to ask for
+# them, and must not send the call again to see them.
+id = "mcp_call_api_has_the_answer_of_a_refused_call"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+api_response = "not-found"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/7"}}}
+"""
+config = """
+[api.pets]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "not-found"
+
+[expect]
+exit_code = 0
+stderr_empty = true
+api_calls = { count = 1 }
+stdout = { line_count = 1, line_containing = [["\"id\":1", "\"isError\":true", "\"status\":404", "\"body\":{\"message\":\"Not Found\"}", "API_HTTP_ERROR"]] }
+stdout_excludes = ["--include"]
+files_written = ["home/.local/state/kurama/audit.jsonl"]

@@ -246,8 +246,11 @@ skips it.
   `{status, headers, body}`. `--json` printed those three, so that beside `--jq` the
   filter read another document: `--json --jq length` was 3 and `--json --jq .name` was
   `null`. `--jq` filters the body now, and the three with `--include` alone.
-  - What an HTTP error answered is on stdout with `--include` alone.
-  - `--output PATH` can be used with `--json`, which is about the errors there.
+  - What an API answered to a call that failed is on stdout with `--json`, also beside
+    `--output PATH`, and with `--include`. Otherwise the hint says how to see it, and
+    not to send a write again for it.
+  - `--jq` on an empty body, such as of a DELETE, has no result. It was `JQ_ERROR`.
+  - `--output PATH` can be used with `--json`.
 - **Breaking:** `kurama api --pages N` answers with one JSON array: the items where each
   page is an array, otherwise the pages. `--jq` runs once, on all of it. It printed a
   line for each page and ran the filter on each, so `--jq length` was a number for each

@@ -130,6 +130,15 @@ impl Hint {
     fn derived(text: String) -> Self {
         Self::Derived(Some(text))
     }
+
+    /// How to see what an API answered, where the run did not print it.
+    fn of_answer(error: &anyhow::Error) -> Self {
+        let failure = error.downcast_ref::<ApiError>();
+        match failure.and_then(ApiError::unprinted) {
+            Some(answer) => Self::Fixed(answer.hint()),
+            None => Self::None,
+        }
+    }
 }
 
 impl ErrorCode {
@@ -666,13 +675,7 @@ impl ErrorCode {
                         "if the path is a guess: `kurama api {api} --ops` lists the ones there are, each added to base_url as it is written"
                     ));
                 }
-                let Some(ApiError::HttpStatus {
-                    unprinted: true, ..
-                }) = failure
-                else {
-                    return Hint::None;
-                };
-                "--include prints what the API answered: status, headers and body"
+                return Hint::of_answer(error);
             }
             Self::ApiOperationNotFound => {
                 let api = shell_quote(api_named(error));
@@ -726,18 +729,13 @@ impl ErrorCode {
                     "save the schema as an introspection result (JSON with __schema) from where introspection is allowed, and set graphql_schema = \"<file>\" under [api.{api}]"
                 ));
             }
-            Self::ApiGraphqlError => {
-                "--include prints every error and the data that came back with them"
-            }
             Self::AgentInstallFailed => {
                 "name a --dir that is a writable directory; the Skills written before this one stay, and a rerun writes only what differs"
             }
             Self::McpListenFailed => {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
-            Self::ApiPageUnusable => {
-                "the same command with --include, and without --jq or --shape, prints this answer too, with its status and headers, behind the pages before it"
-            }
+            Self::ApiPageUnusable | Self::ApiGraphqlError => return Hint::of_answer(error),
             Self::ApiResponseTooLong => {
                 "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
             }
@@ -977,7 +975,7 @@ impl ErrorCode {
                         _ => Self::ApiHttpError,
                     },
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
-                    ApiError::PageUnusable(_) => Self::ApiPageUnusable,
+                    ApiError::PageUnusable { .. } => Self::ApiPageUnusable,
                     ApiError::PagesTooLong { .. } => Self::ApiResponseTooLong,
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,
                     ApiError::SigningTargetRequired { .. } => Self::ApiSigningTargetRequired,
@@ -994,7 +992,7 @@ impl ErrorCode {
                     } => Self::ApiParameterMissing,
                     ApiError::OperationInput { .. } => Self::ApiArgumentInvalid,
                     ApiError::IntrospectionRefused { .. } => Self::ApiIntrospectionRefused,
-                    ApiError::GraphQl => Self::ApiGraphqlError,
+                    ApiError::GraphQl { .. } => Self::ApiGraphqlError,
                 };
             }
             if let Some(error) = cause.downcast_ref::<SecretError>() {
@@ -1501,13 +1499,17 @@ mod tests {
                     reason: "Not Found".into(),
                     refused_key: None,
                     described: None,
-                    unprinted: false,
+                    unprinted: None,
                 }
                 .into(),
                 ErrorCode::ApiHttpError,
                 4,
             ),
-            (ApiError::GraphQl.into(), ErrorCode::ApiGraphqlError, 4),
+            (
+                ApiError::GraphQl { unprinted: None }.into(),
+                ErrorCode::ApiGraphqlError,
+                4,
+            ),
             (
                 crate::shell::cli::commands::agent_install::SkillWriteFailed {
                     path: "/x/kurama/SKILL.md".into(),

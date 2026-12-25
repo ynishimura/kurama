@@ -81,7 +81,7 @@ id title }'` is the selection set; without it the return type's scalar and
 enum fields are selected, and a type with none is `API_ARGUMENT_INVALID`
 naming its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]`
 (exit 4) with the first error's message and path, whatever the status;
-with `--include` the envelope, `data` included, is printed first. `--dry-run`
+with `--json` the answer, `data` included, is printed first. `--dry-run`
 prints the document and variables it would send. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy
 every GraphQL call is a POST to the endpoint. `kurama api <name> POST
@@ -176,10 +176,12 @@ mkdir -p "$dir" && printf '%s\n' "$skill" > "$dir/SKILL.md"
 
 and again after the description changes.
 
-- stdout is the response body. `--json` prints it as one JSON document: a body
-  that is not JSON is a string, and an error is a JSON document on stderr. With
+- stdout is the response body. `--json` prints it as one JSON document, also of
+  a call that failed: JSON is what the server wrote, and any other body is a string.
+  An error is a JSON document on stderr. With
   `--jq` it is one line per result (strings raw, other values compact JSON), and
-  `--json` beside it changes nothing. `--include` prints one line
+  `--json` beside it changes nothing. A body that is not JSON is `JQ_ERROR` there,
+  and an empty one, such as of a DELETE, has no result. `--include` prints one line
   `{"status": 200, "headers": {...}, "body": <JSON or string>}` in place of the
   body, also of an HTTP error, implies `--json`, and is what `--jq` then filters:
   `--include --jq '.headers.etag'`. Header names are lowercase
@@ -274,7 +276,7 @@ and again after the description changes.
   `detail` says why). A page that fails ends the run as a single request
   would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, ...) with
   its message starting `page N:` and no stop report; stdout has the pages
-  before it, and with `--include` and no `--jq` a second line, the envelope of the
+  before it (the answer itself where it is the first page), and with `--include` and no `--jq` a second line, the envelope of the
   answer that failed. A 2xx page that is not JSON kurama can read is
   `API_PAGE_UNUSABLE` (exit 1) in the same way, with the place in its body. Together the pages are held to the limit of one response
   (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.
@@ -298,8 +300,10 @@ and again after the description changes.
   while the next page is still read from the body the server sent. They exclude
   each other and `--output`, which writes the server's bytes: either beside
   it is a usage error with exit code 2.
-- A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4 and nothing on stdout. `--include` prints the envelope with what the API answered
-  there (behind the pages of `--pages` only without `--jq`). With `--json`, stderr is the JSON error document with that code and
+- A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4. `--json` prints what the API answered
+  on stdout, and `--include` the envelope;
+  with `--jq` alone, or none of them, stdout has nothing of it. Use `--json` or `--include` for a call that
+  writes: sending it again to see why it failed can do it twice. With `--json`, stderr is the JSON error document with that code and
   `category: "remote"`. On an `oauth` source a 401 discards the token, gets a new one and
   retries once; on a `token` source nothing was cached and reading the
   reference again would send the same value, so the 401 is the answer.

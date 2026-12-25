@@ -14,7 +14,7 @@ output = "jq"
 [input]
 args = ["api", "public", "/items?pages=3&list=1", "--pages", "9", "--jq", "length, (sort_by(.price)[0].id), .[0].price"]
 then_run = [
-  ["api", "public", "/items?pages=2&list=1", "--pages", "9"],
+  ["api", "public", "/items?pages=2&list=1", "--pages", "9", "--json"],
   ["api", "public", "/items?pages=2&list=1", "--pages", "9", "--include", "--jq", ".status, (.body | length)"],
   ["api", "public", "/items?pages=2&list=1", "--pages", "9", "--sample", "1", "--jq", ".[1]"],
   ["api", "public", "/items?pages=3", "--pages", "9", "--jq", "length, .[].items[1]"],
@@ -42,6 +42,7 @@ stderr_json = { "/pages/fetched" = 3, "/pages/list_of" = "items", "/pages/stoppe
 [[expect.runs]]
 run = 1
 exit_code = 0
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "last" }
 stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5},{\"id\":21,\"price\":10.00},\n {\"id\":22,\"price\":9.5}]\n" }
 
 [[expect.runs]]

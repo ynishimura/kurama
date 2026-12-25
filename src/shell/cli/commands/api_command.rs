@@ -86,6 +86,17 @@ impl ApiOutputOptions {
         self.dry_run && self.json
     }
 
+    /// Whether stdout gets what the API answered to a call that failed. A
+    /// filter is written for the answer of one that did not.
+    pub(crate) fn prints_failure(&self) -> bool {
+        self.include || self.json && self.jq.is_none()
+    }
+
+    /// Whether that is all of the answer.
+    pub(crate) fn prints_whole_failure(&self) -> bool {
+        self.json && self.jq.is_none() && self.fit.is_none()
+    }
+
     /// `--output PATH` takes the body itself, so an `--include` envelope or
     /// `--jq` results beside it would have nowhere to go but stdout, and
     /// which of the two holds what would be a guess. A dry run writes no
@@ -339,7 +350,7 @@ pub(crate) fn command() -> Command {
                 .value_hint(clap::ValueHint::Other)
                 .help("Request body: a literal, @file, or @- for stdin"),
         )
-        .args(json_args("Print the body as JSON, a text as a string, and structured errors"))
+        .args(json_args("Print the body as JSON, a text as a string, also of an HTTP error, and structured errors"))
         .mut_arg("json", |json| {
             json.default_value_if("include", ArgPredicate::IsPresent, "true")
         })
@@ -374,7 +385,7 @@ pub(crate) fn command() -> Command {
                 .long("shape")
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output", "sample"])
-                .help("Print the type of each value of the JSON body instead of the value: object keys kept, an array as {\"array\": COUNT, \"of\": SHAPE}, differing shapes as a list; before --json / --jq; not with --output")
+                .help("Print the type of each value of the JSON body instead of the value: object keys kept, an array as {\"array\": COUNT, \"of\": SHAPE}, differing shapes as a list; before --include / --jq; not with --output")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -385,7 +396,7 @@ pub(crate) fn command() -> Command {
                 .value_parser(clap::value_parser!(u32))
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output"])
-                .help("Print every array of the JSON body cut to its first N elements, ending one that was cut with {\"…\": {\"omitted\": M}}; before --json / --jq; not with --output"),
+                .help("Print every array of the JSON body cut to its first N elements, ending one that was cut with {\"…\": {\"omitted\": M}}; before --include / --jq; not with --output"),
         )
         .arg(
             Arg::new("pages")
@@ -649,5 +660,22 @@ mod tests {
         );
         assert!(parse(&["api", "pets", "/x", "--output", ""]).is_err());
         assert!(parse(&["api", "pets", "--ops", "-o", "x"]).is_err());
+    }
+
+    #[test]
+    fn include_is_about_a_call_and_implies_json() {
+        let output = |args: &[&str]| {
+            let parsed = command().try_get_matches_from(args);
+            parsed.map(|matches| ApiCommand::parse(&matches).output)
+        };
+        for given in ["-i", "--include", "-iv"] {
+            let options = output(&["api", "pets", "/x", given]).unwrap();
+            assert!(options.include && options.json, "{given}");
+        }
+        assert!(!output(&["api", "pets", "/x", "--json"]).unwrap().include);
+        for other in ["--ops", "--describe=x", "--schema", "--skill"] {
+            assert!(output(&["api", "pets", other, "-i"]).is_err(), "{other}");
+        }
+        assert!(output(&["api", "pets", "-i"]).is_err(), "no TARGET");
     }
 }

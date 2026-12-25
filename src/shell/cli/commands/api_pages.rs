@@ -26,7 +26,7 @@ use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::limits;
 use crate::ports::HttpResponse;
 use crate::shell::agent_policy::check_api_request;
-use crate::shell::api_error::ApiError;
+use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
 
 /// The version of the stop report's shape.
@@ -48,9 +48,7 @@ pub(super) async fn fetch_pages(
     let printed = fetched.into_iter().last().map_or(Ok(()), |last| {
         write_output(&fitted(&HttpResponse { body, ..last }, options), options)
     });
-    // Behind a list, what a filter finds here would look like an item of it.
-    let is_shown = options.include && (count == 0 || options.jq.is_none());
-    if let Some(answer) = refused.filter(|_| is_shown) {
+    if let Some(answer) = refused.filter(|_| prints_failed_page(options, count)) {
         // The error is about this answer, whatever a filter makes of it.
         let _ = write_output(&fitted(&answer, options), options);
     }
@@ -81,6 +79,16 @@ struct Answers {
     refused: Option<HttpResponse>,
 }
 
+/// Whether the answer that ended the run is printed behind `count` pages. One
+/// line more is a second envelope, but no part of the one list of `--json`,
+/// and what a filter finds in it would look like an item.
+fn prints_failed_page(options: &ApiOutputOptions, count: usize) -> bool {
+    match count {
+        0 => options.prints_failure(),
+        _ => options.include && options.jq.is_none(),
+    }
+}
+
 /// Fetch page after page into `answers`, until one names no next page, fails
 /// or is the last one asked for: why, with what there is to say about it.
 async fn follow_pages(
@@ -103,8 +111,12 @@ async fn follow_pages(
         let page = answers.fetched.len() + 1;
         let answer = send_request(runtime, api, options.verbose, request.clone()).await;
         let response = answer.with_context(|| format!("page {page}"))?;
+        let is_whole = options.fit.is_none()
+            && options.jq.is_none()
+            && prints_failed_page(options, answers.fetched.len());
+        let unprinted = (!is_whole).then_some(Unprinted::Read);
         if !response.is_success() {
-            let mut error = runtime.http_error(api, &response).of_call(options.include);
+            let mut error = runtime.http_error(api, &response).with_unprinted(unprinted);
             if page == 1 && call.route.is_none() {
                 error = error.of_typed_path(api);
             }
@@ -113,7 +125,7 @@ async fn follow_pages(
         }
         if let Err(reason) = check_page(&response) {
             answers.refused = Some(response);
-            let error = anyhow::Error::from(ApiError::PageUnusable(reason));
+            let error = anyhow::Error::from(ApiError::PageUnusable { reason, unprinted });
             return Err(error.context(format!("page {page}")));
         }
         held += response.body.len() as u64;

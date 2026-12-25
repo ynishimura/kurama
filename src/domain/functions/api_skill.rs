@@ -132,7 +132,7 @@ fn write_workflow(out: &mut String, api: &str) {
          document (the request with credentials masked, `auth`, the description source, \
          `effects`) and sends nothing.\n\
          4. Call: `kurama api {api} OP -P name=value [-d @body.json] --json` prints \
-         the body; `--jq FILTER` filters it; `--include` prints `{{status, headers, body}}` in its place; `-o PATH` saves a 2xx \
+         the body; `--jq FILTER` filters it; `--include` (implies `--json`) prints `{{status, headers, body}}` in its place; `-o PATH` saves a 2xx \
          body byte for byte (not with `--jq` / `--include` outside `--dry-run`).\n\n\
          With `--json` or `--jq`, a failure is one JSON error document on stderr: read \
          `error.code`, `error.category`, `error.retry` and `error.next_actions` instead of \
@@ -140,8 +140,8 @@ fn write_workflow(out: &mut String, api: &str) {
          `hint:` line. Exit 2: fix the arguments (`API_ARGUMENT_INVALID`, \
          `API_PARAMETER_MISSING`, `API_OPERATION_NOT_FOUND` names the closest ids). \
          Exit 3: a person must act; pass the `hint:` on instead of retrying. Exit 4: the \
-         API answered outside 2xx (`API_HTTP_ERROR`; `--include` prints \
-         what it answered). `kurama agent --json` is the machine-readable catalog of the whole CLI.\n\n"
+         API answered outside 2xx (`API_HTTP_ERROR`; `--json` prints \
+         what it answered, so use it for a call that writes). `kurama agent --json` is the machine-readable catalog of the whole CLI.\n\n"
     );
 }
 

@@ -1,7 +1,7 @@
 //! `kurama mcp`, pure: the JSON-RPC messages it answers, the tools it lists, the kurama command line each tool call runs, and the result that call becomes.
 //!
 //! A tool call is never a request built here: it is one of kurama's own
-//! JSON commands (`api --json`, `data --request - --json`, ...), so the
+//! JSON commands (`api --include`, `data --request - --json`, ...), so the
 //! `[agent]` policy, the audit log and the error document are the ones the
 //! command line has. Every value an agent passes goes after `--` or glued to
 //! its option with `=`, so a value that starts with `-` can never become an

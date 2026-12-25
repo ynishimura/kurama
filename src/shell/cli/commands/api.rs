@@ -7,8 +7,8 @@
 //! terminal. stdout carries the response body, the `--jq` results, or the
 //! `--include` envelope `{status, headers, body}` -- or nothing, when
 //! `--output PATH` takes a 2xx body; everything else goes to stderr. A status
-//! outside 2xx is `API_HTTP_ERROR` (exit 4); with `--include` the envelope is
-//! still printed first, so the answer can be read. A
+//! outside 2xx is `API_HTTP_ERROR` (exit 4); with `--json` or `--include` the
+//! answer is still printed first, so nobody has to repeat the call to see it. A
 //! GraphQL operation answered with `errors` is `API_GRAPHQL_ERROR` (exit 4)
 //! the same way, whatever the status.
 
@@ -40,7 +40,7 @@ use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, parse_target, render_dry_run, response_envelope,
+    body_as_json, indent_json, json_text, parse_target, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::graphql_error_line;
 use crate::domain::functions::signing_target::SigningHint;
@@ -410,37 +410,36 @@ async fn execute_request(
     options: &ApiOutputOptions,
     call: TargetRequest,
 ) -> Result<()> {
-    let (mut request, graphql) = (call.request, call.graphql);
+    let unprinted = (!options.prints_whole_failure()).then(|| call.unprinted());
+    let (mut request, graphql) = (call.request, call.graphql.is_some());
     // Whether a GraphQL operation failed is in the body, so that one is read
     // before it is saved.
     request.save_to = options.output.clone().filter(|_| !graphql);
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
     let failure = if !response.is_success() {
-        let failure = runtime.http_error(api, &response).of_call(options.include);
+        let failure = runtime.http_error(api, &response).with_unprinted(unprinted);
         Some(match call.route {
             Some(_) => failure,
             None => failure.of_typed_path(api),
         })
     } else if graphql {
-        graphql_error_line(&response.body).map(|_| ApiError::GraphQl)
+        graphql_error_line(&response.body).map(|_| ApiError::GraphQl { unprinted })
     } else {
         None
     };
-    let failure = match failure {
-        Some(failure) if !options.include => return Err(failure.into()),
-        failure => failure,
-    };
-    let written = match &options.output {
+    if let Some(failure) = failure {
+        if options.prints_failure() {
+            // Why the call failed is the error, also where a filter fits none.
+            let _ = write_output(&fitted(&response, options), options);
+        }
+        return Err(failure.into());
+    }
+    match &options.output {
         Some(path) if graphql => save_body(path, &response.body)
             .map_err(|source| ApiError::output_failed(path, Some(response.status), source).into()),
         Some(_) => Ok(()),
         None => write_output(&fitted(&response, options), options),
-    };
-    // Why the call failed, also where a filter fits no error.
-    match failure {
-        Some(failure) => Err(failure.into()),
-        None => written,
     }
 }
 
@@ -593,13 +592,15 @@ fn result_lines(
         .then(|| response_envelope(response).to_string());
     let Some(filter) = options.jq.as_deref() else {
         let text = || serde_json::Value::from(String::from_utf8_lossy(&response.body)).to_string();
-        let is_text = options.json && body_as_json(&response.body).is_none();
+        let is_text = options.json && json_text(&response.body).is_none();
         return Ok(envelope
             .or_else(|| is_text.then(text))
             .map(|text| vec![text]));
     };
     let text = match &envelope {
         Some(text) => text.as_bytes(),
+        // As in jq. A write that worked is no error for want of an answer.
+        None if response.body.trim_ascii().is_empty() => return Ok(Some(Vec::new())),
         // Parsed as well as filtered: this one refuses a body nested so deep
         // that the reader of the filter would take the whole stack.
         None if body_as_json(&response.body).is_some() => &response.body,

@@ -38,7 +38,7 @@ op = "enabled"
 [expect]
 exit_code = 4
 stdout_json = { "/status" = 200, "/body/data" = "<null>", "/body/errors/0/message" = "Entity not found: missing-8" }
-stderr_json = { "/error/code" = "API_GRAPHQL_ERROR" }
+stderr_json = { "/error/code" = "API_GRAPHQL_ERROR", "/error/hint" = "<null>" }
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
 no_files_written = true
 
@@ -51,6 +51,6 @@ stdout = "empty"
 run = 0
 error = { code = "API_GRAPHQL_ERROR", exit = 4 }
 stderr_contains = ["the GraphQL answer carries errors"]
-hint = "--include prints every error and the data that came back with them"
+hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
 stdout = "empty"
 api_calls = { count = 1, authorization = "{fake_client_secret}" }

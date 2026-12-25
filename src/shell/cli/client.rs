@@ -7,7 +7,7 @@ use crate::adapters::jq::check_filter;
 use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::CellValue;
 use clap::builder::ArgPredicate;
-use clap::{Arg, ArgAction, Command, ValueHint};
+use clap::{Arg, ArgAction, ArgMatches, Command, ValueHint};
 use std::ffi::OsString;
 use std::io::Read;
 use strum::VariantArray;
@@ -159,6 +159,15 @@ impl JsonErrorKind {
     }
 }
 
+/// Whether the parsed command, or the subcommand of a group such as `config`,
+/// prints JSON: `--json`, or an option that implies it.
+pub fn asks_json(matches: &ArgMatches) -> bool {
+    matches!(matches.try_get_one::<bool>("json"), Ok(Some(true)))
+        || matches
+            .subcommand()
+            .is_some_and(|(_, subcommand)| asks_json(subcommand))
+}
+
 /// The subcommand an argv invokes, and whether it asked for JSON output.
 /// Read from the raw arguments because a usage failure has no parsed matches.
 pub struct ClientInvocation {
@@ -180,12 +189,11 @@ pub fn classify_invocation(args: &[OsString]) -> Option<ClientInvocation> {
         .get(1)
         .and_then(|name| name.to_str())
         .and_then(JsonErrorKind::parse)?;
-    let includes = kind == JsonErrorKind::ErrorOnly(ErrorOnlyKind::Api);
     let json = args.iter().any(|arg| {
-        arg == "--json"
-            || arg == "--jq"
+        ["--json", "--jq", "--include", "-i"]
+            .iter()
+            .any(|flag| arg == flag)
             || arg.to_str().is_some_and(|s| s.starts_with("--jq="))
-            || includes && (arg == "--include" || arg == "-i")
     });
     Some(ClientInvocation { kind, json })
 }

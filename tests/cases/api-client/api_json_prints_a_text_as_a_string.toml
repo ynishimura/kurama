@@ -1,5 +1,7 @@
-# --json is one JSON document whatever the API answers: a text is a string,
-# and no body at all is an empty one, so what reads it needs no second way.
+# --json is one JSON document whatever the API answers: JSON as the server
+# wrote it, digits included, a text as a string, and no body at all as an
+# empty one. A filter has no result where there is no body, such as after a
+# DELETE, and does not fit a text.
 # A bad argument beside -i is the JSON error document as well.
 id = "api_json_prints_a_text_as_a_string"
 feature = "api-client"
@@ -15,6 +17,9 @@ args = ["api", "public", "/items?html=1", "--json"]
 then_run = [
   ["api", "public", "/items?blank=1", "--json"],
   ["api", "public", "/items?html=1"],
+  ["api", "public", "/items?list=1", "--json"],
+  ["api", "public", "/items?blank=1", "--jq", ".id"],
+  ["api", "public", "/items?html=1", "--json", "--jq", "length"],
   ["api", "public", "/items", "-i", "--no-such-flag"],
 ]
 config = """
@@ -44,3 +49,18 @@ stdout = { equals = "\"\"\n" }
 run = 2
 exit_code = 0
 stdout = { equals = "<p>Sign in</p>" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5}]" }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = "empty"
+
+[[expect.runs]]
+run = 5
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"

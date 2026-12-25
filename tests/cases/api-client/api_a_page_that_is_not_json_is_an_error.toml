@@ -42,4 +42,4 @@ api_calls = { count = 2 }
 run = 1
 exit_code = 1
 stdout_json = { "/status" = 200, "/body" = "<p>Sign in</p>" }
-stderr_json = { "/error/code" = "API_PAGE_UNUSABLE" }
+stderr_json = { "/error/code" = "API_PAGE_UNUSABLE", "/error/hint" = "<null>" }

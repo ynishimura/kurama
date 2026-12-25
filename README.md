@@ -1368,12 +1368,13 @@ The response body goes to stdout. On a terminal, a JSON body is indented
 for reading, keeping the values, key order and number notation the server
 sent, and control characters in any answer are written out, such as `\u001b`.
 In a pipe or a file you get the exact bytes, with nothing added.
-`--json` prints the body as JSON, a text as a string, and errors as JSON.
+`--json` prints the body as JSON, a text as a string, also of an HTTP error, and
+errors as JSON.
 `--include` (`-i`) prints `{"status", "headers", "body"}` instead of the body, and
 implies `--json`. `--jq` runs a jq filter on the body, or on all three with
 `--include`; the filter runs in process, through [jaq](https://github.com/01mf02/jaq). Every command with
 `--json` takes `--jq`, which implies it: each result is a line, a string raw,
-and `@tsv` and `@csv` work. A string with line breaks keeps them; `tojson` writes it on one line. A filter that does not parse is refused before
+and `@tsv` and `@csv` work. A body that is not JSON does not fit a filter, and an empty one has no result. A string with line breaks keeps them; `tojson` writes it on one line. A filter that does not parse is refused before
 anything is sent.
 
 A 401 on a bearer token fetches a new token and retries once. A status
@@ -1381,7 +1382,8 @@ outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With
 `--json` or `--jq`, a failure of any command is
 reported as one JSON error document on stderr instead of the `error[CODE]`
 and `hint:` lines. It has the fields `code`, `category`, `exit_code`,
-`message`, `hint`, `retry` and `next_actions`. `--include` also prints what an HTTP error answered, on stdout.
+`message`, `hint`, `retry` and `next_actions`. What the API answered to a call that failed is on stdout with `--json` or
+`--include`. Otherwise the hint says how to see it.
 
 `--output PATH` (`-o`) writes a 2xx body to PATH, byte for byte, and leaves
 stdout empty. The body goes to a temporary file in the same directory, which

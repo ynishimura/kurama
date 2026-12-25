@@ -171,6 +171,25 @@ fn paths_and_urls_are_plain_and_ids_need_the_description() {
 
 /// Every GraphQL operation is `POST <endpoint>`, so a `METHOD /path`
 /// is the endpoint sent as it is, while an operation id is looked up.
+/// A second call is no way to see the answer of a write.
+#[test]
+fn a_call_that_may_change_something_is_a_write() {
+    let call = |method: &str, graphql: Option<&str>| {
+        TargetRequest {
+            request: HttpRequest::new(method, "https://api.example.com/v1/x"),
+            route: None,
+            graphql: graphql.map(str::to_owned),
+        }
+        .unprinted()
+    };
+    for (method, graphql) in [("GET", None), ("HEAD", None), ("POST", Some("query"))] {
+        assert_eq!(call(method, graphql), Unprinted::Read, "{method}");
+    }
+    for (method, graphql) in [("POST", None), ("DELETE", None), ("POST", Some("mutation"))] {
+        assert_eq!(call(method, graphql), Unprinted::Write, "{method}");
+    }
+}
+
 #[test]
 fn a_method_and_path_on_a_graphql_api_is_plain() {
     let graphql = api_with("graphql = \"/graphql\"");
