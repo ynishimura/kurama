@@ -337,6 +337,44 @@ fn a_number_of_a_call_goes_out_as_the_client_wrote_it() {
     );
 }
 
+/// The last of two equal names is the one that is checked and the one that is sent.
+#[test]
+fn a_call_sends_the_values_that_were_checked() {
+    let call = |written: &str| super::tool_run("call_api", written, &Access::open());
+    let run = call(
+        r#"{"api": "a", "target": "/t", "method": "GET", "method": "PUT",
+            "params": {"b": [1], "a": 1.10, "b": 2.50, "gone": 1, "gone": null},
+            "query": {"z": 1, "z": 2}, "body": "x", "body": [1.10]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        args(&run),
+        [
+            "api",
+            "--include",
+            "--method=PUT",
+            "--param=a=1.10",
+            "--param=b=2.50",
+            "--data=@-",
+            "--",
+            "a",
+            "/t?z=2"
+        ]
+    );
+    assert_eq!(run.stdin.as_deref(), Some("[1.10]"));
+    assert_eq!(
+        call(r#"{"api": "a", "target": "/t", "query": {"z": 1, "z": [1]}}"#),
+        Err("call_api: `query.z` is a string, a number or a boolean".into())
+    );
+    for unreadable in [
+        r#"{"api": "a""#,
+        r#"{"api": "a", "target": "/t", "query": {"$serde_json::private::RawValue": "{\"z\":1}"}}"#,
+    ] {
+        let refused = call(unreadable).unwrap_err();
+        assert!(refused.starts_with("call_api: "), "{refused}");
+    }
+}
+
 #[test]
 fn the_read_tools_refuse_a_write_and_a_missing_argument() {
     let db = tool_run(

@@ -9,13 +9,15 @@
 //! `mcp_access`; what of the command's answer reaches the client is
 //! `mcp_answer`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 
 use super::mcp_access::Access;
 use super::mcp_answer::failure;
 use super::mcp_tools::{check_arguments, every_tool};
+use super::parameter_value::Properties;
 
 /// The protocol versions this server speaks, newest first.
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -69,9 +71,19 @@ pub fn reads_obsidian(tool: &str) -> bool {
 /// Read one JSON-RPC message, whichever transport carried it. `exposed` names
 /// the tools offered and `access` the sections they may name.
 pub fn read_message(text: &str, exposed: &[String], access: &Access) -> Incoming {
-    let Ok(message) = serde_json::from_str::<Value>(text) else {
-        return Incoming::Answer(error(Value::Null, -32700, "the line is not JSON"));
-    };
+    match serde_json::from_str(text) {
+        Ok(message) => read_parsed(&message, text, exposed, access),
+        Err(_) => Incoming::Answer(error(Value::Null, -32700, "the line is not JSON")),
+    }
+}
+
+/// [`read_message`] for a `text` that is already parsed.
+pub(super) fn read_parsed(
+    message: &Value,
+    text: &str,
+    exposed: &[String],
+    access: &Access,
+) -> Incoming {
     let method = message.get("method").and_then(Value::as_str);
     let (Some(id), Some(method)) = (message.get("id").cloned(), method) else {
         return match method {
@@ -87,14 +99,10 @@ pub fn read_message(text: &str, exposed: &[String], access: &Access) -> Incoming
         "tools/list" => Incoming::Answer(result(id, json!({ "tools": tools(exposed) }))),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let arguments = members(text)
-                .remove("params")
-                .and_then(|params| members(params.get()).remove("arguments"))
-                .map_or("{}", RawValue::get);
             // A tool left out answers as one that does not exist, whatever
             // its arguments were.
             let run = if exposes(exposed, name) {
-                tool_run(name, arguments, access)
+                written_arguments(text).and_then(|arguments| tool_run(name, arguments, access))
             } else {
                 Err(format!("no tool {name}"))
             };
@@ -165,17 +173,28 @@ pub fn tools(exposed: &[String]) -> Value {
         .collect()
 }
 
-/// The members of a JSON object as they are written, where a number has every
-/// digit; a [`Value`] has those of a double. What is no object has none.
-fn members(object: &str) -> BTreeMap<String, &RawValue> {
-    serde_json::from_str(object).unwrap_or_default()
+/// The members of a JSON object as the client wrote them: a number has every
+/// digit there, and in a [`Value`] those of a double.
+type Members<'a> = BTreeMap<String, &'a RawValue>;
+
+fn parsed<'a, T: Deserialize<'a>>(name: &str, written: &'a str) -> Result<T, String> {
+    serde_json::from_str(written).map_err(|error| format!("{name}: {error}"))
+}
+
+/// The JSON of the arguments in the text of a tools/call.
+fn written_arguments(message: &str) -> Result<&str, String> {
+    let message: Members = parsed("tools/call", message)?;
+    let params = message.get("params").map_or("{}", |params| params.get());
+    let params: Members = parsed("tools/call", params)?;
+    let arguments = params.get("arguments");
+    Ok(arguments.map_or("{}", |arguments| arguments.get()))
 }
 
 /// The kurama command line of a tool call, or why it is refused. `written` is
 /// the JSON of its arguments. A query's request runs under the row and byte
 /// limits of `access`.
 pub fn tool_run(name: &str, written: &str, access: &Access) -> Result<ToolRun, String> {
-    let arguments = &serde_json::from_str(written).map_err(|error| format!("{name}: {error}"))?;
+    let arguments = &parsed(name, written)?;
     check_arguments(name, arguments)?;
     access.check(name, arguments)?;
     let text = |key: &str| -> Result<String, String> {
@@ -210,9 +229,8 @@ pub fn tool_run(name: &str, written: &str, access: &Access) -> Result<ToolRun, S
             text("api")?,
         ]),
         "call_api" => {
-            let query = given_values(arguments, written, "query");
-            let target = with_query(text("target")?, &query)?;
-            call_api(arguments, written, text("api")?, target)
+            let (target, api) = (text("target")?, text("api")?);
+            call_api(api, target, &parsed(name, written)?)?
         }
         "query_data" => {
             let request = read_request(name, arguments, access, "export", |request| {
@@ -270,45 +288,55 @@ pub fn tool_run(name: &str, written: &str, access: &Access) -> Result<ToolRun, S
     })
 }
 
-/// The values of the object `key` by name, in its order: a string without its
-/// quotes, anything else as the client wrote it. `null` is a value left out.
-fn given_values(arguments: &Value, written: &str, key: &str) -> Vec<(String, String)> {
-    let Some(Value::Object(object)) = arguments.get(key) else {
-        return Vec::new();
-    };
-    let texts = members(members(written)[key].get());
-    let text = |(name, value): (&String, &Value)| match value {
-        Value::Null => None,
-        Value::String(text) => Some((name.clone(), text.clone())),
-        _ => Some((name.clone(), texts[name].get().to_owned())),
-    };
-    object.iter().filter_map(text).collect()
-}
-
-fn call_api(arguments: &Value, written: &str, api: String, target: String) -> ToolRun {
+/// The command line of a `call_api` whose arguments are checked, from the
+/// arguments as they are written.
+fn call_api(api: String, target: String, given: &Members) -> Result<ToolRun, String> {
+    let value = |name: &str| given.get(name).and_then(|value| sent_text(value));
+    let values = |name: &str| sent_values(given.get(name).map_or("null", |values| values.get()));
     let mut args = vec!["api".to_owned(), "--include".to_owned()];
-    if let Some(method) = arguments.get("method").and_then(Value::as_str) {
+    if let Some(method) = value("method") {
         args.push(format!("--method={method}"));
     }
-    for (name, value) in given_values(arguments, written, "params") {
+    for (name, value) in values("params")? {
         args.push(format!("--param={name}={value}"));
     }
-    if arguments.get("shape").and_then(Value::as_bool) == Some(true) {
+    if value("shape").as_deref() == Some("true") {
         args.push("--shape".into());
     }
-    if let Some(sample) = arguments.get("sample").and_then(Value::as_u64) {
+    if let Some(sample) = value("sample") {
         args.push(format!("--sample={sample}"));
     }
-    let stdin = match arguments.get("body") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(body)) => Some(body.clone()),
-        Some(_) => Some(members(written)["body"].get().to_owned()),
-    };
+    let stdin = value("body");
     if stdin.is_some() {
         args.push("--data=@-".into());
     }
+    let target = with_query(target, &values("query")?)?;
     args.extend(["--".into(), api, target]);
-    ToolRun { args, stdin }
+    Ok(ToolRun { args, stdin })
+}
+
+/// A string without its quotes, and anything else as the client wrote it.
+/// `null` is a value left out.
+fn sent_text(value: &RawValue) -> Option<String> {
+    let written = value.get();
+    (written != "null")
+        .then(|| serde_json::from_str(written).unwrap_or_else(|_| written.to_owned()))
+}
+
+/// The values of an object, or of `null`, by name and in its order. Of two with
+/// one name the last is sent, which is the one a [`Value`] has.
+fn sent_values(written: &str) -> Result<Vec<(String, String)>, String> {
+    let Some(Properties(mut values)) = parsed("call_api", written)? else {
+        return Ok(Vec::new());
+    };
+    let mut names = BTreeSet::new();
+    values.reverse();
+    values.retain(|(name, _)| names.insert(name.clone()));
+    values.reverse();
+    Ok(values
+        .into_iter()
+        .filter_map(|(name, value)| Some((name, sent_text(&value)?)))
+        .collect())
 }
 
 /// `target` with the `query` argument appended, each value percent-encoded

@@ -6,7 +6,7 @@
 //! Only JSON responses and no session: the part of the transport cloud
 //! clients use.
 
-use super::mcp::{Incoming, PROTOCOL_VERSIONS, read_message};
+use super::mcp::{Incoming, PROTOCOL_VERSIONS, read_parsed};
 use super::mcp_access::Access;
 use crate::domain::types::Secret;
 use crate::domain::types::limits::MCP_HTTP;
@@ -188,7 +188,7 @@ pub fn read_body(
             ),
         ))));
     }
-    Ok(read_message(text, exposed, access))
+    Ok(read_parsed(&message, text, exposed, access))
 }
 
 /// The JSON-RPC error a `400` carries.
@@ -217,6 +217,7 @@ fn token_matches(header: &str, token: &McpToken) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::mcp::read_message;
     use super::*;
 
     const TOKEN: &str = "s3cr3t-token-of-the-test";

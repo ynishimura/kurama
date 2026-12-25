@@ -316,7 +316,7 @@ fn validate_enum(schema: &Schema, value: &str) -> Result<(), String> {
 }
 
 /// The properties of a JSON object in their order, a repeated one too.
-struct Properties(Vec<(String, Box<RawValue>)>);
+pub(super) struct Properties(pub(super) Vec<(String, Box<RawValue>)>);
 
 impl<'de> Deserialize<'de> for Properties {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
