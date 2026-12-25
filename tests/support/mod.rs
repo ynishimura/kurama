@@ -1064,6 +1064,11 @@ pub struct Run {
     /// The secrets read from Secrets Manager and Parameter Store, in order.
     pub secret_calls: Vec<SecretCall>,
     pub federation_calls: Vec<FederationCall>,
+    /// The roles IAM Identity Center was asked for the credentials of, in
+    /// order, each as `<account id>/<role>`.
+    pub sso_role_calls: Vec<String>,
+    /// The requests that are on no other list, each as `<method> <path>`.
+    pub unlisted_calls: Vec<String>,
     pub oauth_calls: Vec<OAuthCall>,
     pub api_calls: Vec<ApiCall>,
     pub spec_calls: Vec<SpecCall>,
@@ -1931,11 +1936,12 @@ impl Sandbox {
                 })
             })
             .collect();
+        let is_sts = |request: &&wiremock::Request| {
+            request.method == "POST" && request.url.path() == "/" && target(request).is_none()
+        };
         let sts_calls = new_requests
             .iter()
-            .filter(|request| {
-                request.method == "POST" && request.url.path() == "/" && target(request).is_none()
-            })
+            .filter(is_sts)
             .map(|request| {
                 let authorization = request
                     .headers
@@ -1944,18 +1950,26 @@ impl Sandbox {
                 decode_sts_call(&request.body, authorization)
             })
             .collect();
+        let is_federation = |request: &&wiremock::Request| {
+            request.method == "GET" && request.url.path() == "/federation"
+        };
         let federation_calls = new_requests
             .iter()
-            .filter(|request| request.method == "GET" && request.url.path() == "/federation")
+            .filter(is_federation)
             .map(|request| decode_federation_call(request.url.query().unwrap_or("")))
             .collect();
+        let sso_role_calls = new_requests
+            .iter()
+            .filter_map(identity_center::role_asked_for)
+            .collect();
+        let is_oauth = |request: &&wiremock::Request| {
+            request.url.path().starts_with("/oauth/")
+                || request.url.path().starts_with("/.well-known/")
+                || identity_center::PATHS.contains(&request.url.path())
+        };
         let oauth_calls = new_requests
             .iter()
-            .filter(|request| {
-                request.url.path().starts_with("/oauth/")
-                    || request.url.path().starts_with("/.well-known/")
-                    || identity_center::PATHS.contains(&request.url.path())
-            })
+            .filter(is_oauth)
             .map(|request| {
                 let params: BTreeMap<String, String> =
                     if identity_center::PATHS.contains(&request.url.path()) {
@@ -1973,17 +1987,18 @@ impl Sandbox {
                 }
             })
             .collect();
+        let is_api = |request: &&wiremock::Request| {
+            request.url.path().starts_with("/api/")
+                || request.url.path().starts_with("/data-bucket")
+                || request.url.path().starts_with("/west-bucket")
+                || request.url.path().starts_with("/moved-bucket")
+                || request.url.path().starts_with("/browse-")
+                // ListBuckets; STS is a POST to the same path.
+                || (request.method == "GET" && request.url.path() == "/")
+        };
         let api_calls = new_requests
             .iter()
-            .filter(|request| {
-                request.url.path().starts_with("/api/")
-                    || request.url.path().starts_with("/data-bucket")
-                    || request.url.path().starts_with("/west-bucket")
-                    || request.url.path().starts_with("/moved-bucket")
-                    || request.url.path().starts_with("/browse-")
-                    // ListBuckets; STS is a POST to the same path.
-                    || (request.method == "GET" && request.url.path() == "/")
-            })
+            .filter(is_api)
             .map(|request| ApiCall {
                 method: request.method.to_string(),
                 path: match request.url.query() {
@@ -2011,9 +2026,26 @@ impl Sandbox {
             .collect();
         // The fake answers the description requests in order; pair them up.
         let statuses: Vec<u16> = self.spec_statuses.lock().unwrap()[self.seen_spec..].to_vec();
+        let is_spec = |request: &&wiremock::Request| request.url.path().starts_with("/spec/");
+        let unlisted_calls = new_requests
+            .iter()
+            .filter(|request| {
+                let is_aws = target(request).is_some_and(|target| {
+                    target.starts_with("AmazonSSM.") || target == "secretsmanager.GetSecretValue"
+                });
+                !(is_aws
+                    || is_sts(request)
+                    || is_federation(request)
+                    || is_oauth(request)
+                    || is_api(request)
+                    || is_spec(request)
+                    || identity_center::role_asked_for(request).is_some())
+            })
+            .map(|request| format!("{} {}", request.method, request.url.path()))
+            .collect();
         let spec_calls: Vec<SpecCall> = new_requests
             .iter()
-            .filter(|request| request.url.path().starts_with("/spec/"))
+            .filter(is_spec)
             .zip(statuses)
             .map(|(request, status)| SpecCall {
                 method: request.method.to_string(),
@@ -2056,6 +2088,8 @@ impl Sandbox {
             ssm_calls,
             secret_calls,
             federation_calls,
+            sso_role_calls,
+            unlisted_calls,
             oauth_calls,
             api_calls,
             spec_calls,
@@ -2157,6 +2191,17 @@ impl Sandbox {
             .filter(|(_, run)| run.stopped_while_serving == Some(false))
             .map(|(index, _)| index)
             .collect();
+        // A list is what an expectation can count: one that is on none could be
+        // made twice, or by a run that must not make it.
+        let unlisted: Vec<&String> = (verification.observed.runs.iter())
+            .flat_map(|run| &run.unlisted_calls)
+            .collect();
+        let detail = format!("on no list: {unlisted:?}");
+        verification.check(
+            "every request is on a list of its run",
+            unlisted.is_empty(),
+            detail,
+        );
         let programs_left: Vec<&String> = verification
             .observed
             .runs
@@ -3099,6 +3144,17 @@ impl Verification {
         self.check(
             &format!("SSM operations are exactly {operations:?}"),
             calls == operations,
+            format!("observed {calls:?}"),
+        )
+    }
+
+    /// The roles IAM Identity Center was asked for the credentials of in the
+    /// run, exactly and in order.
+    pub fn expect_sso_role_calls(&mut self, roles: &[&str]) -> &mut Self {
+        let calls = self.focused().sso_role_calls.clone();
+        self.check(
+            &format!("IAM Identity Center is asked for the credentials of exactly {roles:?}"),
+            calls == roles,
             format!("observed {calls:?}"),
         )
     }

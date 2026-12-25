@@ -43,6 +43,9 @@ pub const PATHS: [&str; 5] = [
     "/assignment/accounts",
     "/assignment/roles",
 ];
+/// Where the credentials of a role are asked for. A run has these on a list of
+/// their own: they are the requests a plan must not make and a run makes once.
+const ROLE_CREDENTIALS: &str = "/federation/credentials";
 
 /// What the person who signs in finds.
 #[derive(Clone, Copy)]
@@ -177,6 +180,13 @@ async fn mount_lists(server: &MockServer, company: Company, logins: Arc<AtomicUs
     roles.mount(server).await;
 }
 
+/// `<account id>/<role>`, of a request for the credentials of a role.
+pub fn role_asked_for(request: &Request) -> Option<String> {
+    let member = |name| param_of(request, name).unwrap_or_default();
+    (request.url.path() == ROLE_CREDENTIALS)
+        .then(|| format!("{}/{}", member("account_id"), member("role_name")))
+}
+
 fn param_of(request: &Request, name: &str) -> Option<String> {
     let mut pairs = request.url.query_pairs();
     pairs.find_map(|(key, value)| (key == name).then(|| value.into_owned()))
@@ -275,7 +285,7 @@ impl Respond for Tokens {
 /// for `SSO_TOKEN`, a role that is not there or that waits for its turn, and
 /// `UnauthorizedException` for all else.
 async fn mount_portal(server: &MockServer) {
-    let portal = || Mock::given(method("GET")).and(path("/federation/credentials"));
+    let portal = || Mock::given(method("GET")).and(path(ROLE_CREDENTIALS));
     for (role, status, code) in [
         ("Absent", 404, "ResourceNotFoundException"),
         ("Throttled", 429, "TooManyRequestsException"),
@@ -304,7 +314,7 @@ async fn mount_portal(server: &MockServer) {
         })))
         .mount(server)
         .await;
-    for at in ["/federation/credentials", PATHS[3], PATHS[4]] {
+    for at in [ROLE_CREDENTIALS, PATHS[3], PATHS[4]] {
         Mock::given(method("GET"))
             .and(path(at))
             .respond_with(refuse_token())

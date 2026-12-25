@@ -32,6 +32,7 @@ scenarios = [
   "verification_matrix_records_profile_role_region_and_side_effects",
   "verification_harness_stdin_delivery_is_timeout_bounded",
   "verification_harness_secret_scan_fails_closed",
+  "verification_harness_a_request_on_no_list_fails",
   "verification_harness_rejects_cases_without_expectations",
   "verification_harness_architecture_rejects_invalid_error_code_exemptions",
 ]

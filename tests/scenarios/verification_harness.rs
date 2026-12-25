@@ -280,6 +280,31 @@ fn verification_harness_secret_scan_fails_closed() {
     v.finish();
 }
 
+/// A request the harness keeps no list of fails every scenario that makes one:
+/// no expectation could say how often it is made.
+#[test]
+fn verification_harness_a_request_on_no_list_fails() {
+    let mut v = run(Scenario::new(
+        "verification_harness_a_request_on_no_list_fails",
+        "verification-harness",
+        &["agent", "--skill"],
+    ));
+    let probe = run(Scenario::new(
+        "verification_probe_with_a_request_on_no_list",
+        "verification-harness",
+        &["api", "stray", "/items"],
+    )
+    .with_config("[api.stray]\nbase_url = \"{server}/elsewhere\"\n"));
+    let failures = probe.failed_checks();
+    v.check(
+        "a request on no list of its run is named as a failure",
+        failures
+            == ["every request is on a list of its run: on no list: [\"GET /elsewhere/items\"]"],
+        format!("{failures:?}"),
+    );
+    v.finish();
+}
+
 /// A case has to expect something of every layer it runs on: the fake layer
 /// always runs it, so `[expect]` can never be left out or empty, a layer
 /// block replaces `[expect]` on its layer and has to expect something of its
