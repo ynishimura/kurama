@@ -51,3 +51,52 @@ INSERT INTO types VALUES (
   UNHEX('000102'), UNHEX('000102'), b'0000000100000000', 2026
 );
 INSERT INTO types (id) VALUES (2);
+
+-- What is text is told by the collation: every one of these but `raw` is text,
+-- and MySQL says BINARY of each `_bin` column. `level` is a TINYINT(1) that is
+-- no boolean.
+CREATE TABLE spellings (
+  id int PRIMARY KEY,
+  a_varchar_bin varchar(16) COLLATE utf8mb4_bin,
+  a_char_bin char(4) CHARACTER SET ascii COLLATE ascii_bin,
+  a_enum_bin enum('open','paid') COLLATE utf8mb4_bin,
+  a_tinytext tinytext COLLATE utf8mb4_bin,
+  a_mediumtext mediumtext,
+  a_longtext longtext COLLATE utf8mb4_bin,
+  a_json json,
+  raw varbinary(8),
+  level tinyint(1) unsigned
+);
+INSERT INTO spellings VALUES
+  (1, 'abc', 'ab', 'paid', 'tiny', 'medium', 'long', '{"a": "hello"}', 'abc', 200);
+
+-- Midnight, whose time the protocol leaves out, and the dates that are zero.
+CREATE TABLE times (
+  id int PRIMARY KEY,
+  a_date date NOT NULL,
+  a_datetime datetime NOT NULL,
+  a_fine_datetime datetime(6) NOT NULL,
+  a_timestamp timestamp NOT NULL
+);
+SET SESSION sql_mode = '';
+INSERT INTO times VALUES
+  (1, '2024-01-01', '2024-01-01', '2024-01-01', '2024-01-01 00:00:00'),
+  (2, '0000-00-00', '0000-00-00', '0000-00-00', '0000-00-00 00:00:00'),
+  (3, '2024-00-00', '2024-01-01 12:00:00', '2024-01-01 12:00:00.5', '2024-01-01 12:00:00');
+SET SESSION sql_mode = DEFAULT;
+
+-- A key of two columns, which `x` is part of beside a reference of its own.
+CREATE TABLE pairs (a int, b int, PRIMARY KEY (a, b));
+CREATE TABLE pair_users (
+  x int,
+  y int,
+  CONSTRAINT to_customer FOREIGN KEY (x) REFERENCES customers(id),
+  CONSTRAINT to_pair FOREIGN KEY (x, y) REFERENCES pairs(a, b)
+);
+
+-- A user who may only read, and a table named like one of `app`.
+CREATE USER kurama_reader@'%' IDENTIFIED BY 'fake-client-secret';
+GRANT SELECT ON app.* TO kurama_reader@'%';
+CREATE DATABASE warehouse;
+CREATE TABLE warehouse.orders (id int PRIMARY KEY, shelf varchar(8));
+GRANT SELECT ON warehouse.* TO kurama@'%', kurama_reader@'%';

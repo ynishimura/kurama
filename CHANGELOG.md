@@ -761,6 +761,12 @@ Before you upgrade:
 - `kurama db` no longer copies a value that is longer than what is left of
   `max_result_bytes`, and SQLite reads one row ahead and not 50. A cell of 200 MB took
   960 MB of memory and 8 seconds to be left out.
+- `kurama db` on MySQL reads every text as text. A column with a `_bin` collation, and so
+  the names of `SHOW TABLES` and `DESCRIBE`, came as base64; `CAST(x AS CHAR)`,
+  `GROUP_CONCAT` and `doc->>'$.a'` were refused as a type kurama cannot read.
+- `kurama db` on MySQL prints a zero date as `0000-00-00`, where it was `null`, and
+  midnight with its time, where it was a date. A `TINYINT(1) UNSIGNED` over 127 is no
+  longer negative.
 
 ### Security
 

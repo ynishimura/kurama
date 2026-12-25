@@ -80,7 +80,8 @@ where
     read(stream, columns, limits, decode, true).await
 }
 
-async fn read<R, S>(
+/// The bounded read of both; `count_every_row` is what tells them apart.
+pub async fn read<R, S>(
     stream: S,
     columns: Vec<ColumnInfo>,
     limits: &DbLimits,

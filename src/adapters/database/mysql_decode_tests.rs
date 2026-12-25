@@ -75,29 +75,43 @@ fn db_mysql_decimal_json_and_text_arrive_as_the_server_printed_them() {
     assert_eq!(text("VARCHAR", "日本語".as_bytes()), "日本語");
     assert_eq!(text("TEXT", b""), "");
     assert_eq!(text("ENUM", b"open"), "open");
+    for size in ["TINYTEXT", "MEDIUMTEXT", "LONGTEXT"] {
+        assert_eq!(text(size, b"long"), "long");
+    }
     assert_eq!(number("FLOAT", &0.1f32.to_le_bytes()), "0.1");
     assert_eq!(number("DOUBLE", &0.1f64.to_le_bytes()), "0.1");
-    let binary = decode("BLOB", &[0, 1, 2]).unwrap();
-    assert_eq!(binary.value, "AAEC".into());
-    assert_eq!(binary.encoding, Some(DbEncoding::Base64));
+    for size in ["TINYBLOB", "BLOB", "MEDIUMBLOB", "LONGBLOB"] {
+        let binary = decode(size, &[0, 1, 2]).unwrap();
+        assert_eq!(binary.value, "AAEC".into());
+        assert_eq!(binary.encoding, Some(DbEncoding::Base64));
+    }
 }
 
+/// The protocol leaves out what is zero at the end, so the type and not the
+/// length says whether there is a time to print.
 #[test]
-fn db_mysql_temporal_values_say_as_much_as_was_stored() {
-    assert_eq!(
-        text("DATE", &packed(&date_payload(2026, 9, 21))),
-        "2026-09-21"
-    );
+fn db_mysql_a_date_and_a_time_are_printed_whole() {
     let mut seconds = date_payload(2026, 9, 21);
     seconds.extend([12, 34, 56]);
-    assert_eq!(text("DATETIME", &packed(&seconds)), "2026-09-21 12:34:56");
     let mut micros = seconds.clone();
     micros.extend(500_000u32.to_le_bytes());
-    assert_eq!(text("TIMESTAMP", &packed(&micros)), "2026-09-21 12:34:56.5");
-    // The zero date is a value MySQL stores, not a missing one.
-    assert_eq!(text("DATE", &packed(&[])), "0000-00-00 00:00:00");
+    let midnight = date_payload(2024, 1, 1);
+    let no_day = date_payload(2024, 0, 0);
+    for (type_name, payload, expected) in [
+        ("DATE", &midnight, "2024-01-01"),
+        ("DATE", &no_day, "2024-00-00"),
+        ("DATE", &vec![], "0000-00-00"),
+        ("DATETIME", &seconds, "2026-09-21 12:34:56"),
+        ("DATETIME", &midnight, "2024-01-01 00:00:00"),
+        ("DATETIME", &vec![], "0000-00-00 00:00:00"),
+        ("TIMESTAMP", &micros, "2026-09-21 12:34:56.5"),
+        ("TIMESTAMP", &midnight, "2024-01-01 00:00:00"),
+    ] {
+        assert_eq!(text(type_name, &packed(payload)), expected, "{type_name}");
+    }
     // A payload the driver already unwrapped is read the same way.
-    assert_eq!(text("DATE", &date_payload(2026, 9, 21)), "2026-09-21");
+    assert_eq!(text("DATE", &midnight), "2024-01-01");
+    assert_eq!(text("DATETIME", &midnight), "2024-01-01 00:00:00");
 }
 
 #[test]

@@ -39,7 +39,8 @@ On a server the engine refuses the second one when the statement is prepared
 (`DB_REJECTED`); on SQLite kurama asks SQLite to count the statements first
 and refuses before anything runs (`DB_INVALID`), because SQLite would
 otherwise run them all. `--query` refuses a statement that returns no
-columns. A read cannot write: a SQLite database is opened
+columns, before it runs; `EXPLAIN`, `SHOW`, `DESCRIBE` and `CHECKSUM TABLE` have
+some on MySQL too. A read cannot write: a SQLite database is opened
 read-only, so `INSERT`, `CREATE`, `DROP`, `VACUUM`, `ATTACH` of a new file and
 `PRAGMA journal_mode` are refused by SQLite and nothing appears on disk; a
 server runs the statement in a read-only transaction, and MySQL also sets the
@@ -124,6 +125,10 @@ A filter compares an integer exactly and a number with a fraction as a 64-bit
 float: compare one of more than 15 digits in SQL.
 `NaN` and the infinities are strings, as JSON has no number for them, and a MySQL
 `BOOLEAN` is `TINYINT(1)`, so `1` or `0`.
+A time is printed whole, midnight too (`2024-01-01 00:00:00`), and a zero date
+of MySQL is `0000-00-00`, not `null`. A PostgreSQL `timestamptz` is in UTC and
+says `+00`; a MySQL `TIMESTAMP`, like `NOW()`, is in the time zone of the server
+(`SELECT @@time_zone, @@system_time_zone`), as in any other client.
 `columns[].data_type` is the declared type and is null when the column or the
 expression has none; `columns[].encoding` is `base64` when at least one cell
 of that column came back binary, and absent otherwise. SQLite types values and

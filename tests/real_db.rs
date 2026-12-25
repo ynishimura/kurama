@@ -347,6 +347,78 @@ async fn db_real_mysql_reads_a_statement_as_the_server_is_set_up() {
     assert_eq!(values, [Some("1"), Some("1"), Some("1"), Some("0")]);
 }
 
+/// MySQL says BINARY of every `_bin` collation, and so of what it lists. Only
+/// the collation tells text from bytes.
+#[tokio::test]
+async fn db_real_mysql_text_is_text_whatever_its_collation_and_size() {
+    if !enabled("db_real_mysql_text_is_text_whatever_its_collation_and_size") {
+        return;
+    }
+    let columns = "SELECT a_varchar_bin, a_char_bin, a_enum_bin, a_tinytext, a_mediumtext, \
+                   a_longtext, raw FROM spellings";
+    let expected = [
+        ("VARCHAR", "abc"),
+        ("CHAR", "ab"),
+        ("CHAR", "paid"),
+        ("TEXT", "tiny"),
+        ("TEXT", "medium"),
+        ("TEXT", "long"),
+        ("VARBINARY base64", "YWJj"),
+    ];
+    let expected = expected.map(|(name, value)| (name.to_owned(), Some(value.to_owned())));
+    assert_eq!(mysql_cells(columns).await, expected);
+
+    let long = "SELECT CAST(a_varchar_bin AS CHAR), a_json->>'$.a', GROUP_CONCAT(id), \
+                HEX(raw), UPPER(a_longtext), CAST(a_longtext AS BINARY) \
+                FROM spellings GROUP BY id";
+    let cells = mysql_cells(long).await;
+    let values: Vec<_> = cells.iter().map(|(_, value)| value.as_deref()).collect();
+    let texts = ["abc", "hello", "1", "616263", "LONG", "bG9uZw=="];
+    assert_eq!(values, texts.map(Some), "{cells:?}");
+
+    let table = Some("customers".to_owned());
+    assert_eq!(mysql_cells("SHOW TABLES LIKE 'cust%'").await[0].1, table);
+    let field = mysql_cells("DESCRIBE orders").await;
+    assert_eq!(field[0].1.as_deref(), Some("id"));
+    assert_eq!(field[1].1.as_deref(), Some("int"));
+}
+
+/// A TINYINT(1) is what the driver calls BOOLEAN, with a sign or without.
+#[tokio::test]
+async fn db_real_mysql_a_tinyint_of_width_one_keeps_its_value() {
+    if !enabled("db_real_mysql_a_tinyint_of_width_one_keeps_its_value") {
+        return;
+    }
+    let level = mysql_cells("SELECT level FROM spellings").await;
+    let expected = ("TINYINT UNSIGNED".to_owned(), Some("200".to_owned()));
+    assert_eq!(level, [expected]);
+    let flag = mysql_cells("SELECT a_bool FROM types WHERE id = 1").await;
+    assert_eq!(flag, [("BOOLEAN".to_owned(), Some("1".to_owned()))]);
+}
+
+/// The protocol leaves out the time of midnight and every part of a zero date.
+#[tokio::test]
+async fn db_real_mysql_prints_a_date_and_a_time_whole() {
+    if !enabled("db_real_mysql_prints_a_date_and_a_time_whole") {
+        return;
+    }
+    let midnight = "2024-01-01 00:00:00";
+    let zero = "0000-00-00 00:00:00";
+    let noon = "2024-01-01 12:00:00";
+    for (id, expected) in [
+        (1, ["2024-01-01", midnight, midnight, midnight]),
+        (2, ["0000-00-00", zero, zero, zero]),
+        (3, ["2024-00-00", noon, "2024-01-01 12:00:00.5", noon]),
+    ] {
+        let columns = "a_date, a_datetime, a_fine_datetime, a_timestamp";
+        let cells = mysql_cells(&format!("SELECT {columns} FROM times WHERE id = {id}")).await;
+        let values: Vec<_> = cells.iter().map(|(_, value)| value.as_deref()).collect();
+        assert_eq!(values, expected.map(Some));
+    }
+    let nothing = mysql_cells("SELECT a_date, a_datetime FROM types WHERE id = 2").await;
+    assert!(nothing.iter().all(|(_, value)| value.is_none()));
+}
+
 #[tokio::test]
 async fn db_real_postgres_keeps_the_values_no_decimal_type_holds() {
     if !enabled("db_real_postgres_keeps_the_values_no_decimal_type_holds") {

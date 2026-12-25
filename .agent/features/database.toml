@@ -119,6 +119,21 @@ mock = []
 note = "what `||` and NOW() mean is the server's answer to the settings of a session"
 
 [[database.real.contracts]]
+real = "db_real_mysql_text_is_text_whatever_its_collation_and_size"
+mock = []
+note = "the collation and the flags a MySQL server sends for each column"
+
+[[database.real.contracts]]
+real = "db_real_mysql_a_tinyint_of_width_one_keeps_its_value"
+mock = []
+note = "the flags a MySQL server sends for a TINYINT(1)"
+
+[[database.real.contracts]]
+real = "db_real_mysql_prints_a_date_and_a_time_whole"
+mock = []
+note = "the driver calls a zero date NULL; the unit test db_mysql_a_date_and_a_time_are_printed_whole holds the bytes"
+
+[[database.real.contracts]]
 real = "db_real_catalog_lists_what_the_database_has"
 mock = ["db_listing_pages_continue_only_their_own_listing"]
 

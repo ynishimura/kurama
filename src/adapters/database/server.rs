@@ -3,22 +3,20 @@
 //! The read guard is a read-only transaction, the statement is prepared so the
 //! server refuses a second one, and stopping it needs a second connection:
 //! dropping the future leaves the server running the statement.
-use super::decode::DecodeError;
-use super::rows::{self, Cell, ColumnInfo};
+use super::rows::{self, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
 use super::server_parameters::{check_count, explain_refusal};
+use super::{mysql_decode, postgres_decode};
 use crate::adapters::config::DbEngine;
-use crate::domain::types::CellValue;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
     DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
 };
 use futures_util::TryStreamExt;
-use sqlx::mysql::{MySqlConnection, MySqlRow};
-use sqlx::postgres::{PgConnection, PgRow};
+use sqlx::mysql::MySqlConnection;
+use sqlx::postgres::{PgConnection, PgTypeInfo};
 use sqlx::{
-    AssertSqlSafe, Column, Connection, Either, Executor, Row, SqlSafeStr, Statement, TypeInfo,
-    ValueRef,
+    AssertSqlSafe, Column, Connection, Database, Either, Executor, SqlSafeStr, Statement, TypeInfo,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,8 +29,9 @@ pub(super) enum Wire {
 
 /// One body for both engines, where the statement and what is done with the
 /// answer do not differ: `$connection` is the engine's connection and, in the
-/// second form, `$db` its sqlx database and `$cell` its value decoder. Where
-/// the engines differ the arms are written out.
+/// second form, `$db` its sqlx database, `$cell` its value decoder and
+/// `$type_name` the name of a column's type. Where the engines differ the arms
+/// are written out.
 macro_rules! on_either_engine {
     ($wire:expr, |$connection:ident| $body:expr) => {
         match $wire {
@@ -40,16 +39,18 @@ macro_rules! on_either_engine {
             Wire::MySql($connection) => $body,
         }
     };
-    ($wire:expr, |$connection:ident, $db:ident, $cell:ident| $body:expr) => {
+    ($wire:expr, |$connection:ident, $db:ident, $cell:ident, $type_name:ident| $body:expr) => {
         match $wire {
             Wire::Postgres($connection) => {
                 type $db = sqlx::Postgres;
-                let $cell = postgres_cell;
+                let $cell = postgres_decode::cell;
+                let $type_name = <PgTypeInfo as TypeInfo>::name;
                 $body
             }
             Wire::MySql($connection) => {
                 type $db = sqlx::MySql;
-                let $cell = mysql_cell;
+                let $cell = mysql_decode::cell;
+                let $type_name = mysql_decode::type_name;
                 $body
             }
         }
@@ -235,26 +236,36 @@ impl ServerSession {
         params: &[Option<String>],
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let engine = self.access.database.engine;
         let columns = self
             .prepare(&sql, params.len(), StatementEnd::NeverRan)
             .await?;
         if columns.is_empty() {
             return Err(InvalidDb::NoColumns.into());
         }
-        on_either_engine!(&mut self.wire, |connection, Db, cell| {
+        let (result, _) = self.fetch(sql, params, columns, limits, false).await?;
+        Ok(result)
+    }
+
+    /// The rows of a prepared statement, up to the bounds, and with
+    /// `count_every_row` how many it returned.
+    async fn fetch(
+        &mut self,
+        sql: String,
+        params: &[Option<String>],
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+        count_every_row: bool,
+    ) -> Result<(DbResult, u64), DbError> {
+        let engine = self.access.database.engine;
+        on_either_engine!(&mut self.wire, |connection, Db, cell, _type_name| {
             let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
             for param in params {
                 query = query.bind(param.clone());
             }
-            let stream = query.fetch(&mut **connection);
-            rows::collect(
-                stream.map_err(move |error| driver_error(engine, error)),
-                columns,
-                limits,
-                cell,
-            )
-            .await
+            let stream = query
+                .fetch(&mut **connection)
+                .map_err(move |error| driver_error(engine, error));
+            rows::read(stream, columns, limits, cell, count_every_row).await
         })
     }
 
@@ -296,7 +307,10 @@ impl ServerSession {
                 )
                 .await
                 .map_err(refused)?;
-                described(&prepared)
+                (
+                    named_columns(prepared.columns(), TypeInfo::name),
+                    described_parameters(&prepared),
+                )
             }
             Wire::MySql(connection) => {
                 // MySQL infers nothing from where a parameter is used, so it
@@ -304,7 +318,10 @@ impl ServerSession {
                 let prepared = <&mut MySqlConnection as Executor>::prepare(&mut **connection, sql)
                     .await
                     .map_err(refused)?;
-                described(&prepared)
+                (
+                    named_columns(prepared.columns(), mysql_decode::type_name),
+                    described_parameters(&prepared),
+                )
             }
         };
         self.refuse_after_a_stop(stopped)?;
@@ -428,28 +445,22 @@ impl ServerSession {
         // not a refusal here.
         let returns_rows = !columns.is_empty();
         let sql = statement.sql.clone();
-        let (result, rows_affected) = on_either_engine!(&mut self.wire, |connection, Db, cell| {
-            let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
-            for param in &statement.params {
-                query = query.bind(param.clone());
-            }
-            if returns_rows {
-                let stream = query.fetch(&mut **connection);
-                rows::collect_counted(
-                    stream.map_err(move |error| driver_error(engine, error)),
-                    columns,
-                    limits,
-                    cell,
-                )
-                .await?
-            } else {
-                let done = query
-                    .execute(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                (rows::text_result(&[], vec![]), done.rows_affected())
-            }
-        });
+        let (result, rows_affected) = if returns_rows {
+            let (result, returned) = self
+                .fetch(sql, &statement.params, columns, limits, true)
+                .await?;
+            (Some(result), returned)
+        } else {
+            on_either_engine!(&mut self.wire, |connection, Db, _cell, _type_name| {
+                let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
+                for param in &statement.params {
+                    query = query.bind(param.clone());
+                }
+                let done = query.execute(&mut **connection).await;
+                let done = done.map_err(|error| driver_error(engine, error))?;
+                (None, done.rows_affected())
+            })
+        };
         if let Some(max) = max_affected_rows
             && rows_affected > max
         {
@@ -463,7 +474,7 @@ impl ServerSession {
         Ok(DbStatementResult {
             index,
             rows_affected,
-            result: returns_rows.then_some(result),
+            result,
         })
     }
 
@@ -613,79 +624,24 @@ fn quoting_of(engine: DbEngine) -> Quoting {
     }
 }
 
-/// What the server says of a prepared statement: its columns, none for most
-/// writes, and the number of its parameters.
-fn described<S: Statement>(prepared: &S) -> (Vec<ColumnInfo>, usize) {
-    let columns = prepared.columns().iter().map(|column| ColumnInfo {
+fn named_columns<C: Column>(
+    columns: &[C],
+    type_name: fn(&<C::Database as Database>::TypeInfo) -> &str,
+) -> Vec<ColumnInfo> {
+    let named = columns.iter().map(|column| ColumnInfo {
         name: column.name().to_owned(),
-        data_type: Some(column.type_info().name().to_owned()),
+        data_type: Some(type_name(column.type_info()).to_owned()),
     });
-    let parameters = match prepared.parameters() {
+    named.collect()
+}
+
+/// How many parameters the server says a prepared statement has.
+fn described_parameters(prepared: &impl Statement) -> usize {
+    match prepared.parameters() {
         Some(Either::Left(types)) => types.len(),
         Some(Either::Right(count)) => count,
         None => 0,
-    };
-    (columns.collect(), parameters)
-}
-
-/// One cell, or nothing where it is longer than `room`.
-fn postgres_cell(
-    row: &PgRow,
-    index: usize,
-    name: &str,
-    room: usize,
-) -> Result<Option<Cell>, DbError> {
-    let raw = row
-        .try_get_raw(index)
-        .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
-    if raw.is_null() {
-        return Ok(Some(Cell::new(CellValue::Null)));
     }
-    let type_name = raw.type_info().name().to_owned();
-    let bytes = raw
-        .as_bytes()
-        .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    // An array has the length of each element beside it: twelve bytes for a
-    // number that prints as one digit and a comma.
-    let is_array = type_name.ends_with("[]");
-    let printed = if is_array {
-        bytes.len() / 8
-    } else {
-        bytes.len()
-    };
-    if rows::is_too_long(printed, room) {
-        return Ok(None);
-    }
-    super::postgres_decode::decode(&type_name, bytes)
-        .map(Some)
-        .map_err(|error| error.named(name, &type_name))
-}
-
-/// One cell, or nothing where it is longer than `room`.
-fn mysql_cell(
-    row: &MySqlRow,
-    index: usize,
-    name: &str,
-    room: usize,
-) -> Result<Option<Cell>, DbError> {
-    let raw = row
-        .try_get_raw(index)
-        .map_err(|error| driver_error(DbEngine::Mysql, error))?;
-    if raw.is_null() {
-        return Ok(Some(Cell::new(CellValue::Null)));
-    }
-    let type_name = raw.type_info().name().to_owned();
-    // The raw bytes are not a public API on MySQL, but an unchecked decode to
-    // `&[u8]` skips the type check and hands them over unchanged.
-    let bytes: &[u8] = row
-        .try_get_unchecked(index)
-        .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    if rows::is_too_long(bytes.len(), room) {
-        return Ok(None);
-    }
-    super::mysql_decode::decode(&type_name, bytes)
-        .map(Some)
-        .map_err(|error| error.named(name, &type_name))
 }
 
 /// A failure while the connection was open.

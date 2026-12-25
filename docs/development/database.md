@@ -342,6 +342,13 @@ cell of that column came back binary. A column SQLite declares `NUMERIC` or `DEC
 stored as a float by SQLite before kurama read it; the lost digits are lost in
 the file, not in the client.
 
+`mysql_decode.rs` corrects three things the driver says of a MySQL value. It tells
+text from bytes by a flag the server also sets for every `_bin` collation, so for
+`SHOW TABLES` too; the collation is what tells them apart. It calls a `TINYINT(1)`
+`BOOLEAN` also when it is unsigned. And it calls a zero date NULL. The protocol leaves
+out the parts of a time that are zero at the end, so the type of the column, not the
+length of the value, says whether there is a time to print.
+
 A MySQL session keeps the `sql_mode` and the time zone of its server. The driver would
 set `PIPES_AS_CONCAT`, which makes `a || b` a text and not a condition, and UTC, which
 makes `NOW()` another time than the one every other client stores. It also sets
