@@ -188,6 +188,11 @@ fn parameters(method: &Map<String, Value>) -> Vec<Value> {
                     schema.insert(key.to_string(), value.clone());
                 }
             }
+            // The parameter is given once for each value.
+            let schema = match parameter.get("repeated") {
+                Some(Value::Bool(true)) => json!({"type": "array", "items": schema}),
+                _ => Value::Object(schema),
+            };
             let mut object = json!({
                 "name": name,
                 "in": parameter.get("location").cloned().unwrap_or(Value::Null),
@@ -226,7 +231,7 @@ fn rewrite_refs(value: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::api_spec::ParameterLocation;
+    use crate::domain::types::api_spec::{ParameterLocation, ValueStyle};
 
     fn sheets() -> ApiSpec {
         let document: Value = serde_json::from_str(include_str!(
@@ -295,6 +300,13 @@ mod tests {
             ],
             "parameterOrder first"
         );
+        let ranges = &get.parameters[1];
+        assert_eq!(
+            ranges.schema.display_type(),
+            "array<string>",
+            "a `repeated` parameter is a list"
+        );
+        assert_eq!(ranges.style, Some(ValueStyle::Exploded));
         assert!(
             get.parameters.iter().all(|p| p.name != "fields"),
             "document-level parameters are not copied into each method"
