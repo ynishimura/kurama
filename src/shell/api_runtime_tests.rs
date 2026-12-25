@@ -318,41 +318,6 @@ async fn a_401_reuses_the_token_another_process_stored_meanwhile() {
     assert_eq!(loads.load(Ordering::SeqCst), 2);
 }
 
-/// Another run holds the lock for minutes where a person logs in there.
-#[tokio::test]
-async fn a_good_stored_token_is_used_while_another_run_holds_the_lock() {
-    let config = config_with_client_credentials();
-    let Some(AuthSource::OAuth(client)) = config.auth_source("svc").cloned() else {
-        panic!("[auth.svc] is an oauth source");
-    };
-    let mut store = MockTokenStore::new();
-    let token = stored(&config, "svc", "stored");
-    store
-        .expect_load()
-        .times(1)
-        .returning(move |_| Ok(Some(token.clone())));
-    let mut runtime = ApiRuntime::test(
-        config,
-        MockHttpClient::new(),
-        store,
-        MockSecretResolver::new(),
-        MockAwsProfileCredentials::new(),
-        false,
-    );
-    let locks = tempfile::tempdir().unwrap();
-    runtime.locks_dir = locks.path().to_path_buf();
-    let _login = ProfileLock::acquire(locks.path(), "svc", || {}).unwrap();
-    let output = tokio::time::timeout(
-        Duration::from_secs(5),
-        runtime.ensure_token(&client, TokenMode::Reuse),
-    )
-    .await
-    .expect("the run waited for the lock")
-    .unwrap();
-    assert!(output.reused);
-    assert_eq!(output.token.access_token, "stored");
-}
-
 #[tokio::test]
 async fn a_401_without_a_terminal_removes_the_dead_token_and_asks_for_a_login() {
     let mut http = MockHttpClient::new();

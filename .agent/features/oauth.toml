@@ -23,6 +23,7 @@ files = [
   "src/shell/api_runtime.rs",
   "src/shell/api_runtime_tests.rs",
   "src/shell/abandoned_token_tests.rs",
+  "src/shell/shared_token_tests.rs",
   "src/shell/cli/commands/source.rs",
   "src/shell/cli/commands/token.rs",
   "src/shell/cli/commands/login.rs",

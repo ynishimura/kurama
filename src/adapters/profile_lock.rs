@@ -2,7 +2,8 @@
 //! kurama processes, so ten parallel `kurama api` calls refresh once.
 //!
 //! An advisory lock (`flock(2)` on Unix) on `<dir>/<profile>.lock`; the
-//! file holds nothing.
+//! file holds nothing. A second one on `<dir>/<profile>.login` says that the
+//! holder waits for a person; like the first it ends with its process.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::os::unix::fs::OpenOptionsExt;
@@ -21,31 +22,53 @@ impl ProfileLock {
             return Ok(lock);
         }
         on_wait();
-        let file = open_lock_file(dir, profile)?;
+        let file = open_lock_file(&lock_path(dir, profile))?;
         file.lock()?;
         Ok(Self { _file: file })
     }
 
     /// The lock, or `None` at once when another process holds it.
     pub fn try_acquire(dir: &Path, profile: &str) -> std::io::Result<Option<Self>> {
-        let file = open_lock_file(dir, profile)?;
+        let file = open_lock_file(&lock_path(dir, profile))?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Self { _file: file })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => Err(error),
         }
     }
+
+    /// Says, for as long as it is held, that the holder of the lock of
+    /// `profile`, which the caller is, waits for a person to log in.
+    pub fn mark_login(dir: &Path, profile: &str) -> std::io::Result<Self> {
+        let file = open_lock_file(&login_path(dir, profile))?;
+        // Only a run that looks can have it, for a moment.
+        file.lock()?;
+        Ok(Self { _file: file })
+    }
+
+    /// Whether the holder of the lock of `profile` waits for a person to log
+    /// in. Runs that look at one moment do not see one another.
+    pub fn is_login_open(dir: &Path, profile: &str) -> bool {
+        File::open(login_path(dir, profile))
+            .is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
+    }
 }
 
-fn open_lock_file(dir: &Path, profile: &str) -> std::io::Result<File> {
-    std::fs::create_dir_all(dir)?;
+fn open_lock_file(path: &Path) -> std::io::Result<File> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .open(lock_path(dir, profile))
+        .open(path)
+}
+
+fn login_path(dir: &Path, profile: &str) -> PathBuf {
+    lock_path(dir, profile).with_extension("login")
 }
 
 /// `<dir>/<profile>.lock`, with anything but letters, digits, `.`, `_` and
@@ -100,6 +123,21 @@ mod tests {
         assert!(!waiter.is_finished());
         drop(held);
         waiter.join().unwrap();
+    }
+
+    #[test]
+    fn an_open_login_is_seen_until_it_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let _held = ProfileLock::acquire(dir.path(), "github", || {}).unwrap();
+        assert!(!ProfileLock::is_login_open(dir.path(), "github"));
+        let login = ProfileLock::mark_login(dir.path(), "github").unwrap();
+        assert!(ProfileLock::is_login_open(dir.path(), "github"));
+        assert!(!ProfileLock::is_login_open(dir.path(), "github.login"));
+        drop(login);
+        // Another test's process can hold a copy between its fork and exec.
+        let looking = File::open(dir.path().join("github.login")).unwrap();
+        looking.lock_shared().unwrap();
+        assert!(!ProfileLock::is_login_open(dir.path(), "github"));
     }
 
     #[test]

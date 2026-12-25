@@ -173,8 +173,8 @@ impl ApiRuntime {
 
     /// A usable token for `client`: the stored one, a refreshed one, or a
     /// new one from the grant. Load, refresh and store are serialized per
-    /// source across kurama processes; only a good stored token is used while
-    /// another run is at it.
+    /// source across kurama processes; only while another run waits for a
+    /// person to log in is a good stored token used beside it.
     pub async fn ensure_token(
         &self,
         client: &OAuthClientConfig,
@@ -192,8 +192,11 @@ impl ApiRuntime {
         let free = ProfileLock::try_acquire(&self.locks_dir, &client.name);
         let lock = match free.with_context(not_locked)? {
             Some(lock) => lock,
-            // The run that holds it may wait for a person to log in.
-            None if let Some(output) = self.reuse_stored_token(&input).await => return Ok(output),
+            None if ProfileLock::is_login_open(&self.locks_dir, &client.name)
+                && let Some(output) = self.reuse_stored_token(&input).await =>
+            {
+                return Ok(output);
+            }
             None => {
                 let (locks_dir, name) = (self.locks_dir.clone(), client.name.clone());
                 let waited = tokio::task::spawn_blocking(move || {
@@ -208,24 +211,29 @@ impl ApiRuntime {
                 waited.with_context(not_locked)?
             }
         };
+        // Every other grant replaces a token that is of no use to anybody.
+        let login = match input.mode {
+            TokenMode::ForceGrant if client.grant_type.needs_human() => Some(
+                ProfileLock::mark_login(&self.locks_dir, &client.name).with_context(not_locked)?,
+            ),
+            _ => None,
+        };
         // In a task, which outlives a caller that is stopped or leaves: see
         // `execute_token_workflow` for what it still finishes then.
         let (mut answer, answered) = oneshot::channel();
         let runtime = self.clone();
         finish_before_exit(async move {
             let output = execute_token_workflow(&runtime, input, answer.closed()).await;
+            drop(login);
             drop(lock);
             let _ = answer.send(output);
         });
         answered.await.context("Failed to wait for the token")?
     }
 
-    /// The stored token where it is good for a run that takes one as it is.
-    /// The workflow says what is wrong with a store that cannot be read.
+    /// The stored token where it is good for this run as it is. The workflow
+    /// says what is wrong with a store that cannot be read.
     async fn reuse_stored_token(&self, input: &TokenInput) -> Option<TokenOutput> {
-        if !matches!(input.mode, TokenMode::Reuse) {
-            return None;
-        }
         let stored = self.token_store.load(&input.client.name).await.ok()??;
         is_reusable(&stored, input).then_some(TokenOutput {
             token: stored,
@@ -631,6 +639,9 @@ pub(super) fn random_value() -> String {
 #[cfg(test)]
 #[path = "abandoned_token_tests.rs"]
 mod abandoned_token_tests;
+#[cfg(test)]
+#[path = "shared_token_tests.rs"]
+mod shared_token_tests;
 #[cfg(test)]
 #[path = "api_runtime_tests.rs"]
 mod tests;

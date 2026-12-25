@@ -37,8 +37,9 @@ starts over. `status` reads the same binding (`auth_status`), so it reports
 no token where a call would find none. Nothing removes such an entry but a
 new grant's store or `logout`.
 `ensure_token` takes the lock of the source first. A run that finds it held
-uses a good stored token all the same, as the holder may wait for a person to
-log in; it waits only where it needs a new one.
+waits: a refresh is about to end the stored token, however good it looks. Only
+beside a `login --force` that waits for a person, which a second lock says
+(`ProfileLock::mark_login`), does it use a good stored token.
 The workflow runs in a task of its own, with the lock: when
 Ctrl-C or a key that leaves the screen drops the caller, the task stops where
 it waits, but a refresh that was sent is awaited and its answer stored. The

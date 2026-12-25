@@ -14,9 +14,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Notify;
 
-const PUBLIC_CLIENT: &str = "kind = \"oauth\"\ngrant_type = \"device_code\"\ndevice_auth_url = \"https://as.example.com/device\"\ntoken_url = \"https://as.example.com/token\"\nclient_id = \"id\"\n";
+pub(super) const PUBLIC_CLIENT: &str = "kind = \"oauth\"\ngrant_type = \"device_code\"\ndevice_auth_url = \"https://as.example.com/device\"\ntoken_url = \"https://as.example.com/token\"\nclient_id = \"id\"\n";
 
-fn client(toml: &str) -> OAuthClientConfig {
+pub(super) fn client(toml: &str) -> OAuthClientConfig {
     match toml::from_str::<AuthToml>(toml).unwrap().typed("abandoned") {
         Ok(AuthSource::OAuth(client)) => client,
         other => panic!("expected an oauth source, got {other:?}"),
@@ -25,10 +25,10 @@ fn client(toml: &str) -> OAuthClientConfig {
 
 /// An authorization server that answers when it is let.
 #[derive(Clone, Default)]
-struct Server {
+pub(super) struct Server {
     requests: Arc<Mutex<Vec<String>>>,
-    asked: Arc<Notify>,
-    let_answer: Arc<Notify>,
+    pub(super) asked: Arc<Notify>,
+    pub(super) let_answer: Arc<Notify>,
     refuses: bool,
 }
 
@@ -54,15 +54,19 @@ impl HttpClient for Server {
 }
 
 #[derive(Clone)]
-struct Store(Arc<Mutex<Option<OAuthToken>>>);
+pub(super) struct Store(Arc<Mutex<Option<OAuthToken>>>);
 
 impl Store {
-    /// With an expired token, whose refresh token is `rt-1`.
     fn expired(client: &OAuthClientConfig) -> Self {
+        Self::expiring_in(-60, client)
+    }
+
+    /// With the token `old`, whose refresh token is `rt-1`.
+    pub(super) fn expiring_in(seconds: i64, client: &OAuthClientConfig) -> Self {
         let mut token = OAuthToken::bearer("old");
         token.binding = Some(client.binding());
         token.refresh_token = Some("rt-1".into());
-        token.expires_at = Some(crate::adapters::clock::now() - TimeDelta::seconds(60));
+        token.expires_at = Some(crate::adapters::clock::now() + TimeDelta::seconds(seconds));
         Self(Arc::new(Mutex::new(Some(token))))
     }
 
