@@ -59,7 +59,9 @@ pub fn check_change(
     Ok(())
 }
 
-fn first_word(sql: &str) -> Option<&str> {
+/// The word a statement starts with; `None` where the databases could disagree
+/// about what stands before it.
+pub fn first_word(sql: &str) -> Option<&str> {
     let mut rest = sql.trim_ascii_start();
     while rest.starts_with("--") {
         let (comment, next) = rest.split_once('\n')?;
@@ -88,6 +90,13 @@ mod tests {
             })
             .collect();
         check_change(&statements, commit, is_mysql).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn the_first_word_stands_after_blank_space_and_line_comments() {
+        assert_eq!(first_word("-- why\n  explain(select 1)"), Some("explain"));
+        assert_eq!(first_word("SHOW TABLES"), Some("SHOW"));
+        assert_eq!(first_word("/* why */ SHOW TABLES"), None);
     }
 
     #[rstest::rstest]

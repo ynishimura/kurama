@@ -767,6 +767,9 @@ Before you upgrade:
 - `kurama db` on MySQL prints a zero date as `0000-00-00`, where it was `null`, and
   midnight with its time, where it was a date. A `TINYINT(1) UNSIGNED` over 127 is no
   longer negative.
+- `kurama db` on MySQL answers `EXPLAIN`, `SHOW CREATE TABLE`, `SHOW PROCESSLIST`, `SHOW
+  GRANTS` and `CHECKSUM TABLE`. They were refused as statements that return no rows, and
+  `--execute` dropped their answer.
 
 ### Security
 

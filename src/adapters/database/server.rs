@@ -8,15 +8,17 @@ pub use super::server_access::{ServerAccess, ServerPassword};
 use super::server_parameters::{check_count, explain_refusal};
 use super::{mysql_decode, postgres_decode};
 use crate::adapters::config::DbEngine;
+use crate::domain::functions::db_change::first_word;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
     DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
 };
-use futures_util::TryStreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use sqlx::mysql::MySqlConnection;
 use sqlx::postgres::{PgConnection, PgTypeInfo};
 use sqlx::{
-    AssertSqlSafe, Column, Connection, Database, Either, Executor, SqlSafeStr, Statement, TypeInfo,
+    AssertSqlSafe, Column, Connection, Database, Either, Executor, Row, SqlSafeStr, Statement,
+    TypeInfo,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -239,11 +241,21 @@ impl ServerSession {
         let columns = self
             .prepare(&sql, params.len(), StatementEnd::NeverRan)
             .await?;
-        if columns.is_empty() {
+        if columns.is_empty() && !self.names_columns_late(&sql) {
             return Err(InvalidDb::NoColumns.into());
         }
         let (result, _) = self.fetch(sql, params, columns, limits, false).await?;
         Ok(result)
+    }
+
+    /// Whether the server names the columns of this statement only with its
+    /// first row. What it is told by is a list: nothing refuses a `KILL` or a
+    /// `SET GLOBAL` in a read-only transaction, so neither runs to be looked at.
+    fn names_columns_late(&self, sql: &str) -> bool {
+        const MYSQL: [&str; 5] = ["CHECKSUM", "DESC", "DESCRIBE", "EXPLAIN", "SHOW"];
+        self.access.database.engine == DbEngine::Mysql
+            && first_word(sql)
+                .is_some_and(|word| MYSQL.iter().any(|late| word.eq_ignore_ascii_case(late)))
     }
 
     /// The rows of a prepared statement, up to the bounds, and with
@@ -252,12 +264,12 @@ impl ServerSession {
         &mut self,
         sql: String,
         params: &[Option<String>],
-        columns: Vec<ColumnInfo>,
+        mut columns: Vec<ColumnInfo>,
         limits: &DbLimits,
         count_every_row: bool,
     ) -> Result<(DbResult, u64), DbError> {
         let engine = self.access.database.engine;
-        on_either_engine!(&mut self.wire, |connection, Db, cell, _type_name| {
+        on_either_engine!(&mut self.wire, |connection, Db, cell, type_name| {
             let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
             for param in params {
                 query = query.bind(param.clone());
@@ -265,6 +277,12 @@ impl ServerSession {
             let stream = query
                 .fetch(&mut **connection)
                 .map_err(move |error| driver_error(engine, error));
+            let mut stream = std::pin::pin!(stream.peekable());
+            if columns.is_empty()
+                && let Some(Ok(row)) = stream.as_mut().peek().await
+            {
+                columns = named_columns(row.columns(), type_name);
+            }
             rows::read(stream, columns, limits, cell, count_every_row).await
         })
     }
@@ -443,7 +461,7 @@ impl ServerSession {
             .map_err(|error| error.in_statement(index))?;
         // A write that returns nothing is the ordinary case, so no column is
         // not a refusal here.
-        let returns_rows = !columns.is_empty();
+        let returns_rows = !columns.is_empty() || self.names_columns_late(&statement.sql);
         let sql = statement.sql.clone();
         let (result, rows_affected) = if returns_rows {
             let (result, returned) = self

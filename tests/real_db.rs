@@ -419,6 +419,55 @@ async fn db_real_mysql_prints_a_date_and_a_time_whole() {
     assert!(nothing.iter().all(|(_, value)| value.is_none()));
 }
 
+/// MySQL names the columns of these when it runs them, not when it prepares
+/// them. What returns no rows is refused before it runs.
+#[tokio::test]
+async fn db_real_mysql_answers_what_it_names_the_columns_of_late() {
+    if !enabled("db_real_mysql_answers_what_it_names_the_columns_of_late") {
+        return;
+    }
+    for (sql, column) in [
+        ("EXPLAIN SELECT * FROM orders", "select_type"),
+        ("EXPLAIN FORMAT=JSON SELECT * FROM orders", "EXPLAIN"),
+        ("explain analyze select * from orders", "EXPLAIN"),
+        ("SHOW CREATE TABLE orders", "Create Table"),
+        ("-- a note\nSHOW PROCESSLIST", "Command"),
+        ("SHOW GRANTS", "Grants for kurama@%"),
+        ("CHECKSUM TABLE orders", "Checksum"),
+    ] {
+        let mut session = connect(Server::MySql).await;
+        let answer = session.query(sql, &[], &DbLimits::default()).await;
+        let answer = answer.unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let named = |result: &DbResult| result.columns.iter().any(|named| named.name == column);
+        assert!(named(&answer) && answer.row_count > 0, "{sql}");
+        session.close().await;
+
+        let mut session = connect(Server::MySql).await;
+        let statement = DbStatement {
+            sql: sql.to_owned(),
+            params: vec![],
+        };
+        let limits = DbLimits::default();
+        let done = session.execute(&[statement], &limits, true, None).await;
+        let done = done.unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let answer = done[0].result.as_ref();
+        assert!(answer.is_some_and(named), "{sql}: no answer of the change");
+        session.close().await;
+    }
+    let mut session = connect(Server::MySql).await;
+    for sql in ["KILL QUERY 99999", "SET @a = 1", "FLUSH TABLES", "DO 1"] {
+        let answer = session.query(sql, &[], &DbLimits::default()).await;
+        let error = failure(answer, sql);
+        let refused = matches!(error, DbError::Invalid(InvalidDb::NoColumns));
+        assert!(refused, "{sql}: {error}");
+    }
+    // ANALYZE runs the statement it explains.
+    let change = "EXPLAIN ANALYZE DELETE o FROM orders o JOIN customers c ON c.id = o.id";
+    let answer = session.query(change, &[], &DbLimits::default()).await;
+    assert!(failure(answer, change).to_string().contains("25006"));
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_real_postgres_keeps_the_values_no_decimal_type_holds() {
     if !enabled("db_real_postgres_keeps_the_values_no_decimal_type_holds") {
