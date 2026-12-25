@@ -545,6 +545,9 @@ Before you upgrade:
 
 ### Fixed
 
+- `kurama api <API> <OP> -P` takes a value of any type the parameter allows. It was
+  held to the first alternative: `workflow_id` in GitHub's description, an integer or
+  a string, refused `ci.yml` with "is not an integer".
 - `kurama agent | head`, and any other command whose reader closes the pipe, ends with
   the exit code of the command. It ended with 101 and a panic. `kurama api --pages`
   fetches no further page then.

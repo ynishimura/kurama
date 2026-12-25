@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info: {title: Parameters, version: "1"}
+paths:
+  /workflows/{workflow_id}/runs:
+    get:
+      operationId: runs/list
+      parameters:
+        - name: workflow_id
+          in: path
+          required: true
+          schema: {oneOf: [{type: integer}, {type: string}]}

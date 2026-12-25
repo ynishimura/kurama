@@ -109,6 +109,10 @@ keep only the first branch. `--jq` applies to
 either JSON document. `--refresh-spec` fetches the description again
 (alone, or with `--ops` / `--describe` / `--schema` / a TARGET).
 
+A `-P` value is checked against the type and the enum of its parameter, but not
+where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
+`-P workflow_id=ci.yml` is sent though the first alternative is an integer.
+
 `--schema [OP]` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It
 loads the description the way `--ops` does and calls no operation of the

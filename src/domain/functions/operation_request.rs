@@ -3,7 +3,9 @@
 
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
-use crate::domain::types::api_spec::{Operation, ParameterLocation, Schema, scalar_text};
+use crate::domain::types::api_spec::{
+    Operation, ParameterLocation, Schema, SchemaLimitation, scalar_text,
+};
 use crate::domain::types::http::HttpRequest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,8 +173,21 @@ pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
 }
 
 /// Whether `value` (as typed on the command line) fits the parameter's
-/// type and enum.
+/// type and enum, as far as the reduced schema knows them.
 pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
+    let is_one_of_several = schema
+        .limitations
+        .iter()
+        .any(|limitation| match limitation {
+            SchemaLimitation::FirstAlternativeOnly { .. } => true,
+            SchemaLimitation::OtherTypes { types } => {
+                schema.enum_values.is_empty() && types.iter().any(|name| name != "null")
+            }
+            SchemaLimitation::Cycle { .. } | SchemaLimitation::DepthBound => false,
+        });
+    if is_one_of_several {
+        return Ok(());
+    }
     if !schema.enum_values.is_empty() {
         let allowed: Vec<String> = schema.enum_values.iter().map(scalar_text).collect();
         if !allowed.iter().any(|candidate| candidate == value) {
@@ -436,6 +451,56 @@ mod tests {
         assert!(validate_value(&schema("number"), "1.5").is_ok());
         assert!(validate_value(&schema("number"), "x").is_err());
         assert!(validate_value(&schema(""), "anything").is_ok());
+    }
+
+    /// `workflow_id` of GitHub's description: the reduced schema is one of the
+    /// alternatives, which says nothing of a value of the other.
+    #[test]
+    fn a_value_of_another_alternative_is_not_refused() {
+        let reduced = |schema: serde_json::Value| {
+            let document = json!({"openapi": "3.1.0", "paths": {"/x": {"get": {
+                "parameters": [{"name": "p", "in": "query", "schema": schema}]
+            }}}});
+            let spec = crate::domain::functions::openapi::normalize_spec(&document).unwrap();
+            spec.operations[0].parameters[0].schema.clone()
+        };
+        for (schema, value) in [
+            (
+                json!({"oneOf": [{"type": "integer"}, {"type": "string"}]}),
+                "ci.yml",
+            ),
+            (
+                json!({"anyOf": [{"enum": ["a", "b"]}, {"type": "string"}]}),
+                "c",
+            ),
+            (json!({"type": ["integer", "string"]}), "ci.yml"),
+        ] {
+            assert_eq!(
+                validate_value(&reduced(schema.clone()), value),
+                Ok(()),
+                "{schema}"
+            );
+        }
+        for (schema, message) in [
+            (
+                json!({"type": ["integer", "null"]}),
+                "\"ci.yml\" is not an integer",
+            ),
+            (
+                json!({"oneOf": [{"type": "integer"}]}),
+                "\"ci.yml\" is not an integer",
+            ),
+            (
+                json!({"type": ["integer", "string"], "enum": [1, "a"]}),
+                "\"ci.yml\" is not one of 1, a",
+            ),
+        ] {
+            assert_eq!(
+                validate_value(&reduced(schema.clone()), "ci.yml"),
+                Err(message.to_string()),
+                "{schema}"
+            );
+        }
     }
 
     #[test]
