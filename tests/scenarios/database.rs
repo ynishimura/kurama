@@ -4,7 +4,7 @@
 //! fixture. `tests/scenarios/main.rs` holds the naming rule and what each
 //! scenario writes.
 
-use crate::support::stand_in_postgres::{CANCEL, Cancel, StandIn};
+use crate::support::stand_in_postgres::{Answer, CANCEL, StandIn};
 use crate::support::tls_database::{LOGIN_REFUSED, Protocol, TlsDatabase};
 use crate::support::tui::{self, Key};
 use crate::support::{JsonExpect, OnePassword, Sandbox, Scenario, run};
@@ -306,10 +306,10 @@ fn db_sigint_ends_the_wait_for_1password() {
 fn db_a_silent_server_ends_with_an_unknown_outcome() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let start = |stop_at, cancel| runtime.block_on(StandIn::start(stop_at, cancel));
-    let statement = start("run DELETE", Cancel::Unanswered);
-    let commit = start("run COMMIT", Cancel::Unanswered);
-    let patient = start("run COMMIT", Cancel::Unanswered);
-    let read = start("run SELECT slow", Cancel::Ignored);
+    let statement = start("run DELETE", Answer::Unanswered);
+    let commit = start("run COMMIT", Answer::Unanswered);
+    let patient = start("run COMMIT", Answer::Unanswered);
+    let read = start("run SELECT slow", Answer::Ignored);
     let section = |name: &str, server: &StandIn, patience: u64| {
         format!(
             "[db.{name}]\nengine = \"postgresql\"\nhost = \"127.0.0.1\"\nport = {}\n\
@@ -397,7 +397,7 @@ fn db_a_silent_server_ends_with_an_unknown_outcome() {
 #[test]
 fn db_a_read_of_a_server_names_the_transaction_it_ran_in() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let server = runtime.block_on(StandIn::start("nothing", Cancel::Late));
+    let server = runtime.block_on(StandIn::start("nothing", Answer::Late));
     let config = format!(
         "[db.app]\nengine = \"postgresql\"\nhost = \"127.0.0.1\"\nport = {}\n\
          database = \"app\"\nusername = \"reader\"\n\
