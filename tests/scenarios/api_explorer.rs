@@ -2,6 +2,8 @@
 //! `tests/scenarios/main.rs` holds the naming rule and what each
 //! scenario writes.
 
+use std::time::Duration;
+
 use crate::support::tui::{self, Key};
 use crate::support::{
     ApiFake, COMPLETION_CONFIG, FAKE_EDITOR, OP_ACCESS_KEY, RESULT_ACCESS_KEY, STORED_ACCESS_TOKEN,
@@ -1329,6 +1331,38 @@ fn tui_explorer_header_shows_the_token_time_left() {
     v.expect_exit_code(0).expect_token_grants(&[]);
     let calls = v.observed.last().api_calls.len();
     v.check("no API call", calls == 0, format!("{calls} calls"));
+    v.finish();
+}
+
+/// Only the time of a token and of a request moves on its own.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_explorer_an_answer_at_rest_draws_nothing() {
+    let mut t = tui::launch_command(
+        Scenario::tui("tui_explorer_an_answer_at_rest_draws_nothing")
+            .for_feature("api-explorer")
+            .with_config(PETSTORE_FILE_CONFIG)
+            .api(ApiFake::Ok),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("Operations (5)")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK");
+    let before = t.frames_drawn();
+    // Four ticks.
+    std::thread::sleep(Duration::from_secs(1));
+    let frames = t.frames_drawn() - before;
+    t.check(
+        "no frame while nothing happens",
+        frames == 0,
+        format!("{frames} frames"),
+    )
+    .key(Key::Down)
+    .expect_no_text("┃ {");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_api_calls(1, None);
     v.finish();
 }
 

@@ -8,9 +8,11 @@ use serde_json::{Value, json};
 use super::chart_fixtures;
 use super::effects::DbAsk;
 use super::grid_view::GridView;
+use super::messages::{Answer, DbMessage, Failure};
 use super::model::{
     CellDetail, DbModal, DbModel, DbSummary, Focus, Grid, Reads, Running, Tab, TableEntry,
 };
+use super::update::update;
 use super::view::{READ_ONLY_BADGE, app_title, hints, render};
 use crate::domain::types::CellValue;
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
@@ -153,8 +155,27 @@ pub mod fixtures {
         })
     }
 
+    /// `Esc` stopped the first listing.
+    pub fn unlisted() -> DbModel {
+        let mut model = loading();
+        let stopped = Answer {
+            ask: DbAsk::Tables { after: None },
+            outcome: Err(Failure {
+                message:
+                    "DB_FAILED: the statement was interrupted and the database confirmed it stopped"
+                        .into(),
+                stopped: true,
+                sql_fault: None,
+            }),
+            elapsed_ms: 900,
+        };
+        update(&mut model, DbMessage::Answered(stopped));
+        model
+    }
+
     pub fn loaded() -> DbModel {
         let mut model = loading();
+        model.running = None;
         model.summary = DbSummary {
             reads: Reads::Database,
             name: "cmp-dev".into(),
@@ -376,6 +397,16 @@ pub mod fixtures {
         model
     }
 
+    /// A value longer than the box at every size.
+    pub fn long_cell() -> DbModel {
+        let mut model = cell_detail();
+        if let Some(DbModal::Cell(cell)) = &mut model.modal {
+            let words: Vec<String> = (1..=600).map(|n| format!("word{n}")).collect();
+            cell.value = Some(words.join(" "));
+        }
+        model
+    }
+
     pub fn binary_cell() -> DbModel {
         let mut model = preview();
         model.modal = Some(DbModal::Cell(CellDetail {
@@ -439,6 +470,7 @@ pub mod fixtures {
             access: Some("as dev".into()),
             command: vec!["kurama".into(), "data".into(), "lake".into()],
         });
+        model.running = None;
         model.tables = vec![table("", "orders", "parquet"), table("", "events", "jsonl")];
         model.tables_loaded = true;
         model.apply_search();
@@ -473,6 +505,7 @@ pub mod fixtures {
     pub fn all() -> Vec<(&'static str, DbModel)> {
         vec![
             ("loading", loading()),
+            ("unlisted", unlisted()),
             ("loaded", loaded()),
             ("columns", columns()),
             ("preview", preview()),
@@ -482,6 +515,7 @@ pub mod fixtures {
             ("stopped", stopped()),
             ("no_rows", no_rows()),
             ("cell", cell_detail()),
+            ("long_cell", long_cell()),
             ("binary_cell", binary_cell()),
             ("error", error()),
             ("help", help()),

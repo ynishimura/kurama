@@ -1,12 +1,13 @@
 //! Tests for the explorer state transitions and their effects.
 
 use super::*;
-use crate::domain::types::ApiHeaders;
 use crate::domain::types::base_url::BaseUrl;
+use crate::domain::types::{ApiHeaders, TimeDelta, Timestamp};
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::explorer::model::ApiSummary;
 use crate::shell::tui::explorer::model::status_text;
-use crate::shell::tui::explorer::testing::fixtures::{api, file_without_a_server, spec};
+use crate::shell::tui::explorer::testing::fixtures::{self, api, file_without_a_server, spec};
+use crate::shell::tui::explorer::testing::{render_buffer, update};
 use crossterm::event::{KeyEventKind, KeyEventState};
 
 fn key(code: KeyCode) -> ExplorerMessage {
@@ -39,6 +40,12 @@ fn type_text(mut model: ExplorerModel, text: &str) -> ExplorerModel {
         model = press(model, KeyCode::Char(c)).0;
     }
     model
+}
+
+/// Every line of the result pane, on screen or not.
+fn shown_lines(result: &ResultModel) -> Vec<String> {
+    let (head, lines) = result_lines(result);
+    [&head, lines].concat()
 }
 
 fn selected_id(model: &ExplorerModel) -> &str {
@@ -281,7 +288,7 @@ fn the_form_takes_values_validates_and_sends_the_request() {
         [(0, "p 1".to_string()), (1, "t1".to_string())]
     );
     assert_eq!(
-        result.body,
+        result.body.join("\n"),
         "{\n  \"path\": \"/v1/pets/p%201\",\n  \"login\": \"octocat\"\n}"
     );
     assert_eq!(
@@ -366,14 +373,14 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    assert_eq!(result.scroll, result_lines(result).len() - 1);
+    assert_eq!(result.scroll, shown_lines(result).len() - 1);
     let (model, _) = press(model, KeyCode::Char('h'));
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
     assert!(result.show_headers && result.scroll == 0);
-    assert_eq!(result_lines(result)[0], "x-a: 1");
-    assert_eq!(result_lines(result)[1], "");
+    assert_eq!(shown_lines(result)[0], "x-a: 1");
+    assert_eq!(shown_lines(result)[1], "");
 
     let (model, _) = press(model, KeyCode::Char('j'));
     assert!(
@@ -392,7 +399,7 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
         panic!()
     };
     assert_eq!(result.jq.as_deref(), Some(".[0]"));
-    assert_eq!(result_lines(result)[2], "line1");
+    assert_eq!(shown_lines(result)[2], "line1");
     let (failed, _) = update(
         running,
         ExplorerMessage::JqApplied(Err("unexpected token".into())),
@@ -400,7 +407,7 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
     let Screen::Result(result) = &failed.screen else {
         panic!()
     };
-    assert_eq!(result_lines(result)[2], "jq: unexpected token");
+    assert_eq!(shown_lines(result)[2], "jq: unexpected token");
     let (_, effects) = press(model.clone(), KeyCode::Char('c'));
     assert_eq!(
         effects,
@@ -580,7 +587,7 @@ fn an_applied_filter_shows_it_runs_until_its_lines_arrive() {
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    assert_eq!(result_lines(result), ["jq: running .tags[]…"]);
+    assert_eq!(shown_lines(result), ["jq: running .tags[]…"]);
     // Keys still act meanwhile.
     let (model, _) = press(model, KeyCode::Char('h'));
     let (model, _) = update(model, ExplorerMessage::JqApplied(Ok(vec!["dog".into()])));
@@ -603,6 +610,24 @@ fn lines_of_a_filter_that_was_cleared_meanwhile_are_dropped() {
     };
     assert_eq!(result.jq, None);
     assert_eq!(result.jq_output, None);
+}
+
+/// A tick is drawn where it moves something: a frame costs, and what is at
+/// rest writes nothing.
+#[test]
+fn a_state_whose_frame_a_tick_changes_says_that_it_shows_the_time() {
+    let mut moving = 0;
+    for (state, model) in fixtures::all() {
+        let before = render_buffer(&model, 120, 40);
+        let later = model.now + TimeDelta::seconds(61);
+        let (model, _) = update(model, ExplorerMessage::Tick(later));
+        if render_buffer(&model, 120, 40) != before {
+            moving += 1;
+            assert!(model.shows_time(), "{state}");
+        }
+    }
+    assert!(moving > 1, "a token and a request");
+    assert!(!fixtures::result().shows_time());
 }
 
 /// A form's values stay under a box that `q` closes.
@@ -791,7 +816,6 @@ fn no_key_acts_on_a_description_that_loads() {
 
 #[test]
 fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth() {
-    use crate::domain::types::{TimeDelta, Timestamp};
     let (model, effects) = update(
         crate::shell::tui::explorer::testing::fixtures::loading(),
         ExplorerMessage::SpecLoaded(Ok(spec())),

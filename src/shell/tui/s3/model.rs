@@ -100,6 +100,13 @@ impl Listing {
             end: None,
         }
     }
+
+    /// Its first rows never came. A search says itself how it starts again.
+    pub fn is_unlisted(&self) -> bool {
+        matches!(self.view, View::Buckets | View::Level)
+            && matches!(self.end, Some(End::Stopped | End::Failed))
+            && self.rows.is_empty()
+    }
 }
 
 /// A dialog that takes text: nothing is read until Enter confirms it.

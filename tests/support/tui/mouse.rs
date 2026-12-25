@@ -21,18 +21,25 @@ impl Tui {
     /// Use the mouse over the first `text` on the screen and wait for the
     /// screen to react.
     pub fn mouse(&mut self, mouse: Mouse, text: &str) -> &mut Self {
-        let Some((row, column)) = self.find_text(text) else {
+        let Some(report) = self.mouse_report(mouse, text) else {
             return self.expect_text(text);
         };
         if self.reports_the_mouse() {
-            let at = format!("{};{};{}", mouse as u8, column + 1, row + 1);
-            let release = match mouse {
-                Mouse::Click => format!("\x1b[<{at}m"),
-                Mouse::WheelUp | Mouse::WheelDown => String::new(),
-            };
-            self.write_keys(format!("\x1b[<{at}M{release}").as_bytes());
+            self.write_keys(report.as_bytes());
         }
         self
+    }
+
+    /// What a terminal reports of the mouse over the first `text` on the
+    /// screen.
+    pub fn mouse_report(&self, mouse: Mouse, text: &str) -> Option<String> {
+        let (row, column) = self.find_text(text)?;
+        let at = format!("{};{};{}", mouse as u8, column + 1, row + 1);
+        let release = match mouse {
+            Mouse::Click => format!("\x1b[<{at}m"),
+            Mouse::WheelUp | Mouse::WheelDown => String::new(),
+        };
+        Some(format!("\x1b[<{at}M{release}"))
     }
 
     /// Clicks and the wheel go to the program instead of selecting text.

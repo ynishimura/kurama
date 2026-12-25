@@ -1,8 +1,8 @@
 //! The explorer's event loop and effects: load the description, send the
 //! request through `ApiRuntime`, run `$EDITOR`, the clipboard, the browser
-//! and jq. Draws once after every message and once more after its
-//! effects, never while idle. The description, a request and an applied jq
-//! filter are waited for beside the loop, so keys still act meanwhile.
+//! and jq. Draws once after every message, and a tick only while a time is on
+//! screen. The description, a request and an applied jq filter are waited for
+//! beside the loop, so keys still act meanwhile.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -122,8 +122,8 @@ impl ExplorerRuntime {
         self.model.start = start;
     }
 
-    /// Apply a message, draw, run its effects (and the messages they
-    /// produce), draw again.
+    /// Apply a message, draw, run its effects and go on with the messages they
+    /// answer with.
     pub async fn handle(
         &mut self,
         message: ExplorerMessage,
@@ -132,18 +132,16 @@ impl ExplorerRuntime {
     ) -> Result<(), CoreError> {
         let mut queue = VecDeque::from([message]);
         while let Some(message) = queue.pop_front() {
-            let (model, effects) = update(self.model.clone(), message);
-            self.model = model;
+            let effects = update(&mut self.model, message);
             // Show the new state before its effects run, so the Sending
             // modal is on screen while the API answers.
-            terminal.draw(|frame| super::view::render(frame, &self.model))?;
+            self.draw(terminal)?;
             for effect in effects {
                 if let Some(next) = self.execute(effect, terminal, events).await? {
                     queue.push_back(next);
                 }
             }
         }
-        terminal.draw(|frame| super::view::render(frame, &self.model))?;
         Ok(())
     }
 
@@ -365,7 +363,14 @@ impl TuiApplication for ExplorerRuntime {
                 self.request = None;
                 answer
             }
-            Event::Tick | Event::Answered => ExplorerMessage::Tick(crate::adapters::clock::now()),
+            Event::Tick | Event::Answered => {
+                let tick = ExplorerMessage::Tick(crate::adapters::clock::now());
+                update(&mut self.model, tick);
+                return match self.model.shows_time() {
+                    true => self.draw(terminal),
+                    false => Ok(()),
+                };
+            }
         };
         self.handle(message, terminal, events).await
     }

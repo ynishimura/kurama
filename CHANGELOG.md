@@ -823,6 +823,23 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- A key that is held no longer goes on after it is released: a screen that is slow to
+  draw, such as a long audit log or a large answer, is drawn when no further key waits
+  or a tenth of a second has passed.
+- The API explorer no longer copies the whole answer for every key, and an answer at
+  rest is not drawn again four times a second.
+- The database and data explorers list the tables again with Enter when the first
+  listing was stopped or failed. The pane said `Listing the tables…` until the end.
+- The S3 explorer lists the buckets or a prefix again with Enter, too, when `Esc`
+  stopped the list before it arrived or S3 refused it. It said that no bucket was
+  listed, and no key asked again.
+- The box of a cell says `cut; y copies all of it` where the value goes on, and `y`
+  copies it there. A value of 65,535 lines was an empty box.
+- Adding a provider waits for a console that is opening, as every other step does.
+- A `q` in a text pasted as the MFA code no longer ends kurama. Esc leaves the
+  question.
+- A search in the S3 explorer that ended at its limit without a match says that more
+  may exist, where it said that no key contains the text.
 - A stored OAuth token stays when the server does not refresh it for a reason that says
   nothing against its refresh token, such as `temporarily_unavailable` or a client
   secret that is wrong. The run asked for a login (`OAUTH_LOGIN_REQUIRED`, exit 3) and,

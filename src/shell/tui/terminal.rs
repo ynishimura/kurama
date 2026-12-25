@@ -19,9 +19,10 @@ use crossterm::{
     },
 };
 use ratatui::prelude::*;
-use std::io::{self, IsTerminal, Stdout, Write};
+use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant};
 
 // Whether a run is interactive is decided here and nowhere else
 // (`tests/architecture/`): a stream that is a terminal counts only when the
@@ -153,17 +154,24 @@ fn choose_palette(output: &mut impl Write) -> Palette {
     *PALETTE.get_or_init(|| ask_ground(output).map_or(Palette::Dark, Palette::for_ground))
 }
 
+/// Keys that come faster than they are applied are still seen to do something.
+const FRAME_IS_DUE: Duration = Duration::from_millis(100);
+
 /// Terminal wrapper for the TUI
 pub struct Terminal {
-    terminal: ratatui::Terminal<CrosstermBackend<Stdout>>,
+    terminal: ratatui::Terminal<CrosstermBackend<Box<dyn Write + Send>>>,
     palette: Palette,
     /// `[tui] mouse`: clicks and the wheel come here instead of selecting
     /// text.
     mouse: bool,
     /// What a click on the last frame selects.
     clicks: ClickMap,
-    /// In the middle of a paste, whose characters are not worth one each.
+    drawn_at: Instant,
+    /// What comes next changes the frame at once: it is not worth its time
+    /// while the one on screen is younger than `FRAME_IS_DUE`.
     pub skips_frames: bool,
+    /// A frame was skipped, and none was drawn since.
+    pub owes_a_frame: bool,
 }
 
 impl Terminal {
@@ -185,7 +193,7 @@ impl Terminal {
         let palette = choose_palette(&mut stdout);
 
         injected_failure("terminal")?;
-        let backend = CrosstermBackend::new(stdout);
+        let backend = CrosstermBackend::new(Box::new(stdout) as Box<dyn Write + Send>);
         let terminal = ratatui::Terminal::new(backend)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))?;
         std::mem::forget(partial);
@@ -195,11 +203,31 @@ impl Terminal {
             palette,
             mouse,
             clicks: ClickMap::default(),
+            drawn_at: Instant::now(),
             skips_frames: false,
+            owes_a_frame: false,
         };
         terminal.capture_mouse()?;
         injected_failure("mouse")?;
         Ok(terminal)
+    }
+
+    /// One whose frames go nowhere, for a test of what is drawn when.
+    #[cfg(test)]
+    pub fn without_a_screen() -> Self {
+        let nowhere = CrosstermBackend::new(Box::new(io::sink()) as Box<dyn Write + Send>);
+        let options = ratatui::TerminalOptions {
+            viewport: ratatui::Viewport::Fixed(Rect::new(0, 0, 20, 5)),
+        };
+        Self {
+            terminal: ratatui::Terminal::with_options(nowhere, options).unwrap(),
+            palette: Palette::Monochrome,
+            mouse: false,
+            clicks: ClickMap::default(),
+            drawn_at: Instant::now(),
+            skips_frames: false,
+            owes_a_frame: false,
+        }
     }
 
     fn capture_mouse(&mut self) -> Result<(), CoreError> {
@@ -222,7 +250,8 @@ impl Terminal {
     where
         F: FnOnce(&mut Frame) -> ClickMap,
     {
-        if self.skips_frames {
+        self.owes_a_frame = self.skips_frames && self.drawn_at.elapsed() < FRAME_IS_DUE;
+        if self.owes_a_frame {
             return Ok(());
         }
         let palette = self.palette;
@@ -235,6 +264,7 @@ impl Terminal {
             Ok(())
         });
         let shown = execute!(self.terminal.backend_mut(), EndSynchronizedUpdate);
+        self.drawn_at = Instant::now();
         drawn
             .and(shown)
             .map_err(|e| CoreError::Other(format!("Terminal I/O error: {}", e)))

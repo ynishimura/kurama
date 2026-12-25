@@ -1902,9 +1902,9 @@ explorer:
   the ones already fetched.
 - The right pane shows the columns (`Enter`), the first rows (`p`), or the
   result of one statement you type after `s` (or edit in `$EDITOR` with `e`).
-- Results scroll cell by cell. `Enter` shows a whole cell, and `y` / `Y`
-  copies a cell or a row. `/` finds a column by a part of its name, and `n`
-  goes to the next one.
+- Results scroll cell by cell. `Enter` shows a cell in a box, whose last line
+  says when the value goes on, and `y` / `Y` copies a whole cell or a row. `/`
+  finds a column by a part of its name, and `n` goes to the next one.
 - `v` draws the rows on screen as a chart: a number over a date is a line, a
   number per name is bars, and a text that repeats is counted per value. The
   selected column decides, and `←→` moves to the next one that has a chart; a

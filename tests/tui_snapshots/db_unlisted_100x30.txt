@@ -1,0 +1,30 @@
+ 鞍馬 kurama db  app  sqlite 3.46.0  /srv/app.sqlite3                                    READ ONLY
+┏ Tables (0) ━━━━━━━━━━━━━━━━━━┓┏ [Columns]  Preview  SQL  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ The tables were not listed.  ┃┃ Enter on a table shows its columns.                              ┃
+┃ Enter lists them.            ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃ DB_FAILED: the statement was interrupted and the database confi… ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter list tables  s SQL  q quit  ? help

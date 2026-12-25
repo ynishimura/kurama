@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, oneshot};
 use super::effects::{DbAsk, DbEffect};
 use super::messages::{Answer, Answered, DbMessage, Failure};
 use super::model::DbModel;
-use super::update::{start, update};
+use super::update::update;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::database::{DbSession, DbTarget, Page};
@@ -162,8 +162,9 @@ impl TuiApplication for DbRuntime {
         terminal: &mut Terminal,
         _events: &mut EventHandler,
     ) -> Result<(), CoreError> {
-        for effect in start(&mut self.model) {
-            self.execute(effect, terminal)?;
+        if let Some(first) = &self.model.running {
+            let ask = first.ask.clone();
+            self.execute(DbEffect::Ask(ask), terminal)?;
         }
         Ok(())
     }

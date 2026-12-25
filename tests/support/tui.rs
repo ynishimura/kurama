@@ -462,6 +462,25 @@ impl Tui {
         self.raw_output.lock().unwrap().clone()
     }
 
+    /// Wait for what no screen shows, such as a question to the terminal.
+    pub fn wait_for_output(&mut self, text: &str) -> &mut Self {
+        let limit = deadline_of(WAIT_TIMEOUT);
+        let written = || String::from_utf8_lossy(&self.raw_output()).contains(text);
+        if !poll_until(limit, written) {
+            self.fail(&format!("{text:?} is not written within {limit:?}"));
+        }
+        self
+    }
+
+    /// How many frames the program has drawn so far: each is one synchronized
+    /// update.
+    pub fn frames_drawn(&self) -> usize {
+        const FRAME: &[u8] = b"\x1b[?2026h";
+        let output = self.raw_output();
+        let starts = output.windows(FRAME.len());
+        starts.filter(|bytes| *bytes == FRAME).count()
+    }
+
     /// The screen with its styles, for change detection: a key that only
     /// changes a color (a badge toggle) is a visible reaction too.
     fn screen_state(&self) -> String {

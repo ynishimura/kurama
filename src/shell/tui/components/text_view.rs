@@ -12,10 +12,12 @@ use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::layout::first_shown;
 use crate::shell::tui::theme;
 
-pub struct TextView<'a, S: AsRef<str>> {
+pub struct TextView<'a> {
     pub title: &'a str,
     pub title_style: Style,
-    pub lines: &'a [S],
+    /// A few lines over `lines`, which scroll with them.
+    pub head: &'a [String],
+    pub lines: &'a [String],
     /// First visible line; the model clamps it to the last line, the view
     /// only keeps it inside the text, or by the selected line.
     pub scroll: usize,
@@ -23,24 +25,24 @@ pub struct TextView<'a, S: AsRef<str>> {
     pub selected: Option<usize>,
 }
 
-impl<S: AsRef<str>> TextView<'_, S> {
+impl TextView<'_> {
     /// Draw the text; says where its lines are.
     pub fn render(self, frame: &mut Frame, area: Rect) -> ListRows {
         let height = panel_styled(self.title, self.title_style)
             .inner(area)
             .height as usize;
+        let count = self.head.len() + self.lines.len();
         let scroll = match self.selected {
-            Some(selected) => first_shown(self.scroll, selected, self.lines.len(), height),
+            Some(selected) => first_shown(self.scroll, selected, count, height),
             None => self.scroll,
         }
-        .min(self.lines.len().saturating_sub(1));
-        let title = if self.lines.len() > height {
+        .min(count.saturating_sub(1));
+        let title = if count > height {
             format!(
-                "{}  {}-{}/{}",
+                "{}  {}-{}/{count}",
                 self.title,
                 scroll + 1,
-                (scroll + height).min(self.lines.len()),
-                self.lines.len()
+                (scroll + height).min(count),
             )
         } else {
             self.title.to_string()
@@ -48,14 +50,13 @@ impl<S: AsRef<str>> TextView<'_, S> {
         let block = panel_styled(&title, self.title_style);
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        let visible: Vec<Line> = self
-            .lines
-            .iter()
+        let lines = self.head.iter().chain(self.lines);
+        let visible: Vec<Line> = lines
             .skip(scroll)
             .take(inner.height as usize)
             .enumerate()
             .map(|(index, line)| {
-                let text = fit(line.as_ref(), inner.width as usize);
+                let text = fit(line, inner.width as usize);
                 if self.selected == Some(scroll + index) {
                     Line::styled(text, theme::selection())
                 } else {
@@ -66,7 +67,7 @@ impl<S: AsRef<str>> TextView<'_, S> {
         frame.render_widget(Paragraph::new(visible), inner);
         ListRows {
             area: inner,
-            rows: scroll..self.lines.len(),
+            rows: scroll..count,
         }
     }
 }
@@ -83,7 +84,8 @@ mod tests {
             TextView {
                 title: "Result",
                 title_style: Style::default(),
-                lines: &lines,
+                head: &lines[..8],
+                lines: &lines[8..],
                 scroll: 7,
                 selected: None,
             }
@@ -96,6 +98,7 @@ mod tests {
             TextView {
                 title: "Result",
                 title_style: Style::default(),
+                head: &[],
                 lines: &lines,
                 scroll: 100,
                 selected: None,
@@ -109,6 +112,7 @@ mod tests {
             TextView {
                 title: "Result",
                 title_style: Style::default(),
+                head: &[],
                 lines: &lines[..2],
                 scroll: 0,
                 selected: None,
@@ -125,6 +129,7 @@ mod tests {
             TextView {
                 title: "Tree",
                 title_style: Style::default(),
+                head: &[],
                 lines: &lines,
                 scroll: 0,
                 selected: Some(6),

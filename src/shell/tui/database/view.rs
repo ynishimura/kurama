@@ -9,11 +9,12 @@
 use strum::VariantArray;
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
+use super::effects::DbAsk;
 use super::grid_render::render_grid;
 use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, KeyReader, Reads, Tab, result_status};
@@ -102,6 +103,12 @@ const SQL_HINTS: [(&str, &str); 5] = [
     ("Esc", "tables"),
     ("F1", "help"),
 ];
+const UNLISTED_HINTS: [(&str, &str); 4] = [
+    ("Enter", "list tables"),
+    ("s", "SQL"),
+    ("q", "quit"),
+    ("?", "help"),
+];
 // Nothing is selected: the keys that act on a table are left out.
 const NO_TABLE_HINTS: [(&str, &str); 4] =
     [("s", "SQL"), ("/", "filter"), ("q", "quit"), ("?", "help")];
@@ -127,6 +134,9 @@ const RUNNING_SQL_HINTS: [(&str, &str); 4] = [
     ("F1", "help"),
 ];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
+const CELL_HINTS: [(&str, &str); 2] = [("Esc", "close"), ("y", "copy")];
+/// The last line of a cell's box that has no room for all of its value.
+const CELL_CUT: &str = "cut; y copies all of it";
 
 /// Draw the model; says what a click on the frame selects.
 pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
@@ -145,7 +155,17 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
     if let Some(modal) = modal(model) {
-        modal.render(frame, frame.area());
+        match model.modal {
+            // The header, which says that it was copied, stays in sight, and so
+            // does the row of the keys.
+            Some(DbModal::Cell(_)) => {
+                let between = frame.area().inner(Margin::new(0, 2));
+                modal.render_text(frame, between, CELL_CUT);
+            }
+            _ => {
+                modal.render(frame, frame.area());
+            }
+        }
         return ClickMap::default();
     }
     clicks
@@ -154,7 +174,12 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
 /// Key hints for the current state, most important first.
 pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
     match model.key_reader() {
-        KeyReader::Modal => return &MODAL_HINTS,
+        KeyReader::Modal => {
+            return match model.modal {
+                Some(DbModal::Cell(_)) => &CELL_HINTS,
+                _ => &MODAL_HINTS,
+            };
+        }
         KeyReader::Filter => return &SEARCH_HINTS,
         KeyReader::Find => return &FIND_HINTS,
         KeyReader::Sql if model.running.is_some() => return &RUNNING_SQL_HINTS,
@@ -163,6 +188,7 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
         KeyReader::Pane => {}
     }
     match model.focus {
+        Focus::Tables if !model.tables_loaded => &UNLISTED_HINTS,
         Focus::Tables if model.selected_table().is_none() => &NO_TABLE_HINTS,
         Focus::Tables => &TABLES_HINTS,
         Focus::Detail => match model.grid() {
@@ -222,8 +248,12 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if !model.tables_loaded {
+        let message = match &model.running {
+            Some(running) if matches!(running.ask, DbAsk::Tables { .. }) => "Listing the tables…",
+            _ => "The tables were not listed. Enter lists them.",
+        };
         frame.render_widget(
-            Paragraph::new(Span::styled("Listing the tables…", theme::hint())),
+            Paragraph::new(Span::styled(message, theme::hint())).wrap(Wrap { trim: true }),
             inner,
         );
         return;
@@ -437,7 +467,7 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
         DbModal::Help => help(&[
             ("↑↓ or j/k", "move through the tables or the rows"),
             ("/", "filter the tables fetched so far"),
-            ("Enter", "columns of a table; a cell in full"),
+            ("Enter", "list the tables; columns of one; a cell"),
             ("p", "first rows of the table"),
             ("s", "type one statement; Enter or F5 runs it"),
             ("e or Ctrl-E", "edit the statement in $EDITOR"),
@@ -445,7 +475,7 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
             ("Tab", "the result side, then the next tab"),
             ("←→", "move through the columns of a result"),
             ("v", "chart the rows, then a summary, then back"),
-            ("y / Y", "copy the cell / the row as TSV"),
+            ("y / Y", "copy the cell (box too) / the row as TSV"),
             ("c", "copy the kurama command of what is shown"),
             ("Esc", "stop what runs; close a chart; the tables"),
             ("? or F1", "this help (F1 while typing SQL)"),

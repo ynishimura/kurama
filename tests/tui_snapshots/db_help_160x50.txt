@@ -16,7 +16,7 @@
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┃  ↑↓ or j/k    move through the tables or the rows        ┃                                                 ┃
 ┃                              ┃┃                 ┃  /            filter the tables fetched so far           ┃                                                 ┃
-┃                              ┃┃                 ┃  Enter        columns of a table; a cell in full         ┃                                                 ┃
+┃                              ┃┃                 ┃  Enter        list the tables; columns of one; a cell    ┃                                                 ┃
 ┃                              ┃┃                 ┃  p            first rows of the table                    ┃                                                 ┃
 ┃                              ┃┃                 ┃  s            type one statement; Enter or F5 runs it    ┃                                                 ┃
 ┃                              ┃┃                 ┃  e or Ctrl-E  edit the statement in $EDITOR              ┃                                                 ┃
@@ -24,7 +24,7 @@
 ┃                              ┃┃                 ┃  Tab          the result side, then the next tab         ┃                                                 ┃
 ┃                              ┃┃                 ┃  ←→           move through the columns of a result       ┃                                                 ┃
 ┃                              ┃┃                 ┃  v            chart the rows, then a summary, then back  ┃                                                 ┃
-┃                              ┃┃                 ┃  y / Y        copy the cell / the row as TSV             ┃                                                 ┃
+┃                              ┃┃                 ┃  y / Y        copy the cell (box too) / the row as TSV   ┃                                                 ┃
 ┃                              ┃┃                 ┃  c            copy the kurama command of what is shown   ┃                                                 ┃
 ┃                              ┃┃                 ┃  Esc          stop what runs; close a chart; the tables  ┃                                                 ┃
 ┃                              ┃┃                 ┃  ? or F1      this help (F1 while typing SQL)            ┃                                                 ┃

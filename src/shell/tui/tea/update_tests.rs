@@ -360,6 +360,8 @@ mod palette {
             "console dev",
             "s3 dev",
             "open app",
+            "connect aws",
+            "connect github",
         ] {
             let mut opening = with_files();
             opening.opening = fixtures::opening_console().opening;
