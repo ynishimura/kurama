@@ -95,9 +95,7 @@ pub fn read_value(message: &Value, exposed: &[String], access: &Access) -> Incom
             // A tool left out answers as one that does not exist, whatever
             // its arguments were.
             let run = if exposes(exposed, name) {
-                access
-                    .check(name, &arguments)
-                    .and_then(|()| tool_run(name, &arguments, access))
+                tool_run(name, &arguments, access)
             } else {
                 Err(format!("no tool {name}"))
             };
@@ -172,6 +170,7 @@ pub fn tools(exposed: &[String]) -> Value {
 /// request runs under the row and byte limits of `access`.
 pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRun, String> {
     check_arguments(name, arguments)?;
+    access.check(name, arguments)?;
     let text = |key: &str| -> Result<String, String> {
         match arguments.get(key) {
             Some(Value::String(value)) if !value.is_empty() => Ok(value.clone()),
@@ -204,7 +203,7 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
             text("api")?,
         ]),
         "call_api" => {
-            let target = with_query(text("target")?, arguments.get("query"));
+            let target = with_query(text("target")?, arguments.get("query"))?;
             call_api(arguments, text("api")?, target)
         }
         "query_data" => {
@@ -269,7 +268,7 @@ fn call_api(arguments: &Value, api: String, target: String) -> ToolRun {
         args.push(format!("--method={method}"));
     }
     if let Some(params) = arguments.get("params").and_then(Value::as_object) {
-        for (key, value) in params {
+        for (key, value) in params.iter().filter(|(_, value)| !value.is_null()) {
             args.push(format!("--param={key}={}", scalar_text(value)));
         }
     }
@@ -295,20 +294,29 @@ fn call_api(arguments: &Value, api: String, target: String) -> ToolRun {
 /// the way `-P` encodes a query parameter: a paging marker such as
 /// `ab+c/d==` reaches the API intact, which a model writing it into the
 /// target by hand does not manage.
-fn with_query(target: String, query: Option<&Value>) -> String {
+fn with_query(target: String, query: Option<&Value>) -> Result<String, String> {
     let Some(Value::Object(query)) = query else {
-        return target;
+        return Ok(target);
     };
     let mut pairs = url::form_urlencoded::Serializer::new(String::new());
-    for (name, value) in query {
+    for (name, value) in query.iter().filter(|(_, value)| !value.is_null()) {
         pairs.append_pair(name, &scalar_text(value));
     }
     let pairs = pairs.finish();
     if pairs.is_empty() {
-        return target;
+        return Ok(target);
+    }
+    if !target.contains('/') {
+        return Err(format!(
+            "call_api: `query` goes with a path; give the parameters of operation {target} in `params`"
+        ));
+    }
+    // Behind a `#` they would not be sent.
+    if target.contains('#') {
+        return Err("call_api: `target` has a `#`; write %23 for one in a value".into());
     }
     let joiner = if target.contains('?') { '&' } else { '?' };
-    format!("{target}{joiner}{pairs}")
+    Ok(format!("{target}{joiner}{pairs}"))
 }
 
 /// The `request` argument as the JSON a `--request -` reads, held to the

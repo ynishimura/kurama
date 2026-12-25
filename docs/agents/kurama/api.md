@@ -365,8 +365,9 @@ and again after the description changes.
   parameter or the body is missing (`error[API_PARAMETER_MISSING]`, exit 2,
   the missing names listed), when a value does not fit its type or enum, or
   when an unknown parameter is given (`error[API_ARGUMENT_INVALID]`, exit
-  2). An empty value of a path parameter counts as missing, and `.` or `..`
-  as one is refused. An operation the description lacks is `error[API_OPERATION_NOT_FOUND]`
+  2). A value that leaves a part of the path empty, or makes one that a server
+  reads as `.` or `..`, is refused too: where that path is meant, write it as
+  TARGET (`/repos/o/r/contents/`). An operation the description lacks is `error[API_OPERATION_NOT_FOUND]`
   (exit 2) with up to three candidates; `--ops` lists them. Without
   `openapi` under `[api.<name>]`, `--ops`, `--describe`, `--schema`,
   `--skill`, `--refresh-spec` and the explorer are `error[API_SPEC_REQUIRED]` (exit 2). A description

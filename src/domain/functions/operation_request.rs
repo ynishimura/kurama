@@ -1,6 +1,7 @@
 //! An operation of the description plus `-P name=value` parameters and a
 //! body, turned into the request `kurama api` sends.
 
+use crate::domain::functions::agent_policy::has_dot_segment;
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::types::api_spec::{Operation, ParameterLocation, Schema, scalar_text};
@@ -78,9 +79,8 @@ impl std::fmt::Display for OperationRequestError {
 /// into the template (percent-encoded), query parameters appended, header
 /// parameters set, the body with the operation's media type. `params` are
 /// `-P name=value` pairs in order; a name may repeat for a query parameter.
-/// A path parameter has to stay what the template says it is, one part of
-/// the path: an empty value counts as none, and one that makes a `.` or `..`
-/// segment is refused, since either would call another operation.
+/// A path parameter has to stay one part of the path, or the request would be
+/// that of another operation ([`check_filled_path`]).
 /// A GraphQL operation is its query document with the default selection.
 pub fn build_operation_request(
     base_url: &str,
@@ -119,19 +119,17 @@ pub fn build_operation_request(
                 message,
             }
         })?;
-        if parameter.location == ParameterLocation::Path && value.is_empty() {
-            continue;
-        }
         given.push(parameter.name.as_str());
         match parameter.location {
             ParameterLocation::Path => {
-                path = fill_path_parameter(&path, &parameter.name, value);
-                if path.split('/').any(|segment| matches!(segment, "." | "..")) {
-                    return Err(OperationRequestError::InvalidValue {
+                let filled = fill_path_parameter(&path, &parameter.name, value);
+                check_filled_path(&path, &filled).map_err(|message| {
+                    OperationRequestError::InvalidValue {
                         name: parameter.name.clone(),
-                        message: format!("{value:?} makes a `.` or `..` segment of the path"),
-                    });
-                }
+                        message: message.to_string(),
+                    }
+                })?;
+                path = filled;
             }
             ParameterLocation::Query => query.push((parameter.name.clone(), value.clone())),
             ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
@@ -180,6 +178,22 @@ pub fn build_operation_request(
 pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
     path.replace(&format!("{{{name}}}"), &encode_path_segment(value, false))
         .replace(&format!("{{+{name}}}"), &encode_path_segment(value, true))
+}
+
+/// Whether `filled` still is the path of the operation, `path` before a value
+/// went in: no part of it became empty, as with an unset shell variable, and
+/// none reads as `.` or `..`, which a server resolves.
+fn check_filled_path(path: &str, filled: &str) -> Result<(), &'static str> {
+    let empty_parts = |path: &str| path.split('/').filter(|part| part.is_empty()).count();
+    if empty_parts(filled) > empty_parts(path) {
+        return Err(
+            "the value leaves a part of the path empty; if that is meant, write the path itself as TARGET",
+        );
+    }
+    if has_dot_segment(filled) {
+        return Err("the value makes a `.` or `..` segment of the path");
+    }
+    Ok(())
 }
 
 /// Whether `value` (as typed on the command line) fits the parameter's
@@ -378,32 +392,43 @@ mod tests {
                 .map_err(|error| error.to_string())
         };
         let template = "/users/{id}/sessions/{sid}";
-        assert_eq!(
-            session(template, "1", "").unwrap_err(),
-            "operation issues/create needs -P sid=<value>"
-        );
-        for value in [".", ".."] {
-            assert_eq!(
-                session(template, "1", value).unwrap_err(),
-                format!("parameter sid: {value:?} makes a `.` or `..` segment of the path")
-            );
+        for (path, id, sid, named) in [
+            (template, "", "x", "id"),
+            (template, "1", "", "sid"),
+            // An unset variable at the end of a resource name.
+            ("/v1/{+id}:{sid}", "/", "x", "id"),
+            ("/v1/{sid}/{+id}", "projects/p/secrets/", "x", "id"),
+            ("/v1/{sid}/{+id}", "projects//secrets", "x", "id"),
+        ] {
+            let refused = session(path, id, sid).unwrap_err();
+            let start = format!("parameter {named}: the value leaves a part of the path empty");
+            assert!(refused.starts_with(&start), "{path}: {refused}");
         }
         for (path, id, sid) in [
+            (template, "1", "."),
+            (template, "1", ".."),
+            (template, "1", "../.."),
+            (template, "1", "a/.."),
             ("/v1/{+id}/{sid}", "a/../b", "x"),
-            ("/v1/{+id}/{sid}", "..", "x"),
+            ("/v1/{+id}/{sid}", "a/..;/b", "x"),
             ("/v1/{id}{sid}", ".", "."),
         ] {
             let refused = session(path, id, sid).unwrap_err();
-            assert!(refused.contains("segment of the path"), "{refused}");
+            assert!(
+                refused.ends_with("the value makes a `.` or `..` segment of the path"),
+                "{path}: {refused}"
+            );
         }
-        assert_eq!(
-            session(template, "..1", "a.b..").unwrap(),
-            "https://api.example.com/users/..1/sessions/a.b.."
-        );
-        assert_eq!(
-            session(template, "../..", "%2e%2e").unwrap(),
-            "https://api.example.com/users/..%2F../sessions/%252e%252e"
-        );
+        for (id, sid, sent) in [
+            ("..1", "a.b..", "..1/sessions/a.b.."),
+            ("a/b", "dir/", "a%2Fb/sessions/dir%2F"),
+            ("1", "%2e%2e", "1/sessions/%252e%252e"),
+        ] {
+            assert_eq!(
+                session(template, id, sid).unwrap(),
+                format!("https://api.example.com/users/{sent}")
+            );
+        }
     }
 
     #[test]

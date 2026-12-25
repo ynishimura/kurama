@@ -31,7 +31,8 @@ a person, because the call has no terminal. MCP offers no `--confirm`:
 a call the policy refuses is made by a person on the command line.
 An argument that the tool does not have, or of another type (an object
 written as text), is refused with its name before anything runs; `null` is
-an argument left out. `query_data` refuses `args.export` and `query_db` the `execute` operation
+an argument left out, in `params` and `query` too. An object or a list in
+`params` is a variable of a GraphQL operation. `query_data` refuses `args.export` and `query_db` the `execute` operation
 before anything runs. A call ends after `[mcp] call_timeout` seconds (600 by
 default). `[mcp] tools` names the tools offered; a tool it leaves out is
 absent from `tools/list`, and a call of it is a refused tool result. The

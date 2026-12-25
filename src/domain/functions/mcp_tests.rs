@@ -150,7 +150,8 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
         "call_api",
         &json!({
             "api": "--confirm", "target": "-v", "method": "-k",
-            "params": {"id": 42, "q": "--confirm"}, "sample": 2, "shape": true,
+            "params": {"id": 42, "input": {"a": [1]}, "none": null, "q": "--confirm"},
+            "sample": 2, "shape": true,
             "body": {"name": "x"}
         }),
         &Access::open(),
@@ -163,6 +164,7 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
             "--include",
             "--method=-k",
             "--param=id=42",
+            "--param=input={\"a\":[1]}",
             "--param=q=--confirm",
             "--shape",
             "--sample=2",
@@ -279,8 +281,24 @@ fn query_is_percent_encoded_onto_the_target() {
             &json!({"api": "a", "target": "/t", "query": {"k": {"nested": 1}}}),
             &Access::open(),
         ),
-        Err("call_api: `query.k` is a string or a number or a boolean".into())
+        Err("call_api: `query.k` is a string, a number or a boolean".into())
     );
+    for (target, refusal) in [
+        (
+            "search",
+            "call_api: `query` goes with a path; give the parameters of operation search in `params`",
+        ),
+        (
+            "/search?q=C#",
+            "call_api: `target` has a `#`; write %23 for one in a value",
+        ),
+    ] {
+        let call = json!({"api": "a", "target": target, "query": {"status": "sold", "n": null}});
+        assert_eq!(
+            tool_run("call_api", &call, &Access::open()),
+            Err(refusal.into())
+        );
+    }
 }
 
 #[test]

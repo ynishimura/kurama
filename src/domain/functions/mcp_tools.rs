@@ -62,8 +62,8 @@ pub fn every_tool() -> Value {
                 "method": name("HTTP method; GET by default, POST with a body"),
                 "params": {
                     "type": "object",
-                    "description": "operation parameters, name to value (-P name=value)",
-                    "additionalProperties": { "type": ["string", "number", "boolean"] },
+                    "description": "operation parameters, or the variables of a GraphQL operation, \
+                                    name to value (-P name=value)",
                 },
                 "query": {
                     "type": "object",
@@ -133,8 +133,9 @@ pub fn every_tool() -> Value {
 
 /// Hold `arguments` to the `inputSchema` of `tool`: each name is one the
 /// tool takes, and each value has the type it takes. `null` is an argument
-/// left out, as clients write an optional one. A required argument that is
-/// missing is named where it is read.
+/// left out, as clients write an optional one, and so is a `null` inside
+/// `params` or `query`. A required argument that is missing is named where it
+/// is read.
 pub fn check_arguments(tool: &str, arguments: &Value) -> Result<(), String> {
     let tools = every_tool();
     let Some(schema) = tools
@@ -162,14 +163,14 @@ pub fn check_arguments(tool: &str, arguments: &Value) -> Result<(), String> {
             return Err(format!("{tool}: `{name}` is {}", type_text(&taken["type"])));
         }
         let members = &taken["additionalProperties"]["type"];
-        if let Some(member) = value
-            .as_object()
-            .filter(|_| !members.is_null())
-            .and_then(|object| object.iter().find(|(_, value)| !has_type(value, members)))
-        {
+        let wrong = value.as_object().and_then(|object| {
+            object
+                .iter()
+                .find(|(_, value)| !value.is_null() && !has_type(value, members))
+        });
+        if let Some((member, _)) = wrong {
             return Err(format!(
-                "{tool}: `{name}.{}` is {}",
-                member.0,
+                "{tool}: `{name}.{member}` is {}",
                 type_text(members)
             ));
         }
@@ -177,7 +178,7 @@ pub fn check_arguments(tool: &str, arguments: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// `: it takes a, b` for the arguments a schema names.
+/// `; it takes a, b` for the arguments a schema names.
 fn names_of(schema: &Value) -> String {
     let names: Vec<&str> = schema["properties"]
         .as_object()
@@ -225,7 +226,10 @@ fn type_text(wanted: &Value) -> String {
             _ => "a boolean",
         })
         .collect();
-    named.join(" or ")
+    match named.split_last() {
+        Some((last, before)) if !before.is_empty() => format!("{} or {last}", before.join(", ")),
+        _ => named.concat(),
+    }
 }
 
 #[cfg(test)]
@@ -264,12 +268,8 @@ mod tests {
                 "call_api takes no `parameters`; it takes api, target, method, params, query, body, shape, sample",
             ),
             (
-                json!({"params": {"tags": ["a", "b"]}}),
-                "call_api: `params.tags` is a string or a number or a boolean",
-            ),
-            (
-                json!({"params": {"status": null}}),
-                "call_api: `params.status` is a string or a number or a boolean",
+                json!({"query": {"tags": ["a", "b"]}}),
+                "call_api: `query.tags` is a string, a number or a boolean",
             ),
             (json!({"shape": "true"}), "call_api: `shape` is a boolean"),
             (
@@ -316,8 +316,8 @@ mod tests {
             (
                 "call_api",
                 json!({
-                    "api": "a", "target": "t", "method": null, "params": {"id": 1, "all": true},
-                    "query": {"cursor": "x"}, "body": [1, "two"], "shape": false, "sample": 0
+                    "api": "a", "target": "t", "method": null, "params": {"id": 1, "all": true, "input": {"a": [1]}},
+                    "query": {"cursor": "x", "limit": null}, "body": [1, "two"], "shape": false, "sample": 0
                 }),
             ),
             ("call_api", json!({"body": "plain text"})),
