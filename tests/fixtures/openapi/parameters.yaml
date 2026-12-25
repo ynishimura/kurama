@@ -27,6 +27,36 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: Authorization, in: header, required: true, schema: {type: string}}
         - {name: Accept, in: header, required: true, schema: {type: string}}
+        - {name: Host, in: header, required: true, schema: {type: string}}
+        - {name: X-Ids, in: header, schema: {type: array, items: {type: integer}}}
+    delete:
+      operationId: items/delete
+      parameters:
+        - {name: id, in: query, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+  /reports?kind=sum&day={day}:
+    get:
+      operationId: reports/sum
+      parameters:
+        - {name: day, in: query, schema: {type: string}}
+  /events:
+    get:
+      operationId: events/list
+      parameters:
+        - name: at
+          in: query
+          required: true
+          style: deepObject
+          schema:
+            anyOf:
+              - {type: integer}
+              - {allOf: [{$ref: "#/components/schemas/Range"}]}
+              - {type: "null"}
+        - name: within
+          in: query
+          required: true
+          style: deepObject
+          schema: {$ref: "#/components/schemas/Range"}
   /charges:
     get:
       operationId: charges/list
@@ -40,6 +70,7 @@ paths:
               - {type: object, properties: {gte: {type: integer}, lt: {type: integer}}}
               - {type: integer}
         - {name: labels, in: query, schema: {type: object, additionalProperties: {type: string}}}
+        - {name: expand, in: query, style: deepObject, schema: {type: array, items: {type: string}}}
         - {name: range, in: query, explode: false, schema: {type: object}}
         - {name: tags, in: query, schema: {type: array, items: {type: string}}}
         - name: ids
@@ -74,3 +105,6 @@ paths:
         content:
           multipart/form-data:
             schema: {type: object, properties: {file: {type: string, format: binary}}}
+components:
+  schemas:
+    Range: {type: object, properties: {gte: {type: number}, lt: {type: number}}}

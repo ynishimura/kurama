@@ -129,19 +129,33 @@ pub fn operation_candidates(spec: &ApiSpec) -> Vec<Candidate> {
     }))
 }
 
+/// The parameter that `-P <name>=` is for after the `given` ones.
+pub fn named_parameter<'o>(
+    operation: &'o Operation,
+    given: &[String],
+    name: &str,
+) -> Option<&'o Parameter> {
+    let place = operation
+        .place_names(given_names(given).chain([name]))
+        .pop()??;
+    operation.parameters.get(place)
+}
+
+fn given_names(given: &[String]) -> impl Iterator<Item = &str> {
+    given
+        .iter()
+        .filter_map(|given| Some(given.split_once('=')?.0))
+}
+
 /// Required parameters come first; declaration order is retained within each group.
 pub fn parameter_candidates(operation: &Operation, given: &[String]) -> Vec<Candidate> {
+    let taken = operation.place_names(given_names(given));
     let mut parameters: Vec<_> = operation
         .parameters
         .iter()
-        .filter(|parameter| {
-            !given.iter().any(|given| {
-                given
-                    .split_once('=')
-                    .and_then(|(name, _)| operation.parameter(name))
-                    == Some(*parameter)
-            })
-        })
+        .enumerate()
+        .filter(|(index, _)| !taken.contains(&Some(*index)))
+        .map(|(_, parameter)| parameter)
         .collect();
     parameters.sort_by_key(|parameter| !parameter.required);
     parameters
@@ -168,13 +182,16 @@ pub fn parameter_candidates(operation: &Operation, given: &[String]) -> Vec<Cand
 
 pub fn parameter_value_candidates(parameter: &Parameter) -> Vec<Candidate> {
     let schema = &parameter.schema;
-    let mut values: Vec<_> = schema
+    // One value of a list is one of its items.
+    let one = schema.items.as_deref().unwrap_or(schema);
+    let mut values: Vec<_> = one
         .enum_values
         .iter()
+        .filter(|value| !value.is_null())
         .cloned()
         .map(|value| (value, "enum"))
         .collect();
-    if schema.type_name == "boolean" && schema.enum_values.is_empty() {
+    if one.type_name == "boolean" && one.enum_values.is_empty() {
         values.extend([
             (serde_json::Value::Bool(true), "boolean"),
             (serde_json::Value::Bool(false), "boolean"),
@@ -441,11 +458,11 @@ mod parameter_tests {
                 .collect::<Vec<_>>(),
             ["id=", "zeta=", "alpha="]
         );
-        assert_eq!(op.parameter("TOKEN"), op.parameter("token"));
-        assert!(op.parameter("ZETA").is_none());
+        assert_eq!(named_parameter(&op, &[], "TOKEN").unwrap().name, "token");
+        assert!(named_parameter(&op, &[], "ZETA").is_none());
 
         let mut op = op;
-        let mut header = op.parameter("token").unwrap().clone();
+        let mut header = named_parameter(&op, &[], "token").unwrap().clone();
         header.name = "Zeta".into();
         header.required = false;
         op.parameters.push(header);
@@ -457,6 +474,26 @@ mod parameter_tests {
                 .collect::<Vec<_>>(),
             ["id=", "token=", "alpha=", "Zeta="]
         );
+    }
+
+    #[test]
+    fn a_name_in_two_places_is_offered_until_both_have_a_value() {
+        let mut op = operation();
+        let mut query = named_parameter(&op, &[], "alpha").unwrap().clone();
+        query.name = "id".into();
+        op.parameters.push(query);
+        let offered = |given: &[&str]| {
+            let given: Vec<String> = given.iter().map(|name| format!("{name}=1")).collect();
+            let candidates = parameter_candidates(&op, &given);
+            let place = named_parameter(&op, &given, "id").unwrap().location;
+            (
+                candidates.iter().filter(|c| c.value == "id=").count(),
+                place,
+            )
+        };
+        assert_eq!(offered(&[]), (2, ParameterLocation::Path));
+        assert_eq!(offered(&["id"]), (1, ParameterLocation::Query));
+        assert_eq!(offered(&["id", "id"]), (0, ParameterLocation::Query));
     }
 
     #[test]

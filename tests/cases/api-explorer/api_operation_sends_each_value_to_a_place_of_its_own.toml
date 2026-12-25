@@ -1,7 +1,8 @@
-# `id` is in the path and in the query: each -P fills the next one, and one too
-# many for a path is refused. A path that has a query or a fragment of its own
-# takes the parameters all the same, and the headers OpenAPI says to ignore are
-# not asked for.
+# `id` is in the path and in the query: each -P fills the next one, a missing one
+# is named with its place, and one too many for a path is refused. A path that has
+# a query or a fragment of its own takes the parameters all the same, one that the
+# query names too. The headers kurama has of its own are not asked for, and -P says
+# which option takes them. A list for a header has a plain form.
 id = "api_operation_sends_each_value_to_a_place_of_its_own"
 feature = "api-explorer"
 
@@ -16,6 +17,10 @@ then_run = [
   ["api", "ci", "users/search", "-P", "q=b c"],
   ["api", "ci", "ListUsers", "-P", "Action=ListUsers"],
   ["api", "ci", "items/get", "-P", "id=a"],
+  ["api", "ci", "reports/sum", "-P", "day=mon"],
+  ["api", "ci", "reports/sum"],
+  ["api", "ci", "items/get", "-P", "id=a", "-P", "id=2", "-P", "accept=text/csv"],
+  ["api", "ci", "items/get", "-P", "id=a", "-P", "id=2", "-P", "X-Ids=[1, 2]"],
   ["api", "ci", "runs/list", "-P", "workflow_id=1", "-P", "workflow_id=2"],
 ]
 config = """
@@ -47,5 +52,27 @@ api_calls = { count = 1, calls = [{ method = "GET", path = "/api/?Action=ListUse
 [[expect.runs]]
 run = 3
 error = { code = "API_PARAMETER_MISSING", exit = 2 }
-stderr_contains = ["operation items/get needs -P id=<value>"]
+stderr_contains = ["operation items/get needs -P id=<value> (query)"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/reports?kind=sum&day=mon" }] }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/reports?kind=sum" }] }
+
+[[expect.runs]]
+run = 6
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["\"accept\" is no parameter for -P: write -H 'accept: <value>'"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 7
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter X-Ids: a header parameter is no JSON: write a list as 1,2"]
 api_calls = { count = 0 }

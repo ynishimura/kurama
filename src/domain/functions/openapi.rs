@@ -27,6 +27,7 @@ pub const METHODS: [&str; 8] = [
 ];
 
 /// Nesting beyond which a schema keeps its type but loses its properties.
+use crate::domain::types::http::is_own_header;
 use crate::domain::types::limits::SHAPE;
 
 use super::openapi_schema::Document;
@@ -342,7 +343,7 @@ impl<'d> Normalizer<'d> {
             _ => return None,
         };
         let name = sanitize_text(raw.get("name").and_then(Value::as_str).unwrap_or_default());
-        if location == ParameterLocation::Header && is_ignored_header(&name) {
+        if location == ParameterLocation::Header && is_own_header(&name) {
             return None;
         }
         let schema = self.parameter_schema(raw);
@@ -354,7 +355,7 @@ impl<'d> Normalizer<'d> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || location == ParameterLocation::Path,
-            style: value_style(raw, location, &schema),
+            style: value_style(raw, location),
             schema,
             description: description(raw),
         })
@@ -505,17 +506,24 @@ impl<'d> Normalizer<'d> {
 
 /// A `{name}` of the path template that no parameter declares, as a
 /// required string path parameter: a hand-written description may leave
-/// them out, and the template still has to be filled.
+/// them out, and the template still has to be filled. What stands after `#`
+/// is not sent, and after `?` a query parameter may declare it too.
 fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
-    for name in path
-        .split('{')
-        .skip(1)
-        .filter_map(|rest| rest.split_once('}'))
-        .map(|(name, _)| name.trim_start_matches('+'))
-    {
-        let declared = parameters
-            .iter()
-            .any(|p| p.location == ParameterLocation::Path && p.name == name);
+    let path = path.split('#').next().unwrap_or_default();
+    let query_at = path.find('?').unwrap_or(path.len());
+    for (at, _) in path.match_indices('{') {
+        let Some((name, _)) = path[at + 1..].split_once('}') else {
+            break;
+        };
+        let name = name.trim_start_matches('+');
+        let declared = parameters.iter().any(|p| {
+            let has_place = match p.location {
+                ParameterLocation::Path => true,
+                ParameterLocation::Query => at > query_at,
+                ParameterLocation::Header => false,
+            };
+            has_place && p.name == name
+        });
         if !declared && !name.is_empty() {
             parameters.push(Parameter {
                 name: name.to_string(),
@@ -532,31 +540,19 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
     }
 }
 
-/// The header names whose definition as a parameter OpenAPI says to ignore:
-/// the credential, the media type of the body and `-H` fill them.
-fn is_ignored_header(name: &str) -> bool {
-    ["Authorization", "Accept", "Content-Type"]
-        .iter()
-        .any(|ignored| ignored.eq_ignore_ascii_case(name))
-}
-
-/// The style of a query parameter for the objects and the lists it takes;
-/// `None` where it takes neither, or has a `content`, which is the text to
-/// send. Swagger 2.0 names one for a list, `collectionFormat`.
-fn value_style(
-    parameter: &Map<String, Value>,
-    location: ParameterLocation,
-    schema: &Schema,
-) -> Option<ValueStyle> {
-    if location != ParameterLocation::Query
-        || parameter.contains_key("content")
-        || !(schema.takes("object") || schema.takes("array"))
-    {
+/// How an object or a list for a parameter is written; `None` where it has a
+/// `content`, which is the text to send. Swagger 2.0, whose parameters have
+/// the type themselves, names the style of a list by `collectionFormat`.
+fn value_style(parameter: &Map<String, Value>, location: ParameterLocation) -> Option<ValueStyle> {
+    if parameter.contains_key("content") {
         return None;
     }
-    let (key, default) = match parameter.contains_key("schema") {
-        true => ("style", "form"),
-        false => ("collectionFormat", "csv"),
+    if location != ParameterLocation::Query {
+        return Some(ValueStyle::Joined(","));
+    }
+    let (key, default) = match parameter.contains_key("type") {
+        true => ("collectionFormat", "csv"),
+        false => ("style", "form"),
     };
     let style = parameter
         .get(key)

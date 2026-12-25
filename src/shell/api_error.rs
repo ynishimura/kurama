@@ -277,6 +277,16 @@ impl ApiError {
     /// say it.
     pub fn argument_hint(&self) -> Option<String> {
         let hint = match self {
+            Self::OperationInput {
+                api,
+                error: OperationRequestError::InvalidQueryValue { target, .. },
+            } => {
+                return Some(format!(
+                    "write the query yourself: kurama api {} {}",
+                    shell_quote(api),
+                    shell_quote(target)
+                ));
+            }
             Self::BaseUrlRequired => {
                 "pass --base-url URL, the address the paths of the description are under"
             }

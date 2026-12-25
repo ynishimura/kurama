@@ -103,10 +103,26 @@ impl Operation {
         format!("{} {}", self.method, self.path)
     }
 
-    /// The first parameter `-P <name>=` can mean.
-    pub fn parameter(&self, name: &str) -> Option<&Parameter> {
-        let first = *self.parameters_named(name).first()?;
-        Some(&self.parameters[first])
+    /// The parameter each `-P` is for, given their names in order, as its
+    /// place in `parameters`: OpenAPI tells parameters apart by name and
+    /// location, so a name goes to the next one that has it, a required one
+    /// first. When all have a value it is the query one, which repeats.
+    pub fn place_names<'n>(&self, names: impl IntoIterator<Item = &'n str>) -> Vec<Option<usize>> {
+        let mut places: Vec<Option<usize>> = Vec::new();
+        for name in names {
+            let mut named = self.parameters_named(name);
+            named.sort_by_key(|index| !self.parameters[*index].required);
+            let is_query =
+                |index: &&usize| self.parameters[**index].location == ParameterLocation::Query;
+            let place = named
+                .iter()
+                .find(|index| !places.contains(&Some(**index)))
+                .or_else(|| named.iter().find(is_query))
+                .or(named.first())
+                .copied();
+            places.push(place);
+        }
+        places
     }
 
     /// The places in `parameters` of the ones of that name, else of the
@@ -149,24 +165,26 @@ pub struct Parameter {
     pub location: ParameterLocation,
     pub required: bool,
     pub schema: Schema,
-    /// For a query parameter that takes an object or a list. Any other value
-    /// is sent as it is typed.
+    /// `None` for a value that is sent as it is typed: the description gives
+    /// the text by `content`.
     pub style: Option<ValueStyle>,
     pub description: Option<String>,
 }
 
-/// How an object or a list is written in the query: the `style` and
-/// `explode` of its parameter. The examples are `created` with
-/// `{"gte": 1, "lt": 5}` and `tags` with `["a", "b"]`.
+/// How an object or a list is written: the `style` and `explode` of its
+/// parameter. The examples are `created` with `{"gte": 1, "lt": 5}` and
+/// `tags` with `["a", "b"]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueStyle {
     /// `form`: `gte=1&lt=5`, `tags=a&tags=b`.
     Exploded,
-    /// `deepObject`: `created[gte]=1&created[lt]=5`. It has no form for a
-    /// list, which is written as by `form`.
+    /// `deepObject`: `created[gte]=1&created[lt]=5`. OpenAPI has no form for
+    /// a list, which is `tags[]=a&tags[]=b`, as the servers of this style
+    /// read it.
     Brackets,
     /// `form` without `explode`: `created=gte,1,lt,5`, `tags=a,b`. The
-    /// delimiter is the one of the style, as a query has it.
+    /// delimiter is the one of the style, as a query has it. A path and a
+    /// header have it too (`simple`).
     Joined(&'static str),
 }
 
@@ -718,17 +736,19 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_header_is_named_in_any_case_where_no_parameter_has_the_name() {
-        let parameter = |name: &str, location| Parameter {
+    fn parameter(name: &str, location: ParameterLocation) -> Parameter {
+        Parameter {
             name: name.into(),
             location,
             required: false,
-            schema: string(),
+            schema: Schema::default(),
             style: None,
             description: None,
-        };
-        let operation = Operation {
+        }
+    }
+
+    fn operation() -> Operation {
+        Operation {
             id: "issues/list".into(),
             has_operation_id: true,
             method: "GET".into(),
@@ -749,7 +769,12 @@ mod tests {
             external_docs: None,
             unsupported: vec![],
             graphql: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_header_is_named_in_any_case_where_no_parameter_has_the_name() {
+        let operation = operation();
         assert_eq!(operation.label(), "GET /repos/{owner}/issues");
         for (name, places) in [
             ("owner", &[0, 1][..]),
@@ -759,10 +784,37 @@ mod tests {
             ("repo", &[]),
         ] {
             assert_eq!(operation.parameters_named(name), places, "{name}");
-            assert_eq!(
-                operation.parameter(name),
-                places.first().map(|index| &operation.parameters[*index])
-            );
         }
+    }
+
+    #[test]
+    fn a_name_goes_to_the_next_parameter_that_has_it() {
+        let mut operation = Operation {
+            parameters: vec![
+                parameter("id", ParameterLocation::Path),
+                parameter("id", ParameterLocation::Query),
+                parameter("id", ParameterLocation::Header),
+                parameter("q", ParameterLocation::Header),
+            ],
+            ..operation()
+        };
+        for (names, places) in [
+            (&["id"][..], &[Some(0)][..]),
+            (&["id", "q", "id"], &[Some(0), Some(3), Some(1)]),
+            (
+                &["id", "id", "id", "id"],
+                &[Some(0), Some(1), Some(2), Some(1)],
+            ),
+            (&["q", "q"], &[Some(3), Some(3)]),
+            (&["none", "id"], &[None, Some(0)]),
+        ] {
+            assert_eq!(operation.place_names(names.to_vec()), places, "{names:?}");
+        }
+        operation.parameters[2].required = true;
+        assert_eq!(
+            operation.place_names(["id"]),
+            [Some(2)],
+            "the one that has to have a value comes first"
+        );
     }
 }

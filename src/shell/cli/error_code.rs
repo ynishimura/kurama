@@ -1635,7 +1635,7 @@ mod tests {
                     api: "gh".into(),
                     error: OperationRequestError::Missing {
                         operation: "issues/create".into(),
-                        missing: vec!["owner".into()],
+                        missing: vec!["-P owner=<value>".into()],
                     },
                 }
                 .into(),
@@ -1724,7 +1724,7 @@ mod tests {
             api: "github".into(),
             error: OperationRequestError::Missing {
                 operation: "issues/create".into(),
-                missing: vec!["owner".into(), "body".into()],
+                missing: vec!["-P owner=<value>".into()],
             },
         }
         .into();

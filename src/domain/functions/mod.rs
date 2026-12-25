@@ -34,7 +34,7 @@
 //! - `graphql_call` - a GraphQL root field, `-P` and `-d` as a query document request; the first error of an answer
 //! - `operation_lookup` - find, search and suggest operations of an `ApiSpec`
 //! - `operation_request` - an operation plus `-P` parameters and a body as a request
-//! - `parameter_value` - one query parameter as the pairs of the query string, an object by its style
+//! - `parameter_value` - the `-P` values of one parameter as the query or the text of the request
 //! - `operation_command` - CLI command rendering for an OpenAPI operation
 //! - `spec_output` - the `--ops` and `--describe` output
 //! - `api_schema` - the `--schema` contract

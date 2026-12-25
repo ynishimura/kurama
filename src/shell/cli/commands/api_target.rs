@@ -17,7 +17,9 @@ use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_lookup::{
     OperationTarget, find_operation, parse_operation_target,
 };
-use crate::domain::functions::operation_request::{build_operation_request, fill_path_parameter};
+use crate::domain::functions::operation_request::{
+    build_operation_request, fill_path_parameter, place_values,
+};
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
@@ -266,7 +268,8 @@ pub fn build_target_request(
             build_graphql_request(&base_url, operation, field, params, body, select)
         }
         (None, Some(_)) => return Err(select_needs_graphql(target)),
-        (None, None) => build_operation_request(&base_url, operation, params, body),
+        (None, None) => place_values(operation, params)
+            .and_then(|values| build_operation_request(&base_url, operation, &values, body)),
     }
     .map_err(|error| ApiError::OperationInput {
         api: api.name.clone(),

@@ -884,17 +884,17 @@ fn text_of_an_answer_keeps_what_a_terminal_shows() {
     );
 }
 
-/// OpenAPI: a header parameter named `Accept`, `Content-Type` or
-/// `Authorization` shall be ignored. What an API would get in them is the
-/// credential of its section, the media type of the body, or `-H`.
+/// kurama fills these itself, from the credential of the section, the body,
+/// `-H` and the URL, so it takes no `-P` for them, in any version.
 #[test]
-fn a_header_parameter_that_openapi_ignores_is_none() {
+fn a_header_that_a_call_has_of_its_own_is_no_parameter() {
     for version in [json!({"openapi": "3.0.3"}), json!({"swagger": "2.0"})] {
         let mut document = version;
         document["paths"] = json!({"/me": {"get": {"parameters": [
             {"name": "Authorization", "in": "header", "required": true, "type": "string"},
             {"name": "accept", "in": "header", "required": true, "type": "string"},
             {"name": "Content-Type", "in": "header", "required": true, "type": "string"},
+            {"name": "Host", "in": "header", "required": true, "type": "string"},
             {"name": "X-Trace", "in": "header", "type": "string"},
             {"name": "accept", "in": "query", "type": "string"}
         ]}}});
@@ -915,8 +915,7 @@ fn a_header_parameter_that_openapi_ignores_is_none() {
     }
 }
 
-/// `-P` goes to the first parameter of a name that has no value yet, and the
-/// path is what every call needs.
+/// The path is what every call needs.
 #[test]
 fn path_parameters_are_listed_first() {
     let spec = normalize_spec(&json!({"openapi": "3.0.3", "paths": {"/a/{id}/{sub}": {"get": {
@@ -942,7 +941,7 @@ fn path_parameters_are_listed_first() {
 }
 
 #[test]
-fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
+fn a_parameter_has_the_style_it_names_or_the_default() {
     use crate::domain::types::api_spec::ValueStyle;
     let object = json!({"type": "object"});
     for (parameter, style) in [
@@ -971,10 +970,10 @@ fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
             json!({"schema": {"type": ["string", "object"]}}),
             Some(ValueStyle::Exploded),
         ),
-        (json!({"schema": {"type": "string"}}), None),
+        (json!({}), Some(ValueStyle::Exploded)),
         (
-            json!({"schema": {"type": "array"}}),
-            Some(ValueStyle::Exploded),
+            json!({"schema": {"type": "string"}, "style": "deepObject"}),
+            Some(ValueStyle::Brackets),
         ),
         (
             json!({"schema": {"type": "array"}, "style": "pipeDelimited", "explode": true}),
@@ -983,10 +982,6 @@ fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
         (
             json!({"schema": {"anyOf": [{"type": "string"}, {"type": "array"}]}, "explode": false}),
             Some(ValueStyle::Joined(",")),
-        ),
-        (
-            json!({"schema": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
-            None,
         ),
         (json!({"type": "array"}), Some(ValueStyle::Joined(","))),
         (
@@ -998,10 +993,21 @@ fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
             Some(ValueStyle::Joined("%7C")),
         ),
         (
+            json!({"type": "array", "collectionFormat": "ssv"}),
+            Some(ValueStyle::Joined("%20")),
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "tsv"}),
+            Some(ValueStyle::Joined("%09")),
+        ),
+        (
             json!({"content": {"application/json": {"schema": object}}}),
             None,
         ),
-        (json!({"schema": object, "in": "header"}), None),
+        (
+            json!({"schema": object, "in": "header"}),
+            Some(ValueStyle::Joined(",")),
+        ),
     ] {
         let mut raw = json!({"name": "created", "in": "query"});
         raw.as_object_mut()
@@ -1010,5 +1016,32 @@ fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
         let document = json!({"openapi": "3.0.3", "paths": {"/x": {"get": {"parameters": [raw]}}}});
         let spec = normalize_spec(&document).unwrap();
         assert_eq!(spec.operations[0].parameters[0].style, style, "{parameter}");
+    }
+}
+
+#[test]
+fn a_name_in_the_template_is_the_parameter_that_declares_it() {
+    for (path, declared, listed) in [
+        ("/a/{id}", json!([]), &["path id"][..]),
+        ("/a?kind={kind}", json!([]), &["path kind"]),
+        (
+            "/a?kind={kind}&day={day}",
+            json!([{"name": "kind", "in": "query"}]),
+            &["path day", "query kind"],
+        ),
+        (
+            "/a/{kind}?kind={kind}",
+            json!([{"name": "kind", "in": "query"}]),
+            &["path kind", "query kind"],
+        ),
+        ("/#Action={action}", json!([]), &[]),
+    ] {
+        let paths = json!({path: {"get": {"parameters": declared}}});
+        let spec = normalize_spec(&json!({"openapi": "3.0.3", "paths": paths})).unwrap();
+        let parameters = spec.operations[0].parameters.iter();
+        let found: Vec<String> = parameters
+            .map(|p| format!("{} {}", p.location.as_str(), p.name))
+            .collect();
+        assert_eq!(found, listed, "{path}");
     }
 }

@@ -3,9 +3,9 @@
 
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
-use crate::domain::functions::parameter_value::write_query_pairs;
+use crate::domain::functions::parameter_value::{read_plain_value, write_query_pairs};
 use crate::domain::types::api_spec::{Operation, ParameterLocation, Schema, scalar_text};
-use crate::domain::types::http::HttpRequest;
+use crate::domain::types::http::{HttpRequest, is_own_header};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OperationRequestError {
@@ -22,7 +22,15 @@ pub enum OperationRequestError {
         name: String,
         message: String,
     },
-    /// Required parameters (and `body`) without a value.
+    /// A value the query has no form for. `target` is the call with the query
+    /// written by hand.
+    InvalidQueryValue {
+        name: String,
+        message: String,
+        target: String,
+    },
+    /// The options of the required parameters, and of the body, that are not
+    /// given.
     Missing {
         operation: String,
         missing: Vec<String>,
@@ -42,6 +50,17 @@ impl std::fmt::Display for OperationRequestError {
                 "operation {operation} needs {} which kurama does not send",
                 inputs.join(", ")
             ),
+            Self::UnknownParameter { name, .. } if is_own_header(name) => {
+                write!(f, "{name:?} is no parameter for -P: ")?;
+                match name.to_ascii_lowercase().as_str() {
+                    "host" => write!(f, "it is the host of the URL"),
+                    "authorization" => write!(
+                        f,
+                        "the credential of the [api.*] section fills it, where it has one, over -H '{name}: <value>'"
+                    ),
+                    _ => write!(f, "write -H '{name}: <value>'"),
+                }
+            }
             Self::UnknownParameter { name, known } => {
                 if known.is_empty() {
                     write!(f, "unknown parameter {name:?}: the operation has none")
@@ -53,41 +72,75 @@ impl std::fmt::Display for OperationRequestError {
                     )
                 }
             }
-            Self::InvalidValue { name, message } => write!(f, "parameter {name}: {message}"),
-            Self::Missing { operation, missing } => write!(
-                f,
-                "operation {operation} needs {}",
-                missing
-                    .iter()
-                    .map(|name| {
-                        if name == "body" {
-                            "a request body (-d)".to_string()
-                        } else {
-                            format!("-P {name}=<value>")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
+            Self::InvalidValue { name, message }
+            | Self::InvalidQueryValue { name, message, .. } => {
+                write!(f, "parameter {name}: {message}")
+            }
+            Self::Missing { operation, missing } => {
+                write!(f, "operation {operation} needs {}", missing.join(", "))
+            }
             Self::InvalidBody(message) => write!(f, "-d: {message}"),
             Self::Selection(message) => write!(f, "{message}"),
         }
     }
 }
 
+/// What a required body without a value is called in an error.
+const BODY: &str = "a request body (-d)";
+
+/// The values of `-P name=value` pairs, each with the place of its parameter
+/// in `operation.parameters`.
+pub fn place_values(
+    operation: &Operation,
+    params: &[(String, String)],
+) -> Result<Vec<(usize, String)>, OperationRequestError> {
+    let places = operation.place_names(params.iter().map(|(name, _)| name.as_str()));
+    std::iter::zip(params, places)
+        .map(|((name, value), place)| match place {
+            Some(index) => Ok((index, value.clone())),
+            None => Err(OperationRequestError::UnknownParameter {
+                name: name.clone(),
+                known: operation
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.name.clone())
+                    .collect(),
+            }),
+        })
+        .collect()
+}
+
+/// The `-P name=value` pairs that `place_values` reads as `values` again, or
+/// the name that would go to another parameter: of two optional ones with one
+/// name only the second has a value.
+pub fn name_values(
+    operation: &Operation,
+    values: &[(usize, String)],
+) -> Result<Vec<(String, String)>, String> {
+    let name = |index: usize| operation.parameters[index].name.as_str();
+    let places = operation.place_names(values.iter().map(|(index, _)| name(*index)));
+    std::iter::zip(values, places)
+        .map(|((index, value), place)| match place == Some(*index) {
+            true => Ok((name(*index).to_owned(), value.clone())),
+            false => Err(name(*index).to_owned()),
+        })
+        .collect()
+}
+
 /// The request for `operation` under `base_url`: path parameters filled
 /// into the template (percent-encoded), query parameters appended, header
-/// parameters set, the body with the operation's media type. `params` are
-/// `-P name=value` pairs in order; a name may repeat for a query parameter.
-/// A GraphQL operation is its query document with the default selection.
+/// parameters set, the body with the operation's media type. `values` has
+/// each value with the place of its parameter in `operation.parameters`.
+/// A GraphQL operation has no parameters, and is its query document with the
+/// default selection.
 pub fn build_operation_request(
     base_url: &str,
     operation: &Operation,
-    params: &[(String, String)],
+    values: &[(usize, String)],
     body: Option<Vec<u8>>,
 ) -> Result<HttpRequest, OperationRequestError> {
     if let Some(field) = &operation.graphql {
-        return build_graphql_request(base_url, operation, field, params, body, None);
+        return build_graphql_request(base_url, operation, field, &[], body, None);
     }
     if !operation.unsupported.is_empty() {
         return Err(OperationRequestError::Unsupported {
@@ -101,36 +154,48 @@ pub fn build_operation_request(
     let mut path = template.to_string();
     let mut query: Vec<String> = Vec::new();
     let mut headers: Vec<(String, String)> = Vec::new();
-    // Whether each parameter of the operation has a value.
-    let mut given = vec![false; operation.parameters.len()];
-    for (name, value) in params {
-        let index = next_parameter(operation, name, &given)?;
-        let parameter = &operation.parameters[index];
+    let mut missing: Vec<String> = Vec::new();
+    for (index, parameter) in operation.parameters.iter().enumerate() {
+        let given: Vec<&str> = values
+            .iter()
+            .filter(|(place, _)| *place == index)
+            .map(|(_, value)| value.as_str())
+            .collect();
+        if given.is_empty() {
+            if parameter.required {
+                missing.push(value_option(operation, index));
+            }
+            continue;
+        }
         let refuse = |message| OperationRequestError::InvalidValue {
             name: parameter.name.clone(),
             message,
         };
-        validate_value(&parameter.schema, value).map_err(refuse)?;
-        given[index] = true;
+        for value in &given {
+            validate_value(&parameter.schema, value).map_err(refuse)?;
+        }
         match parameter.location {
             ParameterLocation::Path => {
+                let value = read_plain_value(parameter, &given).map_err(refuse)?;
                 path = fill_path_parameter(&path, &parameter.name, value);
             }
             ParameterLocation::Query => {
-                query.extend(write_query_pairs(parameter, value).map_err(refuse)?)
+                query.extend(write_query_pairs(parameter, &given).map_err(|message| {
+                    OperationRequestError::InvalidQueryValue {
+                        name: parameter.name.clone(),
+                        message,
+                        target: query_target(operation, &parameter.name),
+                    }
+                })?)
             }
-            ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
+            ParameterLocation::Header => {
+                let value = read_plain_value(parameter, &given).map_err(refuse)?;
+                headers.push((parameter.name.clone(), value.to_string()));
+            }
         }
     }
-    let mut missing: Vec<String> = operation
-        .parameters
-        .iter()
-        .zip(given)
-        .filter(|(parameter, given)| parameter.required && !given)
-        .map(|(parameter, _)| parameter.name.clone())
-        .collect();
     if body.is_none() && operation.request_body.as_ref().is_some_and(|b| b.required) {
-        missing.push("body".to_string());
+        missing.push(BODY.to_string());
     }
     if !missing.is_empty() {
         return Err(OperationRequestError::Missing {
@@ -138,7 +203,7 @@ pub fn build_operation_request(
             missing,
         });
     }
-    let mut url = join_base_path(base_url, &path);
+    let mut url = join_base_path(base_url, &drop_unfilled_pairs(&path));
     if !query.is_empty() {
         url.push(if url.contains('?') { '&' } else { '?' });
         url.push_str(&query.join("&"));
@@ -156,41 +221,37 @@ pub fn build_operation_request(
     Ok(request)
 }
 
-/// The place of the parameter that takes a `-P` value of `name`: the first
-/// one of that name without a value, else a query parameter, which repeats.
-fn next_parameter(
-    operation: &Operation,
-    name: &str,
-    given: &[bool],
-) -> Result<usize, OperationRequestError> {
-    let named = operation.parameters_named(name);
-    let Some(first) = named.first() else {
-        return Err(OperationRequestError::UnknownParameter {
-            name: name.to_string(),
-            known: operation
-                .parameters
-                .iter()
-                .map(|p| p.name.clone())
-                .collect(),
-        });
+/// How a value for the parameter at `index` is given, with its location where
+/// the name does not tell.
+fn value_option(operation: &Operation, index: usize) -> String {
+    let parameter = &operation.parameters[index];
+    let option = format!("-P {}=<value>", parameter.name);
+    match operation.parameters_named(&parameter.name).len() {
+        1 => option,
+        _ => format!("{option} ({})", parameter.location.as_str()),
+    }
+}
+
+/// The TARGET that has a query parameter in its own words.
+fn query_target(operation: &Operation, name: &str) -> String {
+    let path = operation.path.split(['?', '#']).next().unwrap_or_default();
+    format!("{} {path}?{name}=<value>", operation.method)
+}
+
+/// The path without the pairs of its query that still have a `{name}`: those
+/// of query parameters, which are written with their values.
+fn drop_unfilled_pairs(path: &str) -> String {
+    let Some((path, query)) = path.split_once('?') else {
+        return path.to_string();
     };
-    let location = |index: &usize| operation.parameters[*index].location;
-    named
-        .iter()
-        .find(|index| !given[**index])
-        .or_else(|| {
-            named
-                .iter()
-                .find(|index| location(index) == ParameterLocation::Query)
-        })
-        .copied()
-        .ok_or_else(|| OperationRequestError::InvalidValue {
-            name: name.to_string(),
-            message: format!(
-                "a {} parameter takes one value, and -P gives it another",
-                location(first).as_str()
-            ),
-        })
+    let filled: Vec<&str> = query
+        .split('&')
+        .filter(|pair| !pair.is_empty() && !pair.contains('{'))
+        .collect();
+    match filled.is_empty() {
+        true => path.to_string(),
+        false => format!("{path}?{}", filled.join("&")),
+    }
 }
 
 /// The template `path` with `value` in place of `{name}` and `{+name}`.
@@ -202,7 +263,8 @@ pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
 /// Whether `value` (as typed on the command line) fits the parameter's
 /// type and enum, as far as the reduced schema knows them.
 pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
-    if schema.is_one_of_several() {
+    let is_null = value == "null" && schema.own_types().iter().any(|name| name == "null");
+    if schema.is_one_of_several() || is_null {
         return Ok(());
     }
     if !schema.enum_values.is_empty() {
@@ -246,394 +308,5 @@ fn encode_path_segment(value: &str, reserved: bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::types::api_spec::{Parameter, Property, RequestBody};
-    use serde_json::json;
-
-    fn schema(type_name: &str) -> Schema {
-        Schema {
-            type_name: type_name.into(),
-            ..Schema::default()
-        }
-    }
-
-    fn parameter(
-        name: &str,
-        location: ParameterLocation,
-        required: bool,
-        schema: Schema,
-    ) -> Parameter {
-        Parameter {
-            name: name.into(),
-            location,
-            required,
-            schema,
-            style: None,
-            description: None,
-        }
-    }
-
-    fn create_issue() -> Operation {
-        Operation {
-            id: "issues/create".into(),
-            has_operation_id: true,
-            method: "POST".into(),
-            path: "/repos/{owner}/{repo}/issues".into(),
-            summary: Some("Create an issue".into()),
-            description: None,
-            tags: vec!["issues".into()],
-            scopes: vec!["repo".into()],
-            parameters: vec![
-                parameter("owner", ParameterLocation::Path, true, schema("string")),
-                parameter("repo", ParameterLocation::Path, true, schema("string")),
-                parameter(
-                    "state",
-                    ParameterLocation::Query,
-                    false,
-                    Schema {
-                        enum_values: vec![json!("open"), json!("closed")],
-                        ..schema("string")
-                    },
-                ),
-                parameter(
-                    "per_page",
-                    ParameterLocation::Query,
-                    false,
-                    schema("integer"),
-                ),
-                parameter(
-                    "X-GitHub-Api-Version",
-                    ParameterLocation::Header,
-                    false,
-                    schema("string"),
-                ),
-            ],
-            response: None,
-            request_body: Some(RequestBody {
-                content_type: "application/json".into(),
-                other_content_types: vec![],
-                required: true,
-                schema: Schema {
-                    properties: vec![Property {
-                        name: "title".into(),
-                        required: true,
-                        schema: schema("string"),
-                    }],
-                    ..schema("object")
-                },
-                description: None,
-            }),
-            deprecated: false,
-            external_docs: None,
-            unsupported: vec![],
-            graphql: None,
-        }
-    }
-
-    fn params(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-        pairs
-            .iter()
-            .map(|(name, value)| (name.to_string(), value.to_string()))
-            .collect()
-    }
-
-    #[test]
-    fn parameters_go_to_the_path_the_query_and_the_headers() {
-        let request = build_operation_request(
-            "https://api.github.com/",
-            &create_issue(),
-            &params(&[
-                ("owner", "octo cat"),
-                ("repo", "hello/world"),
-                ("state", "open"),
-                ("per_page", "5"),
-                ("x-github-api-version", "2022-11-28"),
-            ]),
-            Some(b"{\"title\":\"x\"}".to_vec()),
-        )
-        .unwrap();
-        assert_eq!(request.method, "POST");
-        assert_eq!(
-            request.url,
-            "https://api.github.com/repos/octo%20cat/hello%2Fworld/issues?state=open&per_page=5"
-        );
-        assert_eq!(
-            request.header("X-GitHub-Api-Version"),
-            Some("2022-11-28"),
-            "header names match case-insensitively and keep the document's spelling"
-        );
-        assert_eq!(request.header("content-type"), Some("application/json"));
-        assert_eq!(request.body.as_deref(), Some(&b"{\"title\":\"x\"}"[..]));
-    }
-
-    /// RFC 6570 reserved expansion (`{+name}`, Google Discovery): `/`, `!`
-    /// and the other reserved characters go as they are; a space or `%`
-    /// is still encoded.
-    #[test]
-    fn a_template_takes_the_value_where_the_name_is() {
-        let fill = |value| fill_path_parameter("/{a}/{+a}/{b}", "a", value);
-        assert_eq!(fill("x/y"), "/x%2Fy/x/y/{b}");
-        assert_eq!(fill("{b}"), "/%7Bb%7D/%7Bb%7D/{b}");
-    }
-
-    #[test]
-    fn a_reserved_expansion_keeps_reserved_characters() {
-        let operation = Operation {
-            path: "/v1/{+resourceName}/values/{range}".into(),
-            parameters: vec![
-                parameter(
-                    "resourceName",
-                    ParameterLocation::Path,
-                    true,
-                    schema("string"),
-                ),
-                parameter("range", ParameterLocation::Path, true, schema("string")),
-            ],
-            request_body: None,
-            ..create_issue()
-        };
-        let request = build_operation_request(
-            "https://people.googleapis.com",
-            &operation,
-            &params(&[
-                ("resourceName", "people/me!A1:B2 x%"),
-                ("range", "Sheet1!A1"),
-            ]),
-            None,
-        )
-        .unwrap();
-        assert_eq!(
-            request.url,
-            "https://people.googleapis.com/v1/people/me!A1:B2%20x%25/values/Sheet1%21A1"
-        );
-    }
-
-    #[test]
-    fn missing_required_inputs_are_listed_and_nothing_is_built() {
-        let error = build_operation_request(
-            "https://api.github.com",
-            &create_issue(),
-            &params(&[("owner", "o")]),
-            None,
-        )
-        .unwrap_err();
-        assert_eq!(
-            error,
-            OperationRequestError::Missing {
-                operation: "issues/create".into(),
-                missing: vec!["repo".into(), "body".into()],
-            }
-        );
-        assert_eq!(
-            error.to_string(),
-            "operation issues/create needs -P repo=<value>, a request body (-d)"
-        );
-    }
-
-    #[test]
-    fn unknown_parameters_and_bad_values_are_refused() {
-        let unknown = build_operation_request(
-            "https://x",
-            &create_issue(),
-            &params(&[("owner", "o"), ("repo", "r"), ("labels", "a")]),
-            Some(vec![]),
-        )
-        .unwrap_err();
-        assert!(
-            matches!(&unknown, OperationRequestError::UnknownParameter { name, known } if name == "labels" && known.len() == 5),
-            "{unknown:?}"
-        );
-        assert!(unknown.to_string().contains("owner, repo, state"));
-        for (name, value, expected) in [
-            ("state", "closd", "\"closd\" is not one of open, closed"),
-            ("per_page", "many", "\"many\" is not an integer"),
-        ] {
-            let error = build_operation_request(
-                "https://x",
-                &create_issue(),
-                &params(&[("owner", "o"), ("repo", "r"), (name, value)]),
-                Some(vec![]),
-            )
-            .unwrap_err();
-            assert_eq!(
-                error,
-                OperationRequestError::InvalidValue {
-                    name: name.into(),
-                    message: expected.into()
-                }
-            );
-        }
-        assert!(validate_value(&schema("boolean"), "yes").is_err());
-        assert!(validate_value(&schema("boolean"), "true").is_ok());
-        assert!(validate_value(&schema("number"), "1.5").is_ok());
-        assert!(validate_value(&schema("number"), "x").is_err());
-        assert!(validate_value(&schema(""), "anything").is_ok());
-    }
-
-    /// `workflow_id` of GitHub's description: the reduced schema is one of the
-    /// alternatives, which says nothing of a value of the other.
-    #[test]
-    fn a_value_of_another_alternative_is_not_refused() {
-        let reduced = |schema: serde_json::Value| {
-            let document = json!({"openapi": "3.1.0", "paths": {"/x": {"get": {
-                "parameters": [{"name": "p", "in": "query", "schema": schema}]
-            }}}});
-            let spec = crate::domain::functions::openapi::normalize_spec(&document).unwrap();
-            spec.operations[0].parameters[0].schema.clone()
-        };
-        for (schema, value) in [
-            (
-                json!({"oneOf": [{"type": "integer"}, {"type": "string"}]}),
-                "ci.yml",
-            ),
-            (
-                json!({"anyOf": [{"enum": ["a", "b"]}, {"type": "string"}]}),
-                "c",
-            ),
-            (json!({"type": ["integer", "string"]}), "ci.yml"),
-        ] {
-            assert_eq!(
-                validate_value(&reduced(schema.clone()), value),
-                Ok(()),
-                "{schema}"
-            );
-        }
-        for (schema, message) in [
-            (
-                json!({"type": ["integer", "null"]}),
-                "\"ci.yml\" is not an integer",
-            ),
-            (
-                json!({"oneOf": [{"type": "integer"}]}),
-                "\"ci.yml\" is not an integer",
-            ),
-            (
-                json!({"type": ["integer", "string"], "enum": [1, "a"]}),
-                "\"ci.yml\" is not one of 1, a",
-            ),
-        ] {
-            assert_eq!(
-                validate_value(&reduced(schema.clone()), "ci.yml"),
-                Err(message.to_string()),
-                "{schema}"
-            );
-        }
-    }
-
-    #[test]
-    fn unsupported_operations_are_refused_before_anything_else() {
-        let mut upload = create_issue();
-        upload.unsupported = vec!["formData parameter 'file'".into()];
-        let error = build_operation_request("https://x", &upload, &[], None).unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "operation issues/create needs formData parameter 'file' which kurama does not send"
-        );
-    }
-
-    #[test]
-    fn a_repeated_query_parameter_is_appended() {
-        let mut operation = create_issue();
-        operation.request_body = None;
-        operation.parameters.push(parameter(
-            "labels",
-            ParameterLocation::Query,
-            false,
-            schema("array"),
-        ));
-        let request = build_operation_request(
-            "https://x/api/",
-            &operation,
-            &params(&[
-                ("owner", "o"),
-                ("repo", "r"),
-                ("labels", "a"),
-                ("labels", "b"),
-            ]),
-            None,
-        )
-        .unwrap();
-        assert_eq!(
-            request.url,
-            "https://x/api/repos/o/r/issues?labels=a&labels=b"
-        );
-        assert!(request.header("content-type").is_none());
-    }
-
-    /// OpenAPI tells parameters apart by name and place.
-    #[test]
-    fn each_value_goes_to_the_next_parameter_of_its_name() {
-        let operation = Operation {
-            path: "/same/{id}".into(),
-            parameters: vec![
-                parameter("id", ParameterLocation::Path, true, schema("string")),
-                parameter("id", ParameterLocation::Query, true, schema("string")),
-                parameter("ID", ParameterLocation::Header, false, schema("string")),
-            ],
-            request_body: None,
-            ..create_issue()
-        };
-        let build =
-            |values| build_operation_request("https://x", &operation, &params(values), None);
-        assert_eq!(
-            build(&[("id", "1")]).unwrap_err().to_string(),
-            "operation issues/create needs -P id=<value>",
-            "the query parameter has no value yet"
-        );
-        assert_eq!(
-            build(&[("id", "1"), ("id", "2")]).unwrap().url,
-            "https://x/same/1?id=2"
-        );
-        assert_eq!(
-            build(&[("id", "1"), ("id", "2"), ("id", "3")]).unwrap().url,
-            "https://x/same/1?id=2&id=3",
-            "a query parameter repeats"
-        );
-    }
-
-    #[test]
-    fn a_second_value_that_no_parameter_takes_is_refused() {
-        for (name, place) in [("owner", "path"), ("X-GitHub-Api-Version", "header")] {
-            let error = build_operation_request(
-                "https://x",
-                &create_issue(),
-                &params(&[("owner", "o"), ("repo", "r"), (name, "v1"), (name, "v2")]),
-                Some(vec![]),
-            )
-            .unwrap_err();
-            assert_eq!(
-                error.to_string(),
-                format!(
-                    "parameter {name}: a {place} parameter takes one value, and -P gives it another"
-                )
-            );
-        }
-    }
-
-    /// Descriptions that tell operations apart by a fixed query or, as those
-    /// converted from AWS models, by a fragment (`/#Action=ListUsers`).
-    #[test]
-    fn a_query_in_the_template_goes_on_and_a_fragment_is_not_sent() {
-        for (path, url) in [
-            ("/search?kind=a", "https://x/v1/search?kind=a&q=b+c"),
-            ("/search?kind={kind}", "https://x/v1/search?kind=k&q=b+c"),
-            ("/#Action=ListUsers", "https://x/v1/?q=b+c"),
-            ("/{kind}#uploads", "https://x/v1/k?q=b+c"),
-        ] {
-            let operation = Operation {
-                path: path.into(),
-                parameters: vec![
-                    parameter("kind", ParameterLocation::Path, true, schema("string")),
-                    parameter("q", ParameterLocation::Query, true, schema("string")),
-                ],
-                request_body: None,
-                ..create_issue()
-            };
-            let values = params(&[("kind", "k"), ("q", "b c")]);
-            let request =
-                build_operation_request("https://x/v1", &operation, &values, None).unwrap();
-            assert_eq!(request.url, url);
-        }
-    }
-}
+#[path = "operation_request_tests.rs"]
+mod tests;

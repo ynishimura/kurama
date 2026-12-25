@@ -1416,6 +1416,57 @@ fn tui_explorer_history_refills_the_form() {
     v.finish();
 }
 
+/// `id` is in the path and in the query of this DELETE. With the path row
+/// empty the value of the query row is not the path's: the form names the row,
+/// and nothing is sent or copied until it has a value.
+#[test]
+fn tui_explorer_a_value_stays_with_its_row() {
+    let id = "tui_explorer_a_value_stays_with_its_row";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-explorer")
+            .with_fake_tools()
+            .with_extra_config(&PETSTORE_FILE_CONFIG.replace("petstore.json", "parameters.yaml")),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("Operations (")
+        .key(Key::Char('/'))
+        .type_text("items/delete")
+        .wait_for("Operations 1/")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("┏ items/delete  DELETE /items/{id} ")
+        .key(Key::Tab)
+        .type_text("99")
+        .key(Key::Ctrl('y'))
+        .wait_for("operation items/delete needs -P id=<value> (path)")
+        .key(Key::Enter)
+        .expect_row_with(&["▸ id", "query", "99"])
+        .key(Key::Tab)
+        .type_text("7")
+        .key(Key::Ctrl('y'))
+        .wait_for("command copied to the clipboard")
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK");
+    let mut v = t.quit();
+    v.expect_exit_code(0);
+    let run = v.observed.last().clone();
+    v.check(
+        "one request was sent, with each value in the place of its row",
+        run.api_calls.len() == 1
+            && run.api_calls[0].method == "DELETE"
+            && run.api_calls[0].path == "/api/items/7?id=99",
+        format!("{:?}", run.api_calls),
+    );
+    v.check(
+        "the one command copied makes that request",
+        run.clipboard_calls == ["kurama api pets items/delete -P id=7 -P id=99"],
+        format!("{:?}", run.clipboard_calls),
+    );
+    v.finish();
+}
+
 /// A credential typed into a header or a query parameter is sent, and never
 /// written to the history; the other values are.
 #[test]

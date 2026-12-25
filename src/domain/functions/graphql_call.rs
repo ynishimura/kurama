@@ -71,7 +71,7 @@ pub fn build_graphql_request(
     let missing: Vec<String> = arguments
         .iter()
         .filter(|a| a.required && !variables.contains_key(&a.name))
-        .map(|a| a.name.clone())
+        .map(|a| format!("-P {}=<value>", a.name))
         .collect();
     if !missing.is_empty() {
         return Err(OperationRequestError::Missing {
@@ -324,14 +324,14 @@ mod tests {
             call("query.issue", &[], None, None).unwrap_err(),
             OperationRequestError::Missing {
                 operation: "query.issue".into(),
-                missing: vec!["id".into()],
+                missing: vec!["-P id=<value>".into()],
             }
         );
         assert_eq!(
             call("mutation.issueCreate", &[], Some("{}"), None).unwrap_err(),
             OperationRequestError::Missing {
                 operation: "mutation.issueCreate".into(),
-                missing: vec!["input".into()],
+                missing: vec!["-P input=<value>".into()],
             }
         );
     }
