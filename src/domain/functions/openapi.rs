@@ -17,7 +17,8 @@
 use serde_json::{Map, Value};
 
 use crate::domain::types::api_spec::{
-    ApiSpec, Operation, Parameter, ParameterLocation, RequestBody, Response, Schema, scalar_text,
+    ApiSpec, Operation, Parameter, ParameterLocation, RequestBody, Response, Schema, ValueStyle,
+    scalar_text,
 };
 
 /// HTTP methods of a path item, in listing order.
@@ -26,6 +27,7 @@ pub const METHODS: [&str; 8] = [
 ];
 
 /// Nesting beyond which a schema keeps its type but loses its properties.
+use crate::domain::types::http::is_own_header;
 use crate::domain::types::limits::SHAPE;
 
 use super::openapi_schema::Document;
@@ -233,6 +235,9 @@ impl<'d> Normalizer<'d> {
         };
         let mut inputs = self.collect_parameters(&id, operation, path_parameters);
         add_undeclared_path_parameters(&path, &mut inputs.parameters);
+        inputs
+            .parameters
+            .sort_by_key(|parameter| parameter.location != ParameterLocation::Path);
         let request_body = match self.format {
             DocumentFormat::OpenApi3 => operation
                 .get("requestBody")
@@ -338,6 +343,10 @@ impl<'d> Normalizer<'d> {
             _ => return None,
         };
         let name = sanitize_text(raw.get("name").and_then(Value::as_str).unwrap_or_default());
+        if location == ParameterLocation::Header && is_own_header(&name) {
+            return None;
+        }
+        let schema = self.parameter_schema(raw);
         Some(Parameter {
             name,
             location,
@@ -346,7 +355,8 @@ impl<'d> Normalizer<'d> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || location == ParameterLocation::Path,
-            schema: self.parameter_schema(raw),
+            style: value_style(self.format, raw, location),
+            schema,
             description: description(raw),
         })
     }
@@ -417,7 +427,7 @@ impl<'d> Normalizer<'d> {
             return self.document.root_schema(media);
         }
         // Swagger 2.0 keeps type, enum, items on the parameter itself.
-        let mut schema = self.document.schema_fields(parameter, 0, &mut Vec::new());
+        let mut schema = self.document.root_fields(parameter);
         if schema.example.is_none() {
             schema.example = parameter.get("x-example").map(sanitize_value);
         }
@@ -496,17 +506,24 @@ impl<'d> Normalizer<'d> {
 
 /// A `{name}` of the path template that no parameter declares, as a
 /// required string path parameter: a hand-written description may leave
-/// them out, and the template still has to be filled.
+/// them out, and the template still has to be filled. What stands after `#`
+/// is not sent, and after `?` a query parameter may declare it too.
 fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
-    for name in path
-        .split('{')
-        .skip(1)
-        .filter_map(|rest| rest.split_once('}'))
-        .map(|(name, _)| name.trim_start_matches('+'))
-    {
-        let declared = parameters
-            .iter()
-            .any(|p| p.location == ParameterLocation::Path && p.name == name);
+    let path = path.split('#').next().unwrap_or_default();
+    let query_at = path.find('?').unwrap_or(path.len());
+    for (at, _) in path.match_indices('{') {
+        let Some((name, _)) = path[at + 1..].split_once('}') else {
+            break;
+        };
+        let name = name.trim_start_matches('+');
+        let declared = parameters.iter().any(|p| {
+            let has_place = match p.location {
+                ParameterLocation::Path => true,
+                ParameterLocation::Query => at > query_at,
+                ParameterLocation::Header => false,
+            };
+            has_place && p.name == name
+        });
         if !declared && !name.is_empty() {
             parameters.push(Parameter {
                 name: name.to_string(),
@@ -516,10 +533,47 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
                     type_name: "string".to_string(),
                     ..Schema::default()
                 },
+                style: None,
                 description: None,
             });
         }
     }
+}
+
+/// How an object or a list for a parameter is written; `None` where it has a
+/// `content`, which is the text to send. Swagger 2.0 names the style of a list
+/// by `collectionFormat`.
+fn value_style(
+    format: DocumentFormat,
+    parameter: &Map<String, Value>,
+    location: ParameterLocation,
+) -> Option<ValueStyle> {
+    if parameter.contains_key("content") {
+        return None;
+    }
+    if location != ParameterLocation::Query {
+        return Some(ValueStyle::Joined(","));
+    }
+    let (key, default) = match format {
+        DocumentFormat::Swagger2 => ("collectionFormat", "csv"),
+        DocumentFormat::OpenApi3 => ("style", "form"),
+    };
+    let style = parameter
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or(default);
+    let explode = parameter
+        .get("explode")
+        .and_then(Value::as_bool)
+        .unwrap_or(matches!(style, "form" | "multi"));
+    Some(match style {
+        "deepObject" => ValueStyle::Brackets,
+        _ if explode => ValueStyle::Exploded,
+        "spaceDelimited" | "ssv" => ValueStyle::Joined("%20"),
+        "pipeDelimited" | "pipes" => ValueStyle::Joined("%7C"),
+        "tsv" => ValueStyle::Joined("%09"),
+        _ => ValueStyle::Joined(","),
+    })
 }
 
 /// The scopes named by a `security` requirement list, sorted and unique.
