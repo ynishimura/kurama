@@ -229,7 +229,8 @@ impl Types<'_> {
     }
 
     /// The fields of the type `reference` names whose own type is a scalar
-    /// or an enum; `None` when that type is a scalar or an enum itself.
+    /// or an enum and that need no argument; `None` when that type is a scalar
+    /// or an enum itself.
     fn leaf_fields(&self, reference: &Value) -> Option<Vec<String>> {
         let kind = self.types.get(named_type(reference))?;
         if is_leaf(kind) {
@@ -243,12 +244,12 @@ impl Types<'_> {
                         .and_then(|reference| self.types.get(named_type(reference)))
                         .is_some_and(is_leaf)
                 })
+                .filter(|field| !has_required_argument(field))
                 .filter_map(|field| text(field, "name"))
                 .collect(),
         )
     }
 
-    /// An argument or input field: required when non-null without a default.
     fn input_property(
         &self,
         value: &Map<String, Value>,
@@ -256,12 +257,9 @@ impl Types<'_> {
         stack: &mut Vec<String>,
     ) -> Property {
         let reference = value.get("type").cloned().unwrap_or(Value::Null);
-        let has_default = value
-            .get("defaultValue")
-            .is_some_and(|value| !value.is_null());
         Property {
             name: text(value, "name").unwrap_or_default(),
-            required: is_non_null(&reference) && !has_default,
+            required: is_required(value),
             schema: self.schema(&reference, depth, stack, Direction::Input),
         }
     }
@@ -401,6 +399,19 @@ fn named_type(reference: &Value) -> &str {
     }
 }
 
+/// Whether an argument or an input field has to be given: it is non-null and
+/// has no default.
+fn is_required(value: &Map<String, Value>) -> bool {
+    value.get("type").is_some_and(is_non_null)
+        && value.get("defaultValue").is_none_or(Value::is_null)
+}
+
+fn has_required_argument(field: &Map<String, Value>) -> bool {
+    let arguments = field.get("args").and_then(Value::as_array);
+    let mut arguments = arguments.into_iter().flatten().filter_map(Value::as_object);
+    arguments.any(is_required)
+}
+
 fn is_non_null(reference: &Value) -> bool {
     reference.get("kind").and_then(Value::as_str) == Some("NON_NULL")
 }
@@ -502,6 +513,29 @@ mod tests {
         assert_eq!(
             spec.operations[0].graphql.as_ref().unwrap().leaf_fields,
             None
+        );
+    }
+
+    /// Without a value for it the server refuses the whole query.
+    #[test]
+    fn a_field_with_a_required_argument_is_no_default_selection() {
+        let mut document: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/openapi/graphql-github.json"
+        ))
+        .unwrap();
+        let selected = |document: &Value| {
+            let spec = normalize_graphql(document, "/graphql").unwrap();
+            let viewer = operation(&spec, "query.viewer").graphql.clone();
+            viewer.unwrap().leaf_fields.unwrap()
+        };
+        assert_eq!(selected(&document), ["avatarUrl", "login", "name"]);
+        let account = &mut document["data"]["__schema"]["types"][1]["fields"][1]["args"][0];
+        assert_eq!(account["name"], "accountLogin");
+        account["defaultValue"] = json!("\"github\"");
+        assert_eq!(
+            selected(&document),
+            ["avatarUrl", "isSponsoredBy", "login", "name"],
+            "an argument with a default is not required"
         );
     }
 

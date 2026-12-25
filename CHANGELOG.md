@@ -965,6 +965,10 @@ Before you upgrade:
 - Every method of a Google Discovery Document is an operation, also where several have
   one path template, as `GET v2/{+name}` in Cloud Run. Only the first of them was, with
   a warning for each of the others. `--ops` lists the methods in the order of the document.
+- `kurama api <API> query.viewer` on a GraphQL API such as GitHub's is answered. Without
+  `--select` it asked for the fields that need an argument too, such as
+  `isSponsoredBy(accountLogin:)`, and the server refused the whole query. They are left
+  out; `--select` names one with its argument.
 
 ### Security
 

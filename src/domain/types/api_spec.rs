@@ -91,8 +91,8 @@ pub struct GraphQlField {
     /// Every argument, in schema order, with its type as GraphQL writes it
     /// (`first`, `Int`; `input`, `IssueCreateInput!`).
     pub arguments: Vec<(String, String)>,
-    /// The scalar and enum fields of the return type, the selection sent
-    /// when none is given; `None` when the return type is a scalar or an
+    /// The scalar and enum fields of the return type that need no argument, the
+    /// selection sent when none is given; `None` when the return type is a scalar or an
     /// enum itself and takes no selection.
     pub leaf_fields: Option<Vec<String>>,
 }

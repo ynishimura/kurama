@@ -59,6 +59,7 @@ scenarios = [
   "api_discovery_from_a_cached_document_calls_nothing",
   "api_graphql_lists_root_fields_as_operations",
   "api_graphql_describe_shows_arguments_and_the_return_type",
+  "api_graphql_default_selection_leaves_out_fields_with_a_required_argument",
   "api_graphql_introspection_is_cached_and_completion_calls_nothing",
   "api_graphql_introspection_refused_exits_with_hint",
   "api_graphql_schema_file_is_read_without_a_request",
