@@ -31,6 +31,9 @@ fn write_object(
     style: QueryStyle,
     properties: &Map<String, Value>,
 ) -> Result<Vec<String>, String> {
+    if properties.is_empty() {
+        return Err("{} is empty, which a query has no form for".into());
+    }
     let scalars = properties
         .iter()
         .map(|(key, value)| Ok((key, scalar(value, &format!("{key:?}"))?)))
@@ -52,6 +55,9 @@ fn write_object(
 }
 
 fn write_list(name: &str, style: QueryStyle, items: &[Value]) -> Result<Vec<String>, String> {
+    if items.is_empty() {
+        return Err("[] is empty, which a query has no form for".into());
+    }
     let scalars = items
         .iter()
         .enumerate()
@@ -128,6 +134,27 @@ mod tests {
                 pairs,
                 "{style:?}"
             );
+        }
+    }
+
+    /// It would be left out of the query, and the call made without it.
+    #[test]
+    fn an_empty_list_or_object_is_refused() {
+        for style in [
+            QueryStyle::Exploded,
+            QueryStyle::Brackets,
+            QueryStyle::Joined(","),
+        ] {
+            for (parameter, value) in [
+                (parameter("tags", "array", Some(style)), "[]"),
+                (created(Some(style)), "{}"),
+            ] {
+                assert_eq!(
+                    write_query_pairs(&parameter, value),
+                    Err(format!("{value} is empty, which a query has no form for")),
+                    "{style:?}"
+                );
+            }
         }
     }
 

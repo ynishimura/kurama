@@ -119,7 +119,8 @@ values than one; a second one for the path or a header is `API_ARGUMENT_INVALID`
 An object for a query parameter is typed as JSON and sent in the `style` of the
 parameter: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject`, `gte=1` for
 `form`, the default, and `created=gte,1` for `form` without `explode`. A value in it is
-a string, a number or a boolean; anything else is `API_ARGUMENT_INVALID`. A list is
+a string, a number or a boolean; anything else is `API_ARGUMENT_INVALID`, and so is
+an empty object or list, which would leave the parameter out. A list is
 written the same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b` or, without `explode`,
 `tags=a,b`, and any other value of such a parameter is one item. A parameter
 whose `content` is JSON is sent as it is typed.

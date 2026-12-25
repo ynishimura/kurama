@@ -274,8 +274,8 @@ Before you upgrade:
   `gte=1` for `form`. It was JSON text whatever the style, with exit 0, and an API that
   ignores a filter it does not know answers the whole list. A JSON list is written the
   same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b`. A list or an object inside of
-  either is refused, as no style has a form for one, and so is a value that is no object
-  where the parameter takes nothing else.
+  either is refused, as no style has a form for one, and so are an empty one and a value
+  that is no object where the parameter takes nothing else.
 - **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
   before anything is sent. `-P id=1 -P id=2` called 1 and said nothing of 2. Where the
   operation has an `id` in the query too, the second value goes there; it could not be
