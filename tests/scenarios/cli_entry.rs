@@ -231,7 +231,7 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
         // The limit is on the size of a file: the pipes keep working.
         r#"
         trap '' XFSZ
-        head -c 512 /dev/zero > "$HOME/full"
+        head -c 1024 /dev/zero > "$HOME/full"
         (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 >> "$HOME/full" 2> /dev/tty; echo "ended=$?")
         echo finished
         "#,
