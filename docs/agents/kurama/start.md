@@ -31,7 +31,7 @@ kurama api pets --describe getPet          # what one takes and answers, with an
 kurama api pets getPet -P petId=7 --jq .name
 kurama api pets listPets -P status=sold --jq '.[] | [.id, .name] | @tsv'
 kurama api pets /pets/7                    # or a path as `--ops` writes it, added to base_url
-kurama api pets listPets --pages 20 --jq '.[].name'               # up to 20 pages; the filter runs on each, so `length` is that of one
+kurama api pets listPets --pages 20 --jq length                   # up to 20 pages, as one list
 kurama api pets addPet -d '{"name":"Taro"}' --dry-run             # sends nothing, shows the request
 ```
 

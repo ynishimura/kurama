@@ -241,6 +241,12 @@ skips it.
 
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
+- **Breaking:** `kurama api --pages N` answers with one JSON array: the items where each
+  page is an array, otherwise the pages. `--jq` runs once, on all of it. It printed a
+  line for each page and ran the filter on each, so `--jq length` was a number for each
+  page and looked like an answer. A filter for pages that are objects begins with `.[]`
+  now, as in `.[].items[]`. With `--json` there is one envelope, with the array as its
+  `body`. Together the pages have the limit of one response.
 - **Breaking:** `kurama api --pages` says `no_next` where the first page names no next
   one: it is the whole listing, or the API pages in another way. It said `unsupported`,
   which read like a failure.

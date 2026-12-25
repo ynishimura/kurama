@@ -965,6 +965,7 @@ impl ErrorCode {
                         _ => Self::ApiHttpError,
                     },
                     ApiError::RequestFailed(_) => Self::ApiRequestFailed,
+                    ApiError::PagesTooLong { .. } => Self::ApiResponseTooLong,
                     ApiError::OutputFailed { .. } => Self::ApiOutputFailed,
                     ApiError::SigningTargetRequired { .. } => Self::ApiSigningTargetRequired,
                     ApiError::SpecRequired { .. } => Self::ApiSpecRequired,

@@ -1,0 +1,28 @@
+# The pages are held in memory until the last one, so together they are held
+# to the limit of one response. The ones fetched before are printed, and the
+# error says what to change.
+id = "api_pages_together_are_held_to_the_byte_limit"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+pages = "link"
+api_response = "too-long"
+
+[input]
+args = ["api", "public", "/items?pages=5&list=1", "--pages", "5", "--max-bytes", "100", "--jq", "length"]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+exit_code = 1
+stdout = { equals = "4\n" }
+stderr_json = { "/error/code" = "API_RESPONSE_TOO_LONG", "/error/message" = "page 3: the pages together are longer than the limit of 100 bytes" }
+api_calls = { count = 3 }
+no_files_written = true

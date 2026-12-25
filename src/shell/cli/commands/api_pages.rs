@@ -1,31 +1,31 @@
 //! `kurama api --pages N`: up to N requests, each through `ApiRuntime::call`,
-//! each page one line on stdout as it arrives, and why paging stopped as the
-//! last line on stderr.
+//! then one list of what they answered on stdout, and why paging stopped as
+//! the last line on stderr.
 //!
-//! A page's line is its body as JSON (a body that is not JSON is a JSON
-//! string, as in the envelope), its `--json` envelope, or its `--jq` results.
-//! The stop report is `# pages: ...` text, or with `--json` / `--jq` one JSON
-//! document `{"schema_version": 1, "pages": {"fetched", "limit", "stopped",
-//! "next", "detail"}}`. A page that fails ends the run with the error of a
-//! single request, its message starting `page N:`, in place of the report:
-//! every line already on stdout is a page that was fetched whole.
+//! The list goes through `write_output` as the body of a single request does,
+//! so `--json`, `--jq`, `--shape` and `--sample` see all of it. The stop
+//! report is `# pages: ...` text, or with `--json` / `--jq` one JSON document
+//! `{"schema_version": 1, "pages": {"fetched", "limit", "stopped", "next",
+//! "detail"}}`. A page that fails ends the run with the error of a single
+//! request, its message starting `page N:`, in place of the report; the pages
+//! before it are printed.
 
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use super::api::{fitted, result_lines, send_request};
+use super::api::{fitted, send_request, write_output};
 use super::api_command::{ApiOutputOptions, ApiPages};
 use super::api_target::TargetRequest;
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
-use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, next_page};
-use crate::domain::functions::api_request::response_envelope;
+use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, join_pages, next_page};
 use crate::domain::functions::terminal_text::safe_text;
+use crate::domain::types::limits;
 use crate::ports::HttpResponse;
 use crate::shell::agent_policy::check_api_request;
+use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::ApiRuntime;
-use crate::stdout::{is_closed, print_lines};
 
 /// The version of the stop report's shape.
 const SCHEMA_VERSION: u32 = 1;
@@ -38,30 +38,64 @@ pub(super) async fn fetch_pages(
     policy: Option<&AgentPolicy>,
     call: TargetRequest,
 ) -> Result<()> {
+    let mut fetched = Vec::new();
+    let stopped = follow_pages(runtime, api, options, pages, policy, call, &mut fetched).await;
+    let printed = join_pages(&fetched).map_or(Ok(()), |list| {
+        write_output(&fitted(&list, options), options)
+    });
+    // Why the list is not whole, also where a filter fits none of it.
+    let report = stopped?;
+    printed?;
+    if options.wants_json() {
+        // Written past the console: a JSON run silences progress lines,
+        // and this one is the run's answer about the pages.
+        eprintln!("{}", safe_text(&report.to_json().to_string()));
+    } else {
+        progress!("{}", report.to_text());
+    }
+    Ok(())
+}
+
+/// Put page after page behind `fetched`, until one names no next page, fails
+/// or is the last one asked for.
+async fn follow_pages(
+    runtime: &ApiRuntime,
+    api: &ApiProfile,
+    options: &ApiOutputOptions,
+    pages: &ApiPages,
+    policy: Option<&AgentPolicy>,
+    call: TargetRequest,
+    fetched: &mut Vec<HttpResponse>,
+) -> Result<StopReport> {
     let mut request = call.request;
     let first_url = request.url.clone();
     let mut requested = vec![first_url.clone()];
-    let mut fetched = 0;
+    let limit = api
+        .max_response_bytes
+        .unwrap_or(limits::HTTP.response_bytes);
+    let mut held = 0;
     loop {
-        let page = fetched + 1;
-        let response = send_request(runtime, api, options.verbose, request.clone())
-            .await
-            .with_context(|| format!("page {page}"))?;
-        let printed = print_page(&fitted(&response, options), options);
+        let page = fetched.len() + 1;
+        let answer = send_request(runtime, api, options.verbose, request.clone()).await;
+        let response = answer.with_context(|| format!("page {page}"))?;
         if !response.is_success() {
+            if fetched.is_empty() && options.json {
+                // The failure is the answer, whatever a filter makes of it.
+                let _ = write_output(&fitted(&response, options), options);
+            }
             let mut error = runtime.http_error(api, &response);
             if page == 1 && call.route.is_none() {
                 error = error.of_typed_path(api);
             }
             return Err(anyhow::Error::from(error).context(format!("page {page}")));
         }
-        printed.with_context(|| format!("page {page}"))?;
-        if is_closed() {
-            // `| head`: nobody reads the next page.
-            return Ok(());
+        held += response.body.len() as u64;
+        if held > limit {
+            let error = anyhow::Error::from(ApiError::PagesTooLong { limit });
+            return Err(error.context(format!("page {page}")));
         }
-        fetched = page;
         let next = next_page(&pages.style, &first_url, &request.url, &response, page == 1);
+        fetched.push(response);
         let (stopped, detail) = match next {
             // A server that ignores the cursor (a PARAM it does not know)
             // or echoes it back would answer the same page up to the limit.
@@ -69,7 +103,7 @@ pub(super) async fn fetch_pages(
                 StopReason::Unsupported,
                 Some("the next page is one already fetched".to_owned()),
             ),
-            NextPage::Url(url) if fetched < pages.limit => {
+            NextPage::Url(url) if page < pages.limit as usize => {
                 requested.push(url.clone());
                 request.url = url;
                 // The response chose this path, not the call that was allowed.
@@ -84,41 +118,19 @@ pub(super) async fn fetch_pages(
             NextPage::Unsupported(reason) => (StopReason::Unsupported, Some(reason)),
             NextPage::Refused(reason) => (StopReason::Refused, Some(reason)),
         };
-        let report = StopReport {
-            fetched,
+        return Ok(StopReport {
+            fetched: page,
             limit: pages.limit,
             stopped,
             detail,
-        };
-        if options.wants_json() {
-            // Written past the console: a JSON run silences progress lines,
-            // and this one is the run's answer about the pages.
-            eprintln!("{}", safe_text(&report.to_json().to_string()));
-        } else {
-            progress!("{}", report.to_text());
-        }
-        return Ok(());
+        });
     }
-}
-
-/// One page on stdout. A status outside 2xx prints only its `--json`
-/// envelope, as a single request does.
-fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
-    if !response.is_success() && !options.json {
-        return Ok(());
-    }
-    let lines = match result_lines(response, options)? {
-        Some(lines) => lines,
-        None => vec![response_envelope(response)["body"].to_string()],
-    };
-    print_lines(lines);
-    Ok(())
 }
 
 /// Why paging stopped after `fetched` pages.
 #[derive(Debug, PartialEq, Eq)]
 struct StopReport {
-    fetched: u32,
+    fetched: usize,
     limit: u32,
     stopped: StopReason,
     /// With `unsupported` and `refused`: what the response lacked, or why

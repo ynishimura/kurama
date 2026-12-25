@@ -193,7 +193,7 @@ fn cli_output_closed_early_ends_quietly() {
         run() { "$KURAMA" "$@" 2> "$HOME/errors"; echo "ended=$? said=$(wc -c < "$HOME/errors" | tr -d ' ')" >&2; }
         run agent | head -1
         run agent --json | exec 0<&-
-        { sleep 0.5; run api public '/items?pages=5' --pages 5; } | exec 0<&-
+        { sleep 0.5; run api public '/items'; } | exec 0<&-
         echo finished
         "#,
     );
@@ -209,7 +209,7 @@ fn cli_output_closed_early_ends_quietly() {
         "--jq",
         ".entries[] | [.command, .exit_code] | @csv",
     ]]);
-    v.keyed_run(0, "one page", |v| {
+    v.keyed_run(0, "one call", |v| {
         v.expect_exit_code(0).expect_api_call_count(1)
     });
     v.keyed_run(1, "recorded", |v| v.expect_stdout_contains("\"api\",0\n"));
@@ -233,7 +233,7 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
         trap '' XFSZ
         exec 3> "$HOME/full"
         head -c 1024 /dev/zero >&3
-        (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 >&3; echo "ended=$?") 2>&1 | sed 's/^error\[/said [/'
+        (ulimit -f 1; "$KURAMA" api public '/items' >&3; echo "ended=$?") 2>&1 | sed 's/^error\[/said [/'
         echo finished
         "#,
     );
@@ -246,7 +246,7 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
     );
     let failed = r#".entries[] | select(.error_code == "OUTPUT_FAILED") | .command"#;
     let mut v = t.exit_then_run(&[&["audit", "--jq", failed]]);
-    v.keyed_run(0, "one page", |v| {
+    v.keyed_run(0, "one call", |v| {
         v.expect_exit_code(0).expect_api_call_count(1)
     });
     v.keyed_run(1, "recorded", |v| v.expect_stdout_contains("api\n"));

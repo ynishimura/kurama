@@ -243,8 +243,8 @@ pub(crate) fn command() -> Command {
              --pages N fetches up to N pages, one request at a time: the next page is the\n\
              Link rel=\"next\" of each response (RFC 8288), or with --cursor PATH=PARAM the\n\
              value at PATH in the JSON body, sent as the query parameter PARAM of the first\n\
-             request. Each page is one line on stdout (the body, the --json envelope, or the\n\
-             --jq results of that page), and a last stderr line says why paging stopped:\n\
+             request. The answer is one JSON array: the items of pages that are arrays, else the\n\
+             pages. --jq runs once, on that array. A last stderr line says why paging stopped:\n\
              limit, last, no_next, unsupported or refused (a JSON document with --json / --jq).\n\
              --pages takes a GET only: each page repeats the request.",
         )
@@ -366,7 +366,7 @@ pub(crate) fn command() -> Command {
                 .long("shape")
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output", "sample"])
-                .help("Print the type of each value of the JSON body instead of the value: object keys kept, an array as {\"array\": COUNT, \"of\": SHAPE}, differing shapes as a list; before --json / --jq and for each page; not with --output")
+                .help("Print the type of each value of the JSON body instead of the value: object keys kept, an array as {\"array\": COUNT, \"of\": SHAPE}, differing shapes as a list; before --json / --jq; not with --output")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -377,7 +377,7 @@ pub(crate) fn command() -> Command {
                 .value_parser(clap::value_parser!(u32))
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output"])
-                .help("Print every array of the JSON body cut to its first N elements, ending one that was cut with {\"…\": {\"omitted\": M}}; before --json / --jq and for each page; not with --output"),
+                .help("Print every array of the JSON body cut to its first N elements, ending one that was cut with {\"…\": {\"omitted\": M}}; before --json / --jq; not with --output"),
         )
         .arg(
             Arg::new("pages")
@@ -387,7 +387,7 @@ pub(crate) fn command() -> Command {
                 .value_parser(clap::value_parser!(u32).range(1..))
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output"])
-                .help("Fetch up to N pages, following the Link rel=\"next\" of each response (or --cursor): one line per page on stdout, a --jq filter run on each, and why paging stopped (limit, last, no_next, unsupported, refused) as the last stderr line; GET only, not with --output"),
+                .help("Fetch up to N pages, following the Link rel=\"next\" of each response (or --cursor): one JSON array of all their items on stdout (of the pages, where they are no arrays), and why paging stopped (limit, last, no_next, unsupported, refused) as the last stderr line; GET only, not with --output"),
         )
         .arg(
             Arg::new("cursor")

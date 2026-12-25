@@ -1,9 +1,11 @@
 //! `kurama api --pages`: where the next page of a response is (an RFC 8288
 //! `Link: rel="next"`, or a cursor at a body path the caller names), the
-//! request URL that fetches it, and why paging stops.
+//! request URL that fetches it, why paging stops, and the one list the pages
+//! come to.
 
 use crate::domain::functions::api_request::{TargetLocation, body_as_json, resolve_url};
 use crate::domain::types::http::HttpResponse;
+use serde_json::value::{RawValue, to_raw_value};
 
 /// How the next page is found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +178,27 @@ pub fn next_page(
         Ok(url) => NextPage::Url(url),
         Err(error) => NextPage::Refused(format!("the next page is not requested: {error}")),
     }
+}
+
+/// The answer of the last page with all of them as one JSON array in its body,
+/// each value in the text the server wrote: the items of a page that is an
+/// array, and any other page as an item, text for one that is not JSON.
+/// `None` for no page.
+pub fn join_pages(pages: &[HttpResponse]) -> Option<HttpResponse> {
+    let mut items: Vec<Box<RawValue>> = Vec::new();
+    for page in pages {
+        match serde_json::from_slice(&page.body) {
+            Ok(of_page) => items.extend::<Vec<_>>(of_page),
+            Err(_) => items.push(serde_json::from_slice(&page.body).unwrap_or_else(|_| {
+                let text = String::from_utf8_lossy(&page.body);
+                to_raw_value(&text).expect("a string is JSON")
+            })),
+        }
+    }
+    let mut list = pages.last()?.clone();
+    list.body = serde_json::to_vec(&items).expect("JSON values are JSON");
+    list.body.push(b'\n');
+    Some(list)
 }
 
 /// The `rel="next"` target of the `Link` headers: `None` without any
@@ -455,5 +478,36 @@ mod tests {
         assert_eq!(StopReason::NoNext.as_str(), "no_next");
         assert_eq!(StopReason::Unsupported.as_str(), "unsupported");
         assert_eq!(StopReason::Refused.as_str(), "refused");
+    }
+
+    #[test]
+    fn pages_are_joined_in_the_text_the_server_wrote() {
+        let page = |status, body: &str| HttpResponse {
+            status,
+            headers: Vec::new(),
+            body: body.into(),
+        };
+        let joined = |bodies: &[&str]| {
+            let pages: Vec<_> = bodies.iter().map(|body| page(200, body)).collect();
+            join_pages(&pages).map(|list| String::from_utf8(list.body).unwrap())
+        };
+        for (bodies, list) in [
+            (
+                &["[1.10, {\"a\": 1e400}]", "[]", "[3]"][..],
+                "[1.10,{\"a\": 1e400},3]\n",
+            ),
+            (&["{\"items\":[1]}", "null"], "[{\"items\":[1]},null]\n"),
+            (&["", "a \"b\""], "[\"\",\"a \\\"b\\\"\"]\n"),
+        ] {
+            assert_eq!(joined(bodies).as_deref(), Some(list));
+        }
+        assert!(join_pages(&[]).is_none());
+        // What came last says how much of a rate limit is left.
+        assert_eq!(
+            join_pages(&[page(200, "[]"), page(203, "[]")])
+                .unwrap()
+                .status,
+            203
+        );
     }
 }

@@ -281,7 +281,9 @@ pub enum ApiFake {
     /// the last); `none` has no marker. The page `fail` names answers 500,
     /// or `fail_status`;
     /// with `bare_last` the last page carries no marker at all.
-    /// Every body is `{"page", "items"}` of that page.
+    /// Every body is `{"page", "items"}` of that page, or with `list` an
+    /// array of two items whose `10.00` a re-serialized value would print as
+    /// `10.0`.
     Pages,
     /// A GraphQL endpoint: 200 with `{"data": {"query", "variables"}}`, the
     /// document and the variables it received; when the variables carry an
@@ -4157,6 +4159,11 @@ fn paged_response(request: &Request) -> ResponseTemplate {
             body["meta"] = serde_json::json!({"next": next});
         }
         _ => {}
+    }
+    if query.contains_key("list") {
+        let text =
+            format!("[{{\"id\":{page}1,\"price\":10.00}},\n {{\"id\":{page}2,\"price\":9.5}}]");
+        return template.set_body_raw(text, "application/json");
     }
     template.set_body_json(body)
 }

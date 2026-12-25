@@ -12,8 +12,8 @@ auth = "bearer-and-sigv4"
 
 [input]
 stored_tokens = [{ source = "github", access_token = "stored-access-token", expires_in = 3600 }]
-args = ["api", "github", "/items", "--pages", "3", "--jq", ".page"]
-then_run = [["api", "apigw", "/items?pages=2", "--pages", "3", "--jq", ".page"]]
+args = ["api", "github", "/items", "--pages", "3", "--jq", ".[].page"]
+then_run = [["api", "apigw", "/items?pages=2", "--pages", "3", "--jq", ".[].page"]]
 config = """
 [auth.github]
 kind = "oauth"

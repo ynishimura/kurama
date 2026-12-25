@@ -238,15 +238,16 @@ and again after the description changes.
   `oauth` 401 still refreshes and retries once, per request), the header
   of a `token` source, or a SigV4 signature over that request. A next page
   off the origin of `base_url` is not requested. Requests are sequential.
-  stdout gets one line per page as it arrives: the body as compact JSON (a
-  body that is not JSON becomes a JSON string, as in the envelope), with
-  `--json` that page's envelope, with `--jq` the filter's results on that
-  page (on its envelope with `--json`). The last stderr line says why
+  stdout gets one JSON array once the last page is there: the items of a page
+  that is an array, and any other page as one element (a body that is not JSON
+  as a string), each in the text the server wrote. `--jq` runs once, on that
+  array: `length` counts all items, and pages like `{"items": [...]}` are read
+  with `.[].items[]`. `--json` prints one envelope with the array as its `body`
+  and the `status` and `headers` of the last page. The last stderr line says why
   paging stopped: with `--json` or `--jq` one JSON document
   `{"schema_version": 1, "pages": {"fetched", "limit", "stopped", "next",
   "detail"}}` (without `-v`, the only thing on stderr), otherwise `# pages: 3 fetched
-  (--pages 3); stopped: ...`. Once the reader of stdout has gone (`| head`), no
-  further page is fetched and nothing is said. `stopped` is `limit` (N pages were fetched
+  (--pages 3); stopped: ...`. `stopped` is `limit` (N pages were fetched
   and the last page named one more). `next` is always null because a
   continuation URL may carry a credential. The other reasons are
   `last` (a response said there is no next page: a `Link` without `next`
@@ -266,9 +267,10 @@ and again after the description changes.
   `detail` says why). A page that fails ends the run as a single request
   would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, a
   `--jq` error `JQ_ERROR`, ...) with its message starting `page N:` and no
-  stop report: every line already on stdout is a page fetched whole, and
-  with `--json` the failing page's envelope (its `status` outside 2xx)
-  follows them. `--pages` needs a TARGET and refuses `--output` (a file
+  stop report; stdout has the pages before it, and with `--json` a first page
+  that fails is the envelope. Together the pages are held to the limit of one
+  response (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.
+  `--pages` needs a TARGET and refuses `--output` (a file
   holds one body); `--cursor` needs `--pages`. `--dry-run` sends nothing
   and adds `# up to N pages: ...` on stderr; its plan adds
   `"pages": {"limit", "follow": "link" | "cursor", "cursor": null |
@@ -284,8 +286,8 @@ and again after the description changes.
   elements of every array at any depth and ends one it cut with
   `{"…": {"omitted": M}}`. A body that is not JSON has the shape `"string"`
   and is not sampled. Both apply to the body before `--json` (whose status
-  and headers stay the server's) and `--jq`, and to each page of `--pages`,
-  whose next page is still read from the body the server sent. They exclude
+  and headers stay the server's) and `--jq`, and with `--pages` to the one array,
+  while the next page is still read from the body the server sent. They exclude
   each other and `--output`, which writes the server's bytes: either beside
   it is a usage error with exit code 2.
 - A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4. With `--json` the envelope is still printed

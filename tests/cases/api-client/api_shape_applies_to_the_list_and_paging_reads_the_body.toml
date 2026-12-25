@@ -1,7 +1,7 @@
-# With --pages, --shape is applied to each page as it is printed, while the
+# With --pages, --shape is applied to the list as it is printed, while the
 # next page is still read from the body the server sent: a cursor at
 # meta.next is followed although the printed page only says "string".
-id = "api_shape_applies_to_each_page_and_paging_reads_the_body"
+id = "api_shape_applies_to_the_list_and_paging_reads_the_body"
 feature = "api-client"
 
 [combination]
@@ -22,6 +22,6 @@ api = "pages"
 
 [expect]
 exit_code = 0
-stdout = { equals = "{\"page\":\"number\",\"items\":{\"array\":2,\"of\":\"string\"},\"meta\":{\"next\":\"string\"}}\n{\"page\":\"number\",\"items\":{\"array\":2,\"of\":\"string\"},\"meta\":{\"next\":\"string\"}}\n{\"page\":\"number\",\"items\":{\"array\":2,\"of\":\"string\"},\"meta\":{\"next\":\"null\"}}\n" }
+stdout = { equals = "{\"array\":3,\"of\":{\"page\":\"number\",\"items\":{\"array\":6,\"of\":\"string\"},\"meta\":{\"next\":[\"string\",\"null\"]}}}" }
 stderr_contains = ["# pages: 3 fetched (--pages 10); stopped: last"]
 api_calls = { count = 3, calls = [{ path = "/api/items?style=cursor&pages=3" }, { path = "/api/items?style=cursor&pages=3&cursor=c2" }, { path = "/api/items?style=cursor&pages=3&cursor=c3" }] }

@@ -1,0 +1,60 @@
+# The pages of a listing are one JSON array, so a filter counts, sorts and
+# selects over all of them: the items where each page is an array, with every
+# digit the server wrote, and otherwise the pages themselves, of which
+# `.items` is an error and no wrong answer.
+id = "api_pages_are_one_list"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+pages = "link"
+output = "jq"
+
+[input]
+args = ["api", "public", "/items?pages=3&list=1", "--pages", "9", "--jq", "length, (sort_by(.price)[0].id), .[0].price"]
+then_run = [
+  ["api", "public", "/items?pages=2&list=1", "--pages", "9"],
+  ["api", "public", "/items?pages=2&list=1", "--pages", "9", "--json", "--jq", ".status, (.body | length)"],
+  ["api", "public", "/items?pages=2&list=1", "--pages", "9", "--sample", "1", "--jq", ".[1]"],
+  ["api", "public", "/items?pages=3", "--pages", "9", "--jq", "length, .[].items[1]"],
+  ["api", "public", "/items?pages=3", "--pages", "9", "--jq", ".items[]"],
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "6\n12\n10.00\n" }
+stderr_json = { "/pages/fetched" = 3, "/pages/stopped" = "last" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "[{\"id\":11,\"price\":10.00},{\"id\":12,\"price\":9.5},{\"id\":21,\"price\":10.00},{\"id\":22,\"price\":9.5}]\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "200\n4\n" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "{\"…\":{\"omitted\":3}}\n" }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = "3\nitem-1-2\nitem-2-2\nitem-3-2\n" }

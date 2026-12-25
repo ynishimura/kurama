@@ -553,7 +553,7 @@ fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
 /// A person reading a body on a terminal gets it as text, JSON laid out, with
 /// a final newline; a pipe or a file gets the server's bytes exactly, and
 /// `--json` and `--jq` one line per document.
-fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
+pub(super) fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     if let Some(lines) = result_lines(response, options)? {
         print_lines(lines);
         return Ok(());
@@ -582,7 +582,7 @@ pub(super) fn fitted(response: &HttpResponse, options: &ApiOutputOptions) -> Htt
 
 /// The `--json` envelope or the `--jq` results, one line each; `None`
 /// without either, when the body itself is the output.
-pub(super) fn result_lines(
+fn result_lines(
     response: &HttpResponse,
     options: &ApiOutputOptions,
 ) -> Result<Option<Vec<String>>, JqFailed> {
