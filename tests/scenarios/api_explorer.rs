@@ -1294,7 +1294,7 @@ fn tui_explorer_jq_preview_limits_outputs_before_evaluation() {
         .snapshot("bounded-preview")
         .key(Key::Enter)
         .wait_for("┃ jq: ")
-        .expect_row_with(&["┃ jq: ", "past preview limit"])
+        .expect_row_with(&["┃ jq: the filter raised an error"])
         .snapshot("unbounded-apply")
         .key(Key::Char('q'));
     let mut v = t.exit();

@@ -29,9 +29,9 @@ A workspace without an operation, and `--explore` after any input, open an
 explorer for a person, only on a terminal: elsewhere it is `DATA_INVALID` and
 exit 2. An agent names an operation. `--describe`, `--preview` and
 `--summary` may omit TABLE when exactly one source exists. `--jq FILTER`
-implies JSON mode and projects the envelope to one JSON value; always check
-the exit code because truncation still fails. Use `[.rows[] | ...]` for multiple
-projected rows, and `.rows` for the complete returned rows array.
+implies JSON mode and prints a line for each result: `.rows[] | @tsv` for the
+rows as tab-separated text (`@csv` too), `.rows` for all of them as one array.
+Always check the exit code because truncation still fails.
 
 S3 HTTPS inputs are normalized to `s3://`; URL query credentials are discarded.
 Use an explicit AWS profile/S3 source. Bucket names and URL credentials never

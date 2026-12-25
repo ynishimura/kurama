@@ -9,6 +9,7 @@
 //! `KURAMA_AWS` and `KURAMA_AUTH`; never calls AWS, 1Password or a token
 //! endpoint. The table is plain text so agents and pipes can read it.
 
+use crate::stdout::print_json;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::types::Timestamp;
@@ -204,7 +205,7 @@ pub async fn handle_status_command(
     if let Some(only) = only {
         rows.retain(|row| row.kind() == only);
     }
-    print_rows(&rows, now, json);
+    print_rows(&rows, now, json)?;
     if let Some(hint) = first_step(rows.is_empty() && only.is_none(), config) {
         progress!("# Nothing to list: {hint}");
     }
@@ -268,13 +269,13 @@ fn find_not_kept(row: &StatusRow) -> Option<NotKept> {
 }
 
 /// The rows as the JSON document or as the table, on stdout.
-pub fn print_rows(rows: &[StatusRow], now: Timestamp, json: bool) {
-    let output = if json {
-        render_status_json(rows)
+pub fn print_rows(rows: &[StatusRow], now: Timestamp, json: bool) -> Result<()> {
+    if json {
+        print_json(&render_status_json(rows))?;
     } else {
-        render_status_table(rows, now)
-    };
-    print!("{output}");
+        print!("{}", render_status_table(rows, now));
+    }
+    Ok(())
 }
 
 /// Status of each AWS profile from the session cache, the logins of `aws sso
@@ -554,7 +555,7 @@ fn auth_json_fields(status: &AuthStatus) -> serde_json::Map<String, serde_json::
 }
 
 /// One JSON array, one object per row; `kind` is `aws`, `auth`, `api` or `data`.
-pub fn render_status_json(rows: &[StatusRow]) -> String {
+pub fn render_status_json(rows: &[StatusRow]) -> serde_json::Value {
     let items: Vec<serde_json::Value> = rows
         .iter()
         .map(|row| {
@@ -654,7 +655,7 @@ pub fn render_status_json(rows: &[StatusRow]) -> String {
             item
         })
         .collect();
-    format!("{}\n", serde_json::Value::Array(items))
+    serde_json::Value::Array(items)
 }
 
 #[cfg(test)]
@@ -895,7 +896,7 @@ mod tests {
         assert_eq!(data.find("monthly-orders"), lines[0].find("PROFILE"));
         assert_eq!(data.find("not_checked"), lines[0].find("SESSION"));
         assert_eq!(data.find("duckdb"), lines[0].find("DETAIL"));
-        let json: serde_json::Value = serde_json::from_str(&render_status_json(&rows)).unwrap();
+        let json = render_status_json(&rows);
         let data = json.as_array().unwrap().last().unwrap();
         assert_eq!(data["name"], "monthly-orders");
         assert_eq!(data["source_count"], 1);
@@ -924,7 +925,7 @@ mod tests {
                 "header=X-API-Key"
             ]
         );
-        let json: serde_json::Value = serde_json::from_str(&render_status_json(&rows)).unwrap();
+        let json = render_status_json(&rows);
         let row = &json[0];
         assert_eq!(row["kind"], "auth");
         assert_eq!(row["auth_kind"], "token");
@@ -962,7 +963,7 @@ mod tests {
 
     #[test]
     fn json_is_one_array_with_session_fields() {
-        let json: serde_json::Value = serde_json::from_str(&render_status_json(&rows())).unwrap();
+        let json = render_status_json(&rows());
         let ops = &json[1];
         assert_eq!(ops["kind"], "aws");
         assert_eq!(ops["active"], true);
@@ -978,7 +979,7 @@ mod tests {
 
     #[test]
     fn json_auth_rows_start_with_name_and_kind() {
-        let json = render_status_json(&rows_with_auth_and_api());
+        let json = render_status_json(&rows_with_auth_and_api()).to_string();
         assert!(
             json.contains(
                 "{\"name\":\"github\",\"kind\":\"auth\",\"auth_kind\":\"oauth\",\"grant_type\":"
@@ -989,8 +990,7 @@ mod tests {
 
     #[test]
     fn json_describes_auth_sources_and_the_auth_state_of_apis() {
-        let json: serde_json::Value =
-            serde_json::from_str(&render_status_json(&rows_with_auth_and_api())).unwrap();
+        let json = render_status_json(&rows_with_auth_and_api());
         let auth = &json[3];
         assert_eq!(auth["kind"], "auth");
         assert_eq!(auth["name"], "github");
@@ -1029,14 +1029,18 @@ mod tests {
         let mut token = github_status();
         token.token = TokenState::NotKept(NotKept::NotOptedIn);
         unkept.push(StatusRow::Auth(token));
-        let json: serde_json::Value = serde_json::from_str(&render_status_json(&unkept)).unwrap();
+        let json = render_status_json(&unkept);
         assert_eq!(json[1]["session"], "not_kept");
         assert_eq!(json[1]["not_kept_because"], "not_opted_in");
         assert_eq!(json[1]["logged_in"], false);
         assert_eq!(json[3]["token"], "not_kept");
         assert_eq!(json[3]["not_kept_because"], "not_opted_in");
         assert!(json[0].get("not_kept_because").is_none());
-        assert!(!render_status_json(&rows_with_auth_and_api()).contains("not_kept"));
+        assert!(
+            !render_status_json(&rows_with_auth_and_api())
+                .to_string()
+                .contains("not_kept")
+        );
     }
 
     #[tokio::test]

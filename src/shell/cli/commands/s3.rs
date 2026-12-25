@@ -3,6 +3,8 @@ use super::{
     s3_command::S3Command,
     s3_read::{self, PreviewRequest},
 };
+use crate::adapters::jq::JqFailed;
+use crate::stdout::print_json;
 use crate::{
     adapters::{
         aws::{s3_browse, s3_data::BucketClients},
@@ -26,7 +28,7 @@ use crate::{
     shell::{
         agent_policy::is_agent_run,
         aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles},
-        cli::client::{json_line, tab_separated},
+        cli::client::tab_separated,
     },
 };
 use serde_json::Value;
@@ -83,7 +85,7 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
     };
     if command.dry_run {
         output.dry_run = Some(true);
-        print_output(&output, command.json);
+        print_output(&output, command.json)?;
         return Ok(());
     }
     let credentials = auth.assume_role(&profile).await?;
@@ -182,7 +184,7 @@ pub async fn run(command: S3Command, config: Config) -> anyhow::Result<()> {
         );
     }
     output.result = Some(result);
-    print_output(&output, command.json);
+    print_output(&output, command.json)?;
     Ok(())
 }
 
@@ -400,24 +402,23 @@ fn plan(command: &S3Command, connection: &S3Connection) -> Result<Plan, S3Invali
     })
 }
 
-fn print_output(output: &S3Output, json: bool) {
+fn print_output(output: &S3Output, json: bool) -> Result<(), JqFailed> {
     if json {
-        println!("{}", json_line(output));
-        return;
+        return print_json(output);
     }
     let Some(result) = &output.result else {
         println!(
             "{}",
             serde_json::to_string_pretty(output).expect("the plan serializes")
         );
-        return;
+        return Ok(());
     };
     if matches!(
         output.operation,
         S3Operation::Head | S3Operation::Preview | S3Operation::ContentSearch
     ) {
         s3_read::print_text(result);
-        return;
+        return Ok(());
     }
     if let Some(buckets) = &result.buckets {
         let rows: Vec<Vec<Value>> = buckets
@@ -434,7 +435,7 @@ fn print_output(output: &S3Output, json: bool) {
             "{}",
             tab_separated(["name", "region", "created"].into_iter(), &rows)
         );
-        return;
+        return Ok(());
     }
     let rows: Vec<Vec<Value>> = result
         .prefixes
@@ -459,6 +460,7 @@ fn print_output(output: &S3Output, json: bool) {
             result.scanned_objects
         );
     }
+    Ok(())
 }
 
 #[cfg(test)]

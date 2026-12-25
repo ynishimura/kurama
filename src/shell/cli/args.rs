@@ -4,6 +4,7 @@
 //! `[auth.*]` source) or the API as a positional argument. Without a
 //! command, kurama opens the TUI.
 
+use crate::shell::cli::client::json_args;
 use clap::{Arg, ArgAction, Command};
 use clap_complete::engine::ArgValueCandidates;
 
@@ -105,12 +106,9 @@ fn build_env_command() -> Command {
         .arg(readonly_arg())
         .arg(confirm_arg())
         .arg(verbose_arg())
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .help("Print JSON on stdout instead of the export script (credential_process for AWS)")
-                .action(ArgAction::SetTrue),
-        )
+        .args(json_args(
+            "Print JSON on stdout instead of the export script (credential_process for AWS)",
+        ))
 }
 
 fn confirm_arg() -> Arg {
@@ -186,14 +184,7 @@ fn build_token_command() -> Command {
             "[auth.*] source in config.toml",
             ProfileScope::Auth,
         ))
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .help(
-                    "Print {access_token, token_type, expires_at, scope} instead of the bare token",
-                )
-                .action(ArgAction::SetTrue),
-        )
+        .args(json_args("Print {access_token, token_type, expires_at, scope} instead of the bare token"))
         .arg(
             Arg::new("fingerprint")
                 .long("fingerprint")
@@ -262,12 +253,7 @@ fn build_status_command() -> Command {
                 .conflicts_with_all(["kind", "only", "profile"])
                 .help("Say whether each source can be used right now (ready, will_prompt, needs_human, misconfigured) and what a person runs when not"),
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .help("Print one JSON array (with --ready, one JSON document)")
-                .action(ArgAction::SetTrue),
-        )
+        .args(json_args("Print one JSON array (with --ready, one JSON document)"))
 }
 
 fn build_logout_command() -> Command {
@@ -314,8 +300,8 @@ fn build_init_command() -> Command {
 
 fn build_agent_command() -> Command {
     Command::new("agent")
-        .arg(Arg::new("kind").long("kind").value_parser(super::client::ClientKind::values()).requires("json").conflicts_with("skill").help("Select the contract of one JSON client: data, db or s3"))
-        .arg(Arg::new("json").long("json").action(ArgAction::SetTrue).conflicts_with("skill").help("Print the selected contract as JSON; without --kind, the catalog of every subcommand (arguments, exit codes, which subcommands answer errors as JSON)"))
+        .arg(Arg::new("kind").long("kind").value_parser(super::client::ClientKind::values()).conflicts_with("skill").help("Print the contract of one JSON client as JSON: data, db or s3"))
+        .args(json_args("Print the catalog of every subcommand as JSON: arguments, exit codes, which subcommands answer errors as JSON"))
         .about("Print the contract for agents and scripts: commands, JSON fields, exit codes, setup of [auth.*] and [api.*]")
         .long_about(
             "Print the contract for agents and scripts: the commands and their stdout, the\n\
@@ -329,6 +315,7 @@ fn build_agent_command() -> Command {
         .arg(
             Arg::new("skill")
                 .long("skill")
+                .conflicts_with_all(["json", "jq"])
                 .help("Print the Agent Skill (SKILL.md) that points at the contract instead")
                 .action(ArgAction::SetTrue),
         )
@@ -366,12 +353,7 @@ fn build_agent_command() -> Command {
                         .action(ArgAction::SetTrue)
                         .help("Report what would be written and write nothing; descriptions are read from the cache only, as with --offline"),
                 )
-                .arg(
-                    Arg::new("json")
-                        .long("json")
-                        .action(ArgAction::SetTrue)
-                        .help("Print one JSON document"),
-                ),
+                .args(json_args("Print one JSON document")),
         )
 }
 

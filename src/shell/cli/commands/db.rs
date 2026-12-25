@@ -14,7 +14,6 @@ use crate::domain::types::database::{
 use crate::shell::agent_policy::{check_db_commit, is_agent_run};
 use crate::shell::db_connection::{Waited, open_target, resolve, wait_for_statement};
 use crate::shell::way_out::catch_interrupts;
-use serde_json::Value;
 use std::time::Instant;
 
 pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
@@ -223,19 +222,11 @@ fn record_run(
 
 /// Print exactly one document, and say whether the result it holds is partial.
 fn publish(output: &DbOutput, command: &DbCommand, incomplete: bool) -> anyhow::Result<()> {
-    match &command.jq {
-        Some(filter) => println!("{}", project(output, filter)?),
-        None => print_result(output, command.json),
-    }
+    let printed = print_result(output, command.json);
     if incomplete {
         return Err(DbError::Failed(DbFailure::Incomplete).into());
     }
-    Ok(())
-}
-
-fn project(output: &DbOutput, filter: &str) -> Result<Value, DbError> {
-    crate::shell::cli::client::project_document(output, filter)
-        .map_err(|_| DbError::from(InvalidDb::InvalidProjection))
+    Ok(printed?)
 }
 
 /// What one call produced. A read and a write report different shapes, so

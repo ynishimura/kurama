@@ -6,6 +6,7 @@
 //! The one command that prints an `[auth.*]` credential on stdout as a
 //! document; `env` prints it only inside the export script a shell runs.
 
+use crate::stdout::print_json;
 use anyhow::Result;
 
 use super::source::{CredentialSource, ensure_source_credential, resolve_or_connect};
@@ -48,9 +49,9 @@ pub async fn handle_token_command(
     };
     let credential = ensure_source_credential(config, &source, options).await?;
     match (fingerprint, json) {
-        (true, true) => println!("{}", generate_fingerprint_json(&credential)),
+        (true, true) => print_json(&generate_fingerprint_json(&credential))?,
         (true, false) => println!("{}", token_fingerprint(&credential)),
-        (false, true) => println!("{}", generate_token_json(&credential)),
+        (false, true) => print_json(&generate_token_json(&credential))?,
         (false, false) => println!("{}", credential.expose()),
     }
     Ok(())

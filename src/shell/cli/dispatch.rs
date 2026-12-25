@@ -4,6 +4,7 @@
 //! ArgMatches -> parser::parse_cli_command -> CliCommand -> execute_command
 //! ```
 
+use crate::stdout::print_json;
 use anyhow::Result;
 use tracing::debug;
 
@@ -31,18 +32,15 @@ use crate::shell::tui::handle_tui_command;
 pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> {
     match command {
         CliCommand::AgentContract(kind) => {
-            println!(
-                "{}",
-                match kind {
-                    ClientKind::Data => super::commands::data_contract::capabilities(),
-                    ClientKind::Db => super::commands::db_contract::capabilities(),
-                    ClientKind::S3 => super::commands::s3_contract::capabilities(),
-                }
-            );
+            print_json(&match kind {
+                ClientKind::Data => super::commands::data_contract::capabilities(),
+                ClientKind::Db => super::commands::db_contract::capabilities(),
+                ClientKind::S3 => super::commands::s3_contract::capabilities(),
+            })?;
             Ok(())
         }
         CliCommand::AgentCatalog => {
-            println!("{}", super::commands::agent_catalog::catalog());
+            print_json(&super::commands::agent_catalog::catalog())?;
             Ok(())
         }
         #[cfg(not(feature = "analytics"))]
@@ -90,7 +88,7 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
             Ok(())
         }
         CliCommand::Inventory => {
-            println!("{}", super::commands::inventory::document());
+            print_json(&super::commands::inventory::document())?;
             Ok(())
         }
         CliCommand::Profile(profile) => {

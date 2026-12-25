@@ -29,4 +29,4 @@ no_files_written = true
 run = 0
 stdout_json = { "/entries" = { length = 1 }, "/entries/0/target" = "pets", "/unreadable_lines" = 1 }
 stdout_excludes = ["PRIVATE_LINE"]
-stderr_contains = ["# could not read 1 line of the audit log"]
+stderr_empty = true

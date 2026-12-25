@@ -26,8 +26,6 @@ pub enum ApiError {
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
-    #[error("{0}")]
-    Jq(String),
     /// `--output PATH` could not be written; whatever was at the path is
     /// left as it was.
     #[error("cannot write the response body to {path}")]
@@ -141,7 +139,6 @@ impl ApiError {
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
             | Self::RequestFailed(_)
-            | Self::Jq(_)
             | Self::OutputFailed { .. }
             | Self::SigningTargetRequired { .. }
             | Self::BaseUrlRequired
@@ -179,7 +176,6 @@ impl ApiError {
             | Self::SectionRequired
             | Self::HttpStatus { .. }
             | Self::RequestFailed(_)
-            | Self::Jq(_)
             | Self::OutputFailed { .. }
             | Self::GraphQl => None,
         }

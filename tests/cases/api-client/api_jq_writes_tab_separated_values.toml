@@ -1,0 +1,30 @@
+# @tsv and @csv, as in jq: a row for a spreadsheet or for `cut`.
+id = "api_jq_writes_tab_separated_values"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+output = "json-jq"
+
+[input]
+args = ["api", "public", "/items?pages=2", "--jq", "[.page, .items[]] | @tsv"]
+then_run = [["api", "public", "/items?pages=2", "--jq", "[.page, .items[]] | @csv"]]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+exit_code = 0
+
+[[expect.runs]]
+run = 0
+stdout = { equals = "1\titem-1-1\titem-1-2\n" }
+
+[[expect.runs]]
+run = 1
+stdout = { equals = "1,\"item-1-1\",\"item-1-2\"\n" }

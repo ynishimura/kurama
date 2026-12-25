@@ -118,8 +118,7 @@ fn unset_script_clears_the_same_variables_the_export_sets() {
 
 #[test]
 fn credential_json_matches_the_credential_process_schema() {
-    let json: serde_json::Value =
-        serde_json::from_str(&generate_credential_json(&credentials())).unwrap();
+    let json = generate_credential_json(&credentials());
     assert_eq!(
         json,
         serde_json::json!({

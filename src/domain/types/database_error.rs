@@ -394,8 +394,6 @@ pub enum InvalidDb {
     FileUnavailable,
     #[error("the file is not a SQLite database")]
     NotADatabase,
-    #[error("--jq must evaluate to exactly one JSON value; use an array for multiple results")]
-    InvalidProjection,
 }
 
 impl InvalidDb {

@@ -1,0 +1,47 @@
+# What a filter does not fit is no reason to say less about the call: a
+# refusal of the server is the error, whatever --jq made of the envelope. And
+# `halt`, which would end jq, does not end kurama before the call is recorded.
+id = "api_a_filter_hides_no_failure_and_ends_no_run"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+jq = "runtime-error"
+
+[input]
+args = ["api", "public", "/not-found", "--json", "--jq", ".body.items[]"]
+then_run = [
+  ["api", "public", "/not-found", "--json", "--jq", "halt"],
+  ["api", "public", "/not-found", "--dry-run", "--jq", "\"x\" | halt_error"],
+  ["audit", "--jq", ".entries[] | [.target, .status, .error_code] | @csv"],
+]
+config = """
+[audit]
+enabled = true
+
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "not-found"
+
+[expect]
+exit_code = 0
+stdout = { equals = "\"public\",404,\"API_HTTP_ERROR\"\n\"public\",404,\"API_HTTP_ERROR\"\n\"public\",,\"JQ_ERROR\"\n" }
+
+[[expect.runs]]
+run = 0
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stdout = "empty"
+api_calls = { count = 1 }
+
+[[expect.runs]]
+run = 1
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+
+[[expect.runs]]
+run = 2
+json_error = { code = "JQ_ERROR", exit = 1 }
+stderr_json = { "/error/message" = { contains = "halt and halt_error do not work here" } }

@@ -3,8 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use jaq_core::load::{self, Arena, File, Loader};
-use jaq_core::{Compiler, Ctx, Vars, compile, data, unwrap_valr};
+use jaq_core::{Compiler, Ctx, Filter, Vars, compile, data};
 use jaq_json::{Val, read};
+
+/// A filter that compiled and did not work on the JSON it was given.
+#[derive(Debug, thiserror::Error)]
+#[error("jq: {0}")]
+pub struct JqFailed(pub String);
 
 /// A response body parsed once for repeated jq previews.
 pub struct ParsedInput {
@@ -13,20 +18,26 @@ pub struct ParsedInput {
 
 /// Convert a JSON value to jaq's input representation once.
 pub fn parse_input(input: &serde_json::Value) -> Result<ParsedInput, String> {
-    let encoded = serde_json::to_vec(input).map_err(|error| error.to_string())?;
-    let value = read::parse_single(&encoded).map_err(|error| format!("input: {error}"))?;
+    parse_json(&serde_json::to_vec(input).map_err(|error| error.to_string())?)
+}
+
+/// Read JSON text as it stands, so a number keeps every digit it has.
+fn parse_json(text: &[u8]) -> Result<ParsedInput, String> {
+    let value = read::parse_single(text).map_err(|error| format!("input: {error}"))?;
     Ok(ParsedInput { value })
 }
 
-/// Every output of `filter` on `input`, one line each: strings raw, other
+/// Whether `filter` is one, before anything is read, sent or run for it.
+pub fn check_filter(filter: &str) -> Result<(), String> {
+    compile_filter(filter).map(drop)
+}
+
+/// Every output of `filter` on JSON text, one line each: strings raw, other
 /// values as compact JSON (like `jq -r` for strings and `jq -c` otherwise).
-pub fn apply_filter(
-    filter: &str,
-    input: &serde_json::Value,
-    max_outputs: Option<usize>,
-) -> Result<Vec<String>, String> {
-    let input = parse_input(input)?;
-    apply_filter_parsed(filter, &input, max_outputs)
+pub fn filter_json(filter: &str, text: &[u8]) -> Result<Vec<String>, JqFailed> {
+    parse_json(text)
+        .and_then(|input| apply_filter_parsed(filter, &input, None))
+        .map_err(JqFailed)
 }
 
 /// Run a filter against an already parsed input value.
@@ -49,19 +60,15 @@ pub fn apply_filter_until(
     run_filter(filter, &parse_input(input)?, None, stop)
 }
 
-fn run_filter(
-    filter: &str,
-    input: &ParsedInput,
-    max_outputs: Option<usize>,
-    stop: &AtomicBool,
-) -> Result<Vec<String>, String> {
+fn compile_filter(filter: &str) -> Result<Filter<data::JustLut<Val>>, String> {
     let program = File {
         code: filter,
         path: (),
     };
     let defs = jaq_core::defs()
         .chain(jaq_std::defs())
-        .chain(jaq_json::defs());
+        .chain(jaq_json::defs())
+        .chain(row_formats());
     let funs = jaq_core::funs()
         .chain(jaq_std::funs())
         .chain(jaq_json::funs());
@@ -73,7 +80,7 @@ fn run_filter(
             describe_load_errors(errors)
         )
     })?;
-    let compiled = Compiler::default()
+    Compiler::default()
         .with_funs(funs)
         .compile(modules)
         .map_err(|errors| {
@@ -81,24 +88,100 @@ fn run_filter(
                 "invalid jq filter {filter:?}: {}",
                 describe_compile_errors(errors)
             )
-        })?;
+        })
+}
 
+/// `@csv` and `@tsv`.
+fn row_formats() -> impl Iterator<Item = load::parse::Def<&'static str>> {
+    load::parse(include_str!("jq_formats.jq"), |parser| parser.defs())
+        .expect("the definitions parse")
+        .into_iter()
+}
+
+fn run_filter(
+    filter: &str,
+    input: &ParsedInput,
+    max_outputs: Option<usize>,
+    stop: &AtomicBool,
+) -> Result<Vec<String>, String> {
+    let compiled = compile_filter(filter)?;
     let ctx = Ctx::<data::JustLut<Val>>::new(&compiled.lut, Vars::new([]));
     compiled
         .id
         .run((ctx, input.value.clone()))
         .take(max_outputs.unwrap_or(usize::MAX))
         .take_while(|_| !stop.load(Ordering::Relaxed))
-        .map(unwrap_valr)
-        .map(|result| {
-            result
-                .map(|value| match value {
-                    Val::TStr(text) => String::from_utf8_lossy(text.as_ref()).into_owned(),
-                    other => other.to_string(),
-                })
-                .map_err(|error| format!("jq: {error}"))
+        .map(|result| match result {
+            Ok(Val::TStr(text)) => Ok(String::from_utf8_lossy(text.as_ref()).into_owned()),
+            Ok(value) => Ok(value.to_string()),
+            Err(exception) => Err(match exception.get_err() {
+                Ok(error) => describe_failure(&error.to_string()),
+                // The end of the filter, never of kurama: the command has a
+                // last step to take, and a call to record.
+                Err(_) => {
+                    "halt and halt_error do not work here; end with empty or error".to_owned()
+                }
+            }),
         })
         .collect()
+}
+
+/// What a filter failed at, with the kinds of the values and never a value: one
+/// can be a token or a cell of a row, and stderr is what gets logged.
+fn describe_failure(error: &str) -> String {
+    if let Some(values) = error.strip_prefix("cannot index ") {
+        format!(
+            "{} cannot be indexed with {}",
+            first_kind(values),
+            last_kind(values)
+        )
+    } else if let Some((value, kind)) = error
+        .strip_prefix("cannot use ")
+        .and_then(|rest| rest.rsplit_once(" as "))
+    {
+        format!("{} is not {kind}", first_kind(value))
+    } else if let Some(values) = error.strip_prefix("cannot calculate ") {
+        format!(
+            "cannot calculate with {} and {}",
+            first_kind(values),
+            last_kind(values)
+        )
+    } else if error.starts_with("invalid path expression") {
+        "this is no path to assign to or to delete".to_owned()
+    } else if error.starts_with("\"cannot parse ") {
+        "a text does not parse as what the filter reads it as".to_owned()
+    } else if error.starts_with("\"invalid regex") {
+        "a regular expression or its flags do not parse".to_owned()
+    } else if error.trim_matches('"') == NO_ROW {
+        NO_ROW.to_owned()
+    } else {
+        "the filter raised an error".to_owned()
+    }
+}
+
+/// The one error of `jq_formats.jq`.
+const NO_ROW: &str = "@csv and @tsv take an array of strings, numbers, booleans and nulls";
+
+fn first_kind(json: &str) -> &'static str {
+    match json.as_bytes().first() {
+        Some(b'{') => "an object",
+        Some(b'[') => "an array",
+        Some(b'"') => "a string",
+        Some(b'n') => "null",
+        Some(b't' | b'f') => "a boolean",
+        _ => "a number",
+    }
+}
+
+fn last_kind(json: &str) -> &'static str {
+    match json.as_bytes().last() {
+        Some(b'}') => "an object",
+        Some(b']') => "an array",
+        Some(b'"') => "a string",
+        Some(b'l') => "null",
+        Some(b'e') => "a boolean",
+        _ => "a number",
+    }
 }
 
 /// jaq's load errors only derive `Debug`; say what was expected and where.
@@ -145,49 +228,127 @@ fn location(at: &str) -> String {
 mod tests {
     use super::*;
 
+    fn apply(filter: &str, input: &serde_json::Value) -> Result<Vec<String>, String> {
+        apply_filter_parsed(filter, &parse_input(input)?, None)
+    }
+
     #[test]
     fn strings_are_raw_and_other_values_are_json() {
         let input = serde_json::json!({"login": "octocat", "id": 1, "tags": ["a", "b"]});
-        assert_eq!(apply_filter(".login", &input, None).unwrap(), ["octocat"]);
-        assert_eq!(apply_filter(".id", &input, None).unwrap(), ["1"]);
+        assert_eq!(apply(".login", &input).unwrap(), ["octocat"]);
+        assert_eq!(apply(".id", &input).unwrap(), ["1"]);
+        assert_eq!(apply(".tags", &input).unwrap(), ["[\"a\",\"b\"]"]);
+        assert_eq!(apply(".tags[]", &input).unwrap(), ["a", "b"]);
         assert_eq!(
-            apply_filter(".tags", &input, None).unwrap(),
-            ["[\"a\",\"b\"]"]
-        );
-        assert_eq!(apply_filter(".tags[]", &input, None).unwrap(), ["a", "b"]);
-        assert_eq!(
-            apply_filter("{name: .login}", &input, None).unwrap(),
+            apply("{name: .login}", &input).unwrap(),
             ["{\"name\":\"octocat\"}"]
         );
-        assert_eq!(apply_filter(".missing", &input, None).unwrap(), ["null"]);
+        assert_eq!(apply(".missing", &input).unwrap(), ["null"]);
     }
 
     #[test]
     fn standard_library_filters_are_available() {
         let input = serde_json::json!([3, 1, 2]);
+        assert_eq!(apply("sort | map(. * 2)", &input).unwrap(), ["[2,4,6]"]);
+        assert_eq!(apply("length", &input).unwrap(), ["3"]);
+    }
+
+    #[test]
+    fn a_row_is_written_as_csv_or_tsv() {
+        let input = serde_json::json!([1.5, "a\"b", null, true, "c\\d\te\nf"]);
         assert_eq!(
-            apply_filter("sort | map(. * 2)", &input, None).unwrap(),
-            ["[2,4,6]"]
+            apply("@csv", &input).unwrap(),
+            ["1.5,\"a\"\"b\",,true,\"c\\d\te\nf\""]
         );
-        assert_eq!(apply_filter("length", &input, None).unwrap(), ["3"]);
+        assert_eq!(
+            apply("@tsv", &input).unwrap(),
+            ["1.5\ta\"b\t\ttrue\tc\\\\d\\te\\nf"]
+        );
+        for filter in ["@csv", "[[1]] | @tsv"] {
+            let error = apply(filter, &serde_json::json!("x")).unwrap_err();
+            assert_eq!(error, NO_ROW);
+        }
+    }
+
+    #[test]
+    fn json_text_keeps_the_digits_of_a_number() {
+        let text = br#"{"id": 12345678901234567890123, "sum": 0.10000000000000000000000000001}"#;
+        assert_eq!(
+            filter_json(".id, .sum", text).unwrap(),
+            ["12345678901234567890123", "0.10000000000000000000000000001"]
+        );
+        assert!(filter_json(".", b"<html>").is_err());
+    }
+
+    #[test]
+    fn a_failure_names_kinds_and_no_value() {
+        let input = serde_json::json!({
+            "token": "SECRET", "rows": [["SECRET", 5, null, true]], "at": {"SECRET": 1}
+        });
+        for (filter, says) in [
+            (".token[]", "a string is not iterable"),
+            (".token.x", "a string cannot be indexed with a string"),
+            (".rows.name", "an array cannot be indexed with a string"),
+            (
+                ".rows[0][0] - 1",
+                "cannot calculate with a string and a number",
+            ),
+            (".at * null", "cannot calculate with an object and null"),
+            (
+                ".rows[0][3] - .at",
+                "cannot calculate with a boolean and an object",
+            ),
+            ("(.token | ascii_downcase) = 1", "this is no path"),
+            ("error(.token)", "the filter raised an error"),
+            (".token | fromjson", "a text does not parse"),
+            (".token | tonumber", "a text does not parse"),
+            (".token | test(\"[\" + .)", "a regular expression"),
+        ] {
+            let error = apply(filter, &input).unwrap_err();
+            assert!(error.contains(says), "{filter}: {error}");
+            assert!(
+                !error.to_lowercase().contains("secret"),
+                "{filter}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_filter_that_halts_fails_and_ends_nothing() {
+        for filter in ["halt", "1, halt", "halt(3)", "\"SECRET\" | halt_error"] {
+            let error = apply(filter, &serde_json::json!(1)).unwrap_err();
+            assert!(
+                error.contains("halt_error do not work"),
+                "{filter}: {error}"
+            );
+            assert!(!error.contains("SECRET"), "{filter}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_filter_is_checked_without_an_input() {
+        assert_eq!(
+            check_filter(".rows[] | select(.[1] > 5) # a comment"),
+            Ok(())
+        );
+        assert!(
+            check_filter(".[")
+                .unwrap_err()
+                .contains("invalid jq filter")
+        );
     }
 
     #[test]
     fn filter_and_runtime_errors_are_reported_in_words() {
         let input = serde_json::json!({"a": 1});
-        let unterminated = apply_filter(".[", &input, None).unwrap_err();
+        let unterminated = apply(".[", &input).unwrap_err();
         assert!(
             unterminated.starts_with("invalid jq filter \".[\": expected ")
                 && unterminated.ends_with("at the end of the filter")
                 && !unterminated.contains("File {"),
             "{unterminated}"
         );
-        assert!(
-            apply_filter(".a[]", &input, None)
-                .unwrap_err()
-                .starts_with("jq:")
-        );
-        let undefined = apply_filter("nosuchfilter", &input, None).unwrap_err();
+        let undefined = apply("nosuchfilter", &input).unwrap_err();
         assert_eq!(
             undefined,
             "invalid jq filter \"nosuchfilter\": undefined filter nosuchfilter"
@@ -216,12 +377,10 @@ mod preview_tests {
 
     #[test]
     fn jq_preview_limits_outputs_using_the_same_evaluator_as_apply() {
-        let input = serde_json::json!({});
-        assert_eq!(
-            apply_filter("range(0; 6)", &input, Some(4)).unwrap(),
-            ["0", "1", "2", "3"]
-        );
-        assert_eq!(apply_filter("range(0; 6)", &input, None).unwrap().len(), 6);
+        let input = parse_input(&serde_json::json!({})).unwrap();
+        let outputs = |max| apply_filter_parsed("range(0; 6)", &input, max).unwrap();
+        assert_eq!(outputs(Some(4)), ["0", "1", "2", "3"]);
+        assert_eq!(outputs(None).len(), 6);
     }
 
     #[test]
@@ -233,9 +392,10 @@ mod preview_tests {
             serde_json::json!([]),
             serde_json::json!(null),
         ] {
+            let parsed = parse_input(&input).unwrap();
             for example in examples(&JsonShape::from_value(&input)) {
                 assert!(
-                    apply_filter(&example.filter, &input, None).is_ok(),
+                    apply_filter_parsed(&example.filter, &parsed, None).is_ok(),
                     "{} on {input}",
                     example.filter
                 );

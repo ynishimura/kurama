@@ -35,7 +35,7 @@ sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }
 no_files_written = true
-stdout = { equals = "\"4\"\n" }
+stdout = { equals = "4\n" }
 
 [[expect.runs]]
 run = 0

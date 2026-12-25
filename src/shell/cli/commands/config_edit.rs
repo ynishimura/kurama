@@ -11,6 +11,8 @@
 //! secret is resolved and nothing is contacted: a pasted key config.toml names
 //! no more stays where it is, and the command that removes it is named.
 
+use crate::shell::cli::client::json_args;
+use crate::stdout::print_json;
 use anyhow::Result;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
@@ -48,13 +50,6 @@ fn dry_run_arg() -> Arg {
         .long("dry-run")
         .action(ArgAction::SetTrue)
         .help("Check and print the lines that would change, secrets redacted; write nothing")
-}
-
-fn json_arg() -> Arg {
-    Arg::new("json")
-        .long("json")
-        .action(ArgAction::SetTrue)
-        .help("Print one JSON document")
 }
 
 pub fn set_command() -> Command {
@@ -96,7 +91,7 @@ pub fn set_command() -> Command {
                 .help("TOML sections that replace the file's sections of the same names; - reads stdin"),
         )
         .arg(dry_run_arg())
-        .arg(json_arg())
+        .args(json_args("Print one JSON document"))
 }
 
 pub fn unset_command() -> Command {
@@ -111,7 +106,7 @@ pub fn unset_command() -> Command {
                 .add(ArgValueCandidates::new(completion::config_keys)),
         )
         .arg(dry_run_arg())
-        .arg(json_arg())
+        .args(json_args("Print one JSON document"))
 }
 
 pub fn remove_command() -> Command {
@@ -126,7 +121,7 @@ pub fn remove_command() -> Command {
                 .add(ArgValueCandidates::new(completion::config_sections)),
         )
         .arg(dry_run_arg())
-        .arg(json_arg())
+        .args(json_args("Print one JSON document"))
 }
 
 pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()> {
@@ -158,7 +153,7 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         warnings,
     };
     if json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        print_json(&report)?;
         return Ok(());
     }
     if dry_run {

@@ -1,17 +1,19 @@
 //! Render a typed database result as JSON or as terminal-safe text.
+use crate::adapters::jq::JqFailed;
 use crate::domain::types::database::DbOutput;
-use crate::shell::cli::client::{json_line, tab_separated};
+use crate::shell::cli::client::tab_separated;
+use crate::stdout::print_json;
 
 /// One document on stdout: JSON, or the rows as text.
-pub(super) fn print_result(output: &DbOutput, json: bool) {
+pub(super) fn print_result(output: &DbOutput, json: bool) -> Result<(), JqFailed> {
     if json {
-        println!("{}", json_line(output));
-        return;
+        return print_json(output);
     }
     print!("{}", render_text_result(output));
     if let Some(cursor) = &output.meta.next_cursor {
         crate::console::progress!("# More rows remain; continue with --cursor {cursor}");
     }
+    Ok(())
 }
 
 fn render_text_result(output: &DbOutput) -> String {

@@ -63,10 +63,10 @@ in shell history and argv before kurama runs. Prefer `--request -` with `args.fr
 passed through stdin; do not save signed URLs in config, request files or logs.
 
 `--jq FILTER` implies JSON mode and applies to the result envelope (including a
-dry-run plan). It must produce exactly one JSON value; use an array expression
-for multiple outputs. Strings remain JSON strings. For example, `--jq '.rows'`
-returns the rows alone. Projection errors emit one sanitized `DATA_INVALID`
-error with no stdout. Incomplete queries and byte-limited results still exit 1 even if the projection
+dry-run plan). It prints a line for each result, a string raw, as in every command
+with `--json`. For example, `--jq '.rows'`
+returns the rows alone. A filter that does not fit the envelope is `JQ_ERROR`, which
+names kinds of values and no value, with no stdout. Incomplete queries and byte-limited results still exit 1 even if the projection
 omits truncation metadata; a row-limited preview is a successful window (exit 0). Query result limits still apply
 before projection, and failed projection does not publish an export file.
 

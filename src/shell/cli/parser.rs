@@ -301,8 +301,11 @@ mod tests {
             CliCommand::AgentCatalog
         ));
         assert!(parse(&["agent", "--json", "--skill"]).is_err());
-        // The catalog is one document to pipe into jq; there is no `--jq`.
-        assert!(parse(&["agent", "--json", "--jq", ".commands"]).is_err());
+        assert!(matches!(
+            parse(&["agent", "--jq", ".commands"]).unwrap(),
+            CliCommand::AgentCatalog
+        ));
+        assert!(parse(&["agent", "--jq", ".commands", "--skill"]).is_err());
     }
 
     #[test]
@@ -349,8 +352,11 @@ mod tests {
         // A kind the binary does not have never reaches the parser.
         assert!(parse(&["agent", "--kind", "api", "--json"]).is_err());
         assert!(parse(&["status", "--kind", "aws"]).is_err());
-        // The contract is JSON only; the guide has no kind.
-        assert!(parse(&["agent", "--kind", "data"]).is_err());
+        // The contract is JSON only, asked for or not.
+        assert!(matches!(
+            parse(&["agent", "--kind", "data"]).unwrap(),
+            CliCommand::AgentContract(ClientKind::Data)
+        ));
     }
 
     #[test]

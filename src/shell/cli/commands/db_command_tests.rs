@@ -233,7 +233,6 @@ fn db_debug_never_prints_the_statement_or_its_parameters() {
 fn db_jq_implies_json_so_stdout_stays_one_document() {
     let command = parse(&["app", "--tables", "--jq", ".rows"]).unwrap();
     assert!(command.json);
-    assert_eq!(command.jq.as_deref(), Some(".rows"));
     assert!(!parse(&["app", "--tables"]).unwrap().json);
 }
 

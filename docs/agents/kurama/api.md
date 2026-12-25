@@ -188,12 +188,13 @@ and again after the description changes.
   (`\u001b`). A pipe or a file gets the server's bytes exactly, with nothing
   added (not even a final newline); a terminal gets a final newline. A
   agent's run gets the pipe's bytes on a terminal too.
-- `--json` and `--jq` print the same results wherever they run, but both build
-  their output from the parsed body rather than from its bytes: `10.00` comes
+- `--json` and `--jq` print the same results wherever they run. `--jq` on the
+  body prints a number with the digits the server wrote. The `--json` envelope
+  is built from the parsed body: `10.00` comes
   back as `10.0`. Integers up to 64 bits (ids included) are exact; one beyond
   that becomes a double and loses digits, and a number outside a double's
   range makes the whole body a string in the envelope. Read an exact decimal
-  from the body itself.
+  without `--json`.
 - `--output PATH` writes a 2xx body to PATH byte for byte (binary, an
   empty body, the server's number notation and duplicate keys included) and
   prints nothing on stdout. The bytes go to a temporary file in PATH's
@@ -244,7 +245,8 @@ and again after the description changes.
   paging stopped: with `--json` or `--jq` one JSON document
   `{"schema_version": 1, "pages": {"fetched", "limit", "stopped", "next",
   "detail"}}` (without `-v`, the only thing on stderr), otherwise `# pages: 3 fetched
-  (--pages 3); stopped: ...`. `stopped` is `limit` (N pages were fetched
+  (--pages 3); stopped: ...`. Once the reader of stdout has gone (`| head`), no
+  further page is fetched and nothing is said. `stopped` is `limit` (N pages were fetched
   and the last page named one more). `next` is always null because a
   continuation URL may carry a credential. The other reasons are
   `last` (a response said there is no next page: a `Link` without `next`

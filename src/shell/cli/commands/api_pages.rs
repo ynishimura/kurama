@@ -13,7 +13,7 @@
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use super::api::{fitted, print_lines, result_lines, send_request};
+use super::api::{fitted, result_lines, send_request};
 use super::api_command::{ApiOutputOptions, ApiPages};
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
@@ -24,6 +24,7 @@ use crate::domain::functions::terminal_text::safe_text;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::check_api_request;
 use crate::shell::api_runtime::ApiRuntime;
+use crate::stdout::{is_closed, print_lines};
 
 /// The version of the stop report's shape.
 const SCHEMA_VERSION: u32 = 1;
@@ -44,10 +45,15 @@ pub(super) async fn fetch_pages(
         let response = send_request(runtime, api, options.verbose, request.clone())
             .await
             .with_context(|| format!("page {page}"))?;
-        print_page(&fitted(&response, options), options).with_context(|| format!("page {page}"))?;
+        let printed = print_page(&fitted(&response, options), options);
         if !response.is_success() {
             let error = runtime.http_error(api, &response);
             return Err(anyhow::Error::from(error).context(format!("page {page}")));
+        }
+        printed.with_context(|| format!("page {page}"))?;
+        if is_closed() {
+            // `| head`: nobody reads the next page.
+            return Ok(());
         }
         fetched = page;
         let next = next_page(&pages.style, &first_url, &request.url, &response, page == 1);
@@ -78,7 +84,7 @@ pub(super) async fn fetch_pages(
             stopped,
             detail,
         };
-        if options.json || options.jq.is_some() {
+        if options.wants_json() {
             // Written past the console: a JSON run silences progress lines,
             // and this one is the run's answer about the pages.
             eprintln!("{}", safe_text(&report.to_json().to_string()));
@@ -99,7 +105,8 @@ fn print_page(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()>
         Some(lines) => lines,
         None => vec![response_envelope(response)["body"].to_string()],
     };
-    print_lines(lines)
+    print_lines(lines);
+    Ok(())
 }
 
 /// Why paging stopped after `fetched` pages.

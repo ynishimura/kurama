@@ -19,7 +19,7 @@ pub fn capabilities() -> Value {
         "capabilities":{"local":cfg!(feature = "analytics"),"s3":cfg!(feature = "analytics"),"tui":cfg!(feature = "analytics"),"s3_explorer":false},
         "input_formats":["csv","jsonl","ndjson","parquet"], "gzip_input_formats":["csv","jsonl","ndjson"],
         "input_syntax":{"positional":"a path/glob, s3 URI or S3 HTTPS URL is shorthand for --from; otherwise a workspace name", "ad_hoc_default_operation":"preview", "optional_table":"describe/preview/summary select the source when exactly one exists", "s3_https":"convert standard AWS S3 object URLs to s3:// and discard query credentials; use an explicit AWS profile or S3 source; versionId, partNumber and glob characters in URL keys are unsupported", "signed_url_input":"use --request - to keep the URL out of argv; never store signed URLs in workspace configuration"},
-        "output_options":{"jq":"--jq FILTER implies --json and projects the envelope to exactly one JSON value; incomplete queries and byte limits exit nonzero; row-limited previews succeed"},
+        "output_options":{"jq":"--jq FILTER implies --json and prints a line for each result, a string raw; incomplete queries and byte limits exit nonzero; row-limited previews succeed"},
         "result_envelope":{"schema_version":1,"kind":"data","operation":"operation name","target":"workspace name or ad-hoc","meta":"effective limits, sources, bounded inputs, observed_at, input_count, input_bytes, inputs_omitted, returned_rows, returned_result_bytes, consistency, next_actions","engine":"name and version","elapsed_ms":"integer"},
         "error_schema": crate::shell::cli::client_error::schema()})
 }
@@ -76,6 +76,5 @@ pub fn print_status(config: &Config, name: Option<&str>, json: bool) -> anyhow::
         )
         .into());
     }
-    super::status::print_rows(&rows, crate::adapters::clock::now(), json);
-    Ok(())
+    super::status::print_rows(&rows, crate::adapters::clock::now(), json)
 }

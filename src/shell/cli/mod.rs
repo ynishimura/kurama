@@ -33,8 +33,20 @@ pub use error_code::ErrorCode;
 
 use crate::adapters::config::Config;
 
+/// `--jq` of the subcommand that runs.
+fn find_jq_filter(matches: &clap::ArgMatches) -> Option<String> {
+    let mut matches = matches;
+    while let Some((_, inner)) = matches.subcommand() {
+        matches = inner;
+    }
+    matches.try_get_one::<String>("jq").ok().flatten().cloned()
+}
+
 /// Parse, bootstrap when the command needs it, execute.
 pub async fn run(matches: &clap::ArgMatches) -> anyhow::Result<()> {
+    if let Some(filter) = find_jq_filter(matches) {
+        crate::stdout::set_filter(filter);
+    }
     let command = parser::parse_cli_command(matches);
 
     // `init` runs at every shell startup, and `agent` is what an
@@ -55,7 +67,9 @@ pub async fn run(matches: &clap::ArgMatches) -> anyhow::Result<()> {
     if let Some(call) = command.contract().audited {
         crate::shell::audit::begin(call, &config, crate::shell::agent_policy::is_agent_run());
     }
-    let result = dispatch::execute_command(command, config).await;
+    let result = dispatch::execute_command(command, config)
+        .await
+        .and_then(|()| Ok(crate::stdout::finish()?));
     let code = result.as_ref().err().map(ErrorCode::classify);
     crate::shell::audit::finish(
         Some(code.map_or(0, ErrorCode::exit_code)),

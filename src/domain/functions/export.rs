@@ -109,7 +109,7 @@ pub fn generate_export_script(
 ///
 /// Output format follows AWS credential_process specification:
 /// https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sourcing-external.html
-pub fn generate_credential_json(credentials: &Credentials) -> String {
+pub fn generate_credential_json(credentials: &Credentials) -> serde_json::Value {
     let mut map = serde_json::Map::new();
     map.insert("Version".to_string(), serde_json::Value::from(1));
     map.insert(
@@ -129,7 +129,7 @@ pub fn generate_credential_json(credentials: &Credentials) -> String {
             serde_json::Value::from(expiration.utc_seconds()),
         );
     }
-    serde_json::Value::Object(map).to_string()
+    serde_json::Value::Object(map)
 }
 
 /// Shell script that unsets every variable kurama exports: the AWS set and
@@ -220,7 +220,7 @@ pub fn generate_auth_export_script(vars: Vec<(String, String)>, managed: &[Strin
 /// print it. The four keys are the same for both kinds of source: a
 /// credential that was issued elsewhere says nothing about its type, its
 /// expiry or its scope, and `null` is what kurama knows about them.
-pub fn generate_token_json(credential: &SourceCredential) -> String {
+pub fn generate_token_json(credential: &SourceCredential) -> serde_json::Value {
     let (token_type, expires_at, scope) = match credential {
         SourceCredential::OAuth(token) => (
             Some(token.token_type.clone()),
@@ -235,7 +235,6 @@ pub fn generate_token_json(credential: &SourceCredential) -> String {
         "expires_at": expires_at,
         "scope": scope,
     })
-    .to_string()
 }
 
 /// `sha256:<hex>` of the credential: says whether two sources hold one
@@ -249,8 +248,8 @@ pub fn token_fingerprint(credential: &SourceCredential) -> String {
 }
 
 /// `kurama token --fingerprint --json`: the fingerprint and nothing else.
-pub fn generate_fingerprint_json(credential: &SourceCredential) -> String {
-    serde_json::json!({ "fingerprint": token_fingerprint(credential) }).to_string()
+pub fn generate_fingerprint_json(credential: &SourceCredential) -> serde_json::Value {
+    serde_json::json!({ "fingerprint": token_fingerprint(credential) })
 }
 
 /// Generate export script for a single variable
@@ -495,16 +494,12 @@ mod tests {
         let mut token = OAuthToken::bearer("at");
         token.expires_at = Some(Timestamp::parse_rfc3339("2026-09-17T03:00:00Z").unwrap());
         token.scope = Some("repo".into());
-        let json: serde_json::Value =
-            serde_json::from_str(&generate_token_json(&SourceCredential::OAuth(token))).unwrap();
+        let json = generate_token_json(&SourceCredential::OAuth(token));
         assert_eq!(json["access_token"], "at");
         assert_eq!(json["token_type"], "Bearer");
         assert_eq!(json["expires_at"], "2026-09-17T03:00:00Z");
         assert_eq!(json["scope"], "repo");
-        let bare: serde_json::Value = serde_json::from_str(&generate_token_json(
-            &SourceCredential::OAuth(OAuthToken::bearer("x")),
-        ))
-        .unwrap();
+        let bare = generate_token_json(&SourceCredential::OAuth(OAuthToken::bearer("x")));
         assert!(bare["expires_at"].is_null());
         assert!(bare["scope"].is_null());
     }
@@ -513,10 +508,7 @@ mod tests {
     /// would be a claim about a value that may go in `X-API-Key`.
     #[test]
     fn an_issued_credential_reports_only_its_value() {
-        let json: serde_json::Value = serde_json::from_str(&generate_token_json(
-            &SourceCredential::Issued("api-key".into()),
-        ))
-        .unwrap();
+        let json = generate_token_json(&SourceCredential::Issued("api-key".into()));
         assert_eq!(json["access_token"], "api-key");
         assert!(json["token_type"].is_null());
         assert!(json["expires_at"].is_null());
@@ -548,9 +540,7 @@ mod tests {
     fn fingerprint_json_carries_only_the_fingerprint() {
         let mut token = OAuthToken::bearer("abc");
         token.scope = Some("repo".into());
-        let json: serde_json::Value =
-            serde_json::from_str(&generate_fingerprint_json(&SourceCredential::OAuth(token)))
-                .unwrap();
+        let json = generate_fingerprint_json(&SourceCredential::OAuth(token));
         assert_eq!(
             json,
             serde_json::json!({
@@ -580,8 +570,7 @@ mod tests {
             Some(expiration),
         );
 
-        let json_str = generate_credential_json(&creds);
-        let parsed: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        let parsed = generate_credential_json(&creds);
 
         assert_eq!(parsed["Version"], 1);
         assert_eq!(parsed["AccessKeyId"], "AKIAIOSFODNN7EXAMPLE");
@@ -602,8 +591,7 @@ mod tests {
             None,
         );
 
-        let json_str = generate_credential_json(&creds);
-        let parsed: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        let parsed = generate_credential_json(&creds);
 
         assert_eq!(parsed["Version"], 1);
         assert_eq!(parsed["AccessKeyId"], "AKIAIOSFODNN7EXAMPLE");

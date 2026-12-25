@@ -4,6 +4,7 @@ use crate::domain::types::{
     limits::S3_READ,
     s3_browse::{MAX_OBJECTS, S3Operation, S3Source},
 };
+use crate::shell::cli::client::json_args;
 use crate::shell::cli::completion;
 use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
@@ -119,12 +120,7 @@ pub fn command() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Show the target, operation and bounds without calling STS, S3 or 1Password"),
         )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .action(ArgAction::SetTrue)
-                .help("Print one JSON result and structured errors"),
-        )
+        .args(json_args("Print one JSON result and structured errors"))
         .arg(
             Arg::new("head")
                 .long("head")

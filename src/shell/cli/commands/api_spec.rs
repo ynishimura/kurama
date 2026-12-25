@@ -5,13 +5,10 @@
 //! forms, the `--schema` contract, or the `--skill` SKILL.md; warnings about what the description holds that kurama cannot
 //! represent go to stderr.
 
-use std::io::Write;
-
 use anyhow::Result;
 use serde_json::Value;
 
 use crate::adapters::config::{ApiDescription, ApiProfile, SpecSource};
-use crate::adapters::jq::apply_filter;
 use crate::console::progress;
 use crate::domain::functions::api_schema::{SchemaContract, schema_document};
 use crate::domain::functions::api_skill::{SkillAuth, SkillDescriptionSource, render_skill};
@@ -29,6 +26,7 @@ use crate::shell::cli::commands::api_command::options_contract;
 use crate::shell::spec_loader::{
     LoadedSpec, SpecAccess, SpecOrigin, load_spec_verbose, load_spec_with,
 };
+use crate::stdout::print_json;
 
 /// Candidates named when an operation is not found.
 const SUGGESTIONS: usize = 3;
@@ -54,28 +52,13 @@ pub async fn refresh_spec(
     Ok(loaded)
 }
 
-/// How `--ops` and `--describe` print: the table or description, the JSON
-/// document, or the results of a jq filter on that document.
-#[derive(Debug, Clone, Copy)]
-pub struct ListingFormat<'a> {
-    pub json: bool,
-    pub jq: Option<&'a str>,
-}
-
-impl ListingFormat<'_> {
-    fn write(self, text: String, document: serde_json::Value) -> Result<()> {
-        let mut stdout = std::io::stdout().lock();
-        match self.jq {
-            Some(filter) => {
-                for line in apply_filter(filter, &document, None).map_err(ApiError::Jq)? {
-                    writeln!(stdout, "{line}")?;
-                }
-            }
-            None if self.json => writeln!(stdout, "{document}")?,
-            None => write!(stdout, "{text}")?,
-        }
-        Ok(())
+/// `--ops` and `--describe`: the table or description, or the JSON document.
+fn print_listing(json: bool, text: String, document: Value) -> Result<()> {
+    if json {
+        return Ok(print_json(&document)?);
     }
+    print!("{text}");
+    Ok(())
 }
 
 /// `--ops [QUERY]`: the matching operations as a table or JSON.
@@ -83,7 +66,7 @@ pub async fn list_operations(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     query: &str,
-    format: ListingFormat<'_>,
+    json: bool,
     refresh: bool,
     verbose: bool,
 ) -> Result<()> {
@@ -101,7 +84,8 @@ pub async fn list_operations(
     if operations.is_empty() {
         progress!("# no operation matches {query:?}");
     }
-    format.write(
+    print_listing(
+        json,
         render_operations_table(&operations),
         operations_json(&operations),
     )
@@ -112,7 +96,7 @@ pub async fn describe_operation(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     target: &str,
-    format: ListingFormat<'_>,
+    json: bool,
     refresh: bool,
     verbose: bool,
 ) -> Result<()> {
@@ -127,7 +111,8 @@ pub async fn describe_operation(
     .await?;
     let operation =
         find_operation(&loaded.spec, target).ok_or_else(|| not_found(api, &loaded.spec, target))?;
-    format.write(
+    print_listing(
+        json,
         render_operation_description(api.argument(), operation),
         operation_json(api.argument(), operation),
     )
@@ -140,7 +125,6 @@ pub async fn print_schema(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     target: Option<&str>,
-    jq: Option<&str>,
     refresh: bool,
     verbose: bool,
 ) -> Result<()> {
@@ -160,8 +144,7 @@ pub async fn print_schema(
         ],
         None => loaded.spec.operations.iter().collect(),
     };
-    ListingFormat { json: true, jq }
-        .write(String::new(), contract_document(api, &loaded, &operations))
+    Ok(print_json(&contract_document(api, &loaded, &operations))?)
 }
 
 /// The `--schema` document of `operations`, which `--skill` renders too.
@@ -185,7 +168,7 @@ pub async fn print_skill(
 ) -> Result<()> {
     let skill =
         render_api_skill(runtime, api, refresh, SpecAccess::WithCredential, verbose).await?;
-    write!(std::io::stdout().lock(), "{skill}")?;
+    print!("{skill}");
     Ok(())
 }
 
