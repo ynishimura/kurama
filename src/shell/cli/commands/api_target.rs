@@ -115,6 +115,16 @@ pub async fn load_target_description(
     load: SpecLoad<'_>,
 ) -> Result<Option<LoadedSpec>> {
     let target = input.target;
+    if let OperationTarget::Id(id) = parse_operation_target(target)
+        && id.contains("://")
+        && parse_target(target).is_err()
+    {
+        return Err(ApiError::ArgumentInvalid(
+            "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
+                .to_owned(),
+        )
+        .into());
+    }
     let (refresh, needed) = match target_kind(api, target) {
         TargetKind::Operation if api.spec.is_none() => {
             return Err(ApiError::ArgumentInvalid(format!(
@@ -159,12 +169,12 @@ pub fn check_before_fetch(
     policy: Option<&AgentPolicy>,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
-    let says_itself = foresee_request(api, input, None).is_some();
+    let says_itself = foresee_request(api, input, None)?.is_some();
     let is_private = matches!(&api.spec, Some(spec) if spec.account.is_some());
     if !says_itself && !is_private {
         return Ok(());
     }
-    let Some((request, route)) = foresee_request(api, input, copy) else {
+    let Some((request, route)) = foresee_request(api, input, copy)? else {
         return Err(ApiError::OperationUndecided {
             api: api.name.clone(),
         }
@@ -197,8 +207,10 @@ fn foresee_request<'a>(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     copy: Option<&'a ApiSpec>,
-) -> Option<(HttpRequest, Option<&'a str>)> {
-    let base_url = request_base_url(api, None).ok()?;
+) -> Result<Option<(HttpRequest, Option<&'a str>)>, ApiError> {
+    let Ok(base_url) = request_base_url(api, None) else {
+        return Ok(None);
+    };
     let format = api.spec.as_ref().map(|spec| &spec.format);
     let mut route = None;
     let mut headers = Vec::new();
@@ -218,7 +230,7 @@ fn foresee_request<'a>(
             let (method, template) = match (operation, parse_operation_target(input.target)) {
                 (Some(operation), _) => (operation.method.clone(), operation.path.clone()),
                 (None, OperationTarget::MethodPath { method, path }) => (method, path),
-                (None, OperationTarget::Id(_)) => return None,
+                (None, OperationTarget::Id(_)) => return Ok(None),
             };
             route = operation.map(|operation| operation.path.as_str());
             let path = input.params.iter().fold(template, |path, (name, value)| {
@@ -232,9 +244,7 @@ fn foresee_request<'a>(
     let method = input.options.method.clone().unwrap_or(method);
     let mut request = HttpRequest::new(method, url);
     request.headers = headers;
-    // What is wrong with an option is for the request itself to say.
-    let request = apply_options(request.clone(), api, input.options).unwrap_or(request);
-    Some((request, route))
+    Ok(Some((apply_options(request, api, input.options)?, route)))
 }
 
 /// The request of the target, an operation looked up in `spec`: the `-P`
