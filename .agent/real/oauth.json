@@ -3,9 +3,9 @@
   "feature": "oauth",
   "status": "verified",
   "reason": null,
-  "commit": "8c65e5e221e0260936d59379af9b1debb56ab0fc",
-  "feature_hash": "51784d7d64b7d95f",
-  "diff_hash": "cbf29ce484222325",
+  "commit": "786d2716111270bff8a6ddfc4ecdf61ac2eeb807",
+  "feature_hash": "0c5d49a64728c696",
+  "diff_hash": "dcc61d1679817fa9",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,15 +16,8 @@
     "real",
     "oauth"
   ],
-  "generated_at": "2026-12-25T04:23:51.480477+00:00",
+  "generated_at": "2026-12-25T16:11:09.916838+00:00",
   "observed": [
-    {
-      "test": "oauth_real_client_credentials_grant_issues_a_token",
-      "result": "passed",
-      "mock": [
-        "oauth_real_client_credentials_grant_issues_a_token"
-      ]
-    },
     {
       "test": "oauth_secrets_kind_real_exec_reads_onepassword_and_parameter_store",
       "result": "passed",
