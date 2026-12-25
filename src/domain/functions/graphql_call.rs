@@ -14,7 +14,8 @@ use crate::domain::types::http::HttpRequest;
 
 /// The request that calls `field`: `-d` is the variables object and each
 /// `-P name=value` one variable over it, typed by the argument's schema
-/// (`first=3` is the number 3, `input={...}` the JSON object). `select` is
+/// (`first=3` is the number 3, `input={...}` the JSON object); several lists
+/// for one argument are one list. `select` is
 /// the selection set without its braces; without it the return type's
 /// scalar and enum fields are selected.
 pub fn build_graphql_request(
@@ -55,18 +56,27 @@ pub fn build_graphql_request(
     {
         return Err(unknown(name));
     }
-    for (name, value) in params {
+    for (index, (name, value)) in params.iter().enumerate() {
         let argument = arguments
             .iter()
             .find(|a| &a.name == name)
             .ok_or_else(|| unknown(name))?;
-        let value = variable_value(&argument.schema, value).map_err(|message| {
-            OperationRequestError::InvalidValue {
-                name: name.clone(),
-                message,
-            }
-        })?;
-        variables.insert(name.clone(), value);
+        let refuse = |message| OperationRequestError::InvalidValue {
+            name: name.clone(),
+            message,
+        };
+        let value = variable_value(&argument.schema, value).map_err(refuse)?;
+        if !params[..index].iter().any(|(given, _)| given == name) {
+            variables.insert(name.clone(), value);
+        } else if let (Some(Value::Array(items)), Value::Array(more)) =
+            (variables.get_mut(name), value)
+        {
+            items.extend(more);
+        } else {
+            return Err(refuse(
+                "the argument takes one value, and -P gives it another".into(),
+            ));
+        }
     }
     let missing: Vec<String> = arguments
         .iter()
@@ -315,6 +325,40 @@ mod tests {
                 .split(':')
                 .next(),
             Some("parameter input")
+        );
+    }
+
+    #[test]
+    fn a_second_value_of_an_argument_is_more_of_a_list_or_refused() {
+        let mut spec = linear();
+        let issue = spec.operations.iter_mut().find(|op| op.id == "query.issue");
+        let issue = issue.unwrap();
+        issue.graphql.as_mut().unwrap().arguments[0].1 = "[ID!]!".into();
+        let argument = &mut issue.request_body.as_mut().unwrap().schema.properties[0];
+        argument.schema.type_name = "array".into();
+        let call_list = |values: &[&str]| {
+            let params: Vec<(String, String)> = values
+                .iter()
+                .map(|value| ("id".to_string(), value.to_string()))
+                .collect();
+            let field = issue.graphql.as_ref().unwrap();
+            let body = Some(br#"{"id": ["body"]}"#.to_vec());
+            build_graphql_request("https://x", issue, field, &params, body, None)
+        };
+        assert_eq!(
+            sent(&call_list(&[r#"["a"]"#, r#"["b", "c"]"#]).unwrap())["variables"],
+            json!({"id": ["a", "b", "c"]})
+        );
+
+        let error = call(
+            "query.issues",
+            &[("first", "1"), ("first", "2")],
+            None,
+            Some("nodes { id }"),
+        );
+        assert_eq!(
+            error.unwrap_err().to_string(),
+            "parameter first: the argument takes one value, and -P gives it another"
         );
     }
 
