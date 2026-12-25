@@ -11,7 +11,7 @@ libc = "0.2.189"
 
 [package]
 name = "kurama"
-version = "0.5.0"
+version = "0.5.1"
 # 2024, so rustdoc compiles every doctest into one binary instead of linking
 # the 150MB rlib 23 times (`--merge-doctests auto`).
 edition = "2024"

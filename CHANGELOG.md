@@ -14,6 +14,8 @@ skips it.
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-26
+
 This is 0.5.0, which was published without its binaries.
 
 In short:
