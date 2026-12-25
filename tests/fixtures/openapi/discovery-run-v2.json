@@ -1,0 +1,195 @@
+{
+  "kind": "discovery#restDescription",
+  "discoveryVersion": "v1",
+  "id": "run:v2",
+  "name": "run",
+  "version": "v2",
+  "title": "Cloud Run Admin API",
+  "description": "Deploy and manage container images.",
+  "rootUrl": "https://run.googleapis.com/",
+  "servicePath": "",
+  "protocol": "rest",
+  "parameters": {
+    "fields": {
+      "type": "string",
+      "location": "query"
+    }
+  },
+  "resources": {
+    "projects": {
+      "resources": {
+        "locations": {
+          "resources": {
+            "jobs": {
+              "methods": {
+                "get": {
+                  "id": "run.projects.locations.jobs.get",
+                  "path": "v2/{+name}",
+                  "httpMethod": "GET",
+                  "description": "Gets information about a Job.",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "type": "string",
+                      "location": "path",
+                      "required": true,
+                      "pattern": "^projects/[^/]+/locations/[^/]+/jobs/[^/]+$",
+                      "description": "Required. The full name of the Job."
+                    }
+                  },
+                  "response": {
+                    "$ref": "GoogleCloudRunV2Job"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "list": {
+                  "id": "run.projects.locations.jobs.list",
+                  "path": "v2/{+parent}/jobs",
+                  "httpMethod": "GET",
+                  "description": "Lists Jobs.",
+                  "parameterOrder": [
+                    "parent"
+                  ],
+                  "parameters": {
+                    "parent": {
+                      "type": "string",
+                      "location": "path",
+                      "required": true,
+                      "pattern": "^projects/[^/]+/locations/[^/]+$",
+                      "description": "Required. The full name of the location."
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "format": "int32",
+                      "location": "query"
+                    }
+                  },
+                  "response": {
+                    "$ref": "GoogleCloudRunV2ListJobsResponse"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                }
+              }
+            },
+            "services": {
+              "methods": {
+                "delete": {
+                  "id": "run.projects.locations.services.delete",
+                  "path": "v2/{+name}",
+                  "httpMethod": "DELETE",
+                  "description": "Deletes a Service.",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "type": "string",
+                      "location": "path",
+                      "required": true,
+                      "pattern": "^projects/[^/]+/locations/[^/]+/services/[^/]+$",
+                      "description": "Required. The full name of the Service."
+                    },
+                    "validateOnly": {
+                      "type": "boolean",
+                      "location": "query"
+                    }
+                  },
+                  "response": {
+                    "$ref": "GoogleLongrunningOperation"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                },
+                "get": {
+                  "id": "run.projects.locations.services.get",
+                  "path": "v2/{+name}",
+                  "httpMethod": "GET",
+                  "description": "Gets information about a Service.",
+                  "parameterOrder": [
+                    "name"
+                  ],
+                  "parameters": {
+                    "name": {
+                      "type": "string",
+                      "location": "path",
+                      "required": true,
+                      "pattern": "^projects/[^/]+/locations/[^/]+/services/[^/]+$",
+                      "description": "Required. The full name of the Service."
+                    }
+                  },
+                  "response": {
+                    "$ref": "GoogleCloudRunV2Service"
+                  },
+                  "scopes": [
+                    "https://www.googleapis.com/auth/cloud-platform"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "GoogleCloudRunV2Job": {
+      "id": "GoogleCloudRunV2Job",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "executionCount": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "GoogleCloudRunV2ListJobsResponse": {
+      "id": "GoogleCloudRunV2ListJobsResponse",
+      "type": "object",
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "GoogleCloudRunV2Job"
+          }
+        },
+        "nextPageToken": {
+          "type": "string"
+        }
+      }
+    },
+    "GoogleCloudRunV2Service": {
+      "id": "GoogleCloudRunV2Service",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      }
+    },
+    "GoogleLongrunningOperation": {
+      "id": "GoogleLongrunningOperation",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "done": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

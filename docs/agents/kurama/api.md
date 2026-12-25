@@ -57,8 +57,10 @@ A Google API describes itself with a Discovery Document instead:
 an operation named by its Discovery id (`sheets.spreadsheets.get`), its path
 is relative to `rootUrl + servicePath` -- the `base_url` to set
 (`https://sheets.googleapis.com`) -- and a `{+name}` parameter is sent with
-its `/` and `!` as they are. The document-level parameters (`fields`,
-`alt`) are not an operation's `-P`: put them in the query of a plain path
+its `/` and `!` as they are. Several methods can have one path template
+(`GET /v2/{+name}` in the newer APIs): name the one you want by its id. The
+document-level parameters (`fields`, `alt`) are not an operation's `-P`: put
+them in the query of a plain path
 (`kurama api sheets '/v4/spreadsheets/<id>?fields=properties.title'`).
 A GraphQL API names its endpoint instead: `graphql = "/graphql"` (the path
 under `base_url`; exclusive with `openapi` and `discovery`). Its schema is

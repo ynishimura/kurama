@@ -54,6 +54,7 @@ scenarios = [
   "api_discovery_lists_operations_from_a_discovery_document",
   "api_discovery_describe_carries_scopes_and_the_response_schema",
   "api_discovery_operation_target_expands_reserved_path_parameters",
+  "api_discovery_methods_with_one_path_are_all_operations",
   "api_discovery_with_openapi_exits_2",
   "api_discovery_from_a_cached_document_calls_nothing",
   "api_graphql_lists_root_fields_as_operations",
