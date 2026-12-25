@@ -2,6 +2,7 @@
 //! says about it. `^` marks the place in each statement.
 
 use super::connection::Connection;
+use super::{refusal, sql};
 use crate::domain::types::dataset::{DataError, sql_string};
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ fn shop() -> Connection {
     for (name, columns) in SOURCES.into_iter().zip([
         "1 AS id, 20 AS amount, 'SYNTHETIC' AS note, 0 AS \"lat,lng\"",
         "1 AS id, 'East' AS region",
-        "1 AS \"Größe\"",
+        "1 AS \"Größe\", 2 AS \"user.name\"",
     ]) {
         let view = format!("CREATE VIEW \"{name}\" AS SELECT {columns}");
         shop.execute(&view, "source schema").unwrap();
@@ -23,20 +24,23 @@ fn shop() -> Connection {
 }
 
 fn select(shop: &Connection, sql: &str, sources: &[&str]) -> Result<(), DataError> {
-    let sources: Vec<_> = sources.iter().map(|&name| name.into()).collect();
-    let tree = shop.parse_select(sql, &sources)?;
-    shop.bind_select(sql, &tree)
+    let tree = shop.parse_select(sql, sources)?;
+    let read = sources.iter().filter(|name| sql::reads_table(&tree, name));
+    let read: Vec<_> = read.map(|&name| name.into()).collect();
+    shop.bind_select(sql, &tree, &read)
 }
 
-/// The message without its place, which is where `^` is in `marked`.
+/// The message without its place, which is where `^` is in `marked`, and
+/// without the names there are.
 fn refuse(shop: &Connection, marked: &str) -> String {
     let sql = marked.replace('^', "");
     let error = select(shop, &sql, &SOURCES).unwrap_err();
-    let DataError::Sql(fault) = error else {
+    let DataError::Sql(mut fault) = error else {
         panic!("{marked}: {error}");
     };
     assert_eq!(fault.at.map(|at| at.offset), marked.find('^'), "{marked}");
-    fault.kind.to_string()
+    (fault.at, fault.known) = (None, None);
+    fault.to_string()
 }
 
 #[test]
@@ -50,6 +54,12 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
             Some("amount"),
         ),
         ("SELECT ^grÖße FROM \"Übersicht\"", "grÖße", Some("Größe")),
+        // A header with a dot is no table and its column.
+        (
+            "SELECT ^user_name FROM \"Übersicht\"",
+            "user_name",
+            Some("user.name"),
+        ),
         // Only `customers` has one.
         ("SELECT ^region FROM orders", "region", None),
         // The engine offers `note`, and one header as `lat` and `lng`.
@@ -60,7 +70,7 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
         (
             "SELECT ^idd FROM orders, customers",
             "idd",
-            Some("customers.id"),
+            Some("customers\".\"id"),
         ),
     ] {
         let guess = closest.map_or(String::new(), |name| format!("; did you mean \"{name}\"?"));
@@ -71,17 +81,57 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
     assert_eq!(refuse(&shop, signed), "no such column here");
 }
 
+/// With the table before each where the statement reads several; an error
+/// about anything else lists none.
+#[test]
+fn data_refusal_lists_the_columns_of_the_tables_that_are_read() {
+    let shop = shop();
+    let listed = |sql: &str| match select(&shop, sql, &SOURCES).unwrap_err() {
+        DataError::Sql(fault) => fault.known.map(|names| names.to_string()),
+        error => panic!("{sql}: {error}"),
+    };
+    let orders = "\"id\", \"amount\", \"note\" and more";
+    let both = "\"orders\".\"id\", \"orders\".\"amount\", \"orders\".\"note\", \"customers\".\"id\", \
+                \"customers\".\"region\" and more";
+    for (sql, expected) in [
+        ("SELECT x FROM orders", Some(orders)),
+        ("SELECT o.x FROM orders o", Some(orders)),
+        ("SELECT x FROM orders, customers", Some(both)),
+        ("SELECT nope(1) FROM orders", None),
+    ] {
+        assert_eq!(listed(sql).as_deref(), expected, "{sql}");
+    }
+}
+
+#[test]
+fn data_refusal_names_the_column_a_preview_does_not_find() {
+    let shop = shop();
+    let missing = |wanted: &[&str]| {
+        let wanted: Vec<_> = wanted.iter().map(|&name| name.into()).collect();
+        refusal::explain_preview(&shop, "orders", &wanted).map(|fault| fault.to_string())
+    };
+    assert_eq!(
+        missing(&["ID", "amout", "x"]).unwrap(),
+        "no column \"amout\" here; the tables read have \"id\", \"amount\", \"note\" and more; \
+         did you mean \"amount\"?"
+    );
+    assert_eq!(missing(&["ID", "lat,lng"]), None);
+}
+
 /// Behind an alias the engine says only where the column is.
 #[test]
 fn data_refusal_names_a_column_the_engine_refuses_where_it_stands() {
     let shop = shop();
     for (sql, name) in [
-        ("SELECT '日本語', ^o.AMOUT FROM orders o", "o.AMOUT"),
-        ("WITH t AS (FROM orders) SELECT max(^t.idd) FROM t", "t.idd"),
+        ("SELECT '日本語', ^o.AMOUT FROM orders o", "o\".\"AMOUT"),
+        (
+            "WITH t AS (FROM orders) SELECT max(^t.idd) FROM t",
+            "t\".\"idd",
+        ),
         ("SELECT ^id FROM orders, customers", "id"),
         (
             "SELECT ^o.note, count(*) FROM orders o GROUP BY o.id",
-            "o.note",
+            "o\".\"note",
         ),
     ] {
         let expected =
@@ -101,7 +151,7 @@ fn data_refusal_names_the_unknown_table_and_the_closest_one() {
         ),
         (
             "main.Ordrs",
-            "table \"main.Ordrs\" in the sources; did you mean \"orders\"?",
+            "table \"main\".\"Ordrs\" in the sources; did you mean \"orders\"?",
         ),
         // The engine folds the case of ASCII letters only.
         (
@@ -121,6 +171,9 @@ fn data_refusal_names_the_unknown_table_and_the_closest_one() {
         let sql = format!("SELECT * FROM orders o, ^{table} t");
         assert_eq!(refuse(&shop, &sql), format!("no {expected}"));
     }
+    let error = select(&shop, "FROM x", &SOURCES).unwrap_err().to_string();
+    let listed = "; the tables are \"orders\", \"customers\", \"Übersicht\"";
+    assert!(error.ends_with(listed), "{error}");
 }
 
 /// A syntax error is often a literal, which can be a secret: only its place

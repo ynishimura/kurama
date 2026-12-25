@@ -12,8 +12,8 @@
 | `kurama config set PATH VALUE --json` / `config set --file - --json` / `config unset KEY... --json` / `config remove SECTION... --json` (each with `--dry-run`) | `{path, changed, applied, changes, warnings}` | Change a key, replace whole sections, remove keys or sections in place; the result is checked whole first |
 | `kurama config show [PATH] --json` / `config list [SECTION] --json` / `config path --json` | the saved values (literal secrets redacted), the sections and keys, the file in use | See what config.toml holds without resolving anything |
 | `kurama preset --json` | the bundled provider presets: `[{id, title, auth, api, inputs, setup}]`; reads no configuration |
-| `kurama preset setup <ID> --set k=v... [--as NAME] [--auth-as NAME] [--dry-run \| --offline] --json` | `{kind: "preset_setup", preset, api, auth, path, dry_run, complete, steps: [{step, state, detail, next}], toml, changes, warnings}`; see Setup |
-| `kurama exec <profile> -- <cmd>...` | the command's output | Run tools with the credentials or the token in their environment |
+| `kurama preset setup <ID> --set k=v... [--as NAME] [--auth-as NAME] [--dry-run \| --offline] --json` | `{kind: "preset_setup", preset, api, auth, path, dry_run, complete, steps: [{step, state, detail, next}], toml, changes, warnings}`; see `kurama agent setup` |
+| `kurama exec <profile> [--env-var NAME] -- <cmd>...` | the command's output | Run tools with the credentials or the token in their environment. The token of an `[auth.*]` source is in its `env_var` (`kurama status --json` names it), or in NAME, where the command reads it from a variable of its own |
 | `kurama env <aws-profile> --json` | credential_process JSON; an `[auth.*]` source is `KIND_UNSUPPORTED` (use `token --json`) | A program needs AWS credentials as JSON |
 | `kurama unset` | `unset` lines for every variable `env` exports | Clear the credentials from a shell you exported them into |
 | `kurama api <API> <TARGET> [--json] [--jq F]` | response body, envelope, or jq results | Call an API with the source's bearer token or a SigV4 signature |
@@ -24,11 +24,11 @@
 | `kurama api <API> --skill` | a `SKILL.md` (Agent Skill) for the API, written from the `--schema` contract | Install an API-specific Skill for an agent |
 | `kurama api <API> <OP> -P name=value ... [-d BODY]` | response body, envelope, or jq results | Call an operation of the description; kurama places the parameters |
 | `kurama data [WORKSPACE_OR_INPUT] --query SQL --json` | one bounded result | Analyze a workspace or local/S3 CSV, JSONL and Parquet input |
-| `kurama agent --kind data --json` | capability and request schemas | Discover the data CLI without configuration or service calls |
+| `kurama agent data --json` | capability and request schemas | Discover the data CLI without configuration or service calls |
 | `kurama db <DATABASE> --tables --json` | one bounded result | See what a configured database or a SQLite file holds |
 | `kurama db <DATABASE> --query SQL --json` | one bounded result | Run one read-only statement against it |
-| `kurama agent --kind db --json` | capability and request schemas | Discover the database CLI without configuration or a connection |
-| `kurama agent --kind s3 --json` | operations, their flags and default bounds | Discover the S3 CLI without configuration or a request |
+| `kurama agent db --json` | capability and request schemas | Discover the database CLI without configuration or a connection |
+| `kurama agent s3 --json` | operations, their flags and default bounds | Discover the S3 CLI without configuration or a request |
 | `kurama s3 <S3> [TARGET] --list --json` | one bounded listing with `complete` and a `cursor` | See the prefixes and keys under an S3 prefix |
 | `kurama s3 <S3> [TARGET] --search TEXT --json` | the matching keys, `scanned_objects`, `complete` | Find keys by a literal substring |
 | `kurama s3 <S3> s3://bucket/key --head --json` | size, type, ETag, storage class | See one object's metadata |
@@ -38,10 +38,11 @@
 | `kurama token <source> --fingerprint [--json]` | `sha256:<hex>` of the token, or `{fingerprint}` | Check that two sources, or a source before and after a change, hold the same value without printing it |
 | `kurama login <profile> [--force]` | nothing | Cache an MFA session or store a token before unattended work; `--force` replaces one that is still valid. For a `keychain://` reference it asks the person at the terminal for the key first and keeps it (exit 3 without one). Where nothing is kept (Linux without `KURAMA_SESSION_STORE`) it still exits 0 and stderr says that the login lasts for this command only, and why; a store that was asked for and fails is exit 3 |
 | `kurama logout <profile>` or `--all` | nothing | Drop cached MFA sessions and stored tokens; stderr says `Nothing was cleared` where none are kept. The key a person pasted goes with `logout <source>` only, which is the person's to run (`AGENT_POLICY_DENIED` in yours); `--all` leaves it and names it |
-| `kurama agent [--skill]` | this page, or the Agent Skill that points at it | Before configuring kurama, or when a command's behavior is unclear |
-| `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this page |
+| `kurama agent [TOPIC]` | the first page of this guide, or one chapter; `all` prints every page | Before the first use of kurama, or when a command's behavior is unclear |
+| `kurama agent --skill` | the Agent Skill that points at this guide | Install it by hand; `kurama agent install` writes it |
+| `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this guide |
 | `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms, decision, client, call_id}], unreadable_lines}` | See the `api`, `exec`, `env`, `db` and `data` calls the audit log recorded, and what `kurama mcp` decided about its calls: an agent's run by default, every run's with `[audit] enabled = true`. `unreadable_lines` counts lines of the whole log, also with `--since` |
-| `kurama mcp [--listen]` | JSON-RPC on stdout, one message per line; with `--listen`, MCP Streamable HTTP on `[mcp] listen` and nothing on stdout | Register kurama as an MCP server: its tools run `api`, `data`, `db`, `status` and `agent ready` as an agent (see `kurama mcp` below) |
+| `kurama mcp [--listen]` | JSON-RPC on stdout, one message per line; with `--listen`, MCP Streamable HTTP on `[mcp] listen` and nothing on stdout | Register kurama as an MCP server: its tools run `api`, `data`, `db`, `status` and `status --ready` as an agent (`kurama agent mcp`) |
 
 `kurama agent --json` is read off the binary's argument definition, so it
 cannot drift from what the parser accepts. Like the rest of `agent` it reads
@@ -52,7 +53,7 @@ each with `about`, `json_errors` -- whether a failure with `--json` or `--jq`
 is one JSON error document on stderr -- `usage_error` -- `{code,
 without_json}` when kurama reports a bad argument itself, null when clap's
 text with no `error[CODE]` line is all it prints -- `request_contract` --
-whether `agent --kind <name> --json` describes its request -- `arguments`,
+whether `kurama agent <name> --json` describes its request -- `arguments`,
 `groups` and nested `subcommands`) and `exit_codes` (each `exit` with its `meaning`
 and every `error[CODE]` that ends with it). An argument carries `id`,
 `positional`, `long`, `short`, `value_name`, `takes_value`,
@@ -83,7 +84,7 @@ command as its hint. The same error without a command names the setting of
 
 Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
 `status --json`): `exec` / `env` (in your run only with `--confirm`, see
-[rules](rules.md)) hand out the keys it signs with (its
+`kurama agent rules`) hand out the keys it signs with (its
 `[onepassword]` / `[onepassword.mappings]` item, else its own entry in the
 shared credentials file) with no session token, or, with `mfa_serial`, the
 MFA session GetSessionToken gives them, cached like any other MFA session

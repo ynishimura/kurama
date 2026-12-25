@@ -1,12 +1,27 @@
 //! PostgreSQL binary values, read from the bytes the protocol really sends.
 use super::*;
+use crate::domain::types::database::DbEncoding;
 
+/// The text of a value that is no number.
 fn text(type_name: &str, bytes: &[u8]) -> String {
-    let (text, encoding) = decode(type_name, bytes).unwrap_or_else(|error| {
-        panic!("{type_name}: {error:?}");
-    });
-    assert_eq!(encoding, DbEncoding::Text, "{type_name}");
-    text
+    match read(type_name, bytes) {
+        CellValue::Text(text) => text,
+        other => panic!("{type_name}: {other:?} is no text"),
+    }
+}
+
+/// The digits of a number.
+fn number(type_name: &str, bytes: &[u8]) -> String {
+    match read(type_name, bytes) {
+        CellValue::Number(digits) => digits,
+        other => panic!("{type_name}: {other:?} is no number"),
+    }
+}
+
+fn read(type_name: &str, bytes: &[u8]) -> CellValue {
+    let cell = decode(type_name, bytes).unwrap_or_else(|error| panic!("{type_name}: {error:?}"));
+    assert_eq!(cell.encoding, None, "{type_name}");
+    cell.value
 }
 
 /// `numeric` on the wire: digit count, weight, sign, scale, then base-10000
@@ -58,40 +73,45 @@ fn array_bytes_from(
 
 #[test]
 fn db_postgres_numbers_keep_their_own_width_and_their_digits() {
-    assert_eq!(text("BOOL", &[1]), "true");
-    assert_eq!(text("BOOL", &[0]), "false");
-    assert_eq!(text("INT2", &i16::MIN.to_be_bytes()), "-32768");
-    assert_eq!(text("INT4", &(-1i32).to_be_bytes()), "-1");
+    assert_eq!(read("BOOL", &[1]), true.into());
+    assert_eq!(read("BOOL", &[0]), false.into());
+    assert_eq!(number("INT2", &i16::MIN.to_be_bytes()), "-32768");
+    assert_eq!(number("INT4", &(-1i32).to_be_bytes()), "-1");
     assert_eq!(
-        text("INT8", &i64::MAX.to_be_bytes()),
+        number("INT8", &i64::MAX.to_be_bytes()),
         "9223372036854775807",
         "a 64-bit integer is not passed through a float"
     );
     // 0.1 as f32 and as f64 are different numbers; neither gains digits.
-    assert_eq!(text("FLOAT4", &0.1f32.to_be_bytes()), "0.1");
-    assert_eq!(text("FLOAT8", &0.1f64.to_be_bytes()), "0.1");
+    assert_eq!(number("FLOAT4", &0.1f32.to_be_bytes()), "0.1");
+    assert_eq!(number("FLOAT8", &0.1f64.to_be_bytes()), "0.1");
+    // JSON has no number for these, so they are the words the server prints.
     assert_eq!(text("FLOAT8", &f64::NAN.to_be_bytes()), "NaN");
+    assert_eq!(text("FLOAT4", &f32::NEG_INFINITY.to_be_bytes()), "-inf");
 }
 
 #[test]
 fn db_postgres_numeric_is_exact_and_keeps_the_values_that_are_not_numbers() {
     // 12345.6789 -> digits 1, 2345, 6789 with weight 1 and scale 4.
     assert_eq!(
-        text("NUMERIC", &numeric_bytes(1, 0x0000, 4, &[1, 2345, 6789])),
+        number("NUMERIC", &numeric_bytes(1, 0x0000, 4, &[1, 2345, 6789])),
         "12345.6789"
     );
     assert_eq!(
-        text("NUMERIC", &numeric_bytes(1, 0x4000, 4, &[1, 2345, 6789])),
+        number("NUMERIC", &numeric_bytes(1, 0x4000, 4, &[1, 2345, 6789])),
         "-12345.6789"
     );
     // 0.00001234: nothing before the point, and two groups of leading zeros.
     assert_eq!(
-        text("NUMERIC", &numeric_bytes(-2, 0x0000, 8, &[1234])),
+        number("NUMERIC", &numeric_bytes(-2, 0x0000, 8, &[1234])),
         "0.00001234"
     );
     // A whole number keeps the zeros its scale asks for.
-    assert_eq!(text("NUMERIC", &numeric_bytes(0, 0x0000, 2, &[7])), "7.00");
-    assert_eq!(text("NUMERIC", &numeric_bytes(0, 0x0000, 0, &[])), "0");
+    assert_eq!(
+        number("NUMERIC", &numeric_bytes(0, 0x0000, 2, &[7])),
+        "7.00"
+    );
+    assert_eq!(number("NUMERIC", &numeric_bytes(0, 0x0000, 0, &[])), "0");
     // No decimal type represents these, which is why the bytes are read here.
     assert_eq!(text("NUMERIC", &numeric_bytes(0, 0xC000, 0, &[])), "NaN");
     assert_eq!(
@@ -107,6 +127,7 @@ fn db_postgres_numeric_is_exact_and_keeps_the_values_that_are_not_numbers() {
 #[test]
 fn db_postgres_text_json_and_uuid_arrive_as_they_were_stored() {
     assert_eq!(text("TEXT", "日本語".as_bytes()), "日本語");
+    assert_eq!(text("TEXT", b"42"), "42", "a text of digits is a text");
     assert_eq!(text("VARCHAR", b""), "");
     assert_eq!(text("JSON", br#"{"a":1}"#), r#"{"a":1}"#);
     // jsonb hides a format version in front of the document.
@@ -126,8 +147,9 @@ fn db_postgres_text_json_and_uuid_arrive_as_they_were_stored() {
         ),
         "12345678-9abc-def0-1234-56789abcdef0"
     );
-    let (encoded, encoding) = decode("BYTEA", &[0, 1, 2]).unwrap();
-    assert_eq!((encoded.as_str(), encoding), ("AAEC", DbEncoding::Base64));
+    let binary = decode("BYTEA", &[0, 1, 2]).unwrap();
+    assert_eq!(binary.value, "AAEC".into());
+    assert_eq!(binary.encoding, Some(DbEncoding::Base64));
 }
 
 #[test]

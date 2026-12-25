@@ -135,8 +135,13 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-pub fn result(id: Value, result: Value) -> Value {
+fn result(id: Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+/// The answer to the tools/call `id`, from what `mcp_answer` wrote.
+pub fn call_result(id: &Value, result: &str) -> String {
+    format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#)
 }
 
 fn error(id: Value, code: i32, message: &str) -> Value {
@@ -224,7 +229,7 @@ fn every_tool() -> Value {
         {
             "name": "query_data",
             "description": "Read local or S3 data with DuckDB: a strict request as in \
-                            kurama agent --kind data --json (kurama data --request - --json). \
+                            kurama agent data --json (kurama data --request - --json). \
                             Read only: export and args.file are refused. With [mcp] workspaces, a \
                             listed workspace and args table, columns, sql, explain and the limits only.",
             "inputSchema": object(json!({
@@ -234,7 +239,7 @@ fn every_tool() -> Value {
         },
         {
             "name": "query_db",
-            "description": "Read a database: a strict request as in kurama agent --kind db --json \
+            "description": "Read a database: a strict request as in kurama agent db --json \
                             (kurama db DATABASE --request - --json). Read only: execute and \
                             args.file are refused.",
             "inputSchema": object(json!({

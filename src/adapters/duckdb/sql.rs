@@ -5,8 +5,8 @@ use crate::domain::types::dataset::{
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-/// The view a source is queried as, over its `files`.
-pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
+/// The view `name` that a source is queried as, over its `files`.
+pub(super) fn view_sql(name: &str, source: &DataSource, files: &[&InputFile]) -> String {
     let paths = files
         .iter()
         .map(|f| sql_string(&f.uri))
@@ -40,7 +40,7 @@ pub(super) fn view_sql(source: &DataSource, files: &[&InputFile]) -> String {
     };
     format!(
         "CREATE VIEW {} AS SELECT * FROM {reader}([{paths}], {})",
-        sql_identifier(&source.name),
+        sql_identifier(name),
         options.join(",")
     )
 }
@@ -76,15 +76,46 @@ pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
     )
 }
 
-pub(super) fn query_sql(request: &DataRequest) -> String {
+pub(super) fn query_sql(request: &DataRequest, sources: &[DataSource]) -> String {
     match request {
-        DataRequest::Tables(_) => "SELECT table_name AS name FROM information_schema.tables WHERE table_schema='main' ORDER BY table_name".into(),
-        DataRequest::Describe(args) => format!("DESCRIBE {}", sql_identifier(args.table.as_deref().expect("validated table"))),
-        DataRequest::Preview(args) => format!("SELECT {} FROM {}", if args.columns.is_empty() { "*".into() } else { args.columns.iter().map(|c| sql_identifier(c)).collect::<Vec<_>>().join(",") }, sql_identifier(args.table.as_deref().expect("validated table"))),
-        DataRequest::Summary(args) => format!("SUMMARIZE {}", sql_identifier(args.table.as_deref().expect("validated table"))),
+        DataRequest::Tables(_) => {
+            let names = sources.iter().flat_map(DataSource::names);
+            let names: Vec<_> = names
+                .map(|name| format!("({})", sql_string(name)))
+                .collect();
+            format!(
+                "SELECT name FROM (VALUES {}) t(name) ORDER BY name",
+                names.join(",")
+            )
+        }
+        DataRequest::Describe(args) => format!(
+            "DESCRIBE {}",
+            sql_identifier(args.table.as_deref().expect("validated table"))
+        ),
+        DataRequest::Preview(args) => format!(
+            "SELECT {} FROM {}",
+            if args.columns.is_empty() {
+                "*".into()
+            } else {
+                args.columns
+                    .iter()
+                    .map(|c| sql_identifier(c))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            },
+            sql_identifier(args.table.as_deref().expect("validated table"))
+        ),
+        DataRequest::Summary(args) => format!(
+            "SUMMARIZE {}",
+            sql_identifier(args.table.as_deref().expect("validated table"))
+        ),
         DataRequest::Query(args) => {
             let sql = args.sql.as_deref().expect("validated inline or file SQL");
-            if args.explain { format!("EXPLAIN {sql}") } else { sql.into() }
+            if args.explain {
+                format!("EXPLAIN {sql}")
+            } else {
+                sql.into()
+            }
         }
     }
 }
@@ -241,7 +272,7 @@ mod tests {
             modified: None,
         };
         assert_eq!(
-            view_sql(&source, &[&file]),
+            view_sql(&source.name, &source, &[&file]),
             "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
         );
     }

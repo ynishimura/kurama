@@ -149,7 +149,7 @@ async fn ask_for_new_key(
             }
             Some(Pasted::Key(key)) => return Ok(Some((key, hidden))),
             Some(Pasted::Reference(_)) => ask(&format!(
-                "That names where the {noun} is, which config.toml says: end this with Enter and run `kurama config set {} '\"<reference>\"'`.\n",
+                "That names where the {noun} is, which config.toml says: end this with Enter and run `kurama config set {} '<reference>'`.\n",
                 shell_quote(&format!("auth.{name}.{}", noun.replace(' ', "_")))
             )),
         }

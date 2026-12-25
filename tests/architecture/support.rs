@@ -243,10 +243,8 @@ pub(crate) fn scenario_names() -> BTreeSet<String> {
         .collect()
 }
 
-/// The agent contract as `kurama agent` prints it: the sections of
-/// `docs/agents/kurama/`, which `src/shell/cli/commands/agent.rs` concatenates.
-/// Checks here search the whole page, so reading the files in name order is
-/// enough; `every_guide_section_is_printed` is what pins the order itself.
+/// The guide `kurama agent` prints, one file per topic. Checks here search all
+/// of it, so reading the files in name order is enough.
 pub(crate) fn agent_guide_sections() -> Vec<(String, String)> {
     let directory = root().join("docs/agents/kurama");
     let mut sections: Vec<(String, String)> = std::fs::read_dir(&directory)

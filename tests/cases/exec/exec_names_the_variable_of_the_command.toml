@@ -1,0 +1,59 @@
+# `--env-var NAME` gives the credential of a source to the command under the
+# name the command reads, and under no other. The name is held to the rules of
+# `env_var`; what holds several values, and an AWS profile, whose variables have
+# the names every AWS tool reads, refuse it before a secret is read.
+id = "exec_names_the_variable_of_the_command"
+feature = "exec"
+
+[combination]
+command = "exec"
+source = "token"
+secret = "aws-ssm"
+
+[input]
+args = ["exec", "example", "--env-var", "TOOL_KEY", "--", "/bin/sh", "-c", "env | grep -v ^KURAMA_CONFIG | grep -e api-key -e ^KURAMA_AUTH | sort"]
+then_run = [
+  ["exec", "example", "--env-var", "TOOL-KEY", "--", "/usr/bin/true"],
+  ["exec", "site", "--env-var", "TOOL_KEY", "--", "/usr/bin/true"],
+  ["exec", "dev", "--env-var", "TOOL_KEY", "--", "/usr/bin/true"],
+]
+config = """
+[auth.example]
+kind = "token"
+token = "aws-ssm://dev/kurama/api-key"
+env_var = "EXAMPLE_TOKEN"
+
+[auth.site]
+kind = "secrets"
+[auth.site.env]
+SITE_USER = "op://Agent/site/username"
+"""
+
+[fakes]
+aws_secrets = "from-id"
+
+[expect]
+exit_code = 2
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { line_count = 3, lines_start_with = ["KURAMA_AUTH=example", "KURAMA_AUTH_VAR=TOOL_KEY", "TOOL_KEY="] }
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stderr_contains = ["--env-var", "a shell variable name"]
+sts_actions = []
+
+[[expect.runs]]
+run = 2
+error = { code = "KIND_UNSUPPORTED", exit = 2 }
+stderr_contains = ["kind secrets does not support --env-var"]
+
+[[expect.runs]]
+run = 3
+error = { code = "KIND_UNSUPPORTED", exit = 2 }
+stderr_contains = ["profile 'dev': kind aws does not support --env-var"]
+sts_actions = []

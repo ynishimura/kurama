@@ -82,11 +82,10 @@ fn count_parts(places: &[f64]) -> [usize; SPREAD_PARTS] {
 mod tests {
     use super::*;
     use crate::domain::types::database::{DbColumn, DbEncoding, DbStorage};
-    use serde_json::{Value, json};
 
     fn summary(
         data_type: Option<&str>,
-        encoding: DbEncoding,
+        encoding: Option<DbEncoding>,
         storage: Option<DbStorage>,
         cells: &[Option<&str>],
     ) -> ColumnSummary {
@@ -99,7 +98,7 @@ mod tests {
             }],
             cells
                 .iter()
-                .map(|cell| vec![cell.map_or(Value::Null, |text| json!(text))])
+                .map(|cell| vec![cell.map(str::to_owned).into()])
                 .collect(),
             None,
             0,
@@ -109,13 +108,13 @@ mod tests {
 
     fn declared(data_type: &str, cells: &[&str]) -> ColumnSummary {
         let cells: Vec<_> = cells.iter().map(|cell| Some(*cell)).collect();
-        summary(Some(data_type), DbEncoding::Text, None, &cells)
+        summary(Some(data_type), None, None, &cells)
     }
 
     /// A SQLite column.
     fn stored(data_type: Option<&str>, storage: DbStorage, cells: &[&str]) -> ColumnSummary {
         let cells: Vec<_> = cells.iter().map(|cell| Some(*cell)).collect();
-        summary(data_type, DbEncoding::Text, Some(storage), &cells)
+        summary(data_type, None, Some(storage), &cells)
     }
 
     /// Both ends and the spread, or none of the three.
@@ -153,7 +152,7 @@ mod tests {
     #[test]
     fn nulls_are_counted_apart_from_the_different_values() {
         let cells = [Some("a"), None, Some(""), Some("a"), None];
-        let summary = summary(Some("text"), DbEncoding::Text, None, &cells);
+        let summary = summary(Some("text"), None, None, &cells);
         assert_eq!((summary.nulls, summary.distinct), (2, 2));
         assert_eq!(ends(&summary), (Some(""), Some("a")));
         assert_eq!(summary.spread, None);
@@ -237,7 +236,7 @@ mod tests {
         }
         // Without a type and without a storage class nothing is known.
         let cells = ["10", "9"].map(Some);
-        assert!(!has_order(&summary(None, DbEncoding::Text, None, &cells)));
+        assert!(!has_order(&summary(None, None, None, &cells)));
     }
 
     /// SQLite keeps a date as a text, so that is how the ends are found. The
@@ -294,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_column_without_values_has_no_ends() {
-        let summary = summary(Some("int"), DbEncoding::Text, None, &[None, None]);
+        let summary = summary(Some("int"), None, None, &[None, None]);
         assert_eq!((summary.nulls, summary.distinct), (2, 0));
         assert_eq!(ends(&summary), (None, None));
         assert_eq!(summary.spread, None);
@@ -303,7 +302,7 @@ mod tests {
     #[test]
     fn binary_cells_are_counted_and_not_ordered() {
         let cells = [Some("AAEC"), Some("AAEC"), None];
-        let summary = summary(Some("bytea"), DbEncoding::Base64, None, &cells);
+        let summary = summary(Some("bytea"), Some(DbEncoding::Base64), None, &cells);
         assert_eq!((summary.nulls, summary.distinct), (1, 1));
         assert_eq!(ends(&summary), (None, None));
     }

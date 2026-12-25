@@ -1,4 +1,5 @@
-# A statement that does not parse says where, and repeats nothing: a literal
+# A statement that does not parse says where, and how the tables are written: a
+# file name such as orders-2026 needs quotes. It repeats nothing: a literal
 # or a quoted path can be a secret. One that is not a single SELECT says what
 # runs. A value that does not convert is a failure of the read, which says
 # neither the value nor its column.
@@ -12,10 +13,12 @@ data_source = "local"
 format = "csv"
 
 [input]
+home_files = { "order.2026-08.csv" = "id\n1\n" }
 args = ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT amount\nFORM data"]
 then_run = [
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT 'x'SYNTHETIC_SECRET'y' FROM data"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT * FROM \"s3://bucket/key?signature=SYNTHETIC_SECRET\""],
+  ["data", "{home}/order.2026-08.csv", "--query", "SELECT * FROM order.2026-08"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "DELETE FROM data"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT CAST(note AS INTEGER) FROM data"],
 ]
@@ -29,18 +32,22 @@ no_files_written = true
 
 [[expect.runs]]
 run = 0
-error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 2, column 6)" }
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 2, column 6); the tables are \"data\", \"orders\"" }
 
 [[expect.runs]]
 run = 1
-error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 27)" }
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 27); the tables are \"data\", \"orders\"" }
 stderr_excludes = ["SYNTHETIC_SECRET"]
 
 [[expect.runs]]
 run = 2
-error = { code = "DATA_INVALID", exit = 2, message = "no such table in the sources (line 1, column 15)" }
+error = { code = "DATA_INVALID", exit = 2, message = "no such table in the sources (line 1, column 15); the tables are \"data\", \"orders\"" }
 stderr_excludes = ["SYNTHETIC_SECRET"]
 
 [[expect.runs]]
 run = 3
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 15); the tables are \"data\", \"order.2026-08\"" }
+
+[[expect.runs]]
+run = 4
 error = { code = "DATA_INVALID", exit = 2, message = "only one read-only SELECT runs here; a PIVOT in it must list its values with IN" }

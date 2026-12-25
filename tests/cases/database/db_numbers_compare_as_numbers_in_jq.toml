@@ -1,0 +1,100 @@
+# A number is a JSON number, so `select(.[1] > 500)` in `--jq` keeps the rows
+# whose number is larger. jq takes every string for larger than any number: a
+# number printed as a string passed each comparison, with exit 0. SQLite types
+# its values one by one, so a text in the same column stays a string, and so
+# does a text of digits. The text output has no quotes and is as it was.
+id = "db_numbers_compare_as_numbers_in_jq"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "query"
+
+[input]
+args = ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT id, amount FROM orders WHERE status = 'open'", "--jq", "[.rows[] | select(.[1] > 500) | .[0]]"]
+then_run = [
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT amount FROM orders ORDER BY id", "--json"],
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT '700', 1e300, 9e999, 1.0, x'00', NULL", "--json"],
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT '700', 1e300, 9e999, 1.0, x'00', NULL"],
+]
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout = { equals = "'700'\t1e300\t9e999\t1.0\tx'00'\tNULL\n700\t1e300\tinf\t1.0\tAA==\tnull\n" }
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "[4]\n" }
+
+[[expect.runs]]
+run = 1
+stdout = { contains = ['"rows":[[42],[1.5],["not a number"],[9223372036854775807]]'] }
+
+# SQLite has no NaN, and prints an infinity as a word.
+[[expect.runs]]
+run = 2
+stdout = { contains = ['"rows":[["700",1e300,"inf",1.0,"AA==",null]]'] }
+
+[local]
+args = ["db", "pg17", "--query", "SELECT id, amount FROM orders WHERE status = 'open'", "--jq", "[.rows[] | select(.[1] > 500) | .[0]]"]
+then_run = [
+  ["db", "mysql", "--query", "SELECT id, amount FROM orders WHERE status = 'open'", "--jq", "[.rows[] | select(.[1] > 500) | .[0]]"],
+  ["db", "pg17", "--query", "SELECT 12345678901234567890123456789012345678::numeric, 'NaN'::numeric, 1.5::float4, 2::int8, '700'", "--jq", ".rows"],
+  ["db", "mysql", "--query", "SELECT CAST(12345678901234567890123456789012345678 AS DECIMAL(38)), 18446744073709551615, CAST(1.5 AS DOUBLE), '700'", "--jq", ".rows"],
+]
+config = """
+[db.pg17]
+engine = "postgresql"
+host = "127.0.0.1"
+port = {pg17_port}
+database = "app"
+username = "kurama"
+password = "op://Agent/db/password"
+tls = "verify-ca"
+ca_file = "{db_tls_dir}/ca.pem"
+
+[db.mysql]
+engine = "mysql"
+host = "127.0.0.1"
+port = {mysql_port}
+database = "app"
+username = "kurama"
+password = "op://Agent/db/password"
+tls = "verify-ca"
+ca_file = "{db_tls_dir}/mysql-ca.pem"
+"""
+
+[local.combination]
+engine = "postgresql"
+tls = "verify-ca"
+
+[local.expect]
+exit_code = 0
+sts_actions = []
+op_calls = 1
+api_calls = { count = 0 }
+no_files_written = true
+stdout = { equals = "[[12345678901234567890123456789012345678,18446744073709551615,1.5,\"700\"]]\n" }
+
+[[local.expect.runs]]
+run = 0
+stdout = { equals = "[4]\n" }
+
+[[local.expect.runs]]
+run = 1
+stdout = { equals = "[4]\n" }
+
+[[local.expect.runs]]
+run = 2
+stdout = { equals = "[[12345678901234567890123456789012345678,\"NaN\",1.5,2,\"700\"]]\n" }

@@ -14,6 +14,7 @@ pub mod api_spec;
 pub mod audit;
 pub mod auth_source;
 pub mod base_url;
+pub mod cell_value;
 pub mod credentials;
 pub mod database;
 mod database_error;
@@ -29,6 +30,7 @@ pub mod not_kept;
 pub mod oauth_client;
 pub mod oauth_token;
 pub mod output_format;
+mod plain_name;
 pub mod portal_role;
 pub mod preset;
 pub mod profile;
@@ -46,6 +48,7 @@ pub mod token_source;
 
 // Re-export types
 pub use auth_source::{AuthKind, AuthSource, RequestAuth, SourceCredential, check_env_var};
+pub use cell_value::CellValue;
 pub use credentials::Credentials;
 pub use db_user::DbUser;
 pub use http::{ApiHeaders, HttpRequest};
@@ -55,6 +58,7 @@ pub use oauth_client::{
 };
 pub use oauth_token::{OAuthToken, TokenBinding};
 pub use output_format::OutputFormat;
+pub use plain_name::{NameList, PlainName};
 pub use profile::{Profile, ProfileAuth, SsoRole};
 pub use secret::Secret;
 pub use secret_ref::{AwsSecretRef, AwsSecretStore, SecretFailure, SecretRef};
@@ -63,7 +67,7 @@ pub use session_duration::SessionDuration;
 pub use signing_keys::{KeysLack, Remedy, SigningKeys, SsoLogin, SsoPortal};
 pub use timestamp::{TimeDelta, Timestamp};
 pub use token_source::{
-    DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER, TokenPlacement, TokenSourceConfig,
+    DEFAULT_TOKEN_HEADER, TokenPlacement, TokenSourceConfig, default_token_format,
 };
 
 pub mod cached_session;

@@ -178,12 +178,11 @@ mod tests {
         );
         assert_eq!(api["hidden"], false);
 
-        let agent = command(&document, "agent");
-        let kind = argument(agent, "kind");
+        let kind = argument(command(&document, "status"), "kind");
         assert_eq!(kind["long"], "kind");
         assert_eq!(kind["values"], json!(["data", "db", "s3"]));
         assert_eq!(kind["takes_value"], true);
-        let skill = argument(agent, "skill");
+        let skill = argument(command(&document, "agent"), "skill");
         assert_eq!(skill["takes_value"], false);
 
         let init = command(&document, "init");

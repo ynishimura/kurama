@@ -36,7 +36,7 @@ kurama agent
 *デモには架空のデータを使っています。[デモページ](https://ynishimura.github.io/kurama/?lang=ja#watch)では例を選んで、一時停止、再生、コマンドのコピーができます。*
 
 ## 機能
-<!-- en: 7b7fd441b4bb -->
+<!-- en: 86c5efe4a49f -->
 
 | やりたいこと | コマンド | 設定と使い方 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ kurama agent
 | 選んだロールで AWS コンソールを開く | `kurama console dev` | [シェルとコンソール](#使い方) |
 | GitHub のユーザー名を確認する | `kurama api github /user --jq .login` | 不要。[初回だけトークンを尋ねます](#最初の切り替え) |
 | API を試して再実行用のコマンドをコピーする | `kurama api github` | [OpenAPI エクスプローラー](#openapi-エクスプローラー) |
-| 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV、JSONL、Parquet](#ファイルの分析) |
+| 内蔵の DuckDB で行数を数える | `kurama data orders.csv --query 'SELECT count(*) FROM orders'` | [CSV、JSONL、Parquet](#ファイルの分析) |
 | バケットの中身を見る | `kurama` のあと `s` | [S3 の閲覧](#s3-の閲覧) |
 | データベースのテーブルを一覧表示する | `kurama db app --tables` | [SQLite、PostgreSQL、MySQL、Aurora DSQL](#データベース) |
 
@@ -65,7 +65,7 @@ kurama agent
 </details>
 
 ## コーディングエージェントのために
-<!-- en: 0d190ea31581 -->
+<!-- en: f51e661133fe -->
 
 **「いま使っている GitHub アカウントは？」** とエージェントに聞いてみましょう。`github` API を設定しておくと、送信前にリクエストの内容を確認し、ユーザー名だけを取り出せます。
 
@@ -84,7 +84,7 @@ kurama api github /user --jq .login
 
 | エージェントに必要なこと | kurama が用意するもの |
 | --- | --- |
-| 実行前にコマンドを知る | `kurama agent` が、インストール済みのバージョンの契約を表示します。コマンド、JSON のフィールド、終了コード、ソースの追加方法が載っています。`kurama agent --json` は同じ内容を 1 つのカタログとして出力します。 |
+| 実行前にコマンドを知る | `kurama agent` が、インストール済みのバージョンの短い最初のページを表示します。守ること、作業ごとの例、章の一覧が載っています。`kurama agent <TOPIC>` は章を 1 つ、`kurama agent --json` は全コマンドのカタログを出力します。 |
 | 呼ぶ前に API を知る | `kurama api <API> --schema` が、すべてのオペレーションを網羅した JSON の契約を 1 つ出力します。`--skill` を付けると Agent Skill（`SKILL.md`）になります。 |
 | 呼び出しが何をするか知る | `--dry-run --json` は、リクエストの概要と、実行した場合に起きる作用を 1 つずつ表示します。作用とは、API リクエスト、1Password の読み取り、STS の呼び出し、ブラウザの起動です。 |
 | 失敗から立て直す | `--json` か `--jq` を付けると、失敗は stderr に 1 つの JSON ドキュメントとして出ます。中身は `code`、`category`、`exit_code`、`message`、`hint`、`retry`、`next_actions` です。 |
@@ -195,7 +195,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ### 最初の切り替え
-<!-- en: 048b96830f10 -->
+<!-- en: 734d0e578d53 -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -219,7 +219,7 @@ kurama api github /user
 
 `kurama preset setup github` は同じことを先に済ませ、Claude Code 用の kurama の Skill も追加し、どこで止まっても次に実行するコマンドを示します。トークンがすでに 1Password や AWS にある場合は、その[参照](#シークレットの参照)も指定できます（`--set secret=op://Agent/kurama-github/credential`）。
 
-その後、`kurama agent` がエージェント向けのレシピを出力します。たとえば、AWS Lambda 関数が失敗する原因を、ログとリポジトリの最近の変更から読み取りだけで調べる手順です。
+その後、`kurama agent recipes` がエージェント向けのレシピを出力します。たとえば、AWS Lambda 関数が失敗する原因を、ログとリポジトリの最近の変更から読み取りだけで調べる手順です。
 
 <details>
 <summary><strong>アップデートとアンインストール</strong></summary>
@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: 943f89fa680d -->
+<!-- en: 8629d5f27079 -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -272,7 +272,7 @@ kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
 kurama config show auth.github   # the saved values, literal secrets redacted (list, path: sections, the file)
 kurama config add --file new.toml   # append sections, checked whole first; --dry-run writes nothing
-kurama config set core.log_level '"debug"'   # change one key in place; set --file replaces whole sections
+kurama config set core.log_level debug       # change one key in place; set --file replaces whole sections
 kurama config remove api.old   # remove sections (unset removes keys); an [auth.*] an API still uses is refused
 kurama preset                # the bundled provider presets (GitHub, Google, Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk, Backlog); reads no configuration
 kurama preset setup github --dry-run  # its TOML, checked with the file; nothing written or sent
@@ -298,16 +298,18 @@ kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec             # fetch the description again
 kurama env github            # export the token into its env_var (GITHUB_TOKEN)
 kurama exec github -- gh api /user
+kurama exec github --env-var GH_TOKEN -- gh api /user   # under the name the command reads
 
 kurama unset                 # remove the variables kurama exported from this shell
 
-kurama agent                 # the contract for agents and scripts (docs/agents/kurama/, embedded)
+kurama agent                 # the first page for agents and scripts: rules, examples, the topics
+kurama agent setup           # one topic; `all` prints every page
 kurama agent --skill         # an Agent Skill that tells an agent to read it first
 kurama agent install         # write it and one Skill per API under ~/.claude/skills
 kurama agent --json          # every subcommand, argument and exit code as one JSON catalog
 ```
 
-エージェントやスクリプト向けには、[自動化ガイド](docs/agents/kurama/) がコマンド、JSON のフィールド、終了コードを 1 ページにまとめています。`[auth.*]` ソースや `[api.*]` プロファイルの追加方法も載っています。`kurama agent` はインストール済みのバイナリから同じページを出力するので、エージェントはどのマシンでも、実際に動かしているバージョンの仕様を読めます。ほかに 2 つの形式もあります。
+エージェントやスクリプト向けの[自動化ガイド](docs/agents/kurama/start.md)は、作業ごとの例を載せた 1 ページから始まります。続く章に、コマンド、JSON のフィールド、終了コード、`[auth.*]` ソースや `[api.*]` プロファイルの追加方法があります。`kurama agent` はインストール済みのバイナリからこのガイドを出力するので、エージェントはどのマシンでも、実際に動かしているバージョンの説明を読めます。ほかに 2 つの形式もあります。
 
 - `kurama agent --json` は、すべてのサブコマンドと引数、終了コードを 1 つの JSON ドキュメントとして出力します。内容はバイナリ自身の定義から読み取ります。
 - `kurama agent --skill` は、まずガイドを読むようエージェントに指示する Agent Skill（`SKILL.md`）を出力します。
@@ -422,7 +424,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 930f5f73d2a2 -->
+<!-- en: 0f2fff98d9ad -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -442,7 +444,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 `config` のサブコマンドではファイルの編集もできます。
 
 - `kurama config add --file FILE|-` は、ファイルの既存の内容の後ろに新しいセクションを追加します。互いを参照し合う複数のセクションもまとめて追加できます。ファイルにすでにあるセクションや、リテラルのシークレットは拒否します。
-- `kurama config set PATH VALUE` は、セクション内のキーを 1 つ変更します。VALUE は TOML の値で、配列は丸ごと置き換わります。`config set --file FILE|-` は、入力で指定したセクションを丸ごと置き換えます。
+- `kurama config set PATH VALUE` は、セクション内のキーを 1 つ変更します。VALUE は TOML の値か、引用符なしの文字列（`debug`、`https://api.example.com`）で、配列は丸ごと置き換わります。`config set --file FILE|-` は、入力で指定したセクションを丸ごと置き換えます。
 - `kurama config unset KEY...` はキーを削除し、既定値に戻します。
 - `kurama config remove SECTION...` はセクションを削除します。残る API がまだ使っている `[auth.*]` の削除は拒否します。また、auth をそれを使っていた API と一緒に削除することもありません。
 - `kurama config show [PATH]` と `config list [SECTION]` は、保存されている内容をリテラルのシークレットを伏せて出力します。
@@ -537,8 +539,7 @@ scopes = ["openid", "email"]
 [auth.elevenlabs]              # an API key issued elsewhere: no grant, nothing cached
 kind = "token"
 token = "keychain://elevenlabs"   # the key you paste at `kurama login elevenlabs`; or op://, aws-secrets://, aws-ssm://. A literal is refused
-header = "xi-api-key"          # default Authorization
-format = "{token}"             # default "Bearer {token}"; {token} is the only placeholder
+header = "xi-api-key"          # holds the key alone; default Authorization, which holds "Bearer {token}"; `format` says otherwise
 env_var = "ELEVENLABS_API_KEY" # kurama env / exec put the credential here; default KURAMA_TOKEN
 
 [auth.jira]
@@ -855,7 +856,7 @@ keychain://<source>
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 7e991875e69c -->
+<!-- en: b8995ee18a61 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -885,7 +886,8 @@ keychain://<source>
 
 - `limit`: N ページを取得した。次ページの URL は表示せず、`pages.next` は null です。
 - `last`: 次のページを示さないページに達した。
-- `unsupported`: 最初のページにたどる目印がなかった、または次のページが取得済みの目印を繰り返した。
+- `no_next`: 最初のページが次のページを示さなかった。それで全件か、API のページングの方式が違います。後者なら `--cursor` で指定します。
+- `unsupported`: `--cursor` を指定したのにボディが JSON でなかった、または次のページが取得済みのページだった。
 - `refused`: 次のページが API のオリジンの外にある、または `[agent]` のルールがそのパスをエージェントに許していない。
 
 `--json` / `--jq` を付けると、この行は JSON ドキュメントになります。kurama は `has_more` のようなフラグを読まないので、最後のページにもカーソルを残す API ではリクエストが 1 回余計にかかります。`--pages` は GET にしか使えず、`--output` とは併用できません。途中のページで失敗すると、単発のリクエストと同じエラーに `page N:` を前置して報告します。それより前のページはすでに stdout に出ています。
@@ -1010,21 +1012,25 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: 0f2df9975970 -->
+<!-- en: 4f7d89d4fc13 -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
 ```bash
 kurama data ./events.jsonl
 kurama data 'https://my-bucket.s3.amazonaws.com/orders.parquet' --aws-profile ops
-kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'
+kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
 kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
 kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --preview data --json
 kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet
-kurama agent --kind data --json
+kurama agent data --json
 ```
+
+1 つのファイルはテーブル `data` であり、ファイル自身の名前でも同じテーブルとして読めます。`events.jsonl` なら `FROM events`、`order.2026-08.csv` なら `FROM "order.2026-08"` です。`--tables` は両方の名前を一覧にします。`./orders/*.parquet` のような複数のファイルは、テーブル `data` だけになります。
+
+JSON の数値は、どれだけ長くてもすべての桁を保った数値です。そのため `--jq '[.rows[] | select(.[1] > 500)]'` は値の大小で比較します。フィルターの中では、小数部のある数値は約 15 桁までで比較されるため、それより長いものは SQL の中で比較してください。JSON に対応する数値がない `NaN` と無限大は文字列です。リストや構造体はその JSON を文字列にしたもので、`fromjson` で中の値を取り出せます。
 
 S3 のオブジェクトはバケット自身のリージョンで読みます。AWS プロファイルにそのリージョンを書いておく必要はなく、`--region` で固定することもできます。AssumeRole はプロファイルのリージョンで実行します。
 
@@ -1053,10 +1059,10 @@ DuckDB は `#` をコメントの始まりと見なすことがあります。�
 実行できない SELECT は、行を読む前に、何がどこで間違っているかを示して終わります。
 
 ```text
-error[DATA_INVALID]: no column "amout" here; did you mean "amount"? (line 1, column 8)
+error[DATA_INVALID]: no column "amout" here (line 1, column 8); the tables read have "id", "amount"; did you mean "amount"?
 ```
 
-存在しないテーブル、構文エラー、1 つの SELECT ではない文にも、それぞれ別のメッセージがあります。メッセージに入るのは、文字、数字、`_`、`-`、空白だけでできた名前に限られるため、引用符で囲んだ URL は出ません。ヘッダーのない CSV の列名は、`--describe` が示すとおり先頭行の値です。
+示す名前は最大 10 個です。存在しないテーブル（テーブルの一覧を示します）、構文エラー、1 つの SELECT ではない文にも、それぞれ別のメッセージがあります。メッセージに入るのは、文字、数字、`_`、`-`、`.`、空白だけでできた名前に限られるため、引用符で囲んだ URL は出ません。ヘッダーのない CSV の列名は、`--describe` が示すとおり先頭行の値です。
 
 端末で `kurama data <WORKSPACE>` を実行すると、データエクスプローラーが開きます。パスや S3 の URL では `--explore` を付けます。
 
@@ -1070,7 +1076,7 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 ホーム画面では Data の行で Enter を押すとエクスプローラーが開きます。S3 エクスプローラーでは、`d` でオブジェクトを開くリクエストを表示します。詳しくは [configuration, limits and verification](docs/development/data.md) を参照してください。
 
 ## S3 の閲覧
-<!-- en: 656ab01a0838 -->
+<!-- en: 1daa55c61f05 -->
 
 `kurama s3 <S3>` は、`[s3.*]` 接続のロールでバケットをたどります。
 
@@ -1092,7 +1098,7 @@ kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
 kurama s3 --aws-profile dev       # the same without an [s3.*] section
-kurama agent --kind s3 --json     # operations and default bounds, no config read
+kurama agent s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 
@@ -1107,7 +1113,7 @@ kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 
 ロールは画面を開く前に引き受け、認証情報の残り時間が 1 分を切ったときだけ引き受け直します。
 ## データベース
-<!-- en: e7a4be2c5d18 -->
+<!-- en: 95e01cedd994 -->
 
 `kurama db` は、設定したデータベースか、パスで指定した SQLite ファイルを読みます。DSN を組み立てたり、パスワードを探したり、`mysql` のコマンドラインを手で書いたりする必要はありません。
 
@@ -1178,7 +1184,7 @@ username = "admin"
 aws_profile = "dev"
 ```
 
-読み取りで書き込みは起きず、1 つの文が 2 つに化けることもありません。SQLite ファイルは読み取り専用で開き、SQLite がどの文も実行する前に文の数を数えるので、`SELECT 1; DROP TABLE t` が実行されることはありません。サーバーでは、文を読み取り専用トランザクションの中で実行します。パラメーターはバインドするため、値が SQL として解釈されることはありません。セルの値はどれもデータベースが保存している文字列のまま返すので、整数や小数の桁が欠けることはありません。`--schemas` と `--tables` はページ単位で返します（`--limit` と、次のページ用のカーソル）。`--query` には行数とバイト数の上限があり、途中で止めた場合はそう伝えます。タイムアウトしたときは、接続をただ切るのではなく、2 本目の接続から文をキャンセルします。
+読み取りで書き込みは起きず、1 つの文が 2 つに化けることもありません。SQLite ファイルは読み取り専用で開き、SQLite がどの文も実行する前に文の数を数えるので、`SELECT 1; DROP TABLE t` が実行されることはありません。サーバーでは、文を読み取り専用トランザクションの中で実行します。パラメーターはバインドするため、値が SQL として解釈されることはありません。JSON の数値はデータベースのすべての桁を保った数値なので、`--jq` は値の大小で比較します。PostgreSQL の真偽値は `true` か `false` で、それ以外の値は文字列か `null` です。SQLite ファイルにないテーブルを指定すると、エラーがあるテーブルの一覧を示します。`--schemas` と `--tables` はページ単位で返します（`--limit` と、次のページ用のカーソル）。`--query` には行数とバイト数の上限があり、途中で止めた場合はそう伝えます。タイムアウトしたときは、接続をただ切るのではなく、2 本目の接続から文をキャンセルします。
 
 踏み台からしか届かないデータベースには、AWS Systems Manager（SSM）でトンネルを張ります。kurama は踏み台を `Name` タグで探し（`instance_id` を指定することもできます）、SSM エージェントがオンラインでない踏み台は使いません。Session Manager プラグインにはセッショントークンをコマンドラインではなく環境変数で渡し、呼び出しがどう終わってもセッションとプラグインを終了させます。接続先はローカルのポートですが、サーバーの証明書には、直接接続するときと同じく、設定した `host` が載っている必要があります。載っていない場合（CNAME、別名、IP アドレスなど）、kurama はユーザー名を送る前に止まり、期待したホスト名をエラーに示します。`host` を証明書に載っている名前にしてください。別の名前で知っているサーバーなら、`tls = "verify-ca"` で名前の確認を省けます。その場合は、信頼する認証局が署名していれば、どのホストの証明書でも通ります。公開の Web 認証局は常に信頼され、`ca_file` はそこに追加されます。これらを決めるのはセクションだけです。`PGHOSTADDR` や `PGSSLROOTCERT` など `psql` 用の環境変数は接続に影響しません。`kurama exec` で起動するコマンドには、これまでどおり渡ります。
 

@@ -44,7 +44,7 @@ kurama agent
 | Open the AWS console as a role | `kurama console dev` | [Shell and console](#usage) |
 | See your GitHub login | `kurama api github /user --jq .login` | None: [it asks for a token once](#make-your-first-switch) |
 | Explore endpoints and copy a repeatable command | `kurama api github` | [OpenAPI explorer](#openapi-explorer) |
-| Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM data'` | [CSV, JSONL and Parquet](#file-analysis) |
+| Count rows with embedded DuckDB | `kurama data orders.csv --query 'SELECT count(*) FROM orders'` | [CSV, JSONL and Parquet](#file-analysis) |
 | Browse a bucket | `kurama` then `s` | [S3 browsing](#s3-browsing) |
 | List tables in a database | `kurama db app --tables` | [SQLite, PostgreSQL, MySQL, Aurora DSQL](#databases) |
 
@@ -85,7 +85,7 @@ For unattended runs, see [agent policy](#guardrails-for-agents-agent),
 
 | An agent needs | kurama gives it |
 | --- | --- |
-| To learn the commands before running one | `kurama agent` prints the contract of the installed version: commands, JSON fields, exit codes, and how to add a source. `kurama agent --json` prints the same as one catalog. |
+| To learn the commands before running one | `kurama agent` prints a short first page for the installed version: the rules, an example of each task, and the list of its chapters. `kurama agent <TOPIC>` prints one, and `kurama agent --json` a catalog of every command. |
 | To learn an API before calling it | `kurama api <API> --schema` prints one JSON contract covering every operation. `--skill` turns it into an Agent Skill (`SKILL.md`). |
 | To know what a call will do | `--dry-run --json` prints a request summary and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
 | To recover from a failure | With `--json` or `--jq`, a failure is one JSON document on stderr with `code`, `category`, `exit_code`, `message`, `hint`, `retry` and `next_actions`. |
@@ -302,7 +302,7 @@ Code, and says what to run next wherever it stops. It also takes a token that
 1Password or AWS has already, as its [reference](#secret-references):
 `--set secret=op://Agent/kurama-github/credential`.
 
-Then `kurama agent` prints the recipes an agent can follow, such as finding
+Then `kurama agent recipes` prints the recipes an agent can follow, such as finding
 why an AWS Lambda function fails from its logs and the repository's recent
 changes, read only.
 
@@ -367,7 +367,7 @@ kurama status --json         # the same as one JSON array
 kurama config check          # every problem in config.toml at once; no secret store, keychain or network
 kurama config show auth.github   # the saved values, literal secrets redacted (list, path: sections, the file)
 kurama config add --file new.toml   # append sections, checked whole first; --dry-run writes nothing
-kurama config set core.log_level '"debug"'   # change one key in place; set --file replaces whole sections
+kurama config set core.log_level debug       # change one key in place; set --file replaces whole sections
 kurama config remove api.old   # remove sections (unset removes keys); an [auth.*] an API still uses is refused
 kurama preset                # the bundled provider presets (GitHub, Google, Linear, ElevenLabs, OpenAI, Slack, Contentful, Fireworks, Jira, Zendesk, Backlog); reads no configuration
 kurama preset setup github --dry-run  # its TOML, checked with the file; nothing written or sent
@@ -393,20 +393,23 @@ kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec             # fetch the description again
 kurama env github            # export the token into its env_var (GITHUB_TOKEN)
 kurama exec github -- gh api /user
+kurama exec github --env-var GH_TOKEN -- gh api /user   # under the name the command reads
 
 kurama unset                 # remove the variables kurama exported from this shell
 
-kurama agent                 # the contract for agents and scripts (docs/agents/kurama/, embedded)
+kurama agent                 # the first page for agents and scripts: rules, examples, the topics
+kurama agent setup           # one topic; `all` prints every page
 kurama agent --skill         # an Agent Skill that tells an agent to read it first
 kurama agent install         # write it and one Skill per API under ~/.claude/skills
 kurama agent --json          # every subcommand, argument and exit code as one JSON catalog
 ```
 
-For agents and scripts, the [automation guide](docs/agents/kurama/) covers
-the commands, JSON fields and exit codes on one page. It also shows how to add
-an `[auth.*]` source or an `[api.*]` profile. `kurama agent` prints the same
-page from the installed binary, so an agent on any machine reads the contract
-of the version it actually runs. Two variants go with it:
+For agents and scripts, the [automation guide](docs/agents/kurama/start.md)
+starts with one page that has an example of each task. The chapters behind it
+cover the commands, JSON fields, exit codes and how to add an `[auth.*]` source
+or an `[api.*]` profile. `kurama agent` prints the guide from the installed
+binary, so an agent on any machine reads about the version it actually runs.
+Two variants go with it:
 
 - `kurama agent --json` prints every subcommand, its arguments and the exit
   codes as one JSON document, read from the binary's own definition.
@@ -659,8 +662,8 @@ The `config` subcommands also edit the file:
   bytes. Several sections that refer to each other can be added at once. It
   refuses a section the file already has, and a literal secret.
 - `kurama config set PATH VALUE` changes one key inside a section. VALUE is a
-  TOML value, and an array is replaced whole. `config set --file FILE|-`
-  replaces whole sections, the ones the input names.
+  TOML value, or a string without quotes (`debug`, `https://api.example.com`), and
+  an array is replaced whole. `config set --file FILE|-` replaces whole sections, the ones the input names.
 - `kurama config unset KEY...` removes keys, so their defaults apply.
 - `kurama config remove SECTION...` removes sections. It refuses to remove an
   `[auth.*]` that a remaining API still uses, and it never removes an auth
@@ -785,8 +788,7 @@ scopes = ["openid", "email"]
 [auth.elevenlabs]              # an API key issued elsewhere: no grant, nothing cached
 kind = "token"
 token = "keychain://elevenlabs"   # the key you paste at `kurama login elevenlabs`; or op://, aws-secrets://, aws-ssm://. A literal is refused
-header = "xi-api-key"          # default Authorization
-format = "{token}"             # default "Bearer {token}"; {token} is the only placeholder
+header = "xi-api-key"          # holds the key alone; default Authorization, which holds "Bearer {token}"; `format` says otherwise
 env_var = "ELEVENLABS_API_KEY" # kurama env / exec put the credential here; default KURAMA_TOKEN
 
 [auth.jira]
@@ -902,7 +904,7 @@ one of three ways: in `header` (shaped by `format`), over HTTP Basic with
 such a source:
 
 - `kurama token` prints the value;
-- `kurama env` and `kurama exec` put it in `env_var`;
+- `kurama env` and `kurama exec` put it in `env_var`, and `exec --env-var NAME` in NAME;
 - `kurama login` and `kurama logout` have nothing to do;
 - `kurama status` reports it as `not_checked`, because it resolves no secret.
 
@@ -1407,8 +1409,10 @@ why paging stopped:
 
 - `limit`: N pages were fetched. Continuation URLs are withheld and `pages.next` is null.
 - `last`: a page named no next page.
-- `unsupported`: the first page had no marker to follow, or the next page
-  repeated one already fetched.
+- `no_next`: the first page named no next page. It is all there is, or the API pages
+  in another way, which `--cursor` names.
+- `unsupported`: a page was not JSON under `--cursor`, or the next page repeated one
+  already fetched.
 - `refused`: the next page is off the API's origin, or the `[agent]` rules
   refuse its path to an agent.
 
@@ -1689,14 +1693,25 @@ install the DuckDB CLI or any DuckDB extension.
 ```bash
 kurama data ./events.jsonl
 kurama data 'https://my-bucket.s3.amazonaws.com/orders.parquet' --aws-profile ops
-kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'
+kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
 kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
 kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --preview data --json
 kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet
-kurama agent --kind data --json
+kurama agent data --json
 ```
+
+One file is the table `data`, and the same table under its own name:
+`FROM events` for `events.jsonl`, `FROM "order.2026-08"` for
+`order.2026-08.csv`. `--tables` lists both names. Several files, as with
+`./orders/*.parquet`, are the table `data` only.
+
+In the JSON a number is a number with every digit, however long, so `--jq`
+compares it by value: `--jq '[.rows[] | select(.[1] > 500)]'`. A filter
+compares a number with a fraction to about 15 digits: compare longer ones in
+SQL. `NaN` and the infinities, which JSON has no number for, are strings. A list or a struct is
+its JSON in a string; `fromjson` in a filter reads it.
 
 S3 objects are read in the bucket's own region, which the AWS profile does
 not have to name; `--region` pins it. AssumeRole still runs in the
@@ -1746,12 +1761,12 @@ none. A line that is no row then fails the query.
 A SELECT that does not run says why, and where, before a row is read:
 
 ```text
-error[DATA_INVALID]: no column "amout" here; did you mean "amount"? (line 1, column 8)
+error[DATA_INVALID]: no column "amout" here (line 1, column 8); the tables read have "id", "amount"; did you mean "amount"?
 ```
 
-An unknown table, a syntax error and a statement that is not one SELECT each have
-their own message. It repeats only names made of letters, digits, `_`, `-` and
-spaces, so a URL in quotes never shows. The names of a CSV without a header are the
+At most ten names are listed. An unknown table, which lists the tables, a syntax error and a statement that is not one SELECT each have
+their own message. It repeats only names made of letters, digits, `_`, `-`, `.`
+and spaces, so a URL in quotes never shows. The names of a CSV without a header are the
 values of its first row, as `--describe` lists them.
 
 On a terminal, `kurama data <WORKSPACE>` opens the data explorer, and so does
@@ -1804,7 +1819,7 @@ kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
 kurama s3 --aws-profile dev       # the same without an [s3.*] section
-kurama agent --kind s3 --json     # operations and default bounds, no config read
+kurama agent s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 
@@ -1928,8 +1943,10 @@ A read cannot write, and it cannot turn into two statements. A SQLite file
 is opened read-only, and SQLite counts the statements before any of them
 runs, so `SELECT 1; DROP TABLE t` never executes. A server runs the statement
 in a read-only transaction. Parameters are bound, so a value is never read as
-SQL. Every cell comes back as the string the database stored, so integers and
-decimals keep all their digits. `--schemas` and `--tables` return pages
+SQL. In the JSON a number is a number with all the digits of the database, so
+`--jq` compares it by value; a boolean of PostgreSQL is `true` or `false`, and
+any other value is a string or `null`. A table
+that a SQLite file does not have is answered with the tables it has. `--schemas` and `--tables` return pages
 (`--limit`, plus a cursor for the next page). `--query` is bounded by rows and
 bytes, and says when it stopped. On a timeout, kurama cancels the statement
 from a second connection instead of just hanging up.

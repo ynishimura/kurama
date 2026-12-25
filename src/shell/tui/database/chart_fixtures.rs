@@ -10,7 +10,7 @@ use crate::domain::types::database::{DbColumn, DbResult};
 fn shown(columns: Vec<DbColumn>, rows: Vec<Vec<Value>>, cell: (usize, usize)) -> DbModel {
     let mut model = fixtures::result();
     let grid = model.result.as_mut().unwrap();
-    grid.result = DbResult::new(columns, rows, None, 0);
+    grid.result = DbResult::new(columns, fixtures::cells(rows), None, 0);
     (grid.row, grid.column) = cell;
     grid.show_next_view();
     model
@@ -59,7 +59,7 @@ fn chart_counts() -> DbModel {
             fixtures::text("id", "bigint"),
             fixtures::text("status", "varchar(16)"),
         ],
-        rows.collect(),
+        fixtures::cells(rows.collect()),
         grid.result.stop_reason(),
         0,
     );

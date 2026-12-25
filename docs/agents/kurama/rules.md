@@ -32,9 +32,7 @@
   `DB_INVALID` and `S3_INVALID`, with or without `--json`; of the others it is
   `ARGUMENT_INVALID`, whose `hint` names `kurama <subcommand> --help`;
   a configuration kurama refuses is `CONFIG_INVALID`. Without `--json` the
-  same failure is the text lines. `agent --kind` lists `data`, `db` and
-  `s3`: `data` and `db` carry a request schema, `s3` its operations and
-  default bounds.
+  same failure is the text lines.
 - Always pass a command. Plain `kurama` is the TUI and exits 2 without a
   terminal; `kurama api <API>` without a `TARGET` (the explorer) exits 2
   too. `--ops`, `--describe`, `--schema` and `--skill` are the explorer for scripts.
@@ -89,7 +87,7 @@
   item's id (`op item list --vault <vault>`) when the title has them, or
   `op read` refuses the reference before anything is fetched. A secret AWS
   holds is `aws-secrets://` or `aws-ssm://` instead and needs no `op` at all;
-  the Setup chapter has the grammar and the permissions.
+  `kurama agent setup` has the grammar and the permissions.
 - Parallel `kurama api` calls on one source refresh the token once; the
   others wait for the lock and reuse it.
 - A rebuilt binary is not on the keychain's access list, and no terminal

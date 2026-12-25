@@ -145,8 +145,8 @@ fn last_lines(text: &str, rows: usize) -> Vec<String> {
 /// The rows of `result`, a line of text each, without the columns that only
 /// another file has.
 fn read_lines(result: &DataResult) -> Vec<String> {
-    let line = |row: &Vec<Value>| {
-        let cells = row.iter().filter_map(Value::as_str);
+    let line = |row: &Vec<CellValue>| {
+        let cells = row.iter().filter_map(CellValue::as_str);
         cells.collect::<Vec<_>>().join(",")
     };
     let rows = result.rows.iter().map(line);
@@ -349,9 +349,11 @@ fn data_leading_lines_are_counted_in_the_sources_a_query_names() {
             "WITH o AS (SELECT * FROM \"other\") SELECT 1 FROM o",
             [None, Some(1)],
         ),
+        ("SELECT 1 FROM Orders", [Some(1), None]),
         ("SELECT 'data' AS other", [None, None]),
     ] {
         let mut lake = Lake::of(&[TITLED]);
+        lake.analysis.sources[0].alias = Some("orders".into());
         lake.add("other", &[TITLED]);
         assert_eq!(lake.query(sql).unwrap().1, skipped, "{sql}");
     }

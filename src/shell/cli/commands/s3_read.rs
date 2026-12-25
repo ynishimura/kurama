@@ -9,6 +9,7 @@ use crate::{
             terminal_text::safe_text,
         },
         types::{
+            CellValue,
             limits::S3_READ,
             s3_browse::{S3Error, S3Invalid, S3Object, S3Result, S3StopReason},
             s3_object::{
@@ -341,22 +342,22 @@ pub fn print_text(result: &S3Result) {
         }
     } else if let Some(object) = &result.object {
         let value = serde_json::to_value(object).expect("an object head serializes");
-        let rows: Vec<Vec<Value>> = value
+        let rows: Vec<Vec<CellValue>> = value
             .as_object()
             .into_iter()
             .flatten()
             .filter(|(_, v)| !v.is_null())
-            .map(|(k, v)| vec![k.clone().into(), v.clone()])
+            .map(|(k, v)| vec![k.clone().into(), v.clone().into()])
             .collect();
         print!("{}", tab_separated(["field", "value"].into_iter(), &rows));
     }
     if let Some(matches) = &result.matches {
-        let rows: Vec<Vec<Value>> = matches
+        let rows: Vec<Vec<CellValue>> = matches
             .iter()
             .map(|m| {
                 vec![
                     m.key.clone().into(),
-                    m.line.into(),
+                    m.line.to_string().into(),
                     m.excerpt.clone().into(),
                 ]
             })

@@ -65,7 +65,7 @@ pub enum PresetPlacement {
     Header {
         /// `None` is kurama's default, `Authorization`.
         header: Option<&'static str>,
-        /// `None` is kurama's default, `Bearer {token}`.
+        /// `None` is the default of the header, `default_token_format`.
         format: Option<&'static str>,
     },
     /// HTTP Basic; `username` is a template (`{email}`).
@@ -445,12 +445,11 @@ pub static PRESETS: &[Preset] = &[
         docs_url: "https://elevenlabs.io/app/settings/api-keys",
         auth: AuthPreset {
             name: "elevenlabs",
-            // The key goes in xi-api-key as it is, not in Authorization.
             kind: AuthPresetKind::Token {
                 token: "{secret}",
                 placement: PresetPlacement::Header {
                     header: Some("xi-api-key"),
-                    format: Some("{token}"),
+                    format: None,
                 },
             },
             env_var: Some("ELEVENLABS_API_KEY"),

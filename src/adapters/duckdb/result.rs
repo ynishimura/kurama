@@ -1,8 +1,8 @@
 //! Stream result cells into bounded JSON buffers, preserving nested structure and numeric precision.
 use super::{cell::Rows, connection::Connection};
+use crate::domain::types::CellValue;
 use crate::domain::types::dataset::{DataColumn, DataError, DataLimits, DataResult};
 use serde::Serialize;
-use serde_json::Value;
 use std::io::{self, Write};
 
 /// Rows of a query kurama wrote itself, refused when the display limits cut
@@ -17,7 +17,7 @@ pub fn collect_complete(
     connection: &Connection,
     sql: &str,
     limits: &DataLimits,
-) -> Result<Vec<Vec<Value>>, DataError> {
+) -> Result<Vec<Vec<CellValue>>, DataError> {
     let result = collect(connection, sql, limits)?;
     if result.truncated {
         return Err(DataError::Incomplete);
@@ -25,10 +25,8 @@ pub fn collect_complete(
     Ok(result.rows)
 }
 
-/// An engine integer arrives as text so a 64-bit value survives a reader that
-/// would round it. `None` is "no number here", which is never the same answer
-/// as zero.
-pub fn number(value: Option<&Value>) -> Option<u64> {
+/// `None` is "no number here", which is never the same answer as zero.
+pub fn number(value: Option<&CellValue>) -> Option<u64> {
     value.and_then(|value| value.as_str()?.parse().ok())
 }
 
@@ -78,12 +76,12 @@ pub fn collect(
 
 /// No cell is first copied into an unbounded String or Value. The row
 /// and each nested JSON string stop writing as soon as their remaining budget
-/// is exhausted. Only a completed bounded row becomes owned JSON values.
+/// is exhausted. Only a completed bounded row becomes owned values.
 fn row_values(
     rows: &Rows,
     row: usize,
     budget: usize,
-) -> Result<Option<(Vec<Value>, usize)>, DataError> {
+) -> Result<Option<(Vec<CellValue>, usize)>, DataError> {
     let mut output = BoundedBytes::new(budget);
     if output.write_all(b"[").is_err() {
         return Ok(None);
@@ -208,7 +206,7 @@ mod tests {
     }
 
     /// The first row of `sql`, with `budget` bytes to write it in.
-    fn first_row(sql: &str, budget: usize) -> Result<Option<(Vec<Value>, usize)>, DataError> {
+    fn first_row(sql: &str, budget: usize) -> Result<Option<(Vec<CellValue>, usize)>, DataError> {
         let connection = Connection::open(&[("threads", "1".into())], Arc::default()).unwrap();
         let mut row = None;
         connection.stream(sql, |rows| {
@@ -225,7 +223,7 @@ mod tests {
     #[test]
     fn data_result_budget_counts_json_escaping_and_row_brackets() {
         let sql = "SELECT '\"' || chr(10) || '日本語' AS text";
-        let expected = serde_json::to_vec(&vec![Value::String("\"\n日本語".into())]).unwrap();
+        let expected = serde_json::to_vec(&vec!["\"\n日本語"]).unwrap();
         assert!(first_row(sql, expected.len() - 1).unwrap().is_none());
         let (values, bytes) = first_row(sql, expected.len()).unwrap().unwrap();
         assert_eq!(serde_json::to_vec(&values).unwrap(), expected);
@@ -239,10 +237,7 @@ mod tests {
         let (values, _) = first_row("SELECT NULL AS missing, [NULL, NULL] AS nulls", 100)
             .unwrap()
             .unwrap();
-        assert_eq!(
-            values,
-            vec![Value::Null, Value::String("[null,null]".into())]
-        );
+        assert_eq!(values, vec![CellValue::Null, "[null,null]".into()]);
     }
 
     #[test]

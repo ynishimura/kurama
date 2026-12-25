@@ -1,7 +1,7 @@
 # `kurama db`
 
 What the database client guarantees, where each guarantee lives, and what has
-not been verified yet. The agent-facing contract is `kurama agent --kind db
+not been verified yet. The agent-facing contract is `kurama agent db
 --json` and the `kurama db` chapter of `docs/agents/kurama/`; this page is
 for whoever changes the code.
 
@@ -43,6 +43,11 @@ A read is guarded three times, and each guard is independent of the others.
 
 The first guard is the one that matters; the other two are what stops a
 statement from becoming two, and a write from arriving as a read.
+
+A name that SQLite does not know is answered with the ones there are
+(`sqlite_names.rs`): the tables of the file, or the columns of the table that
+`--preview` names. A preview quotes its columns with backticks, because SQLite takes
+an unknown name in double quotes for a string and returns the word as each cell.
 
 ## The only FFI
 
@@ -291,12 +296,16 @@ And of the tunnel:
 
 ## Cells
 
-Every cell is a JSON string or null, never a JSON number: an integer, a REAL
-and a DECIMAL keep the digits the database holds. SQLite types values and not
-columns, so the storage class is read per cell, `columns[].data_type` is the
-declared type (null for an expression or an undeclared column), and
-`columns[].encoding` is `base64` when at least one cell of that column came
-back binary. A column SQLite declares `NUMERIC` or `DECIMAL` was already
+A number is a JSON number with the digits the database gave, of any length, a NULL
+is null, and any other value is a string. `CellValue`
+(`src/domain/types/cell_value.rs`) holds the literal a decoder wrote and prints it as
+it is, so no digit passes through a float; one that is no JSON number (`NaN`,
+`Infinity`) is a string. Integers, `numeric` and the float types are numbers;
+`money`, `oid` and an array are not. A boolean of PostgreSQL is a JSON boolean. SQLite types values
+and not columns, so the storage class is read per cell and a text of digits stays a
+string, `columns[].data_type` is the declared type (null for an expression or an
+undeclared column), and `columns[].encoding` is there, as `base64`, when at least one
+cell of that column came back binary. A column SQLite declares `NUMERIC` or `DECIMAL` was already
 stored as a float by SQLite before kurama read it; the lost digits are lost in
 the file, not in the client.
 

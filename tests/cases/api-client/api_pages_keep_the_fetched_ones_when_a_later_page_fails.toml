@@ -14,10 +14,14 @@ api_response = "server-error"
 
 [input]
 args = ["api", "public", "/items?pages=5&fail=3", "--pages", "5"]
-then_run = [["api", "public", "/items?pages=5&fail=3", "--pages", "5", "--json"]]
+then_run = [
+  ["api", "public", "/items?pages=5&fail=3", "--pages", "5", "--json"],
+  ["api", "public", "/items?pages=5&fail=3&fail_status=404", "--pages", "5"],
+]
 config = """
 [api.public]
 base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
 """
 
 [fakes]
@@ -39,3 +43,9 @@ run = 1
 stdout = { line_count = 3, contains = ["{\"status\":500,"] }
 stderr_lines = 1
 stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/exit_code" = 4, "/error/message" = { contains = "page 3: HTTP 500" } }
+
+# The path of a later page is the server's, and no guess of the caller.
+[[expect.runs]]
+run = 2
+stderr_contains = ["error[API_HTTP_ERROR]: page 3: HTTP 404 Not Found\n"]
+stderr_excludes = ["hint:"]

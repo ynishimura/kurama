@@ -12,8 +12,10 @@ use super::model::{
     CellDetail, DbModal, DbModel, DbSummary, Focus, Grid, Reads, Running, Tab, TableEntry,
 };
 use super::view::{READ_ONLY_BADGE, app_title, hints, render};
+use crate::domain::types::CellValue;
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
-use crate::domain::types::dataset::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::types::dataset::{SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::types::{NameList, PlainName};
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::testing::{
     buffer_lines, cell, column_of, has_style, modal_violations, render_frame,
@@ -95,7 +97,7 @@ pub mod fixtures {
         DbColumn {
             name: name.into(),
             data_type: Some(data_type.into()),
-            encoding: DbEncoding::Text,
+            encoding: None,
             storage: None,
         }
     }
@@ -118,17 +120,23 @@ pub mod fixtures {
             ],
             names
                 .iter()
-                .map(|name| vec![json!("main"), json!(name), json!("table")])
+                .map(|name| vec!["main".into(), (*name).into(), "table".into()])
                 .collect(),
             None,
             0,
         )
     }
 
+    /// Cells from their JSON: the short form `json!` has for a row.
+    pub fn cells(rows: Vec<Vec<Value>>) -> Vec<Vec<CellValue>> {
+        let row = |row: Vec<Value>| row.into_iter().map(CellValue::from).collect();
+        rows.into_iter().map(row).collect()
+    }
+
     pub fn rows(columns: &[&str], rows: Vec<Vec<Value>>) -> DbResult {
         DbResult::new(
             columns.iter().map(|name| text(name, "TEXT")).collect(),
-            rows,
+            cells(rows),
             None,
             0,
         )
@@ -233,7 +241,7 @@ pub mod fixtures {
     pub fn preview() -> DbModel {
         let mut model = columns();
         let mut binary = text("payload", "blob");
-        binary.encoding = DbEncoding::Base64;
+        binary.encoding = Some(DbEncoding::Base64);
         model.preview = Some(Grid {
             ask: DbAsk::Preview {
                 schema: "portnoy".into(),
@@ -249,7 +257,7 @@ pub mod fixtures {
                     binary,
                     text("settings", "json"),
                 ],
-                vec![
+                cells(vec![
                     vec![
                         json!("1"),
                         json!("10"),
@@ -279,7 +287,7 @@ pub mod fixtures {
                         json!(""),
                         json!("[]"),
                     ],
-                ],
+                ]),
                 Some(DbStopReason::MaxRows),
                 0,
             ),
@@ -457,6 +465,7 @@ pub mod fixtures {
                 closest: PlainName::of(&["amount"]),
             },
             at: SqlPosition::of(sql, offset),
+            known: NameList::of([PlainName::of(&["customer_id"]), PlainName::of(&["amount"])]),
         });
         model
     }

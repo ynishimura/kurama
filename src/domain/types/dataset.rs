@@ -1,19 +1,24 @@
 //! File-analysis inputs, bounded results and errors; no engine or I/O operations.
+use super::cell_value::CellValue;
 pub use super::dataset_error::{DataError, InvalidInput, ScanContext};
 pub use super::dataset_output::{
     DataKind, DataMeta, DataOutput, DataPayload, EngineInfo, ExportInfo, NextAction, ParquetColumn,
     ParquetSummary, RegionSource,
 };
-pub use super::sql_fault::{PlainName, SqlFault, SqlFaultKind, SqlPosition};
+use super::plain_name::PlainName;
+pub use super::sql_fault::{SqlFault, SqlFaultKind, SqlPosition};
+use crate::domain::functions::found_file::is_pattern;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DataSource {
     pub name: String,
+    /// A second name of the table: the own one of a file given by its path.
+    #[serde(skip)]
+    pub alias: Option<String>,
     pub path: String,
     pub format: Option<DataFormat>,
     #[serde(default)]
@@ -60,23 +65,40 @@ pub enum DataFormat {
     Jsonl,
 }
 
+/// The table that a file given by its path is.
+pub const AD_HOC_TABLE: &str = "data";
+
+/// `path` without its extension, and the format that one names in any case.
+fn split_extension(path: &str) -> Option<(&str, DataFormat)> {
+    let lower = path.to_ascii_lowercase();
+    [
+        (".parquet", DataFormat::Parquet),
+        (".csv", DataFormat::Csv),
+        (".csv.gz", DataFormat::Csv),
+        (".jsonl", DataFormat::Jsonl),
+        (".jsonl.gz", DataFormat::Jsonl),
+        (".ndjson", DataFormat::Jsonl),
+        (".ndjson.gz", DataFormat::Jsonl),
+    ]
+    .into_iter()
+    .find(|(extension, _)| lower.ends_with(extension))
+    .map(|(extension, format)| (&path[..path.len() - extension.len()], format))
+}
+
+/// The table the one file at `path` is besides `AD_HOC_TABLE`: its name
+/// without the extension. `None` for a pattern, which can be several files.
+pub fn own_table_name(path: &str) -> Option<&str> {
+    let (stem, _) = split_extension(path)?;
+    let name = stem.rsplit('/').next()?;
+    (!is_pattern(path) && !name.is_empty() && !name.eq_ignore_ascii_case(AD_HOC_TABLE))
+        .then_some(name)
+}
+
 impl DataFormat {
     /// The format a path's extension names, case-insensitively; `None` for
     /// one `kurama data` does not read.
     pub fn from_path(path: &str) -> Option<Self> {
-        let path = path.to_ascii_lowercase();
-        if path.ends_with(".parquet") {
-            Some(Self::Parquet)
-        } else if path.ends_with(".csv") || path.ends_with(".csv.gz") {
-            Some(Self::Csv)
-        } else if [".jsonl", ".ndjson", ".jsonl.gz", ".ndjson.gz"]
-            .iter()
-            .any(|extension| path.ends_with(extension))
-        {
-            Some(Self::Jsonl)
-        } else {
-            None
-        }
+        split_extension(path).map(|(_, format)| format)
     }
 
     /// Whether a scan has to read the object end to end. A row format has no
@@ -91,6 +113,11 @@ impl DataFormat {
 }
 
 impl DataSource {
+    /// Every name the statement can read it under.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.name.as_str()).chain(self.alias.as_deref())
+    }
+
     pub fn inferred_format(&self) -> Result<DataFormat, DataError> {
         if let Some(format) = self.format {
             return Ok(format);
@@ -345,16 +372,24 @@ impl DataRequest {
         Ok(())
     }
 
-    /// Resolve an omitted table only when the selected workspace has one source.
+    /// Settle the table on the name of its source, in any case of its letters
+    /// and under either name. An omitted one is the only source there is.
     pub fn select_table(&mut self, sources: &[DataSource]) -> Result<(), DataError> {
-        if let Self::Describe(a) | Self::Preview(a) | Self::Summary(a) = self
-            && a.table.is_none()
-        {
-            let [source] = sources else {
-                return Err(DataError::Invalid(InvalidInput::TableRequired));
-            };
-            a.table = Some(source.name.clone());
-        }
+        let (Self::Describe(a) | Self::Preview(a) | Self::Summary(a)) = self else {
+            return Ok(());
+        };
+        let source = match (&a.table, sources) {
+            (None, [source]) => source,
+            (None, _) => return Err(DataError::Invalid(InvalidInput::TableRequired)),
+            (Some(table), _) => sources
+                .iter()
+                .find(|source| source.names().any(|name| name.eq_ignore_ascii_case(table)))
+                .ok_or_else(|| {
+                    let names: Vec<_> = sources.iter().flat_map(DataSource::names).collect();
+                    SqlFault::unknown_table(table, PlainName::of(&[table]), None, &names)
+                })?,
+        };
+        a.table = Some(source.name.clone());
         Ok(())
     }
 }
@@ -376,7 +411,9 @@ pub struct DataColumn {
 #[derive(Serialize, JsonSchema)]
 pub struct DataResult {
     pub columns: Vec<DataColumn>,
-    pub rows: Vec<Vec<Value>>,
+    /// A number is a JSON number with every digit the engine gave; a list, a
+    /// struct or a map is its JSON in a string.
+    pub rows: Vec<Vec<CellValue>>,
     pub row_count: usize,
     pub truncated: bool,
     pub stop_reason: Option<String>,
@@ -391,197 +428,5 @@ pub fn sql_identifier(value: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn data_formats_accept_uppercase_extensions() {
-        for path in [
-            "ORDERS.CSV",
-            "ORDERS.CSV.GZ",
-            "EVENTS.NDJSON",
-            "DATA.PARQUET",
-        ] {
-            let source: DataSource =
-                serde_json::from_value(serde_json::json!({"name":"data", "path":path})).unwrap();
-            assert!(source.inferred_format().is_ok(), "{path}");
-        }
-    }
-
-    #[test]
-    fn data_formats_reject_unsupported_extensions_and_use_explicit_format() {
-        for path in ["/etc/hosts", "orders.txt", "data.json", "orders.CSV.zip"] {
-            let mut source: DataSource =
-                serde_json::from_value(serde_json::json!({"name":"data", "path":path})).unwrap();
-            assert!(
-                matches!(
-                    source.inferred_format(),
-                    Err(DataError::Invalid(InvalidInput::UnsupportedFormat))
-                ),
-                "{path}"
-            );
-            source.format = Some(DataFormat::Csv);
-            assert!(
-                matches!(source.inferred_format(), Ok(DataFormat::Csv)),
-                "{path}"
-            );
-            source.path = "events.parquet".into();
-            assert!(matches!(source.inferred_format(), Ok(DataFormat::Csv)));
-        }
-    }
-
-    #[test]
-    fn data_size_schemas_document_the_runtime_integer_bound() {
-        for schema in [
-            serde_json::to_value(schemars::schema_for!(DataArgs)).unwrap(),
-            serde_json::to_value(schemars::schema_for!(DataLimits)).unwrap(),
-        ] {
-            for field in ["memory_limit", "max_temp_directory_size"] {
-                let description = schema["properties"][field]["description"]
-                    .as_str()
-                    .unwrap_or("");
-                assert!(
-                    description.contains("1..=18446744073709551615"),
-                    "{field}: {description}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn data_schema_limits_require_positive_values_and_match_defaults() {
-        let schema = serde_json::to_value(schemars::schema_for!(DataArgs)).unwrap();
-        let defaults = serde_json::to_value(DataLimits::default()).unwrap();
-        for (name, value) in defaults.as_object().unwrap() {
-            let property = &schema["properties"][name];
-            assert!(
-                !property.is_null(),
-                "default {name} cannot be set in a request"
-            );
-            if value.is_number() {
-                assert_eq!(
-                    property["minimum"],
-                    if name == "max_result_bytes" { 2 } else { 1 },
-                    "{name}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn data_request_options_validate_all_operation_boundaries() {
-        for operation in ["tables", "describe", "preview", "summary", "query"] {
-            for (field, value) in [
-                ("sql", serde_json::json!("SELECT 1")),
-                ("file", serde_json::json!("query.sql")),
-                ("explain", serde_json::json!(true)),
-                ("export", serde_json::json!("out.csv")),
-                ("table", serde_json::json!("data")),
-                ("columns", serde_json::json!(["id"])),
-            ] {
-                let mut args = serde_json::json!({});
-                if operation == "query" && field != "file" {
-                    args["sql"] = "SELECT 1".into();
-                }
-                args[field] = value;
-                let request: DataRequest =
-                    serde_json::from_value(serde_json::json!({"operation":operation,"args":args}))
-                        .unwrap();
-                let expected = match field {
-                    "columns" => operation == "preview",
-                    "table" => matches!(operation, "describe" | "preview" | "summary"),
-                    _ => operation == "query",
-                };
-                assert_eq!(request.validate().is_ok(), expected, "{operation}: {field}");
-            }
-        }
-    }
-
-    #[test]
-    fn data_limits_validate_every_numeric_limit_and_size_unit() {
-        let numeric = [
-            "threads",
-            "query_timeout_secs",
-            "max_rows",
-            "max_result_bytes",
-            "max_source_objects",
-            "max_source_bytes",
-        ];
-        let sizes = ["memory_limit", "max_temp_directory_size"];
-        let defaults = serde_json::to_value(DataLimits::default()).unwrap();
-        let covered = numeric
-            .iter()
-            .chain(sizes.iter())
-            .copied()
-            .chain(["allow_spill"])
-            .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(
-            defaults
-                .as_object()
-                .unwrap()
-                .keys()
-                .map(String::as_str)
-                .collect::<std::collections::BTreeSet<_>>(),
-            covered,
-            "every limit needs a validation case when a field is added"
-        );
-        for allow_spill in [false, true] {
-            assert!(
-                DataLimits {
-                    allow_spill,
-                    ..Default::default()
-                }
-                .validate()
-                .is_ok()
-            );
-        }
-        for field in numeric {
-            for number in [0, 1, 2] {
-                let mut value = serde_json::to_value(DataLimits::default()).unwrap();
-                value[field] = number.into();
-                let limits: DataLimits = serde_json::from_value(value).unwrap();
-                assert_eq!(
-                    limits.validate().is_ok(),
-                    number >= if field == "max_result_bytes" { 2 } else { 1 },
-                    "{field} = {number}"
-                );
-            }
-        }
-        for field in sizes {
-            for (value, valid) in [
-                ("1GB", true),
-                ("2 mib", true),
-                ("001 kb", true),
-                ("1 B ", true),
-                ("0GB", false),
-                ("-1GB", false),
-                ("1.5GB", false),
-                ("GB", false),
-                ("1", false),
-                ("1XB", false),
-                ("18446744073709551615GB", true),
-                ("18446744073709551616GB", false),
-            ] {
-                let mut limits = serde_json::to_value(DataLimits::default()).unwrap();
-                limits[field] = value.into();
-                let limits: DataLimits = serde_json::from_value(limits).unwrap();
-                assert_eq!(limits.validate().is_ok(), valid, "{field} = {value}");
-            }
-        }
-    }
-
-    #[test]
-    fn data_request_rejects_conflicting_options() {
-        for args in [
-            serde_json::json!({"sql":"SELECT 1", "file":"a.sql"}),
-            serde_json::json!({"sql":"SELECT 1", "explain":true, "export":"out.csv"}),
-            serde_json::json!({"sql":"SELECT 1", "aws_profile":"dev", "s3_source":"lake"}),
-            serde_json::json!({}),
-        ] {
-            let request: DataRequest =
-                serde_json::from_value(serde_json::json!({"operation":"query", "args":args}))
-                    .unwrap();
-            assert!(request.validate().is_err());
-        }
-    }
-}
+#[path = "dataset_tests.rs"]
+mod tests;

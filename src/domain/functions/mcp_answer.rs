@@ -7,7 +7,8 @@
 //! local paths, database hosts, response headers that carry a credential,
 //! and every line of stderr that is not kurama's one error.
 
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
+use serde_json::{Value, json, value::RawValue};
 
 use super::mcp_access::Access;
 use crate::domain::types::http::is_secret_header;
@@ -197,6 +198,38 @@ fn answers_rows(tool: &str) -> bool {
     matches!(tool, "query_db" | "query_data")
 }
 
+/// The rows as the command printed them: a [`Value`] rounds a number of many
+/// digits.
+type Rows = Vec<Box<RawValue>>;
+
+fn printed_rows(stdout: &str) -> Rows {
+    #[derive(Deserialize)]
+    struct Printed {
+        rows: Rows,
+    }
+    serde_json::from_str::<Printed>(stdout).map_or_else(|_| Vec::new(), |printed| printed.rows)
+}
+
+/// The document, its `rows` replaced by those.
+struct WithRows<'a>(&'a Value, &'a Rows);
+
+impl Serialize for WithRows<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Some(members) = self.0.as_object() else {
+            return self.0.serialize(serializer);
+        };
+        let mut document = serializer.serialize_map(Some(members.len()))?;
+        for (name, member) in members {
+            if name == "rows" {
+                document.serialize_entry(name, self.1)?;
+            } else {
+                document.serialize_entry(name, member)?;
+            }
+        }
+        document.end()
+    }
+}
+
 /// The rows of a `query` or a `preview` held to the operator's limits,
 /// whatever limits the command ran under: a request that names none runs
 /// under its section's, which may allow more. Rows past `max_rows`, or past
@@ -206,13 +239,16 @@ fn answers_rows(tool: &str) -> bool {
 /// The other operations answer a catalog -- tables, schemas, the columns of
 /// a table -- that the command pages or returns whole and never counts
 /// against `max_rows`: cutting one would lose rows no argument reaches.
-fn hold_rows(document: &mut Value, access: &Access) -> Option<(&'static str, u64)> {
+fn hold_rows(
+    document: &mut Value,
+    rows: &mut Rows,
+    access: &Access,
+) -> Option<(&'static str, u64)> {
     if !matches!(document["operation"].as_str(), Some("query" | "preview")) {
         return None;
     }
     // The command's own count of its rows' bytes, when it kept to the limit.
     let counted = document.get("result_bytes").and_then(Value::as_u64);
-    let rows = document.get_mut("rows")?.as_array_mut()?;
     let mut cut = None;
     if let Some(limit) = access.max_rows
         && rows.len() as u64 > limit
@@ -227,7 +263,7 @@ fn hold_rows(document: &mut Value, access: &Access) -> Option<(&'static str, u64
         let fitting = rows
             .iter()
             .take_while(|row| {
-                let row = row.to_string().len() as u64;
+                let row = row.get().len() as u64;
                 let fits = bytes + row <= limit;
                 if fits {
                     bytes += row;
@@ -240,7 +276,7 @@ fn hold_rows(document: &mut Value, access: &Access) -> Option<(&'static str, u64
             cut = Some(("max_result_bytes", limit));
         }
     } else if cut.is_some() {
-        bytes = rows.iter().map(|row| row.to_string().len() as u64).sum();
+        bytes = rows.iter().map(|row| row.get().len() as u64).sum();
     }
     let (reason, _) = cut?;
     let kept = rows.len();
@@ -340,31 +376,38 @@ fn reported_error(stderr: &str) -> Value {
     json!({ "error": { "code": code, "message": message, "hint": hint } })
 }
 
-fn answer(document: &Value, failed: bool) -> Value {
-    let mut content = Map::new();
-    content.insert(
-        "content".into(),
-        json!([{ "type": "text", "text": document.to_string() }]),
-    );
-    if document.is_object() {
-        content.insert("structuredContent".into(), document.clone());
+fn answer(document: String, failed: bool) -> String {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Answer {
+        content: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        structured_content: Option<Box<RawValue>>,
+        is_error: bool,
     }
-    content.insert("isError".into(), failed.into());
-    Value::Object(content)
+    let answer = Answer {
+        content: json!([{ "type": "text", "text": document }]),
+        structured_content: document
+            .starts_with('{')
+            .then(|| RawValue::from_string(document).expect("the document is JSON")),
+        is_error: failed,
+    };
+    serde_json::to_string(&answer).expect("an answer serializes")
 }
 
 /// The result of a tool whose command ran. A success is the permitted
 /// fields of its stdout; a failure is its error, inside whatever the
 /// command still printed (a query cut at a limit prints the rows it had).
 /// The text and the structured result are one document, so neither can
-/// carry what the other was denied.
+/// carry what the other was denied. The answer is JSON text, in which a number
+/// has every digit the command printed.
 pub fn tool_answer(
     tool: &str,
     access: &Access,
     success: bool,
     stdout: &str,
     stderr: &str,
-) -> Value {
+) -> String {
     let printed = serde_json::from_str::<Value>(stdout.trim())
         .ok()
         .filter(|document| document.is_object() || document.is_array())
@@ -372,7 +415,7 @@ pub fn tool_answer(
     let mut document = match (success, printed) {
         (true, Some(document)) => document,
         (true, None) => {
-            return failure(&format!("{tool}: the command answered no JSON document"));
+            return failure(&format!("{tool}: the command answered no JSON document")).to_string();
         }
         (false, Some(Value::Object(mut partial))) => {
             partial.insert("error".into(), reported_error(stderr)["error"].take());
@@ -381,7 +424,8 @@ pub fn tool_answer(
         (false, _) => reported_error(stderr),
     };
     if answers_rows(tool) {
-        let cut = hold_rows(&mut document, access);
+        let mut rows = printed_rows(stdout);
+        let cut = hold_rows(&mut document, &mut rows, access);
         // As the command itself has it: rows that were cut are partial and
         // a failure, but for a preview that stopped at `max_rows`, which is
         // a full window.
@@ -395,14 +439,18 @@ pub fn tool_answer(
                 )
             });
         }
-        return answer(&document, !success || partial.is_some());
+        let failed = !success || partial.is_some();
+        let document = serde_json::to_string(&WithRows(&document, &rows));
+        return answer(document.expect("a document serializes"), failed);
     }
-    let size = document.to_string().len() as u64;
+    let document = document.to_string();
+    let size = document.len() as u64;
     match access.max_result_bytes {
         Some(limit) if size > limit => failure(&format!(
             "{tool}: the answer is {size} bytes, over [mcp] max_result_bytes ({limit}); ask for less of it"
-        )),
-        _ => answer(&document, !success),
+        ))
+        .to_string(),
+        _ => answer(document, !success),
     }
 }
 

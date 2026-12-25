@@ -43,7 +43,7 @@ stdout_json = { "/operation" = "tables", "/target" = "app", "/rows" = [["main", 
 
 [[expect.runs]]
 run = 1
-stdout_json = { "/rows/0/0" = "id", "/rows/0/1" = "INTEGER", "/rows/0/2" = "true", "/rows/0/3" = "false", "/rows/0/4" = "true", "/rows/0/5" = "<null>", "/rows/1" = ["customer_id", "INTEGER", "true", "false", "false", "customers.id"], "/rows/3/1" = "<null>" }
+stdout_json = { "/rows/0/0" = "id", "/rows/0/1" = "INTEGER", "/rows/0/2" = true, "/rows/0/3" = false, "/rows/0/4" = true, "/rows/0/5" = "<null>", "/rows/1" = ["customer_id", "INTEGER", true, false, false, "customers.id"], "/rows/3/1" = "<null>" }
 
 [[expect.runs]]
 run = 2
@@ -52,4 +52,4 @@ stdout = { equals = "id\n1\n2\n" }
 
 [[expect.runs]]
 run = 3
-stdout_json = { "/rows" = [["1", "42"], ["4", "9223372036854775807"]], "/columns/1/encoding" = "text", "/row_count" = 2, "/truncated" = false }
+stdout_json = { "/rows" = [[1, 42], [4, 9223372036854775807]], "/columns/1/encoding" = "<null>", "/row_count" = 2, "/truncated" = false }

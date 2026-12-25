@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 struct JsonAnalysis {
     result: Value,
+    /// The rows as they are printed: a parsed number of many digits is rounded.
+    rows: String,
     export: Option<(tempfile::NamedTempFile, PathBuf)>,
 }
 
@@ -13,6 +15,8 @@ fn execute(mut analysis: Analysis, cancel: Arc<Cancellation>) -> Result<JsonAnal
     }
     let output = super::execute(analysis, cancel, &ScannedColumns::default())?;
     Ok(JsonAnalysis {
+        rows: serde_json::to_string(&output.result.result.as_ref().map(|result| &result.rows))
+            .unwrap(),
         result: serde_json::to_value(output.result).unwrap(),
         export: output.export,
     })
@@ -21,6 +25,7 @@ fn execute(mut analysis: Analysis, cancel: Arc<Cancellation>) -> Result<JsonAnal
 fn local(sql: &str) -> Analysis {
     let source = DataSource {
         name: "data".into(),
+        alias: None,
         path: concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/data/orders.csv"
@@ -84,9 +89,9 @@ fn data_engine_jsonl_handles_nested_values_missing_fields_and_gzip() {
         assert_eq!(
             output["rows"],
             json!([
-                ["001", "購入", "1", null, "3"],
-                ["001", "購入", "2", "first\norder", "9007199254740993"],
-                ["002", "return", "0", null, "2"]
+                ["001", "購入", 1, null, 3],
+                ["001", "購入", 2, "first\norder", 9007199254740993_u64],
+                ["002", "return", 0, null, 2]
             ]),
             "{extension}"
         );
@@ -143,13 +148,10 @@ fn data_a_file_that_does_not_open_blames_only_the_options_it_was_read_with() {
 
 #[test]
 fn data_engine_preserves_precision_duplicate_columns_and_nulls() {
-    let output = execute(local("SELECT 18446744073709551615::UBIGINT AS x, amount AS x, NULL AS missing, customer_id FROM data ORDER BY amount"), Arc::default()).unwrap().result;
-    assert_eq!(
-        output["rows"][0],
-        json!(["18446744073709551615", "2.25", null, "001"])
-    );
-    assert_eq!(output["columns"][0]["name"], "x");
-    assert_eq!(output["columns"][1]["name"], "x");
+    let output = execute(local("SELECT 18446744073709551615::UBIGINT AS x, amount AS x, NULL AS missing, customer_id FROM data ORDER BY amount LIMIT 1"), Arc::default()).unwrap();
+    assert_eq!(output.rows, r#"[[18446744073709551615,2.25,null,"001"]]"#);
+    assert_eq!(output.result["columns"][0]["name"], "x");
+    assert_eq!(output.result["columns"][1]["name"], "x");
 }
 #[test]
 fn data_engine_rejects_multiple_statements_and_writes() {
@@ -190,7 +192,7 @@ fn data_engine_applies_resource_limits_and_spill_choice() {
         assert_eq!(
             output["rows"][0],
             json!([
-                threads.to_string(),
+                threads,
                 format!("{memory}.0 MiB"),
                 format!("{spill_size}.0 MiB"),
                 allow_spill
@@ -203,7 +205,7 @@ fn data_engine_limits_display_without_limiting_aggregate_input() {
     let mut analysis = local("SELECT sum(amount) FROM data");
     analysis.limits.max_rows = 1;
     let output = execute(analysis, Arc::default()).unwrap().result;
-    assert_eq!(output["rows"], json!([["33.00"]]));
+    assert_eq!(output["rows"], json!([[33.0]]));
     assert_eq!(output["truncated"], false);
     let mut analysis = local("SELECT * FROM data");
     analysis.limits.max_rows = 1;
@@ -261,23 +263,23 @@ fn data_engine_recursive_ctes_and_nested_table_references_work() {
     for (sql, expected) in [
         (
             "WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<3) SELECT sum(i) FROM r",
-            json!([["6"]]),
+            json!([[6]]),
         ),
         (
             "SELECT a.i+b.i FROM (VALUES (1)) a(i) JOIN LATERAL (SELECT a.i+1 AS i) b ON true",
-            json!([["3"]]),
+            json!([[3]]),
         ),
         (
             "WITH x AS (SELECT 2 AS i), y AS (SELECT i+1 AS i FROM x) SELECT i FROM y",
-            json!([["3"]]),
+            json!([[3]]),
         ),
         (
             "WITH z AS (SELECT 2 AS i), a AS (SELECT i+1 AS i FROM z) SELECT i FROM a",
-            json!([["3"]]),
+            json!([[3]]),
         ),
         (
             "WITH data AS (SELECT 1) SELECT sum(amount) FROM main.data",
-            json!([["33.00"]]),
+            json!([[33.0]]),
         ),
     ] {
         assert_eq!(
@@ -352,11 +354,11 @@ fn data_engine_nested_values_need_exactly_one_json_parse() {
     let output = execute(local("SELECT [{'a': 1, 'more': [2, NULL]}] AS l, MAP {'k': {'x': 3}} AS m, true AS b, from_base64('AAEC/w==') AS bytes"), Arc::default()).unwrap().result;
     assert_eq!(
         serde_json::from_str::<Value>(output["rows"][0][0].as_str().unwrap()).unwrap(),
-        json!([{"a":"1", "more":["2", null]}])
+        json!([{"a": 1, "more": [2, null]}])
     );
     assert_eq!(
         serde_json::from_str::<Value>(output["rows"][0][1].as_str().unwrap()).unwrap(),
-        json!([{"key":"k", "value":{"x":"3"}}])
+        json!([{"key": "k", "value": {"x": 3}}])
     );
     assert_eq!(output["rows"][0][2], true);
     assert_eq!(output["rows"][0][3], "AAEC/w==");
@@ -364,15 +366,12 @@ fn data_engine_nested_values_need_exactly_one_json_parse() {
 
 #[test]
 fn data_engine_unsigned_hugeint_preserves_its_upper_half() {
-    let output = execute(local("SELECT 170141183460469231731687303715884105727::UHUGEINT, 170141183460469231731687303715884105728::UHUGEINT, 340282366920938463463374607431768211455::UHUGEINT, -1::HUGEINT"), Arc::default()).unwrap().result;
+    let output = execute(local("SELECT 170141183460469231731687303715884105727::UHUGEINT, 170141183460469231731687303715884105728::UHUGEINT, 340282366920938463463374607431768211455::UHUGEINT, -1::HUGEINT"), Arc::default()).unwrap();
     assert_eq!(
-        output["rows"][0],
-        json!([
-            "170141183460469231731687303715884105727",
-            "170141183460469231731687303715884105728",
-            "340282366920938463463374607431768211455",
-            "-1"
-        ])
+        output.rows,
+        "[[170141183460469231731687303715884105727,\
+         170141183460469231731687303715884105728,\
+         340282366920938463463374607431768211455,-1]]"
     );
 }
 
@@ -387,10 +386,7 @@ fn data_engine_and_bundled_httpfs_versions_match() {
 #[test]
 fn data_engine_accepts_ctes_and_windows_but_rejects_secret_introspection() {
     let output = execute(local("WITH totals AS (SELECT customer_id, sum(amount) AS total FROM data GROUP BY customer_id) SELECT customer_id, total, row_number() OVER (ORDER BY customer_id) FROM totals ORDER BY customer_id"), Arc::default()).unwrap().result;
-    assert_eq!(
-        output["rows"],
-        json!([["001", "12.50", "1"], ["002", "20.50", "2"]])
-    );
+    assert_eq!(output["rows"], json!([["001", 12.5, 1], ["002", 20.5, 2]]));
     for sql in [
         "SELECT * FROM duckdb_secrets()",
         "SELECT * FROM query('SELECT 1')",
@@ -424,7 +420,7 @@ fn data_engine_export_is_complete_and_parquet_round_trips() {
         analysis.sources[0].path = path.to_string_lossy().into_owned();
         analysis.files = vec![crate::adapters::data_inputs::local_file("data", &path).unwrap()];
         let result = execute(analysis, Arc::default()).unwrap().result;
-        assert_eq!(result["rows"], json!([["3", "33.00"]]));
+        assert_eq!(result["rows"], json!([[3, 33.0]]));
         let mut analysis = local("SELECT * FROM data");
         if let DataRequest::Query(args) = &mut analysis.request {
             args.export = Some(path.to_string_lossy().into_owned());
@@ -522,35 +518,24 @@ fn data_engine_secret_literal_escapes_without_plaintext_temporaries() {
 #[test]
 fn data_engine_nested_unsigned_hugeint_preserves_its_upper_half() {
     let output = execute(local("SELECT [340282366920938463463374607431768211455::UHUGEINT], {'n': 340282366920938463463374607431768211455::UHUGEINT}, MAP {'k': 340282366920938463463374607431768211455::UHUGEINT}, [340282366920938463463374607431768211455::UHUGEINT]::UHUGEINT[1]"), Arc::default()).unwrap().result;
-    let cells: Vec<Value> = output["rows"][0]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|value| serde_json::from_str(value.as_str().unwrap()).unwrap())
-        .collect();
     assert_eq!(
-        cells,
-        vec![
-            json!(["340282366920938463463374607431768211455"]),
-            json!({"n":"340282366920938463463374607431768211455"}),
-            json!([{"key":"k","value":"340282366920938463463374607431768211455"}]),
-            json!(["340282366920938463463374607431768211455"])
-        ]
+        output["rows"][0],
+        json!([
+            "[340282366920938463463374607431768211455]",
+            r#"{"n":340282366920938463463374607431768211455}"#,
+            r#"[{"key":"k","value":340282366920938463463374607431768211455}]"#,
+            "[340282366920938463463374607431768211455]"
+        ])
     );
 }
 
 #[test]
 fn data_engine_union_values_keep_numeric_precision_and_nested_shape() {
-    let output = execute(local("SELECT union_value(v := 340282366920938463463374607431768211455::UHUGEINT), union_value(v := [{'n': 1}]), 'x'::ENUM('x', 'y')"), Arc::default()).unwrap().result;
+    let output = execute(local("SELECT union_value(v := 340282366920938463463374607431768211455::UHUGEINT), union_value(v := [{'n': 1}]), 'x'::ENUM('x', 'y')"), Arc::default()).unwrap();
     assert_eq!(
-        output["rows"][0][0],
-        "340282366920938463463374607431768211455"
+        output.rows,
+        r#"[[340282366920938463463374607431768211455,"[{\"n\":1}]","x"]]"#
     );
-    assert_eq!(
-        serde_json::from_str::<Value>(output["rows"][0][1].as_str().unwrap()).unwrap(),
-        json!([{"n":"1"}])
-    );
-    assert_eq!(output["rows"][0][2], "x");
 }
 
 /// One Parquet file per requested row count, written by the engine under test.
@@ -580,6 +565,7 @@ fn parquet_analysis(directory: &Path, rows: &[usize]) -> Analysis {
     }
     let source = DataSource {
         name: "data".into(),
+        alias: None,
         path: directory
             .join("orders-*.parquet")
             .to_string_lossy()
@@ -644,6 +630,31 @@ fn data_describe_reports_parquet_row_groups_statistics_and_column_sizes() {
     assert_eq!(output["rows"][0][0], "customer_id");
 }
 
+/// The names DuckDB has something of its own under, which a file may have too.
+#[test]
+fn data_engine_reads_a_file_under_any_name_of_its_own() {
+    for name in [
+        "select",
+        "order.2026-08",
+        "sqlite_master",
+        "duckdb_secrets",
+        "pg_class",
+        "main",
+        "temp",
+        "range",
+        "a\"b'c",
+        "日本語",
+    ] {
+        let table = crate::domain::types::dataset::sql_identifier(name);
+        let mut analysis = local(&format!(
+            "SELECT sum(d.amount) FROM {table} f JOIN data d ON f.amount = d.amount"
+        ));
+        analysis.sources[0].alias = Some(name.into());
+        let output = execute(analysis, Arc::default()).map_err(|error| error.to_string());
+        assert_eq!(output.unwrap().rows, "[[33.00]]", "{name}");
+    }
+}
+
 #[test]
 fn data_describe_of_a_row_format_has_no_physical_block() {
     let mut analysis = local("");
@@ -671,13 +682,12 @@ fn data_engine_referenced_columns_come_from_the_parser_that_runs_the_query() {
     source.format = Some(source.inferred_format().unwrap());
     connection
         .execute(
-            &sql::view_sql(&source, &analysis.files.iter().collect::<Vec<_>>()),
+            &sql::view_sql("data", &source, &analysis.files.iter().collect::<Vec<_>>()),
             "source schema",
         )
         .unwrap();
-    let tables = vec!["data".to_string()];
     let columns =
-        |query: &str| sql::referenced_columns(&connection.parse_select(query, &tables).unwrap());
+        |query: &str| sql::referenced_columns(&connection.parse_select(query, &["data"]).unwrap());
     assert_eq!(columns("SELECT amount FROM data"), ["amount"]);
     assert_eq!(
         columns("SELECT d.amount FROM data d WHERE d.customer_id = '1'"),

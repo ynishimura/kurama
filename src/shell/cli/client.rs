@@ -5,16 +5,16 @@
 use super::error_code::ErrorCode;
 use crate::adapters::jq::check_filter;
 use crate::domain::functions::terminal_text::safe_text;
+use crate::domain::types::CellValue;
 use clap::builder::ArgPredicate;
 use clap::{Arg, ArgAction, Command, ValueHint};
-use serde_json::Value;
 use std::ffi::OsString;
 use std::io::Read;
 use strum::VariantArray;
 
 /// A subcommand that answers an agent with one JSON document on stdout and one
 /// JSON error document on stderr. `ClientKind::VARIANTS` is every kind, in
-/// the order `--kind` lists them.
+/// the order `status --kind` lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::VariantArray)]
 pub enum ClientKind {
     Data,
@@ -23,7 +23,7 @@ pub enum ClientKind {
 }
 
 impl ClientKind {
-    /// The subcommand this kind names; also its `--kind` value.
+    /// The subcommand this kind names; also its topic of `kurama agent` and its `status --kind` value.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Data => "data",
@@ -58,7 +58,7 @@ impl ClientKind {
 /// JSON error document on stderr. A [`ClientKind`] is one, and more: it has a
 /// request contract and answers its usage failures with its own code even
 /// without `--json`. The others have only the error contract, so they are a
-/// separate type that `agent --kind` cannot list.
+/// separate type, for `kurama agent` has no request contract of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonErrorKind {
     Client(ClientKind),
@@ -261,16 +261,13 @@ pub fn is_unopenable(error: &std::io::Error) -> bool {
 
 /// A header line and one line per row, tab-separated, every name and cell
 /// through `safe_text`.
-pub fn tab_separated<'a>(names: impl Iterator<Item = &'a str>, rows: &[Vec<Value>]) -> String {
+pub fn tab_separated<'a>(names: impl Iterator<Item = &'a str>, rows: &[Vec<CellValue>]) -> String {
     let mut text = names.map(safe_text).collect::<Vec<_>>().join("\t");
     text.push('\n');
     for row in rows {
         text.push_str(
             &row.iter()
-                .map(|cell| match cell.as_str() {
-                    Some(cell) => safe_text(cell),
-                    None => safe_text(&cell.to_string()),
-                })
+                .map(|cell| safe_text(cell.as_str().unwrap_or("null")))
                 .collect::<Vec<_>>()
                 .join("\t"),
         );
@@ -305,7 +302,7 @@ mod tests {
         assert_eq!(ClientKind::parse("aws"), None);
     }
 
-    /// `agent --kind` lists the kinds with a request contract; the error
+    /// `status --kind` lists the kinds with a request contract; the error
     /// contract covers those and the error-only kinds, which it never lists.
     #[test]
     fn agent_kinds_are_the_clients_and_the_error_contract_is_wider() {

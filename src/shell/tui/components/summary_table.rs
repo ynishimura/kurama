@@ -235,14 +235,13 @@ fn draw_spread(summary: &ColumnSummary) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::database::DbEncoding;
     use crate::shell::tui::testing::{buffer_lines, render_frame};
 
     fn column(name: &str, data_type: Option<&str>) -> DbColumn {
         DbColumn {
             name: name.into(),
             data_type: data_type.map(str::to_owned),
-            encoding: DbEncoding::Text,
+            encoding: None,
             storage: None,
         }
     }

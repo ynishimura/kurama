@@ -443,7 +443,7 @@ impl ErrorCode {
         }
         let hint = match self {
             Self::ProfileNotFound | Self::ApiNotFound => {
-                "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
+                "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent setup` shows how to add another"
             }
             Self::PresetNotFound => "run `kurama preset` to list the presets",
             Self::ConfigInvalid | Self::ArgumentInvalid
@@ -469,7 +469,7 @@ impl ErrorCode {
             }
             Self::ConfigInvalid => {
                 let fix = format!(
-                    "fix {} (KURAMA_CONFIG_PATH overrides the location); `kurama agent` lists the keys",
+                    "fix {} (KURAMA_CONFIG_PATH overrides the location); `kurama agent setup` lists the keys",
                     Self::config_file()
                 );
                 // Reading one variant's fields, not a choice per variant.
@@ -656,6 +656,15 @@ impl ErrorCode {
                     },
                 });
             }
+            Self::ApiHttpError => {
+                let described = error.downcast_ref::<ApiError>().and_then(ApiError::api);
+                return match described.map(shell_quote) {
+                    Some(api) => Hint::derived(format!(
+                        "if the path is a guess: `kurama api {api} --ops` lists the ones there are, each added to base_url as it is written"
+                    )),
+                    None => Hint::None,
+                };
+            }
             Self::ApiOperationNotFound => {
                 let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
@@ -815,7 +824,6 @@ impl ErrorCode {
             | Self::OAuthRejected
             | Self::OAuthFailed
             | Self::ArgumentInvalid
-            | Self::ApiHttpError
             | Self::ApiRequestFailed
             | Self::JqError
             | Self::ObsidianFailed => return Hint::None,
@@ -1239,9 +1247,9 @@ mod tests {
 
         for (error, code, message, hint) in [
             (
-                anyhow::Error::from(DataError::Invalid(InvalidInput::UnknownTable)),
+                anyhow::Error::from(DataError::Invalid(InvalidInput::TableRequired)),
                 ErrorCode::DataInvalid,
-                "unknown source table; use --tables",
+                "multiple sources; specify a table name from --tables",
                 Some("run the same data input with --tables, then choose a listed table"),
             ),
             (
@@ -1478,6 +1486,7 @@ mod tests {
                     status: 404,
                     reason: "Not Found".into(),
                     refused_key: None,
+                    described: None,
                 }
                 .into(),
                 ErrorCode::ApiHttpError,
@@ -1842,7 +1851,7 @@ mod tests {
             ErrorCode::ConfigInvalid
                 .hint(&plain)
                 .unwrap()
-                .ends_with("`kurama agent` lists the keys")
+                .ends_with("`kurama agent setup` lists the keys")
         );
     }
 

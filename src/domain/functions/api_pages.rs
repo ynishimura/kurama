@@ -61,7 +61,10 @@ pub enum NextPage {
     Url(String),
     /// The response says there is no next page.
     Last,
-    /// The response carries nothing this style reads; the reason says what.
+    /// The first page carries nothing this style reads: it is the whole
+    /// listing, or the API pages in another way. The text says both.
+    Unnamed(String),
+    /// Whether there is a next page cannot be read; the reason says why.
     Unsupported(String),
     /// The response names a next page kurama will not request; the reason
     /// says why.
@@ -75,6 +78,8 @@ pub enum StopReason {
     Limit,
     /// A response said it was the last page.
     Last,
+    /// The first page names no next one.
+    NoNext,
     /// Whether more pages exist could not be told.
     Unsupported,
     /// A next page was named and not requested.
@@ -86,6 +91,7 @@ impl StopReason {
         match self {
             Self::Limit => "limit",
             Self::Last => "last",
+            Self::NoNext => "no_next",
             Self::Unsupported => "unsupported",
             Self::Refused => "refused",
         }
@@ -95,7 +101,7 @@ impl StopReason {
 /// The page after `response`, which answered the request to `request_url`.
 ///
 /// A marker missing from the first page cannot be told apart from an API
-/// that pages another way, so it is `Unsupported`; missing from a later
+/// that pages another way, so it is `Unnamed`; missing from a later
 /// page, after earlier ones carried it, it is the last page (GitHub drops
 /// `Link` on a single page, AWS drops `NextToken` on the last). A body that
 /// is not JSON is `Unsupported` on any page: nothing in it says "last".
@@ -108,7 +114,7 @@ pub fn next_page(
 ) -> NextPage {
     let missing = |what: String| {
         if first_page {
-            NextPage::Unsupported(what)
+            NextPage::Unnamed(what)
         } else {
             NextPage::Last
         }
@@ -117,7 +123,7 @@ pub fn next_page(
         PageStyle::Link => match link_next(&response.headers) {
             None => {
                 return missing(
-                    "the response carries no Link header; name the cursor with --cursor PATH=PARAM"
+                    "the answer has no Link header: it is all there is, or the API pages in another way, which --cursor PATH=PARAM names"
                         .into(),
                 );
             }
@@ -141,7 +147,12 @@ pub fn next_page(
                 ));
             };
             let value = match value_at(&body, &cursor.keys) {
-                None => return missing(format!("the response body has no {}", cursor.path)),
+                None => {
+                    return missing(format!(
+                        "the answer has no {}: it is all there is, or another key of it names the next page",
+                        cursor.path
+                    ));
+                }
                 Some(serde_json::Value::Null) => return NextPage::Last,
                 Some(serde_json::Value::String(text)) if text.is_empty() => return NextPage::Last,
                 Some(serde_json::Value::String(text)) => text.clone(),
@@ -350,19 +361,19 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_marker_is_unsupported_on_the_first_page_and_the_end_after_it() {
+    fn a_missing_marker_is_no_failure_on_the_first_page_and_the_end_after_it() {
         let next = |style: &PageStyle, body: &str, first: bool| {
             next_page(style, BASE, BASE, &response(&[], body), first)
         };
         assert!(matches!(
             next(&PageStyle::Link, "[]", true),
-            NextPage::Unsupported(reason) if reason.contains("no Link header")
+            NextPage::Unnamed(reason) if reason.contains("no Link header")
         ));
         assert_eq!(next(&PageStyle::Link, "[]", false), NextPage::Last);
         let style = cursor("meta.next=cursor");
         assert!(matches!(
             next(&style, "{}", true),
-            NextPage::Unsupported(reason) if reason == "the response body has no meta.next"
+            NextPage::Unnamed(reason) if reason.contains("has no meta.next: it is all")
         ));
         assert!(matches!(
             next(&style, "not json", true),
@@ -441,6 +452,7 @@ mod tests {
     fn stop_reasons_have_stable_names() {
         assert_eq!(StopReason::Limit.as_str(), "limit");
         assert_eq!(StopReason::Last.as_str(), "last");
+        assert_eq!(StopReason::NoNext.as_str(), "no_next");
         assert_eq!(StopReason::Unsupported.as_str(), "unsupported");
         assert_eq!(StopReason::Refused.as_str(), "refused");
     }

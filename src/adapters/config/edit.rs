@@ -139,8 +139,18 @@ impl Edit {
         line_diff(&before.text(), &after.text())
     }
 
-    /// `config set KEY VALUE`: `value` is TOML. An existing value keeps its
-    /// comment.
+    /// What `value` is in TOML where a person may have meant a string.
+    pub fn not_a_string(value: &str) -> Option<&'static str> {
+        match value.parse().ok()? {
+            Value::Integer(_) | Value::Float(_) => Some("a number"),
+            Value::Boolean(_) => Some("a boolean"),
+            Value::Datetime(_) => Some("a date"),
+            _ => None,
+        }
+    }
+
+    /// `config set KEY VALUE`: `value` is TOML, or a string where it is none.
+    /// An existing value keeps its comment.
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), InputError> {
         let target = Target::parse(key)?;
         if target.is_unit() {
@@ -148,13 +158,17 @@ impl Edit {
                 key: target.dotted(),
             });
         }
-        let value: Value = value.parse().map_err(|error: toml_edit::TomlError| {
-            InputError::Invalid(format!(
-                "the value for {} is not a TOML value ({}); write a string in quotes, as '\"text\"'",
-                target.dotted(),
-                error.message().trim().replace(['\r', '\n'], " ")
-            ))
-        })?;
+        let value: Value = match value.parse() {
+            Ok(value) => value,
+            Err(_) if !value.starts_with(['"', '\'', '[', '{']) => value.into(),
+            Err(error) => {
+                return Err(InputError::Invalid(format!(
+                    "the value for {} is not a TOML value ({}); a string inside a list or a table is in quotes, as '[\"a\", \"b\"]'",
+                    target.dotted(),
+                    error.message().trim().replace(['\r', '\n'], " ")
+                )));
+            }
+        };
         let unit = target.unit();
         if target.depth == 2 && self.after.get(&unit).is_none() {
             return Err(self.absent(vec![unit]));

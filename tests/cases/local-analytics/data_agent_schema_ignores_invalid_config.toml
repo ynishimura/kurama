@@ -4,11 +4,10 @@ feature = "local-analytics"
 
 [combination]
 command = "agent"
-"agent.kind" = "data"
 client = "data"
 
 [input]
-args = ["agent", "--kind", "data", "--json"]
+args = ["agent", "data", "--json"]
 replace_config = "invalid toml"
 
 [expect]

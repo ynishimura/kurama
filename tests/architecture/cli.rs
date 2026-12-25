@@ -146,42 +146,21 @@ fn a_value_hint_possible_values_or_a_flag_is_allowed() {
     }
 }
 
-/// The guide is split into one file per section so two branches editing
-/// different parts do not touch the same file, and `agent.rs` concatenates
-/// them in a fixed order. A section nobody added to that list would be a
-/// chapter the binary silently stops printing.
+/// A file of the guide nobody made a topic of is a chapter the binary does
+/// not print. That `start.md` lists every topic is a unit test of `agent.rs`.
 #[test]
-fn every_guide_section_is_printed() {
+fn every_page_of_the_guide_is_a_topic() {
     let agent = std::fs::read_to_string(root().join("src/shell/cli/commands/agent.rs")).unwrap();
-    let listed: Vec<&str> = agent
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("include_str!(\""))
-        .filter_map(|rest| rest.split('"').next())
-        .filter_map(|path| path.strip_prefix("../../../../docs/agents/kurama/"))
-        .collect();
-    let on_disk: Vec<String> = agent_guide_sections()
+    let missing: Vec<String> = agent_guide_sections()
         .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    let missing: Vec<&String> = on_disk
-        .iter()
-        .filter(|name| !listed.contains(&name.as_str()))
+        .filter_map(|(name, _)| name.strip_suffix(".md").map(str::to_owned))
+        .filter(|name| name != "start" && !agent.contains(&format!("topic!(\"{name}\"")))
+        .filter(|name| !agent.contains(&format!("topic!(\n        \"{name}\"")))
         .collect();
     assert!(
         missing.is_empty(),
-        "add these to AGENT_GUIDE in src/shell/cli/commands/agent.rs:\n{}",
-        missing
-            .iter()
-            .map(|name| name.as_str())
-            .collect::<Vec<_>>()
-            .join("\n")
+        "add these to TOPICS in src/shell/cli/commands/agent.rs: {missing:?}"
     );
-    // And nothing listed twice, which would print a chapter twice.
-    let mut seen = BTreeSet::new();
-    for name in &listed {
-        assert!(seen.insert(*name), "{name} is included more than once");
-    }
-    assert_eq!(seen.len(), on_disk.len());
 }
 
 #[test]
@@ -272,7 +251,7 @@ const FLAGS_OFF_THE_CONTRACT: [(&str, &str, &str); 1] = [(
 )];
 
 /// The flags of a JSON client are documented by the capability document
-/// `kurama agent --kind <KIND> --json` prints, not by the page's prose. The
+/// `kurama agent <KIND> --json` prints, not by the page's prose. The
 /// document is built from the request types and the contract's own fields,
 /// so a flag missing from both never reaches an agent.
 const CLIENT_CONTRACT_SOURCES: [(&str, [&str; 2]); 2] = [
@@ -422,6 +401,10 @@ fn inventory_coordinates(document: &serde_json::Value) -> BTreeMap<Coordinate, S
         for argument in command["arguments"].as_array().unwrap() {
             let id = argument["id"].as_str().unwrap();
             let dimension = format!("{}.{id}", path.replace(' ', "."));
+            // Chapters of the guide: text, which the unit tests of `agent.rs` read.
+            if dimension == "agent.topic" {
+                continue;
+            }
             for value in strings(&argument["values"]) {
                 coordinates.insert(
                     (dimension.clone(), value.to_string()),

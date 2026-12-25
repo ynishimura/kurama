@@ -169,7 +169,7 @@ impl Connection {
 
     /// The parsed statement, which reads no other than `tables`. `sql` is what
     /// the person typed: a fault names its place there. No source is opened.
-    pub fn parse_select(&self, sql: &str, tables: &[String]) -> Result<Value, DataError> {
+    pub fn parse_select(&self, sql: &str, tables: &[&str]) -> Result<Value, DataError> {
         // Inspect DuckDB's parsed tree before binding user SQL. Only registered
         // views/CTEs and pure table generators are accepted; secret introspection,
         // query('...') and direct file readers are not analysis inputs.
@@ -195,7 +195,7 @@ impl Connection {
             tree.map_err(|_| SqlFault::unexplained())?
         };
         if tree["error"] != false {
-            return Err(refusal::explain_parse(sql, &tree).into());
+            return Err(refusal::explain_parse(sql, &tree, tables).into());
         }
         if tree["statements"].as_array().is_none_or(|s| s.len() != 1) {
             return Err(SqlFault::unexplained().into());
@@ -208,8 +208,9 @@ impl Connection {
     }
 
     /// Bind the statement `tree` was parsed from to the views of the sources.
-    pub fn bind_select(&self, sql: &str, tree: &Value) -> Result<(), DataError> {
-        let statement = self.prepare(sql, |error| refusal::explain_binding(sql, tree, error))?;
+    pub fn bind_select(&self, sql: &str, tree: &Value, tables: &[String]) -> Result<(), DataError> {
+        let explain = |error: &Value| refusal::explain_binding(self, sql, tree, tables, error);
+        let statement = self.prepare(sql, explain)?;
         if unsafe { ffi::duckdb_prepared_statement_type(statement.0) }
             != ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT
         {

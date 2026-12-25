@@ -17,7 +17,6 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use serde_json::Value;
 use tokio::net::TcpListener;
 
 use crate::domain::functions::mcp::Incoming;
@@ -29,7 +28,7 @@ use crate::domain::types::limits::McpHttpLimits;
 
 /// Does what a client's message asks for; no answer for a notification.
 pub type AnswerMessage = Arc<
-    dyn Fn(Arc<HttpClient>, Incoming) -> Pin<Box<dyn Future<Output = Option<Value>> + Send>>
+    dyn Fn(Arc<HttpClient>, Incoming) -> Pin<Box<dyn Future<Output = Option<String>> + Send>>
         + Send
         + Sync,
 >;
@@ -176,7 +175,7 @@ async fn exchange(
     let answer = (endpoint.answer_message)(Arc::clone(client), message).await;
     Ok(answer.map_or_else(
         || empty(StatusCode::ACCEPTED),
-        |answer| json(StatusCode::OK, &answer),
+        |answer| json(StatusCode::OK, answer),
     ))
 }
 
@@ -197,7 +196,7 @@ fn refused(refusal: &Refusal) -> Response<Full<Bytes>> {
                 .insert(ALLOW, "POST".parse().expect("a header value"));
             response
         }
-        Refusal::BadRequest(Some(error)) => json(status, error),
+        Refusal::BadRequest(Some(error)) => json(status, error.to_string()),
         _ => empty(status),
     }
 }
@@ -208,8 +207,8 @@ fn empty(status: StatusCode) -> Response<Full<Bytes>> {
     response
 }
 
-fn json(status: StatusCode, value: &Value) -> Response<Full<Bytes>> {
-    let mut response = Response::new(Full::new(Bytes::from(value.to_string())));
+fn json(status: StatusCode, text: String) -> Response<Full<Bytes>> {
+    let mut response = Response::new(Full::new(Bytes::from(text)));
     *response.status_mut() = status;
     response.headers_mut().insert(
         CONTENT_TYPE,
@@ -235,7 +234,7 @@ mod tests {
                 exposed: Vec::new(),
                 access: Access::open(),
             })],
-            answer_message: Arc::new(|_, _| Box::pin(async { Some(serde_json::json!({})) })),
+            answer_message: Arc::new(|_, _| Box::pin(async { Some("{}".into()) })),
             limits: McpHttpLimits {
                 body_bytes: 1024,
                 header_secs: 1,

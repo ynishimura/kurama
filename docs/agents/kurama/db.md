@@ -1,6 +1,6 @@
 ## `kurama db`
 
-Start with `kurama agent --kind db --json` for the versioned capability
+Start with `kurama agent db --json` for the versioned capability
 document and request schema. `kurama status --kind db --json` lists the
 configured databases with `connection_status: "unknown"`; it opens nothing,
 reads no credential and does not check that a file exists.
@@ -100,20 +100,31 @@ against a column declared without one, write `CAST(? AS INTEGER)`: otherwise
 the comparison matches nothing instead of failing.
 
 Results keep ordered `columns` and positional `rows`, duplicate column names
-included. Every cell is a JSON string or null, exactly as the database stored
-it, so an integer, a REAL and a DECIMAL keep their digits.
+included. A number is a JSON number with every digit the database gave, NULL is
+`null`, a PostgreSQL `boolean` is `true` or `false`, and any other value is a string. So `--jq` compares numbers by value and
+prints their digits:
+
+```bash
+kurama db shop.db --query 'SELECT id, amount FROM orders' --jq '[.rows[] | select(.[1] > 500)]'
+```
+
+A filter compares an integer exactly and a number with a fraction as a 64-bit
+float: compare one of more than 15 digits in SQL.
+`NaN` and the infinities are strings, as JSON has no number for them, and a MySQL
+`BOOLEAN` is `TINYINT(1)`, so `1` or `0`.
 `columns[].data_type` is the declared type and is null when the column or the
 expression has none; `columns[].encoding` is `base64` when at least one cell
-of that column came back binary. SQLite types values and not columns, so one
-column may hold both text and integer cells, and a column it declares
+of that column came back binary, and absent otherwise. SQLite types values and
+not columns, so one column may hold strings and numbers, digits stored as text
+are a string (`CAST` them in the statement), and a column it declares
 `NUMERIC` or `DECIMAL` was stored as a float by SQLite before kurama read it.
-A PostgreSQL `numeric` and a MySQL `DECIMAL` keep every digit, and PostgreSQL
-`NaN` and `Infinity` come back as those words. A type kurama has no reader for
-is `DB_FAILED` naming the column and the type, never a blank cell: cast it to
+A type kurama has no reader for is `DB_FAILED` naming the column and the type, never a blank cell: cast it to
 text in the statement. PostgreSQL `interval`, `inet`, `money` and `point` are
 not read.
 
-`--tables` lists tables and views alike; its `type` column says which.
+`--tables` lists tables and views alike; its `type` column says which. The
+message about a table that a SQLite file does not have lists the ones it has, at
+most ten, and so does the one about a column of `--preview`.
 `--describe` reports each column's own type as `declared_type`, which is not
 the `data_type` of the envelope's own columns. A SQLite path that does not
 exist is `DB_INVALID`, not `DB_UNREACHABLE`: no retry makes a file appear,

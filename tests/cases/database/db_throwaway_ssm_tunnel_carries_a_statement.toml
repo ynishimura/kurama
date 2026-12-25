@@ -63,5 +63,5 @@ instance_name = "{bastion_stack}"
 
 [throwaway.expect]
 exit_code = 0
-stdout_json = { "/operation" = "query", "/rows/0/0" = "4", "/row_count" = 1, "/meta/engine/name" = "postgresql" }
+stdout_json = { "/operation" = "query", "/rows/0/0" = 4, "/row_count" = 1, "/meta/engine/name" = "postgresql" }
 no_files_written = true

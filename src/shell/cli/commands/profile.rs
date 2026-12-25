@@ -31,8 +31,8 @@ use crate::domain::Profile;
 use crate::domain::functions::export::{
     auth_env_vars, generate_auth_export_script, token_env_vars,
 };
-use crate::domain::types::AuthSource;
 use crate::domain::types::ProfileAuth;
+use crate::domain::types::{AuthKind, AuthSource};
 use crate::shell::agent_policy::{
     AgentPolicyDenied, ConsoleUrlDenied, check_printing, is_agent_run, role_is_read_only,
 };
@@ -48,7 +48,12 @@ pub enum ProfileAction {
     /// `env`: the export script or JSON
     Export(OutputFormat),
     /// `exec`: replace kurama with the command, credentials in its environment
-    Exec(Vec<String>),
+    Exec {
+        command: Vec<String>,
+        /// `--env-var`: the variable that holds a source's one credential,
+        /// instead of its `env_var`.
+        env_var: Option<String>,
+    },
     /// `console`: sign in to the AWS console, the URL to the browser or stdout
     OpenConsole(ConsoleHandoff),
 }
@@ -59,8 +64,16 @@ impl ProfileAction {
     fn name(&self) -> &'static str {
         match self {
             Self::Export(_) => "env",
-            Self::Exec(_) => "exec",
+            Self::Exec { .. } => "exec",
             Self::OpenConsole(_) => "console",
+        }
+    }
+
+    /// `--env-var`, of `exec` alone.
+    fn env_var(&self) -> Option<&str> {
+        match self {
+            Self::Exec { env_var, .. } => env_var.as_deref(),
+            Self::Export(_) | Self::OpenConsole(_) => None,
         }
     }
 }
@@ -86,7 +99,7 @@ impl ProfileCommandConfig {
     pub fn is_for_aws_alone(&self) -> bool {
         let action = match self.action {
             ProfileAction::OpenConsole(_) | ProfileAction::Export(OutputFormat::Json) => true,
-            ProfileAction::Export(OutputFormat::Shell) | ProfileAction::Exec(_) => false,
+            ProfileAction::Export(OutputFormat::Shell) | ProfileAction::Exec { .. } => false,
         };
         self.readonly || action
     }
@@ -127,7 +140,7 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
                 profile_name: config.profile_name.clone(),
             },
         ]),
-        ProfileAction::Exec(command) => effects.push(ProfileEffect::ExecCommand {
+        ProfileAction::Exec { command, .. } => effects.push(ProfileEffect::ExecCommand {
             command: command.clone(),
         }),
         ProfileAction::OpenConsole(handoff) => {
@@ -178,13 +191,21 @@ pub fn apply_agent_policy(
     Ok(config)
 }
 
-/// What a profile with no `role_arn` (an IAM user) cannot do, refused
-/// before any credential is read: the console sign-in takes a role session,
-/// which an IAM user's keys and MFA session are not.
-pub fn check_iam_user_profile(
+/// What an AWS profile cannot do, refused before any credential is read. Its
+/// variables have the names every AWS tool reads, and the console sign-in
+/// takes a role session, which an IAM user's keys and MFA session (a profile
+/// with no `role_arn`) are not.
+pub fn check_aws_profile(
     config: &ProfileCommandConfig,
     profile: &Profile,
 ) -> Result<(), CliExecutorError> {
+    if config.action.env_var().is_some() {
+        return Err(CliExecutorError::KindUnsupported {
+            name: profile.name().to_string(),
+            kind: "aws",
+            verb: "--env-var",
+        });
+    }
     if *profile.auth() == ProfileAuth::IamUser
         && matches!(config.action, ProfileAction::OpenConsole(_))
     {
@@ -228,7 +249,10 @@ pub async fn handle_auth_profile_command(
         ProfileAction::Export(OutputFormat::Shell) => {
             check_printing(&source, "env", is_agent_run())?;
         }
-        ProfileAction::Exec(_) => {}
+        ProfileAction::Exec { .. } => {}
+    }
+    if config.action.env_var().is_some() && source.kind() == AuthKind::Secrets {
+        return Err(unsupported("--env-var").into());
     }
     let managed = managed_token_vars(&app_config);
     let options = ApiRuntimeOptions {
@@ -239,7 +263,11 @@ pub async fn handle_auth_profile_command(
     let (what, vars) = match source.request_auth() {
         Ok(source) => {
             let credential = ensure_source_credential(app_config, &source, options).await?;
-            ("Token for", token_env_vars(&credential, &source))
+            let env_var = config.action.env_var().unwrap_or(source.env_var());
+            (
+                "Token for",
+                token_env_vars(&credential, source.name(), env_var),
+            )
         }
         Err(secrets) => {
             let values = resolve_source_secrets(app_config, &secrets, options)
@@ -263,7 +291,7 @@ pub async fn handle_auth_profile_command(
                 exported.unwrap_or_default()
             );
         }
-        ProfileAction::Exec(command) => return Err(exec_command(&command, vars)),
+        ProfileAction::Exec { command, .. } => return Err(exec_command(&command, vars)),
         ProfileAction::Export(OutputFormat::Json) | ProfileAction::OpenConsole(_) => {
             unreachable!("rejected above")
         }
@@ -274,6 +302,13 @@ pub async fn handle_auth_profile_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn exec(command: &[&str]) -> ProfileAction {
+        ProfileAction::Exec {
+            command: command.iter().map(|part| part.to_string()).collect(),
+            env_var: None,
+        }
+    }
 
     fn config(action: ProfileAction, readonly: bool) -> ProfileCommandConfig {
         ProfileCommandConfig {
@@ -293,7 +328,7 @@ mod tests {
     /// confirmed it or the configuration says otherwise; a person's run is
     /// untouched.
     #[rstest::rstest]
-    #[case(ProfileAction::Exec(vec!["true".into()]))]
+    #[case(exec(&["true"]))]
     #[case(ProfileAction::Export(OutputFormat::Shell))]
     #[case(ProfileAction::Export(OutputFormat::Json))]
     fn an_agent_gets_read_only_access_unless_confirmed(#[case] action: ProfileAction) {
@@ -334,7 +369,7 @@ mod tests {
     /// The keys of an IAM user cannot be narrowed, so an agent is refused them;
     /// a confirmed run and a person's pass.
     #[rstest::rstest]
-    #[case(ProfileAction::Exec(vec!["true".into()]), "exec on 'uploader'")]
+    #[case(exec(&["true"]), "exec on 'uploader'")]
     #[case(ProfileAction::Export(OutputFormat::Json), "env on 'uploader'")]
     fn an_agent_needs_a_confirmation_for_an_iam_user_profile(
         #[case] action: ProfileAction,
@@ -359,16 +394,16 @@ mod tests {
     fn the_console_needs_a_role() {
         let console = config(ProfileAction::OpenConsole(ConsoleHandoff::Browser), false);
         assert!(matches!(
-            check_iam_user_profile(&console, &Profile::new("uploader")),
+            check_aws_profile(&console, &Profile::new("uploader")),
             Err(CliExecutorError::KindUnsupported {
                 kind: "iam_user",
                 verb: "console",
                 ..
             })
         ));
-        assert!(check_iam_user_profile(&console, &role()).is_ok());
-        let exec = config(ProfileAction::Exec(vec!["true".into()]), false);
-        assert!(check_iam_user_profile(&exec, &Profile::new("uploader")).is_ok());
+        assert!(check_aws_profile(&console, &role()).is_ok());
+        let run = config(exec(&["true"]), false);
+        assert!(check_aws_profile(&run, &Profile::new("uploader")).is_ok());
     }
 
     fn position(effects: &[ProfileEffect], wanted: fn(&ProfileEffect) -> bool) -> usize {
@@ -377,10 +412,7 @@ mod tests {
 
     #[test]
     fn the_log_names_the_action_and_not_the_exec_arguments() {
-        let effects = plan_profile_command(&config(
-            ProfileAction::Exec(vec!["curl".into(), "--token=secret".into()]),
-            false,
-        ));
+        let effects = plan_profile_command(&config(exec(&["curl", "--token=secret"]), false));
 
         let ProfileEffect::Log { message } = &effects[0] else {
             panic!("the first effect is the log line");
@@ -447,7 +479,13 @@ mod tests {
     #[test]
     fn exec_runs_the_command_last() {
         let command = vec!["aws".to_string(), "s3".to_string(), "ls".to_string()];
-        let effects = plan_profile_command(&config(ProfileAction::Exec(command.clone()), false));
+        let effects = plan_profile_command(&config(
+            ProfileAction::Exec {
+                command: command.clone(),
+                env_var: None,
+            },
+            false,
+        ));
 
         let assume = position(&effects, |e| matches!(e, ProfileEffect::AssumeRole { .. }));
         assert!(assume < effects.len() - 1);

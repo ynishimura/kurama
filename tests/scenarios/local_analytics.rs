@@ -372,9 +372,9 @@ fn tui_data_a_failed_statement_puts_the_cursor_on_the_error() {
         .key(Key::Char('s'))
         .type_text("SELECT '注文' AS kind, amout FROM orders")
         .key(Key::Enter)
-        .wait_for("no column \"amout\" here; did you mean \"amount\"?")
+        .wait_for("no column \"amout\" here (line 1, column 22); the tables read have")
         .expect_text("SELECT '注文' AS kind, ▏amout FROM orders")
-        .expect_text("column 22)")
+        .expect_text("\"note\"; did you mean \"amount\"?")
         .snapshot("failed");
     // `?` would be typed; the help leads back to the statement as it was.
     t.expect_footer_contains("F1 help")

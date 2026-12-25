@@ -20,7 +20,7 @@ use clap_complete::engine::ArgValueCandidates;
 use super::config_add::{SaveReport, read_input};
 use super::logout::pasted_key_sources;
 use crate::adapters::config::Config;
-use crate::adapters::config::edit::Change;
+use crate::adapters::config::edit::{Change, Edit};
 use crate::adapters::config::writer::ConfigFile;
 use crate::console::progress;
 use crate::domain::functions::operation_command::shell_quote;
@@ -60,8 +60,8 @@ pub fn set_command() -> Command {
              PATH is a dotted key inside a section the file has (api.github.base_url,\n\
              aws.session_cache.duration); a fixed table the file omits (core, aws,\n\
              onepassword, openapi) is created, a new [auth.*] / [api.*] / ... is added\n\
-             with `kurama config add`. VALUE is TOML: '\"debug\"', 3600, '[\"a\", \"b\"]';\n\
-             an array is replaced whole. --file takes TOML with its own section headers\n\
+             with `kurama config add`. VALUE is TOML: 3600, true, '[\"a\", \"b\"]', which is\n\
+             replaced whole; what is no TOML is a string: debug, https://api.example.com. --file takes TOML with its own section headers\n\
              and replaces each of those sections whole: keys it leaves out are removed,\n\
              nothing is merged. client_secret, token and password take a secret\n\
              reference only. The result is checked as `kurama config check` would before\n\
@@ -80,7 +80,7 @@ pub fn set_command() -> Command {
                 .required_unless_present("file")
                 .allow_hyphen_values(true)
                 .value_hint(ValueHint::Other)
-                .help("A TOML value: '\"debug\"', 3600, true, '[\"a\", \"b\"]'"),
+                .help("debug, 3600, true, 'a sentence', '[\"a\", \"b\"]'; a string that is a number or a date in TOML is in quotes: '\"1.10\"'"),
         )
         .arg(
             Arg::new("file")
@@ -133,7 +133,16 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         EditRequest::Unset { keys } => edit.unset(keys)?,
         EditRequest::Remove { sections } => edit.remove(sections)?,
     }
-    let validated = file.validate_edit(&edit).await?;
+    let validated = file.validate_edit(&edit).await;
+    let validated = match request {
+        EditRequest::Set { path, value } => validated.map_err(|refused| {
+            let read_as = Edit::not_a_string(value)
+                .filter(|_| refused.to_string().contains("expected a string"))
+                .map(|kind| format!(" to {kind} ('\"...\"' is a string)"));
+            refused.context(format!("with {path} set{}", read_as.unwrap_or_default()))
+        })?,
+        _ => validated?,
+    };
     let mut warnings = validated.warnings.clone();
     warnings.extend(name_keys_left(file.content(), &validated.config()?));
     let changed = edit.changed();

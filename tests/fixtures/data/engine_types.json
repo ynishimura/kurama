@@ -7,15 +7,9 @@
       ]
     ],
     "rows": [
-      [
-        false
-      ],
-      [
-        true
-      ],
-      [
-        null
-      ]
+      "[false]",
+      "[true]",
+      "[null]"
     ]
   },
   "SELECT \"tinyint\" FROM test_all_types()": {
@@ -26,15 +20,9 @@
       ]
     ],
     "rows": [
-      [
-        "-128"
-      ],
-      [
-        "127"
-      ],
-      [
-        null
-      ]
+      "[-128]",
+      "[127]",
+      "[null]"
     ]
   },
   "SELECT \"smallint\" FROM test_all_types()": {
@@ -45,15 +33,9 @@
       ]
     ],
     "rows": [
-      [
-        "-32768"
-      ],
-      [
-        "32767"
-      ],
-      [
-        null
-      ]
+      "[-32768]",
+      "[32767]",
+      "[null]"
     ]
   },
   "SELECT \"int\" FROM test_all_types()": {
@@ -64,15 +46,9 @@
       ]
     ],
     "rows": [
-      [
-        "-2147483648"
-      ],
-      [
-        "2147483647"
-      ],
-      [
-        null
-      ]
+      "[-2147483648]",
+      "[2147483647]",
+      "[null]"
     ]
   },
   "SELECT \"bigint\" FROM test_all_types()": {
@@ -83,15 +59,9 @@
       ]
     ],
     "rows": [
-      [
-        "-9223372036854775808"
-      ],
-      [
-        "9223372036854775807"
-      ],
-      [
-        null
-      ]
+      "[-9223372036854775808]",
+      "[9223372036854775807]",
+      "[null]"
     ]
   },
   "SELECT \"hugeint\" FROM test_all_types()": {
@@ -102,15 +72,9 @@
       ]
     ],
     "rows": [
-      [
-        "-170141183460469231731687303715884105728"
-      ],
-      [
-        "170141183460469231731687303715884105727"
-      ],
-      [
-        null
-      ]
+      "[-170141183460469231731687303715884105728]",
+      "[170141183460469231731687303715884105727]",
+      "[null]"
     ]
   },
   "SELECT \"uhugeint\" FROM test_all_types()": {
@@ -121,15 +85,9 @@
       ]
     ],
     "rows": [
-      [
-        "0"
-      ],
-      [
-        "340282366920938463463374607431768211455"
-      ],
-      [
-        null
-      ]
+      "[0]",
+      "[340282366920938463463374607431768211455]",
+      "[null]"
     ]
   },
   "SELECT \"utinyint\" FROM test_all_types()": {
@@ -140,15 +98,9 @@
       ]
     ],
     "rows": [
-      [
-        "0"
-      ],
-      [
-        "255"
-      ],
-      [
-        null
-      ]
+      "[0]",
+      "[255]",
+      "[null]"
     ]
   },
   "SELECT \"usmallint\" FROM test_all_types()": {
@@ -159,15 +111,9 @@
       ]
     ],
     "rows": [
-      [
-        "0"
-      ],
-      [
-        "65535"
-      ],
-      [
-        null
-      ]
+      "[0]",
+      "[65535]",
+      "[null]"
     ]
   },
   "SELECT \"uint\" FROM test_all_types()": {
@@ -178,15 +124,9 @@
       ]
     ],
     "rows": [
-      [
-        "0"
-      ],
-      [
-        "4294967295"
-      ],
-      [
-        null
-      ]
+      "[0]",
+      "[4294967295]",
+      "[null]"
     ]
   },
   "SELECT \"ubigint\" FROM test_all_types()": {
@@ -197,15 +137,9 @@
       ]
     ],
     "rows": [
-      [
-        "0"
-      ],
-      [
-        "18446744073709551615"
-      ],
-      [
-        null
-      ]
+      "[0]",
+      "[18446744073709551615]",
+      "[null]"
     ]
   },
   "SELECT \"bignum\" FROM test_all_types()": {
@@ -216,15 +150,9 @@
       ]
     ],
     "rows": [
-      [
-        "f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8="
-      ],
-      [
-        "gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-      ],
-      [
-        null
-      ]
+      "[\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\"]",
+      "[\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"]",
+      "[null]"
     ]
   },
   "SELECT \"date\" FROM test_all_types()": {
@@ -235,15 +163,9 @@
       ]
     ],
     "rows": [
-      [
-        "-5877641-06-25"
-      ],
-      [
-        "+5881580-07-10"
-      ],
-      [
-        null
-      ]
+      "[\"-5877641-06-25\"]",
+      "[\"+5881580-07-10\"]",
+      "[null]"
     ]
   },
   "SELECT \"time\" FROM test_all_types()": {
@@ -254,15 +176,9 @@
       ]
     ],
     "rows": [
-      [
-        "00:00:00"
-      ],
-      [
-        "24:00:00"
-      ],
-      [
-        null
-      ]
+      "[\"00:00:00\"]",
+      "[\"24:00:00\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp\" FROM test_all_types()": {
@@ -273,15 +189,9 @@
       ]
     ],
     "rows": [
-      [
-        "-290308-12-22T00:00:00"
-      ],
-      [
-        "+294247-01-10T04:00:54.775806"
-      ],
-      [
-        null
-      ]
+      "[\"-290308-12-22T00:00:00\"]",
+      "[\"+294247-01-10T04:00:54.775806\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp_s\" FROM test_all_types()": {
@@ -292,15 +202,9 @@
       ]
     ],
     "rows": [
-      [
-        "-290308-12-22T00:00:00"
-      ],
-      [
-        "+294247-01-10T04:00:54"
-      ],
-      [
-        null
-      ]
+      "[\"-290308-12-22T00:00:00\"]",
+      "[\"+294247-01-10T04:00:54\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp_ms\" FROM test_all_types()": {
@@ -311,15 +215,9 @@
       ]
     ],
     "rows": [
-      [
-        "-290308-12-22T00:00:00"
-      ],
-      [
-        "+294247-01-10T04:00:54.775"
-      ],
-      [
-        null
-      ]
+      "[\"-290308-12-22T00:00:00\"]",
+      "[\"+294247-01-10T04:00:54.775\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp_ns\" FROM test_all_types()": {
@@ -330,15 +228,9 @@
       ]
     ],
     "rows": [
-      [
-        "1677-09-22T00:00:00"
-      ],
-      [
-        "2262-04-11T23:47:16.854775806"
-      ],
-      [
-        null
-      ]
+      "[\"1677-09-22T00:00:00\"]",
+      "[\"2262-04-11T23:47:16.854775806\"]",
+      "[null]"
     ]
   },
   "SELECT \"time_tz\" FROM test_all_types()": {
@@ -349,15 +241,9 @@
       ]
     ],
     "rows": [
-      [
-        "00:00:00+15:59:59"
-      ],
-      [
-        "24:00:00-15:59:59"
-      ],
-      [
-        null
-      ]
+      "[\"00:00:00+15:59:59\"]",
+      "[\"24:00:00-15:59:59\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp_tz\" FROM test_all_types()": {
@@ -368,15 +254,9 @@
       ]
     ],
     "rows": [
-      [
-        "-290308-12-22T00:00:00Z"
-      ],
-      [
-        "+294247-01-10T04:00:54.775806Z"
-      ],
-      [
-        null
-      ]
+      "[\"-290308-12-22T00:00:00Z\"]",
+      "[\"+294247-01-10T04:00:54.775806Z\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp_tz_ns\" FROM test_all_types()": {
@@ -387,15 +267,9 @@
       ]
     ],
     "rows": [
-      [
-        "1677-09-22T00:00:00Z"
-      ],
-      [
-        "2262-04-11T23:47:16.854775806Z"
-      ],
-      [
-        null
-      ]
+      "[\"1677-09-22T00:00:00Z\"]",
+      "[\"2262-04-11T23:47:16.854775806Z\"]",
+      "[null]"
     ]
   },
   "SELECT \"float\" FROM test_all_types()": {
@@ -406,15 +280,9 @@
       ]
     ],
     "rows": [
-      [
-        "-3.4028235e38"
-      ],
-      [
-        "3.4028235e38"
-      ],
-      [
-        null
-      ]
+      "[-3.4028235e38]",
+      "[3.4028235e38]",
+      "[null]"
     ]
   },
   "SELECT \"double\" FROM test_all_types()": {
@@ -425,15 +293,9 @@
       ]
     ],
     "rows": [
-      [
-        "-1.7976931348623157e308"
-      ],
-      [
-        "1.7976931348623157e308"
-      ],
-      [
-        null
-      ]
+      "[-1.7976931348623157e308]",
+      "[1.7976931348623157e308]",
+      "[null]"
     ]
   },
   "SELECT \"dec_4_1\" FROM test_all_types()": {
@@ -444,15 +306,9 @@
       ]
     ],
     "rows": [
-      [
-        "-999.9"
-      ],
-      [
-        "999.9"
-      ],
-      [
-        null
-      ]
+      "[-999.9]",
+      "[999.9]",
+      "[null]"
     ]
   },
   "SELECT \"dec_9_4\" FROM test_all_types()": {
@@ -463,15 +319,9 @@
       ]
     ],
     "rows": [
-      [
-        "-99999.9999"
-      ],
-      [
-        "99999.9999"
-      ],
-      [
-        null
-      ]
+      "[-99999.9999]",
+      "[99999.9999]",
+      "[null]"
     ]
   },
   "SELECT \"dec_18_6\" FROM test_all_types()": {
@@ -482,15 +332,9 @@
       ]
     ],
     "rows": [
-      [
-        "-999999999999.999999"
-      ],
-      [
-        "999999999999.999999"
-      ],
-      [
-        null
-      ]
+      "[-999999999999.999999]",
+      "[999999999999.999999]",
+      "[null]"
     ]
   },
   "SELECT \"dec38_10\" FROM test_all_types()": {
@@ -501,15 +345,9 @@
       ]
     ],
     "rows": [
-      [
-        "-9999999999999999999999999999.9999999999"
-      ],
-      [
-        "9999999999999999999999999999.9999999999"
-      ],
-      [
-        null
-      ]
+      "[-9999999999999999999999999999.9999999999]",
+      "[9999999999999999999999999999.9999999999]",
+      "[null]"
     ]
   },
   "SELECT \"uuid\" FROM test_all_types()": {
@@ -520,15 +358,9 @@
       ]
     ],
     "rows": [
-      [
-        "00000000-0000-0000-0000-000000000000"
-      ],
-      [
-        "ffffffff-ffff-ffff-ffff-ffffffffffff"
-      ],
-      [
-        null
-      ]
+      "[\"00000000-0000-0000-0000-000000000000\"]",
+      "[\"ffffffff-ffff-ffff-ffff-ffffffffffff\"]",
+      "[null]"
     ]
   },
   "SELECT \"interval\" FROM test_all_types()": {
@@ -539,15 +371,9 @@
       ]
     ],
     "rows": [
-      [
-        "0 secs"
-      ],
-      [
-        "999 mons 999 days 16 mins 39.999999000 secs"
-      ],
-      [
-        null
-      ]
+      "[\"0 secs\"]",
+      "[\"999 mons 999 days 16 mins 39.999999000 secs\"]",
+      "[null]"
     ]
   },
   "SELECT \"varchar\" FROM test_all_types()": {
@@ -558,15 +384,9 @@
       ]
     ],
     "rows": [
-      [
-        "🦆🦆🦆🦆🦆🦆"
-      ],
-      [
-        "goo\u0000se"
-      ],
-      [
-        null
-      ]
+      "[\"🦆🦆🦆🦆🦆🦆\"]",
+      "[\"goo\\u0000se\"]",
+      "[null]"
     ]
   },
   "SELECT \"blob\" FROM test_all_types()": {
@@ -577,15 +397,9 @@
       ]
     ],
     "rows": [
-      [
-        "dGhpc2lzYWxvbmdibG9iAHdpdGhudWxsYnl0ZXM="
-      ],
-      [
-        "AAAAYQ=="
-      ],
-      [
-        null
-      ]
+      "[\"dGhpc2lzYWxvbmdibG9iAHdpdGhudWxsYnl0ZXM=\"]",
+      "[\"AAAAYQ==\"]",
+      "[null]"
     ]
   },
   "SELECT \"bit\" FROM test_all_types()": {
@@ -596,15 +410,9 @@
       ]
     ],
     "rows": [
-      [
-        "AZEuKtc="
-      ],
-      [
-        "A/U="
-      ],
-      [
-        null
-      ]
+      "[\"AZEuKtc=\"]",
+      "[\"A/U=\"]",
+      "[null]"
     ]
   },
   "SELECT \"small_enum\" FROM test_all_types()": {
@@ -615,15 +423,9 @@
       ]
     ],
     "rows": [
-      [
-        "DUCK_DUCK_ENUM"
-      ],
-      [
-        "GOOSE"
-      ],
-      [
-        null
-      ]
+      "[\"DUCK_DUCK_ENUM\"]",
+      "[\"GOOSE\"]",
+      "[null]"
     ]
   },
   "SELECT \"medium_enum\" FROM test_all_types()": {
@@ -634,15 +436,9 @@
       ]
     ],
     "rows": [
-      [
-        "enum_0"
-      ],
-      [
-        "enum_299"
-      ],
-      [
-        null
-      ]
+      "[\"enum_0\"]",
+      "[\"enum_299\"]",
+      "[null]"
     ]
   },
   "SELECT \"large_enum\" FROM test_all_types()": {
@@ -653,15 +449,9 @@
       ]
     ],
     "rows": [
-      [
-        "enum_0"
-      ],
-      [
-        "enum_69999"
-      ],
-      [
-        null
-      ]
+      "[\"enum_0\"]",
+      "[\"enum_69999\"]",
+      "[null]"
     ]
   },
   "SELECT \"int_array\" FROM test_all_types()": {
@@ -672,15 +462,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[\"42\",\"999\",null,null,\"-42\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[42,999,null,null,-42]\"]",
+      "[null]"
     ]
   },
   "SELECT \"double_array\" FROM test_all_types()": {
@@ -691,15 +475,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[\"42.0\",\"NaN\",\"inf\",\"-inf\",null,\"-42.0\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[42.0,\\\"NaN\\\",\\\"inf\\\",\\\"-inf\\\",null,-42.0]\"]",
+      "[null]"
     ]
   },
   "SELECT \"date_array\" FROM test_all_types()": {
@@ -710,15 +488,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[\"1970-01-01\",\"infinity\",\"-infinity\",null,\"2022-05-12\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[\\\"1970-01-01\\\",\\\"infinity\\\",\\\"-infinity\\\",null,\\\"2022-05-12\\\"]\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamp_array\" FROM test_all_types()": {
@@ -729,15 +501,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[\"1970-01-01T00:00:00\",\"infinity\",\"-infinity\",null,\"2022-05-12T16:23:45\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[\\\"1970-01-01T00:00:00\\\",\\\"infinity\\\",\\\"-infinity\\\",null,\\\"2022-05-12T16:23:45\\\"]\"]",
+      "[null]"
     ]
   },
   "SELECT \"timestamptz_array\" FROM test_all_types()": {
@@ -748,15 +514,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[\"1970-01-01T00:00:00Z\",\"infinity\",\"-infinity\",null,\"2022-05-12T23:23:45Z\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[\\\"1970-01-01T00:00:00Z\\\",\\\"infinity\\\",\\\"-infinity\\\",null,\\\"2022-05-12T23:23:45Z\\\"]\"]",
+      "[null]"
     ]
   },
   "SELECT \"varchar_array\" FROM test_all_types()": {
@@ -767,15 +527,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[\"🦆🦆🦆🦆🦆🦆\",\"goose\",null,\"\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[\\\"🦆🦆🦆🦆🦆🦆\\\",\\\"goose\\\",null,\\\"\\\"]\"]",
+      "[null]"
     ]
   },
   "SELECT \"nested_int_array\" FROM test_all_types()": {
@@ -786,15 +540,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[[],[\"42\",\"999\",null,null,\"-42\"],null,[],[\"42\",\"999\",null,null,\"-42\"]]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[[],[42,999,null,null,-42],null,[],[42,999,null,null,-42]]\"]",
+      "[null]"
     ]
   },
   "SELECT \"struct\" FROM test_all_types()": {
@@ -805,15 +553,9 @@
       ]
     ],
     "rows": [
-      [
-        "{\"a\":null,\"b\":null}"
-      ],
-      [
-        "{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"}"
-      ],
-      [
-        null
-      ]
+      "[\"{\\\"a\\\":null,\\\"b\\\":null}\"]",
+      "[\"{\\\"a\\\":42,\\\"b\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"}\"]",
+      "[null]"
     ]
   },
   "SELECT \"empty_struct\" FROM test_all_types()": {
@@ -824,15 +566,9 @@
       ]
     ],
     "rows": [
-      [
-        "{}"
-      ],
-      [
-        "{}"
-      ],
-      [
-        null
-      ]
+      "[\"{}\"]",
+      "[\"{}\"]",
+      "[null]"
     ]
   },
   "SELECT \"struct_of_arrays\" FROM test_all_types()": {
@@ -843,15 +579,9 @@
       ]
     ],
     "rows": [
-      [
-        "{\"a\":null,\"b\":null}"
-      ],
-      [
-        "{\"a\":[\"42\",\"999\",null,null,\"-42\"],\"b\":[\"🦆🦆🦆🦆🦆🦆\",\"goose\",null,\"\"]}"
-      ],
-      [
-        null
-      ]
+      "[\"{\\\"a\\\":null,\\\"b\\\":null}\"]",
+      "[\"{\\\"a\\\":[42,999,null,null,-42],\\\"b\\\":[\\\"🦆🦆🦆🦆🦆🦆\\\",\\\"goose\\\",null,\\\"\\\"]}\"]",
+      "[null]"
     ]
   },
   "SELECT \"array_of_structs\" FROM test_all_types()": {
@@ -862,15 +592,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[{\"a\":null,\"b\":null},{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"},null]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[{\\\"a\\\":null,\\\"b\\\":null},{\\\"a\\\":42,\\\"b\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"},null]\"]",
+      "[null]"
     ]
   },
   "SELECT \"map\" FROM test_all_types()": {
@@ -881,15 +605,9 @@
       ]
     ],
     "rows": [
-      [
-        "[]"
-      ],
-      [
-        "[{\"key\":\"key1\",\"value\":\"🦆🦆🦆🦆🦆🦆\"},{\"key\":\"key2\",\"value\":\"goose\"}]"
-      ],
-      [
-        null
-      ]
+      "[\"[]\"]",
+      "[\"[{\\\"key\\\":\\\"key1\\\",\\\"value\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"},{\\\"key\\\":\\\"key2\\\",\\\"value\\\":\\\"goose\\\"}]\"]",
+      "[null]"
     ]
   },
   "SELECT \"union\" FROM test_all_types()": {
@@ -900,15 +618,9 @@
       ]
     ],
     "rows": [
-      [
-        "Frank"
-      ],
-      [
-        "5"
-      ],
-      [
-        null
-      ]
+      "[\"Frank\"]",
+      "[5]",
+      "[null]"
     ]
   },
   "SELECT \"fixed_int_array\" FROM test_all_types()": {
@@ -919,15 +631,9 @@
       ]
     ],
     "rows": [
-      [
-        "[null,\"2\",\"3\"]"
-      ],
-      [
-        "[\"4\",\"5\",\"6\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[null,2,3]\"]",
+      "[\"[4,5,6]\"]",
+      "[null]"
     ]
   },
   "SELECT \"fixed_varchar_array\" FROM test_all_types()": {
@@ -938,15 +644,9 @@
       ]
     ],
     "rows": [
-      [
-        "[\"a\",null,\"c\"]"
-      ],
-      [
-        "[\"d\",\"e\",\"f\"]"
-      ],
-      [
-        null
-      ]
+      "[\"[\\\"a\\\",null,\\\"c\\\"]\"]",
+      "[\"[\\\"d\\\",\\\"e\\\",\\\"f\\\"]\"]",
+      "[null]"
     ]
   },
   "SELECT \"fixed_nested_int_array\" FROM test_all_types()": {
@@ -957,15 +657,9 @@
       ]
     ],
     "rows": [
-      [
-        "[[null,\"2\",\"3\"],null,[null,\"2\",\"3\"]]"
-      ],
-      [
-        "[[\"4\",\"5\",\"6\"],[null,\"2\",\"3\"],[\"4\",\"5\",\"6\"]]"
-      ],
-      [
-        null
-      ]
+      "[\"[[null,2,3],null,[null,2,3]]\"]",
+      "[\"[[4,5,6],[null,2,3],[4,5,6]]\"]",
+      "[null]"
     ]
   },
   "SELECT \"fixed_nested_varchar_array\" FROM test_all_types()": {
@@ -976,15 +670,9 @@
       ]
     ],
     "rows": [
-      [
-        "[[\"a\",null,\"c\"],null,[\"a\",null,\"c\"]]"
-      ],
-      [
-        "[[\"d\",\"e\",\"f\"],[\"a\",null,\"c\"],[\"d\",\"e\",\"f\"]]"
-      ],
-      [
-        null
-      ]
+      "[\"[[\\\"a\\\",null,\\\"c\\\"],null,[\\\"a\\\",null,\\\"c\\\"]]\"]",
+      "[\"[[\\\"d\\\",\\\"e\\\",\\\"f\\\"],[\\\"a\\\",null,\\\"c\\\"],[\\\"d\\\",\\\"e\\\",\\\"f\\\"]]\"]",
+      "[null]"
     ]
   },
   "SELECT \"fixed_struct_array\" FROM test_all_types()": {
@@ -995,15 +683,9 @@
       ]
     ],
     "rows": [
-      [
-        "[{\"a\":null,\"b\":null},{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"},{\"a\":null,\"b\":null}]"
-      ],
-      [
-        "[{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"},{\"a\":null,\"b\":null},{\"a\":\"42\",\"b\":\"🦆🦆🦆🦆🦆🦆\"}]"
-      ],
-      [
-        null
-      ]
+      "[\"[{\\\"a\\\":null,\\\"b\\\":null},{\\\"a\\\":42,\\\"b\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"},{\\\"a\\\":null,\\\"b\\\":null}]\"]",
+      "[\"[{\\\"a\\\":42,\\\"b\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"},{\\\"a\\\":null,\\\"b\\\":null},{\\\"a\\\":42,\\\"b\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"}]\"]",
+      "[null]"
     ]
   },
   "SELECT \"struct_of_fixed_array\" FROM test_all_types()": {
@@ -1014,15 +696,9 @@
       ]
     ],
     "rows": [
-      [
-        "{\"a\":[null,\"2\",\"3\"],\"b\":[\"a\",null,\"c\"]}"
-      ],
-      [
-        "{\"a\":[\"4\",\"5\",\"6\"],\"b\":[\"d\",\"e\",\"f\"]}"
-      ],
-      [
-        null
-      ]
+      "[\"{\\\"a\\\":[null,2,3],\\\"b\\\":[\\\"a\\\",null,\\\"c\\\"]}\"]",
+      "[\"{\\\"a\\\":[4,5,6],\\\"b\\\":[\\\"d\\\",\\\"e\\\",\\\"f\\\"]}\"]",
+      "[null]"
     ]
   },
   "SELECT \"fixed_array_of_int_list\" FROM test_all_types()": {
@@ -1033,15 +709,9 @@
       ]
     ],
     "rows": [
-      [
-        "[[],[\"42\",\"999\",null,null,\"-42\"],[]]"
-      ],
-      [
-        "[[\"42\",\"999\",null,null,\"-42\"],[],[\"42\",\"999\",null,null,\"-42\"]]"
-      ],
-      [
-        null
-      ]
+      "[\"[[],[42,999,null,null,-42],[]]\"]",
+      "[\"[[42,999,null,null,-42],[],[42,999,null,null,-42]]\"]",
+      "[null]"
     ]
   },
   "SELECT \"list_of_fixed_int_array\" FROM test_all_types()": {
@@ -1052,15 +722,9 @@
       ]
     ],
     "rows": [
-      [
-        "[[null,\"2\",\"3\"],[\"4\",\"5\",\"6\"],[null,\"2\",\"3\"]]"
-      ],
-      [
-        "[[\"4\",\"5\",\"6\"],[null,\"2\",\"3\"],[\"4\",\"5\",\"6\"]]"
-      ],
-      [
-        null
-      ]
+      "[\"[[null,2,3],[4,5,6],[null,2,3]]\"]",
+      "[\"[[4,5,6],[null,2,3],[4,5,6]]\"]",
+      "[null]"
     ]
   },
   "SELECT \"time_ns\" FROM test_all_types()": {
@@ -1071,15 +735,9 @@
       ]
     ],
     "rows": [
-      [
-        "00:00:00"
-      ],
-      [
-        "24:00:00"
-      ],
-      [
-        null
-      ]
+      "[\"00:00:00\"]",
+      "[\"24:00:00\"]",
+      "[null]"
     ]
   },
   "SELECT \"geometry\" FROM test_all_types()": {
@@ -1090,15 +748,9 @@
       ]
     ],
     "rows": [
-      [
-        "AQEAAAAAAAAAAAD4fwAAAAAAAPh/"
-      ],
-      [
-        "AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA"
-      ],
-      [
-        null
-      ]
+      "[\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\"]",
+      "[\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\"]",
+      "[null]"
     ]
   },
   "SELECT \"tuple\" FROM test_all_types()": {
@@ -1109,15 +761,9 @@
       ]
     ],
     "rows": [
-      [
-        "{\"element1\":null,\"element2\":null}"
-      ],
-      [
-        "{\"element1\":\"42\",\"element2\":\"🦆🦆🦆🦆🦆🦆\"}"
-      ],
-      [
-        null
-      ]
+      "[\"{\\\"element1\\\":null,\\\"element2\\\":null}\"]",
+      "[\"{\\\"element1\\\":42,\\\"element2\\\":\\\"🦆🦆🦆🦆🦆🦆\\\"}\"]",
+      "[null]"
     ]
   },
   "SELECT unnest([0.0, 1.0, -1.5, 0.1, 1e15, 1e16, 1e17, 1e20, 1e21, 1.5e-5, 1e-5, 1e-7, 123456789.125, 0.30000000000000004, 5e-324, 1.7976931348623157e308, 'nan'::DOUBLE, 'inf'::DOUBLE, '-inf'::DOUBLE, -0.0]) AS d": {
@@ -1128,66 +774,26 @@
       ]
     ],
     "rows": [
-      [
-        "0.0"
-      ],
-      [
-        "1.0"
-      ],
-      [
-        "-1.5"
-      ],
-      [
-        "0.1"
-      ],
-      [
-        "1000000000000000.0"
-      ],
-      [
-        "1e16"
-      ],
-      [
-        "1e17"
-      ],
-      [
-        "1e20"
-      ],
-      [
-        "1e21"
-      ],
-      [
-        "0.000015"
-      ],
-      [
-        "0.00001"
-      ],
-      [
-        "1e-7"
-      ],
-      [
-        "123456789.125"
-      ],
-      [
-        "0.30000000000000004"
-      ],
-      [
-        "5e-324"
-      ],
-      [
-        "1.7976931348623157e308"
-      ],
-      [
-        "NaN"
-      ],
-      [
-        "inf"
-      ],
-      [
-        "-inf"
-      ],
-      [
-        "0.0"
-      ]
+      "[0.0]",
+      "[1.0]",
+      "[-1.5]",
+      "[0.1]",
+      "[1000000000000000.0]",
+      "[1e16]",
+      "[1e17]",
+      "[1e20]",
+      "[1e21]",
+      "[0.000015]",
+      "[0.00001]",
+      "[1e-7]",
+      "[123456789.125]",
+      "[0.30000000000000004]",
+      "[5e-324]",
+      "[1.7976931348623157e308]",
+      "[\"NaN\"]",
+      "[\"inf\"]",
+      "[\"-inf\"]",
+      "[0.0]"
     ]
   },
   "SELECT unnest([0.0, 1.0, 0.1, 1e7, 1e8, 16777216.0, 1e13, 1e14, 1e15, 1e16, 1.5e-5, 1e-5, 1e-6, 1e-7, 3.4028235e38, 1e-45, 'nan', 'inf', '-inf']::FLOAT[]) AS f": {
@@ -1198,63 +804,25 @@
       ]
     ],
     "rows": [
-      [
-        "0.0"
-      ],
-      [
-        "1.0"
-      ],
-      [
-        "0.1"
-      ],
-      [
-        "10000000.0"
-      ],
-      [
-        "100000000.0"
-      ],
-      [
-        "16777216.0"
-      ],
-      [
-        "1e13"
-      ],
-      [
-        "1e14"
-      ],
-      [
-        "1e15"
-      ],
-      [
-        "1e16"
-      ],
-      [
-        "0.000015"
-      ],
-      [
-        "0.00001"
-      ],
-      [
-        "0.000001"
-      ],
-      [
-        "1e-7"
-      ],
-      [
-        "3.4028235e38"
-      ],
-      [
-        "1e-45"
-      ],
-      [
-        "NaN"
-      ],
-      [
-        "inf"
-      ],
-      [
-        "-inf"
-      ]
+      "[0.0]",
+      "[1.0]",
+      "[0.1]",
+      "[10000000.0]",
+      "[100000000.0]",
+      "[16777216.0]",
+      "[1e13]",
+      "[1e14]",
+      "[1e15]",
+      "[1e16]",
+      "[0.000015]",
+      "[0.00001]",
+      "[0.000001]",
+      "[1e-7]",
+      "[3.4028235e38]",
+      "[1e-45]",
+      "[\"NaN\"]",
+      "[\"inf\"]",
+      "[\"-inf\"]"
     ]
   },
   "SELECT (-1.5)::DECIMAL(4,1) AS a, 0.05::DECIMAL(9,4) AS b, (-0.000001)::DECIMAL(18,6) AS c, 1234567890123456789012345678.0123456789::DECIMAL(38,10) AS d, 0::DECIMAL(5,0) AS e, (-7)::DECIMAL(3,0) AS f, 0.5::DECIMAL(1,1) AS g, (-0.5)::DECIMAL(1,1) AS h, 0::DECIMAL(4,2) AS i": {
@@ -1297,17 +865,7 @@
       ]
     ],
     "rows": [
-      [
-        "-1.5",
-        "0.0500",
-        "-0.000001",
-        "1234567890123456789012345678.0123456789",
-        "0",
-        "-7",
-        "0.5",
-        "-0.5",
-        "0.00"
-      ]
+      "[-1.5,0.0500,-0.000001,1234567890123456789012345678.0123456789,0,-7,0.5,-0.5,0.00]"
     ]
   },
   "SELECT 1::TINYINT AS a, (-2)::SMALLINT AS b, 3::INTEGER AS c, (-4)::BIGINT AS d, 5::UTINYINT AS e, 6::USMALLINT AS f, 7::UINTEGER AS g, 8::UBIGINT AS h, (-9)::HUGEINT AS i, 10::UHUGEINT AS j, true AS k, false AS l": {
@@ -1362,20 +920,7 @@
       ]
     ],
     "rows": [
-      [
-        "1",
-        "-2",
-        "3",
-        "-4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "-9",
-        "10",
-        true,
-        false
-      ]
+      "[1,-2,3,-4,5,6,7,8,-9,10,true,false]"
     ]
   },
   "SELECT DATE '1969-12-31' AS a, DATE '2024-02-29' AS b, TIMESTAMP '2024-02-29 12:34:56.123456' AS c, TIMESTAMP '1969-12-31 23:59:59.999999' AS d, TIMESTAMP '2024-01-01 00:00:00' AS e, TIMESTAMP '2024-01-01 00:00:00.5' AS f, TIMESTAMP_S '2024-01-01 00:00:01' AS g, TIMESTAMP_MS '2024-01-01 00:00:00.120' AS h, TIMESTAMP_NS '2024-01-01 00:00:00.123456789' AS i, TIME '00:00:00' AS j, TIME '12:34:56.5' AS k, TIME '23:59:59.999999' AS l": {
@@ -1430,20 +975,7 @@
       ]
     ],
     "rows": [
-      [
-        "1969-12-31",
-        "2024-02-29",
-        "2024-02-29T12:34:56.123456",
-        "1969-12-31T23:59:59.999999",
-        "2024-01-01T00:00:00",
-        "2024-01-01T00:00:00.500",
-        "2024-01-01T00:00:01",
-        "2024-01-01T00:00:00.120",
-        "2024-01-01T00:00:00.123456789",
-        "00:00:00",
-        "12:34:56.500",
-        "23:59:59.999999"
-      ]
+      "[\"1969-12-31\",\"2024-02-29\",\"2024-02-29T12:34:56.123456\",\"1969-12-31T23:59:59.999999\",\"2024-01-01T00:00:00\",\"2024-01-01T00:00:00.500\",\"2024-01-01T00:00:01\",\"2024-01-01T00:00:00.120\",\"2024-01-01T00:00:00.123456789\",\"00:00:00\",\"12:34:56.500\",\"23:59:59.999999\"]"
     ]
   },
   "SELECT TIMESTAMPTZ '2024-02-29 12:34:56.123456+00' AS a": {
@@ -1454,9 +986,7 @@
       ]
     ],
     "rows": [
-      [
-        "2024-02-29T12:34:56.123456Z"
-      ]
+      "[\"2024-02-29T12:34:56.123456Z\"]"
     ]
   },
   "SELECT TIMESTAMPTZ '2024-02-29 12:34:56.123456+00' AS a, [TIMESTAMPTZ '2024-07-01 00:00:00+09'] AS b, {'t': TIMESTAMPTZ '2024-07-01 00:00:00+09'} AS c WHERE false": {
@@ -1492,11 +1022,7 @@
       ]
     ],
     "rows": [
-      [
-        null,
-        "[null]",
-        "1"
-      ]
+      "[null,\"[null]\",1]"
     ]
   },
   "SELECT [TIMESTAMPTZ '2024-07-01 00:00:00+09'] AS a": {
@@ -1507,9 +1033,7 @@
       ]
     ],
     "rows": [
-      [
-        "[\"2024-06-30T15:00:00Z\"]"
-      ]
+      "[\"[\\\"2024-06-30T15:00:00Z\\\"]\"]"
     ]
   },
   "SELECT 1 AS a, {'t': TIMESTAMPTZ '2024-07-01 00:00:00+09'} AS b": {
@@ -1524,10 +1048,7 @@
       ]
     ],
     "rows": [
-      [
-        "1",
-        "{\"t\":\"2024-06-30T15:00:00Z\"}"
-      ]
+      "[1,\"{\\\"t\\\":\\\"2024-06-30T15:00:00Z\\\"}\"]"
     ]
   },
   "SELECT TIMETZ '12:34:56+09' AS a, TIMETZ '01:02:03.5-03:30' AS b, [TIMETZ '23:59:59.999999+00'] AS c": {
@@ -1546,11 +1067,7 @@
       ]
     ],
     "rows": [
-      [
-        "12:34:56+09:00",
-        "01:02:03.500-03:30",
-        "[\"23:59:59.999999+00:00\"]"
-      ]
+      "[\"12:34:56+09:00\",\"01:02:03.500-03:30\",\"[\\\"23:59:59.999999+00:00\\\"]\"]"
     ]
   },
   "SELECT [b] AS a, {'b': b} AS b FROM (SELECT bignum FROM test_all_types()) t(b)": {
@@ -1565,18 +1082,9 @@
       ]
     ],
     "rows": [
-      [
-        "[\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\"]",
-        "{\"b\":\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\"}"
-      ],
-      [
-        "[\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"]",
-        "{\"b\":\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}"
-      ],
-      [
-        "[null]",
-        "{\"b\":null}"
-      ]
+      "[\"[\\\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\\\"]\",\"{\\\"b\\\":\\\"f/9/AAAAAAAAB/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=\\\"}\"]",
+      "[\"[\\\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\\\"]\",\"{\\\"b\\\":\\\"gACA////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\\\"}\"]",
+      "[\"[null]\",\"{\\\"b\\\":null}\"]"
     ]
   },
   "SELECT [g] AS a, {'g': g} AS b FROM (SELECT geometry FROM test_all_types()) t(g)": {
@@ -1591,18 +1099,9 @@
       ]
     ],
     "rows": [
-      [
-        "[\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\"]",
-        "{\"g\":\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\"}"
-      ],
-      [
-        "[\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\"]",
-        "{\"g\":\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\"}"
-      ],
-      [
-        "[null]",
-        "{\"g\":null}"
-      ]
+      "[\"[\\\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\\\"]\",\"{\\\"g\\\":\\\"AQEAAAAAAAAAAAD4fwAAAAAAAPh/\\\"}\"]",
+      "[\"[\\\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\\\"]\",\"{\\\"g\\\":\\\"AQcAAAANAAAAAQEAAAAAAAAAAADwPwAAAAAAAABAAQEAAAAAAAAAAAD4fwAAAAAAAPh/AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8BAgAAAAAAAAABAwAAAAEAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAwAAAAAAAAABBAAAAAIAAAABAQAAAAAAAAAAABRAAAAAAAAAGEABAQAAAAAAAAAAAPh/AAAAAAAA+H8BBQAAAAQAAAABAgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwECAAAAAAAAAAECAAAAAgAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAIQAAAAAAAAAhAAQIAAAAAAAAAAQUAAAAAAAAAAQYAAAAEAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQMAAAABAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMAAAAAAAAAAQYAAAAAAAAAAQcAAAABAAAAAQEAAAAAAAAAAAAUQAAAAAAAABhAAQcAAAAAAAAA\\\"}\"]",
+      "[\"[null]\",\"{\\\"g\\\":null}\"]"
     ]
   },
   "SELECT [1::UHUGEINT] AS a, MAP {1::UHUGEINT: 2::UHUGEINT} AS b, union_value(u := 3::UHUGEINT) AS c, array_value(4::UHUGEINT, NULL) AS d, {'u': NULL::UHUGEINT} AS e, [[5::UHUGEINT]] AS f": {
@@ -1633,14 +1132,7 @@
       ]
     ],
     "rows": [
-      [
-        "[\"1\"]",
-        "[{\"key\":\"1\",\"value\":\"2\"}]",
-        "3",
-        "[\"4\",null]",
-        "{\"u\":null}",
-        "[[\"5\"]]"
-      ]
+      "[\"[1]\",\"[{\\\"key\\\":1,\\\"value\\\":2}]\",3,\"[4,null]\",\"{\\\"u\\\":null}\",\"[[5]]\"]"
     ]
   },
   "SELECT MAP {'k': b} AS a, union_value(b := b) AS b, array_value(b) AS c FROM (SELECT 7::BIGNUM AS b)": {
@@ -1659,11 +1151,7 @@
       ]
     ],
     "rows": [
-      [
-        "[{\"key\":\"k\",\"value\":\"gAABBw==\"}]",
-        "gAABBw==",
-        "[\"gAABBw==\"]"
-      ]
+      "[\"[{\\\"key\\\":\\\"k\\\",\\\"value\\\":\\\"gAABBw==\\\"}]\",\"gAABBw==\",\"[\\\"gAABBw==\\\"]\"]"
     ]
   },
   "SELECT [e] AS a, MAP {e: e} AS b FROM (SELECT medium_enum AS e FROM test_all_types() WHERE medium_enum IS NOT NULL)": {
@@ -1678,14 +1166,8 @@
       ]
     ],
     "rows": [
-      [
-        "[\"enum_0\"]",
-        "[{\"key\":\"enum_0\",\"value\":\"enum_0\"}]"
-      ],
-      [
-        "[\"enum_299\"]",
-        "[{\"key\":\"enum_299\",\"value\":\"enum_299\"}]"
-      ]
+      "[\"[\\\"enum_0\\\"]\",\"[{\\\"key\\\":\\\"enum_0\\\",\\\"value\\\":\\\"enum_0\\\"}]\"]",
+      "[\"[\\\"enum_299\\\"]\",\"[{\\\"key\\\":\\\"enum_299\\\",\\\"value\\\":\\\"enum_299\\\"}]\"]"
     ]
   },
   "SELECT 'v69999'::big AS a, ['v0'::big, NULL] AS b, {'e': 'v65536'::big} AS c": {
@@ -1704,11 +1186,7 @@
       ]
     ],
     "rows": [
-      [
-        "v69999",
-        "[\"v0\",null]",
-        "{\"e\":\"v65536\"}"
-      ]
+      "[\"v69999\",\"[\\\"v0\\\",null]\",\"{\\\"e\\\":\\\"v65536\\\"}\"]"
     ]
   },
   "SELECT NULL::TIMESTAMPTZ_NS AS a, [NULL::TIMESTAMPTZ_NS] AS b, {'t': NULL::TIMESTAMPTZ_NS} AS c": {
@@ -1727,11 +1205,7 @@
       ]
     ],
     "rows": [
-      [
-        null,
-        "[null]",
-        "{\"t\":null}"
-      ]
+      "[null,\"[null]\",\"{\\\"t\\\":null}\"]"
     ]
   },
   "SELECT '12:34:56.123456789'::TIME_NS AS a, '00:00:00.000000001'::TIME_NS AS b, ['23:59:59.999999999'::TIME_NS] AS c": {
@@ -1750,11 +1224,7 @@
       ]
     ],
     "rows": [
-      [
-        "12:34:56.123456789",
-        "00:00:00.000000001",
-        "[\"23:59:59.999999999\"]"
-      ]
+      "[\"12:34:56.123456789\",\"00:00:00.000000001\",\"[\\\"23:59:59.999999999\\\"]\"]"
     ]
   },
   "SELECT 'infinity'::TIMESTAMP::TIMESTAMP_NS AS a, '-infinity'::TIMESTAMP::TIMESTAMP_NS AS b, '-infinity'::TIMESTAMP::TIMESTAMP_S AS c, 'infinity'::TIMESTAMP::TIMESTAMP_MS AS d": {
@@ -1777,12 +1247,7 @@
       ]
     ],
     "rows": [
-      [
-        "infinity",
-        "-infinity",
-        "-infinity",
-        "infinity"
-      ]
+      "[\"infinity\",\"-infinity\",\"-infinity\",\"infinity\"]"
     ]
   },
   "SELECT DATE '2000-02-29' AS a, DATE '2000-03-01' AS b, DATE '1900-02-28' AS c, DATE '1900-03-01' AS d, DATE '2100-03-01' AS e, DATE '1970-03-01' AS f, TIMESTAMP '1900-03-01 00:00:00' AS g": {
@@ -1817,15 +1282,7 @@
       ]
     ],
     "rows": [
-      [
-        "2000-02-29",
-        "2000-03-01",
-        "1900-02-28",
-        "1900-03-01",
-        "2100-03-01",
-        "1970-03-01",
-        "1900-03-01T00:00:00"
-      ]
+      "[\"2000-02-29\",\"2000-03-01\",\"1900-02-28\",\"1900-03-01\",\"2100-03-01\",\"1970-03-01\",\"1900-03-01T00:00:00\"]"
     ]
   },
   "SELECT 1::VARIANT AS a": {
@@ -1853,11 +1310,7 @@
       ]
     ],
     "rows": [
-      [
-        "AQEAAAAAAAAAAADwPwAAAAAAAABA",
-        "[\"AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8=\"]",
-        null
-      ]
+      "[\"AQEAAAAAAAAAAADwPwAAAAAAAABA\",\"[\\\"AQIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8=\\\"]\",null]"
     ]
   },
   "SELECT 12345678901234567890123456789012345678901234567890::BIGNUM AS a, (-1)::BIGNUM AS b, 0::BIGNUM AS c": {
@@ -1876,11 +1329,7 @@
       ]
     ],
     "rows": [
-      [
-        "gAAVCHJ/Y2mq+DyhUCZ0evjH8ZbOPwrS",
-        "f//+/g==",
-        "gAABAA=="
-      ]
+      "[\"gAAVCHJ/Y2mq+DyhUCZ0evjH8ZbOPwrS\",\"f//+/g==\",\"gAABAA==\"]"
     ]
   },
   "SELECT [[{'a': [MAP {'k': [1::UTINYINT]}]}]] AS a, [NULL::INTEGER[]] AS b, {'a': {'b': {'c': NULL::VARCHAR}}} AS c": {
@@ -1899,11 +1348,7 @@
       ]
     ],
     "rows": [
-      [
-        "[[{\"a\":[[{\"key\":\"k\",\"value\":[\"1\"]}]]}]]",
-        "[null]",
-        "{\"a\":{\"b\":{\"c\":null}}}"
-      ]
+      "[\"[[{\\\"a\\\":[[{\\\"key\\\":\\\"k\\\",\\\"value\\\":[1]}]]}]]\",\"[null]\",\"{\\\"a\\\":{\\\"b\\\":{\\\"c\\\":null}}}\"]"
     ]
   },
   "SELECT DATE 'infinity' AS a, DATE '-infinity' AS b, TIMESTAMP 'infinity' AS c, TIMESTAMP '-infinity' AS d, DATE '0001-01-01' AS e, DATE '9999-12-31' AS f, DATE '0044-03-15 (BC)' AS g, TIMESTAMP '0001-01-01 00:00:00' AS h, TIMESTAMP '9999-12-31 23:59:59.999999' AS i, DATE '-262143-01-01' AS j, DATE '262142-12-31' AS k, DATE '262143-01-01' AS l, DATE '-262144-01-01' AS m": {
@@ -1962,21 +1407,7 @@
       ]
     ],
     "rows": [
-      [
-        "infinity",
-        "-infinity",
-        "infinity",
-        "-infinity",
-        "0001-01-01",
-        "9999-12-31",
-        "-0043-03-15",
-        "0001-01-01T00:00:00",
-        "9999-12-31T23:59:59.999999",
-        "-262143-01-01",
-        "+262142-12-31",
-        "+262143-01-01",
-        "-262144-01-01"
-      ]
+      "[\"infinity\",\"-infinity\",\"infinity\",\"-infinity\",\"0001-01-01\",\"9999-12-31\",\"-0043-03-15\",\"0001-01-01T00:00:00\",\"9999-12-31T23:59:59.999999\",\"-262143-01-01\",\"+262142-12-31\",\"+262143-01-01\",\"-262144-01-01\"]"
     ]
   },
   "SELECT INTERVAL 1 YEAR AS a, INTERVAL '1 year 2 months 3 days 04:05:06.789' AS b, INTERVAL (-1) DAY AS c, INTERVAL 90 MINUTE AS d, INTERVAL '0.000001 seconds' AS e, INTERVAL 0 SECOND AS f, INTERVAL '-1 month -1 day -1 second' AS g, INTERVAL '1 month -1 second' AS h, INTERVAL '-0.5 seconds' AS i, INTERVAL '25 hours' AS j, INTERVAL '14 months' AS k": {
@@ -2027,19 +1458,7 @@
       ]
     ],
     "rows": [
-      [
-        "12 mons",
-        "14 mons 3 days 4 hours 5 mins 6.789000000 secs",
-        "-1 days",
-        "1 hours 30 mins",
-        "0.000001000 secs",
-        "0 secs",
-        "-1 mons -1 days -1.000000000 secs",
-        "1 mons -1.000000000 secs",
-        "-0.500000000 secs",
-        "25 hours",
-        "14 mons"
-      ]
+      "[\"12 mons\",\"14 mons 3 days 4 hours 5 mins 6.789000000 secs\",\"-1 days\",\"1 hours 30 mins\",\"0.000001000 secs\",\"0 secs\",\"-1 mons -1 days -1.000000000 secs\",\"1 mons -1.000000000 secs\",\"-0.500000000 secs\",\"25 hours\",\"14 mons\"]"
     ]
   },
   "SELECT '' AS a, 'short' AS b, 'exactly12byt' AS c, 'thirteen bytes' AS d, '日本語 and \"quotes\"' || chr(10) AS e, repeat('x', 300) AS f": {
@@ -2070,14 +1489,7 @@
       ]
     ],
     "rows": [
-      [
-        "",
-        "short",
-        "exactly12byt",
-        "thirteen bytes",
-        "日本語 and \"quotes\"\n",
-        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-      ]
+      "[\"\",\"short\",\"exactly12byt\",\"thirteen bytes\",\"日本語 and \\\"quotes\\\"\\n\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]"
     ]
   },
   "SELECT '\\xAA\\x00\\xFF'::BLOB AS a, ''::BLOB AS b, repeat('b', 40)::BLOB AS c, '0101'::BIT AS d, bitstring('1', 20) AS e, '00000000-0000-0000-0000-000000000001'::UUID AS f, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::UUID AS g": {
@@ -2112,15 +1524,7 @@
       ]
     ],
     "rows": [
-      [
-        "qgD/",
-        "",
-        "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==",
-        "BPU=",
-        "BPAAAQ==",
-        "00000000-0000-0000-0000-000000000001",
-        "ffffffff-ffff-ffff-ffff-ffffffffffff"
-      ]
+      "[\"qgD/\",\"\",\"YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\",\"BPU=\",\"BPAAAQ==\",\"00000000-0000-0000-0000-000000000001\",\"ffffffff-ffff-ffff-ffff-ffffffffffff\"]"
     ]
   },
   "SELECT [1, NULL, 3] AS a, []::INTEGER[] AS b, NULL::INTEGER[] AS c, [[1], [2, 3], NULL, []] AS d, {'a': 1, 'b': 'x', 'c': NULL} AS e, NULL::STRUCT(a INTEGER) AS f, MAP {'k1': 1, 'k2': NULL} AS g, MAP {1: {'x': [1.5]}} AS h, [{'a': 1, 'u': 340282366920938463463374607431768211455::UHUGEINT}] AS i, array_value(1, 2, 3) AS j, array_value([1], [2, 3]) AS k, NULL::MAP(VARCHAR, INTEGER) AS l, MAP {}::MAP(VARCHAR, INTEGER) AS m": {
@@ -2179,21 +1583,7 @@
       ]
     ],
     "rows": [
-      [
-        "[\"1\",null,\"3\"]",
-        "[]",
-        null,
-        "[[\"1\"],[\"2\",\"3\"],null,[]]",
-        "{\"a\":\"1\",\"b\":\"x\",\"c\":null}",
-        null,
-        "[{\"key\":\"k1\",\"value\":\"1\"},{\"key\":\"k2\",\"value\":null}]",
-        "[{\"key\":\"1\",\"value\":{\"x\":[\"1.5\"]}}]",
-        "[{\"a\":\"1\",\"u\":\"340282366920938463463374607431768211455\"}]",
-        "[\"1\",\"2\",\"3\"]",
-        "[[\"1\"],[\"2\",\"3\"]]",
-        null,
-        "[]"
-      ]
+      "[\"[1,null,3]\",\"[]\",null,\"[[1],[2,3],null,[]]\",\"{\\\"a\\\":1,\\\"b\\\":\\\"x\\\",\\\"c\\\":null}\",null,\"[{\\\"key\\\":\\\"k1\\\",\\\"value\\\":1},{\\\"key\\\":\\\"k2\\\",\\\"value\\\":null}]\",\"[{\\\"key\\\":1,\\\"value\\\":{\\\"x\\\":[1.5]}}]\",\"[{\\\"a\\\":1,\\\"u\\\":340282366920938463463374607431768211455}]\",\"[1,2,3]\",\"[[1],[2,3]]\",null,\"[]\"]"
     ]
   },
   "SELECT {'d': DATE '2024-01-01', 'dec': 1.50::DECIMAL(5,2), 'f': 1.0::DOUBLE, 'b': true, 'blob': 'ab'::BLOB, 't': TIMESTAMP '2024-01-01 00:00:00', 'i': INTERVAL 1 DAY, 'h': (-1)::HUGEINT, 'r': 1.5::FLOAT} AS s": {
@@ -2204,9 +1594,7 @@
       ]
     ],
     "rows": [
-      [
-        "{\"d\":\"2024-01-01\",\"dec\":\"1.50\",\"f\":\"1.0\",\"b\":true,\"blob\":\"YWI=\",\"t\":\"2024-01-01T00:00:00\",\"i\":\"1 days\",\"h\":\"-1\",\"r\":\"1.5\"}"
-      ]
+      "[\"{\\\"d\\\":\\\"2024-01-01\\\",\\\"dec\\\":1.50,\\\"f\\\":1.0,\\\"b\\\":true,\\\"blob\\\":\\\"YWI=\\\",\\\"t\\\":\\\"2024-01-01T00:00:00\\\",\\\"i\\\":\\\"1 days\\\",\\\"h\\\":-1,\\\"r\\\":1.5}\"]"
     ]
   },
   "SELECT ['00000000-0000-0000-0000-000000000001'::UUID] AS a, [1::HUGEINT] AS b, ['0101'::BIT] AS c, [INTERVAL 1 DAY] AS d, [TIME '01:02:03'] AS e, [1.5::DECIMAL(4,1)] AS f, ['a'::BLOB] AS g, [true, NULL] AS h, [1.5::FLOAT] AS i, [DATE '2024-01-01'] AS j, [TIMESTAMP '2024-01-01 00:00:00'] AS k, [1::UBIGINT] AS l, ['x', NULL] AS m, [TIMESTAMP_NS '2024-01-01 00:00:00'] AS n, [TIMESTAMP_S '2024-01-01 00:00:00'] AS o, [TIMESTAMP_MS '2024-01-01 00:00:00.5'] AS p, [(-1.5)::DOUBLE] AS q, [1::TINYINT] AS r, [1::USMALLINT] AS s, [1::UINTEGER] AS t, [1::SMALLINT] AS u, [1::BIGINT] AS v": {
@@ -2301,30 +1689,7 @@
       ]
     ],
     "rows": [
-      [
-        "[\"00000000-0000-0000-0000-000000000001\"]",
-        "[\"1\"]",
-        "[\"BPU=\"]",
-        "[\"1 days\"]",
-        "[\"01:02:03\"]",
-        "[\"1.5\"]",
-        "[\"YQ==\"]",
-        "[true,null]",
-        "[\"1.5\"]",
-        "[\"2024-01-01\"]",
-        "[\"2024-01-01T00:00:00\"]",
-        "[\"1\"]",
-        "[\"x\",null]",
-        "[\"2024-01-01T00:00:00\"]",
-        "[\"2024-01-01T00:00:00\"]",
-        "[\"2024-01-01T00:00:00.500\"]",
-        "[\"-1.5\"]",
-        "[\"1\"]",
-        "[\"1\"]",
-        "[\"1\"]",
-        "[\"1\"]",
-        "[\"1\"]"
-      ]
+      "[\"[\\\"00000000-0000-0000-0000-000000000001\\\"]\",\"[1]\",\"[\\\"BPU=\\\"]\",\"[\\\"1 days\\\"]\",\"[\\\"01:02:03\\\"]\",\"[1.5]\",\"[\\\"YQ==\\\"]\",\"[true,null]\",\"[1.5]\",\"[\\\"2024-01-01\\\"]\",\"[\\\"2024-01-01T00:00:00\\\"]\",\"[1]\",\"[\\\"x\\\",null]\",\"[\\\"2024-01-01T00:00:00\\\"]\",\"[\\\"2024-01-01T00:00:00\\\"]\",\"[\\\"2024-01-01T00:00:00.500\\\"]\",\"[-1.5]\",\"[1]\",\"[1]\",\"[1]\",\"[1]\",\"[1]\"]"
     ]
   },
   "SELECT u FROM (VALUES (union_value(a := 1)::UNION(a INTEGER, b VARCHAR)), (union_value(b := 'x')::UNION(a INTEGER, b VARCHAR)), (NULL)) t(u)": {
@@ -2335,15 +1700,9 @@
       ]
     ],
     "rows": [
-      [
-        "1"
-      ],
-      [
-        "x"
-      ],
-      [
-        null
-      ]
+      "[1]",
+      "[\"x\"]",
+      "[null]"
     ]
   },
   "SELECT union_value(n := [1, 2]) AS a, union_value(s := {'x': 1.5}) AS b, [union_value(a := 1)] AS c": {
@@ -2362,11 +1721,7 @@
       ]
     ],
     "rows": [
-      [
-        "[\"1\",\"2\"]",
-        "{\"x\":\"1.5\"}",
-        "[\"1\"]"
-      ]
+      "[\"[1,2]\",\"{\\\"x\\\":1.5}\",\"[1]\"]"
     ]
   },
   "SELECT 'sad'::mood AS a, ['ok'::mood, NULL] AS b, {'m': 'ok'::mood} AS c, NULL::mood AS d": {
@@ -2389,12 +1744,7 @@
       ]
     ],
     "rows": [
-      [
-        "sad",
-        "[\"ok\",null]",
-        "{\"m\":\"ok\"}",
-        null
-      ]
+      "[\"sad\",\"[\\\"ok\\\",null]\",\"{\\\"m\\\":\\\"ok\\\"}\",null]"
     ]
   },
   "SELECT NULL AS a, [NULL, NULL] AS b, {'a': NULL} AS c": {
@@ -2413,11 +1763,7 @@
       ]
     ],
     "rows": [
-      [
-        null,
-        "[null,null]",
-        "{\"a\":null}"
-      ]
+      "[null,\"[null,null]\",\"{\\\"a\\\":null}\"]"
     ]
   },
   "SELECT 1::BIGINT AS a, 'x' AS b, [1] AS c WHERE false": {
@@ -2453,11 +1799,7 @@
       ]
     ],
     "rows": [
-      [
-        "{\"a\": 1}",
-        "[\"1\"]",
-        "{\"j\":\"[]\"}"
-      ]
+      "[\"{\\\"a\\\": 1}\",\"[\\\"1\\\"]\",\"{\\\"j\\\":\\\"[]\\\"}\"]"
     ]
   },
   "SELECT 42 AS a, 'constant' AS b, [1, 2] AS c, NULL::INTEGER AS d FROM range(3)": {
@@ -2480,24 +1822,9 @@
       ]
     ],
     "rows": [
-      [
-        "42",
-        "constant",
-        "[\"1\",\"2\"]",
-        null
-      ],
-      [
-        "42",
-        "constant",
-        "[\"1\",\"2\"]",
-        null
-      ],
-      [
-        "42",
-        "constant",
-        "[\"1\",\"2\"]",
-        null
-      ]
+      "[42,\"constant\",\"[1,2]\",null]",
+      "[42,\"constant\",\"[1,2]\",null]",
+      "[42,\"constant\",\"[1,2]\",null]"
     ]
   },
   "SELECT i, i::VARCHAR || ' is a long enough string' AS s FROM range(20) t(i) WHERE i % 3 = 0": {
@@ -2512,34 +1839,13 @@
       ]
     ],
     "rows": [
-      [
-        "0",
-        "0 is a long enough string"
-      ],
-      [
-        "3",
-        "3 is a long enough string"
-      ],
-      [
-        "6",
-        "6 is a long enough string"
-      ],
-      [
-        "9",
-        "9 is a long enough string"
-      ],
-      [
-        "12",
-        "12 is a long enough string"
-      ],
-      [
-        "15",
-        "15 is a long enough string"
-      ],
-      [
-        "18",
-        "18 is a long enough string"
-      ]
+      "[0,\"0 is a long enough string\"]",
+      "[3,\"3 is a long enough string\"]",
+      "[6,\"6 is a long enough string\"]",
+      "[9,\"9 is a long enough string\"]",
+      "[12,\"12 is a long enough string\"]",
+      "[15,\"15 is a long enough string\"]",
+      "[18,\"18 is a long enough string\"]"
     ]
   },
   "SELECT l[2:3] AS a, l[5:] AS b, list_reverse(l) AS c FROM (SELECT [1, 2, 3, 4] AS l)": {
@@ -2558,11 +1864,7 @@
       ]
     ],
     "rows": [
-      [
-        "[\"2\",\"3\"]",
-        "[]",
-        "[\"4\",\"3\",\"2\",\"1\"]"
-      ]
+      "[\"[2,3]\",\"[]\",\"[4,3,2,1]\"]"
     ]
   },
   "SELECT a.s, b.i FROM (VALUES ('x'), ('y'), (NULL)) a(s), range(2) b(i) ORDER BY ALL": {
@@ -2577,30 +1879,12 @@
       ]
     ],
     "rows": [
-      [
-        "x",
-        "0"
-      ],
-      [
-        "x",
-        "1"
-      ],
-      [
-        "y",
-        "0"
-      ],
-      [
-        "y",
-        "1"
-      ],
-      [
-        null,
-        "0"
-      ],
-      [
-        null,
-        "1"
-      ]
+      "[\"x\",0]",
+      "[\"x\",1]",
+      "[\"y\",0]",
+      "[\"y\",1]",
+      "[null,0]",
+      "[null,1]"
     ]
   },
   "SELECT unnest([[1, 2], [3], [], NULL]) AS l, unnest([{'a': 1}, {'a': NULL}, NULL, {'a': 4}]) AS s": {
@@ -2615,22 +1899,10 @@
       ]
     ],
     "rows": [
-      [
-        "[\"1\",\"2\"]",
-        "{\"a\":\"1\"}"
-      ],
-      [
-        "[\"3\"]",
-        "{\"a\":null}"
-      ],
-      [
-        "[]",
-        null
-      ],
-      [
-        null,
-        "{\"a\":\"4\"}"
-      ]
+      "[\"[1,2]\",\"{\\\"a\\\":1}\"]",
+      "[\"[3]\",\"{\\\"a\\\":null}\"]",
+      "[\"[]\",null]",
+      "[null,\"{\\\"a\\\":4}\"]"
     ]
   },
   "SELECT \"a b\", \"A\" FROM (SELECT 1 AS \"a b\", {'q \"x\"': 1, 'Y': [2]} AS \"A\")": {
@@ -2645,10 +1917,7 @@
       ]
     ],
     "rows": [
-      [
-        "1",
-        "{\"q \\\"x\\\"\":\"1\",\"Y\":[\"2\"]}"
-      ]
+      "[1,\"{\\\"q \\\\\\\"x\\\\\\\"\\\":1,\\\"Y\\\":[2]}\"]"
     ]
   },
   "SELECT i, CASE WHEN i % 7 = 0 THEN NULL ELSE i::VARCHAR || ' is the row number' END AS s, [i, NULL] AS l, {'i': i} AS t FROM range(4100) r(i)": {
@@ -2672,68 +1941,18 @@
     ],
     "row_count": 4100,
     "rows_2046_to_2049": [
-      [
-        "2046",
-        "2046 is the row number",
-        "[\"2046\",null]",
-        "{\"i\":\"2046\"}"
-      ],
-      [
-        "2047",
-        "2047 is the row number",
-        "[\"2047\",null]",
-        "{\"i\":\"2047\"}"
-      ],
-      [
-        "2048",
-        "2048 is the row number",
-        "[\"2048\",null]",
-        "{\"i\":\"2048\"}"
-      ],
-      [
-        "2049",
-        "2049 is the row number",
-        "[\"2049\",null]",
-        "{\"i\":\"2049\"}"
-      ]
+      "[2046,\"2046 is the row number\",\"[2046,null]\",\"{\\\"i\\\":2046}\"]",
+      "[2047,\"2047 is the row number\",\"[2047,null]\",\"{\\\"i\\\":2047}\"]",
+      "[2048,\"2048 is the row number\",\"[2048,null]\",\"{\\\"i\\\":2048}\"]",
+      "[2049,\"2049 is the row number\",\"[2049,null]\",\"{\\\"i\\\":2049}\"]"
     ],
     "rows_4094_to_4099": [
-      [
-        "4094",
-        "4094 is the row number",
-        "[\"4094\",null]",
-        "{\"i\":\"4094\"}"
-      ],
-      [
-        "4095",
-        null,
-        "[\"4095\",null]",
-        "{\"i\":\"4095\"}"
-      ],
-      [
-        "4096",
-        "4096 is the row number",
-        "[\"4096\",null]",
-        "{\"i\":\"4096\"}"
-      ],
-      [
-        "4097",
-        "4097 is the row number",
-        "[\"4097\",null]",
-        "{\"i\":\"4097\"}"
-      ],
-      [
-        "4098",
-        "4098 is the row number",
-        "[\"4098\",null]",
-        "{\"i\":\"4098\"}"
-      ],
-      [
-        "4099",
-        "4099 is the row number",
-        "[\"4099\",null]",
-        "{\"i\":\"4099\"}"
-      ]
+      "[4094,\"4094 is the row number\",\"[4094,null]\",\"{\\\"i\\\":4094}\"]",
+      "[4095,null,\"[4095,null]\",\"{\\\"i\\\":4095}\"]",
+      "[4096,\"4096 is the row number\",\"[4096,null]\",\"{\\\"i\\\":4096}\"]",
+      "[4097,\"4097 is the row number\",\"[4097,null]\",\"{\\\"i\\\":4097}\"]",
+      "[4098,\"4098 is the row number\",\"[4098,null]\",\"{\\\"i\\\":4098}\"]",
+      "[4099,\"4099 is the row number\",\"[4099,null]\",\"{\\\"i\\\":4099}\"]"
     ]
   }
 }

@@ -1,0 +1,44 @@
+# A number of any length is a JSON number with every digit, also through
+# `--jq`, which compares it by value. `NaN` and an infinity, which JSON has no
+# number for, are strings, and so are a text of digits and a list, which is its
+# JSON with numbers in it. The text output prints the same digits.
+id = "data_numbers_keep_every_digit"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/ids.csv", "--query", "SELECT 12345678901234567890123456789012345678::DECIMAL(38,0) AS a, (-0.0000000001)::DECIMAL(38,10) AS b, 9223372036854775807 AS c, 18446744073709551615::UBIGINT AS d, 1e16::DOUBLE AS e, 'nan'::DOUBLE AS f, '-inf'::FLOAT AS g, '700' AS h, NULL::INTEGER AS i, [1.50::DECIMAL(38,2), 9007199254740993] AS j", "--json"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/ids.csv", "--query", "SELECT 12345678901234567890123456789012345678::DECIMAL(38,0) AS a, 9223372036854775807 AS b", "--jq", ".rows"],
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT customer_id, amount FROM data", "--jq", "[.rows[] | select(.[1] > 9) | .[1]]"],
+  ["data", "{repo}/tests/fixtures/data/ids.csv", "--query", "SELECT 12345678901234567890123456789012345678::DECIMAL(38,0) AS a, 1e16::DOUBLE AS e, 'nan'::DOUBLE AS f, NULL AS i"],
+]
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout = { equals = "a\te\tf\ti\n12345678901234567890123456789012345678\t1e16\tNaN\tnull\n" }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { contains = ['"rows":[[12345678901234567890123456789012345678,-0.0000000001,9223372036854775807,18446744073709551615,1e16,"NaN","-inf","700",null,"[1.50,9007199254740993.00]"]]'] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "[[12345678901234567890123456789012345678,9223372036854775807]]\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "[10.25,20.5]\n" }

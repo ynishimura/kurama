@@ -1,31 +1,108 @@
-//! `kurama agent`: the contract for agents and scripts, embedded from
+//! `kurama agent [TOPIC]`: the guide for agents and scripts, embedded from
 //! `docs/agents/kurama/` so it always describes the installed binary;
 //! `--skill` prints the Agent Skill (`docs/agents/SKILL.md`) that points at
 //! it. Neither reads configuration: an agent runs `agent` to write or fix
 //! `config.toml`.
 
-/// The sections of the guide, in the order `kurama agent` prints them. One
-/// file per section, so two branches adding to different parts of the page
-/// touch different files and only this list is shared; `concat!` keeps the
-/// whole thing a compile-time constant, byte for byte what the files hold.
-/// A new section is one more line here and one more file, and
-/// `every_guide_section_is_printed` fails for a file left out.
-pub const AGENT_GUIDE: &str = concat!(
-    include_str!("../../../../docs/agents/kurama/intro.md"),
-    include_str!("../../../../docs/agents/kurama/commands.md"),
-    include_str!("../../../../docs/agents/kurama/shell-completion.md"),
-    include_str!("../../../../docs/agents/kurama/status.md"),
-    include_str!("../../../../docs/agents/kurama/api.md"),
-    include_str!("../../../../docs/agents/kurama/data.md"),
-    include_str!("../../../../docs/agents/kurama/db.md"),
-    include_str!("../../../../docs/agents/kurama/s3.md"),
-    include_str!("../../../../docs/agents/kurama/mcp.md"),
-    include_str!("../../../../docs/agents/kurama/obsidian.md"),
-    include_str!("../../../../docs/agents/kurama/setup.md"),
-    include_str!("../../../../docs/agents/kurama/recipes.md"),
-    include_str!("../../../../docs/agents/kurama/exit-codes.md"),
-    include_str!("../../../../docs/agents/kurama/rules.md"),
-);
+use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
+use serde_json::{Value, json};
+
+use crate::shell::cli::client::ClientKind;
+
+/// What `kurama agent` prints: short enough to be read whole, an example for
+/// each task and the list of the topics.
+const START: &str = include_str!("../../../../docs/agents/kurama/start.md");
+
+/// A chapter of the guide, `docs/agents/kurama/<name>.md`.
+#[derive(Debug)]
+pub struct Topic {
+    name: &'static str,
+    /// What else finds it: the commands it is about, and other words for it.
+    also: &'static [&'static str],
+    text: &'static str,
+}
+
+macro_rules! topic {
+    ($name:literal $(, $also:literal)*) => {
+        Topic {
+            name: $name,
+            also: &[$($also),*],
+            text: include_str!(concat!("../../../../docs/agents/kurama/", $name, ".md")),
+        }
+    };
+}
+
+/// In the order `kurama agent all` prints them. A new chapter is a file, a
+/// line here and a row in the list of `start.md`.
+static TOPICS: [Topic; 14] = [
+    topic!(
+        "commands", "command", "exec", "env", "unset", "token", "login", "logout", "console",
+        "agent"
+    ),
+    topic!("shell-completion", "completion", "init"),
+    topic!("status"),
+    topic!("api"),
+    topic!("data"),
+    topic!("db"),
+    topic!("s3"),
+    topic!("mcp"),
+    topic!("diagnose"),
+    topic!("obsidian"),
+    topic!("setup", "config", "preset", "auth"),
+    topic!("recipes", "recipe"),
+    topic!("exit-codes", "exit-code", "errors"),
+    topic!("rules", "policy", "audit"),
+];
+
+/// What `kurama agent [TOPIC]` prints.
+#[derive(Debug, Clone, Copy)]
+pub enum AgentPage {
+    Start,
+    Topic(&'static Topic),
+    All,
+}
+
+impl AgentPage {
+    pub fn parser() -> impl TypedValueParser<Value = Self> {
+        let topics = TOPICS
+            .iter()
+            .map(|topic| PossibleValue::new(topic.name).aliases(topic.also));
+        PossibleValuesParser::new(topics.chain([PossibleValue::new("all")])).map(|name| {
+            TOPICS
+                .iter()
+                .find(|topic| topic.name == name || topic.also.contains(&name.as_str()))
+                .map_or(Self::All, Self::Topic)
+        })
+    }
+
+    pub fn text(self) -> String {
+        match self {
+            Self::Start => START.to_owned(),
+            Self::Topic(topic) => topic.text.trim_end().to_owned() + "\n",
+            Self::All => {
+                let chapters = TOPICS.iter().map(|topic| topic.text.trim_end());
+                let pages: Vec<_> = std::iter::once(START.trim_end()).chain(chapters).collect();
+                pages.join("\n\n") + "\n"
+            }
+        }
+    }
+
+    /// The catalog of every command, what `kurama data`, `db` or `s3` takes,
+    /// or the text of any other chapter.
+    pub fn document(self) -> Value {
+        let name = match self {
+            Self::Start => return super::agent_catalog::catalog(),
+            Self::Topic(topic) => topic.name,
+            Self::All => "all",
+        };
+        match ClientKind::parse(name) {
+            Some(ClientKind::Data) => super::data_contract::capabilities(),
+            Some(ClientKind::Db) => super::db_contract::capabilities(),
+            Some(ClientKind::S3) => super::s3_contract::capabilities(),
+            None => json!({ "schema_version": 1, "topic": name, "text": self.text() }),
+        }
+    }
+}
 
 /// `docs/agents/SKILL.md`: what `kurama agent --skill` prints.
 pub const AGENT_SKILL: &str = include_str!("../../../../docs/agents/SKILL.md");
@@ -61,7 +138,7 @@ mod tests {
             .filter(|c| !c.is_hide_set() || c.get_name() == "data")
             .map(|c| c.get_name())
             .collect();
-        let named = commands_named(AGENT_GUIDE);
+        let named = commands_named(&AgentPage::All.text());
         // Both directions. A hand-written list of what the page must name
         // goes stale the way the page does -- `unset` was missing from the
         // page for as long as it was missing from the list -- so the list
@@ -156,7 +233,7 @@ mod tests {
     /// or a sample that is not the shape it claims has to fail here.
     #[test]
     fn the_configuration_samples_parse_as_configuration() {
-        let samples: Vec<String> = [AGENT_GUIDE, README]
+        let samples: Vec<String> = [AgentPage::All.text().as_str(), README]
             .iter()
             .flat_map(|text| fenced_blocks(text, "toml"))
             .collect();
@@ -177,7 +254,7 @@ mod tests {
 
     #[test]
     fn the_json_samples_are_json() {
-        let samples = fenced_blocks(AGENT_GUIDE, "json");
+        let samples = fenced_blocks(&AgentPage::All.text(), "json");
         assert!(!samples.is_empty(), "no json samples found");
         for sample in samples {
             serde_json::from_str::<serde_json::Value>(&sample).unwrap_or_else(|error| {
@@ -192,7 +269,7 @@ mod tests {
     /// does not declare.
     #[test]
     fn the_minimal_openapi_sample_lists_its_operations() {
-        let samples = fenced_blocks(AGENT_GUIDE, "yaml");
+        let samples = fenced_blocks(&AgentPage::All.text(), "yaml");
         assert_eq!(samples.len(), 1, "one minimal OpenAPI sample");
         assert_eq!(
             format!("{}\n", samples[0]),
@@ -221,11 +298,43 @@ mod tests {
         assert_eq!(spec.operations[2].required_inputs(), ["issueIdOrKey"]);
     }
 
+    /// It is read whole, or not at all: a caller cuts a long page.
     #[test]
-    fn guide_describes_the_setup_and_names_itself() {
-        assert!(AGENT_GUIDE.starts_with("# kurama for agents and scripts\n"));
-        assert!(AGENT_GUIDE.contains("\n## Setup"));
-        assert!(AGENT_GUIDE.contains("`kurama agent`"));
+    fn the_first_page_is_short_and_lists_every_topic() {
+        assert!(START.starts_with("# kurama for agents and scripts\n"));
+        assert!(START.lines().count() < 150);
+        let listed: Vec<&str> = START
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `")?.split('`').next())
+            .collect();
+        let mut names: Vec<&str> = TOPICS.iter().map(|topic| topic.name).collect();
+        for name in &listed {
+            let at = names.iter().position(|other| other == name);
+            names.remove(at.unwrap_or_else(|| panic!("{name} is no topic, or is listed twice")));
+        }
+        assert!(names.is_empty(), "start.md does not list {names:?}");
+    }
+
+    /// `kurama agent exec` is a guess as good as `kurama agent commands`.
+    #[test]
+    fn the_name_of_a_command_finds_its_chapter() {
+        for command in build_command().get_subcommands() {
+            let name = command.get_name();
+            if command.is_hide_set() {
+                continue;
+            }
+            let found = build_command().try_get_matches_from(["kurama", "agent", name]);
+            assert!(found.is_ok(), "`kurama agent {name}` finds no chapter");
+        }
+    }
+
+    #[test]
+    fn all_is_every_page_once() {
+        let all = AgentPage::All.text();
+        for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
+            assert_eq!(all.matches(text.trim_end()).count(), 1);
+        }
+        assert!(!all.contains("\n\n\n"));
     }
 
     #[test]

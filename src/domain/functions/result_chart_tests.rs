@@ -1,6 +1,5 @@
 use super::*;
 use crate::domain::types::database::{DbColumn, DbEncoding};
-use serde_json::{Value, json};
 
 /// A result of undeclared columns, as an expression of SQLite has.
 fn table(columns: &[&str], rows: &[&[Option<&str>]]) -> DbResult {
@@ -10,14 +9,14 @@ fn table(columns: &[&str], rows: &[&[Option<&str>]]) -> DbResult {
             .map(|name| DbColumn {
                 name: (*name).into(),
                 data_type: None,
-                encoding: DbEncoding::Text,
+                encoding: None,
                 storage: None,
             })
             .collect(),
         rows.iter()
             .map(|row| {
                 row.iter()
-                    .map(|cell| cell.map_or(Value::Null, |text| json!(text)))
+                    .map(|cell| cell.map(str::to_owned).into())
                     .collect()
             })
             .collect(),
@@ -129,7 +128,7 @@ fn plan_charts_draws_every_number_over_the_first_date() {
 fn plan_charts_has_none_for_one_number_binary_cells_and_nulls() {
     assert_eq!(plan_charts(&filled(&["n"], &[&["1"], &["2"]])), [None]);
     let mut binary = table(&["payload", "nothing"], &[&[Some("AAEC"), None]]);
-    binary.columns[0].encoding = DbEncoding::Base64;
+    binary.columns[0].encoding = Some(DbEncoding::Base64);
     assert_eq!(plan_charts(&binary), [None, None]);
 }
 

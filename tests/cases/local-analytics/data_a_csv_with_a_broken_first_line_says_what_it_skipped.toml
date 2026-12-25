@@ -29,7 +29,7 @@ then_run = [
 [expect]
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/meta/sources/0/name" = "data", "/meta/sources/0/skipped_lines" = "<null>", "/rows" = [["120"]] }
+stdout_json = { "/meta/sources/0/name" = "data", "/meta/sources/0/skipped_lines" = "<null>", "/rows" = [[120]] }
 sts_actions = []
 op_calls = 0
 no_files_written = true
@@ -58,7 +58,7 @@ stderr_excludes = ["SYNTHETIC"]
 [[expect.runs]]
 run = 3
 exit_code = 0
-stdout_json = { "/rows" = [["50"]], "/meta/sources/0/skipped_lines" = 1 }
+stdout_json = { "/rows" = [[50]], "/meta/sources/0/skipped_lines" = 1 }
 stdout_excludes = ["SYNTHETIC"]
 stderr_empty = true
 

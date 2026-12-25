@@ -11,6 +11,7 @@ pub mod server;
 mod server_access;
 mod server_catalog;
 pub mod sqlite;
+mod sqlite_names;
 pub mod sqlite_statements;
 
 /// One page of a catalog listing.

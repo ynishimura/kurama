@@ -1,6 +1,8 @@
 # A SELECT that names what the sources do not have says the name, its place
-# counted in characters over several lines, and the closest name when one is
-# close for its length. A column behind an alias has its name and place only.
+# counted in characters over several lines, the names there are, and the closest
+# one when it is close for its length. A column behind an alias has no closest one.
+# The columns listed are those of the files, also where a CTE, a subquery or a
+# PIVOT has others; a file named like a view of the engine has its own only.
 id = "data_an_unknown_column_names_the_closest_one"
 feature = "local-analytics"
 
@@ -12,6 +14,7 @@ data_source = "workspace"
 format = "csv"
 
 [input]
+home_files = { "columns.csv" = "id,note\n1,a\n" }
 args = ["data", "shop", "--query", "SELECT 1,\n  '日本語', o.amout\nFROM orders o JOIN customers c ON o.customer_id = c.customer_id"]
 config = """
 [data.shop]
@@ -26,6 +29,10 @@ path = "customers.csv"
 then_run = [
   ["data", "shop", "--query", "SELECT count(*) FROM ordrs"],
   ["data", "shop", "--query", "SELECT a FROM orders"],
+  ["data", "shop", "--query", "WITH orders AS (SELECT 1 AS zz) SELECT nope FROM orders"],
+  ["data", "shop", "--query", "SELECT amount FROM orders PIVOT (sum(amount) FOR note IN ('a'))"],
+  ["data", "{home}/columns.csv", "--query", "SELECT total FROM columns"],
+  ["data", "{home}/columns.csv", "--preview", "columns", "--columns", "table_schema"],
   ["data", "shop", "--query", "SELECT amout FROM orders", "--json"],
 ]
 
@@ -37,17 +44,33 @@ op_calls = 0
 no_files_written = true
 
 [expect.stderr_json]
-"/error/message" = "no column \"amout\" here; did you mean \"amount\"? (line 1, column 8)"
+"/error/message" = "no column \"amout\" here (line 1, column 8); the tables read have \"customer_id\", \"amount\", \"note\"; did you mean \"amount\"?"
 "/error/next_actions/0/message" = "Use the column \"amount\"; --describe lists the columns."
 
 [[expect.runs]]
 run = 0
-error = { code = "DATA_INVALID", exit = 2, message = "the column \"o.amout\" cannot be used here; check it with --describe (line 2, column 10)" }
+error = { code = "DATA_INVALID", exit = 2, message = "the column \"o\".\"amout\" cannot be used here; check it with --describe (line 2, column 10); the tables read have \"orders\".\"customer_id\", \"orders\".\"amount\", \"orders\".\"note\", \"customers\".\"customer_id\", \"customers\".\"region\"" }
 
 [[expect.runs]]
 run = 1
-error = { code = "DATA_INVALID", exit = 2, message = "no table \"ordrs\" in the sources; did you mean \"orders\"? (line 1, column 22)" }
+error = { code = "DATA_INVALID", exit = 2, message = "no table \"ordrs\" in the sources (line 1, column 22); the tables are \"orders\", \"customers\"; did you mean \"orders\"?" }
 
 [[expect.runs]]
 run = 2
-error = { code = "DATA_INVALID", exit = 2, message = "no column \"a\" here (line 1, column 8)" }
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"a\" here (line 1, column 8); the tables read have \"customer_id\", \"amount\", \"note\"" }
+
+[[expect.runs]]
+run = 3
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"nope\" here (line 1, column 40); the tables read have \"customer_id\", \"amount\", \"note\"" }
+
+[[expect.runs]]
+run = 4
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"amount\" here (line 1, column 8); the tables read have \"customer_id\", \"amount\", \"note\"" }
+
+[[expect.runs]]
+run = 5
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"total\" here (line 1, column 8); the tables read have \"id\", \"note\"" }
+
+[[expect.runs]]
+run = 6
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"table_schema\" here; the tables read have \"id\", \"note\"" }

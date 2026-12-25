@@ -335,7 +335,7 @@ fn auth_as_reuses_a_compatible_auth_of_that_name() {
         token: SecretRef::parse("op://Agent/gh/credential").unwrap(),
         placement: crate::domain::types::TokenPlacement::Header {
             name: DEFAULT_TOKEN_HEADER.into(),
-            format: DEFAULT_TOKEN_FORMAT.into(),
+            format: "Bearer {token}".into(),
         },
         env_var: "GOOGLE_TOKEN".into(),
     });
@@ -443,7 +443,7 @@ fn an_incompatible_auth_is_refused_with_its_reason() {
         token: SecretRef::parse("op://Agent/gh/credential").unwrap(),
         placement: crate::domain::types::TokenPlacement::Header {
             name: DEFAULT_TOKEN_HEADER.into(),
-            format: DEFAULT_TOKEN_FORMAT.into(),
+            format: "Bearer {token}".into(),
         },
         env_var: "GITHUB_TOKEN".into(),
     });

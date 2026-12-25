@@ -38,7 +38,7 @@ then_run = [
 [expect]
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/rows" = [["33.00"]] }
+stdout_json = { "/rows" = [[33.00]] }
 sts_actions = []
 op_calls = 0
 files_written = ["home/export.parquet"]
@@ -77,7 +77,7 @@ stdout_json = { "/operation" = "explain", "/rows" = { min_length = 1 } }
 run = 5
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/rows" = [["33.00"]] }
+stdout_json = { "/rows" = [[33.00]] }
 
 [[expect.runs]]
 run = 6
@@ -89,7 +89,7 @@ stdout_json = { "/export/bytes" = 283 }
 run = 7
 exit_code = 0
 stderr_empty = true
-stdout_json = { "/rows" = [["33.00"]] }
+stdout_json = { "/rows" = [[33.00]] }
 
 [[expect.runs]]
 run = 8

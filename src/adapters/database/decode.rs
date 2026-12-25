@@ -1,9 +1,5 @@
-//! What every engine's value reader answers with, and how a failure to read
-//! one is named.
-use crate::domain::types::database::{DbEncoding, DbError, DbFailure};
-
-/// One value, and whether it had to be base64 to stay intact.
-pub type Decoded = (String, DbEncoding);
+//! How a failure to read one value is named, whatever the engine.
+use crate::domain::types::database::{DbError, DbFailure};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DecodeError {

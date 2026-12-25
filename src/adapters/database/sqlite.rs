@@ -2,16 +2,16 @@
 //! through it, prove the caller's SQL is one statement, and stream a bounded
 //! result out of it.
 use super::rows::{self, Cell, ColumnInfo};
+use super::sqlite_names::list_names;
 use super::sqlite_statements::{self, PreparedColumn};
 use super::{Listing, Page};
+use crate::domain::types::CellValue;
 use crate::domain::types::database::{
-    DbEncoding, DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
+    DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
     DbStatementResult, DbStorage, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
     quote_identifier,
 };
-use base64::Engine as _;
 use futures_util::TryStreamExt;
-use serde_json::Value;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Row, Sqlite, TypeInfo, ValueRef};
 use std::path::Path;
@@ -103,7 +103,7 @@ impl SqliteSession {
         params: &[Option<String>],
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let columns = self.one_reading_statement(sql).await?;
+        let columns = self.one_reading_statement(sql, None).await?;
         let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql.to_owned()));
         for param in params {
             query = query.bind(param.clone());
@@ -121,8 +121,10 @@ impl SqliteSession {
         columns: &[String],
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let sql = super::preview_sql(schema, table, columns, limits.max_rows, Quoting::Ansi);
-        let prepared = self.one_reading_statement(&sql).await?;
+        // In double quotes SQLite takes a name it does not know for a string.
+        let sql = super::preview_sql(schema, table, columns, limits.max_rows, Quoting::MySql);
+        let table = (schema.unwrap_or("main"), table);
+        let prepared = self.one_reading_statement(&sql, Some(table)).await?;
         let stream = sqlx::query::<Sqlite>(AssertSqlSafe(sql)).fetch(&mut self.connection);
         rows::collect(stream.map_err(driver_error), prepared, limits, decode_cell).await
     }
@@ -140,12 +142,8 @@ impl SqliteSession {
         .await
         .map_err(driver_error)?;
         let columns = ["schema", "file"];
-        let listed = |row: &(String, Option<String>)| {
-            vec![
-                Value::String(row.0.clone()),
-                row.1.clone().map_or(Value::Null, Value::String),
-            ]
-        };
+        let listed =
+            |row: &(String, Option<String>)| vec![row.0.clone().into(), row.1.clone().into()];
         Ok(rows::paged(rows, page.limit, &columns, listed, |row| {
             (row.0.clone(), row.0.clone())
         }))
@@ -211,9 +209,9 @@ impl SqliteSession {
         let columns = ["schema", "name", "type"];
         let listed = |row: &(String, String, String)| {
             vec![
-                Value::String(row.0.clone()),
-                Value::String(row.1.clone()),
-                Value::String(row.2.clone()),
+                row.0.clone().into(),
+                row.1.clone().into(),
+                row.2.clone().into(),
             ]
         };
         Ok(rows::paged(rows, page.limit, &columns, listed, |row| {
@@ -240,10 +238,8 @@ impl SqliteSession {
         .await
         .map_err(driver_error)?;
         if columns.is_empty() {
-            return Err(DbError::Rejected(ServerError::new(
-                "1",
-                &format!("no such table: {table}"),
-            )));
+            let refused = ServerError::new("1", &format!("no such table: {table}"));
+            return Err(list_names(&mut self.connection, DbError::Rejected(refused), None).await);
         }
         let keys: Vec<ForeignKey> = sqlx::query_as(
             "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?1, ?2)",
@@ -264,17 +260,14 @@ impl SqliteSession {
                             None => table.clone(),
                         });
                 vec![
-                    Value::String(name.clone()),
+                    name.clone().into(),
                     // A column declared without a type reads back as an empty
                     // string; it has no declared type, so it reports none.
-                    data_type
-                        .clone()
-                        .filter(|text| !text.is_empty())
-                        .map_or(Value::Null, Value::String),
-                    Value::String(bool_text(*not_null == 0)),
-                    Value::String(bool_text(default.is_some())),
-                    Value::String(bool_text(*primary_key > 0)),
-                    reference.map_or(Value::Null, Value::String),
+                    data_type.clone().filter(|text| !text.is_empty()).into(),
+                    (*not_null == 0).into(),
+                    default.is_some().into(),
+                    (*primary_key > 0).into(),
+                    reference.into(),
                 ]
             })
             .collect();
@@ -291,8 +284,12 @@ impl SqliteSession {
     /// Refuse anything that is not exactly one statement returning rows,
     /// before it is executed. SQLite runs every statement of a string in one
     /// call, so `SELECT 1; DROP TABLE t` has to be stopped here.
-    async fn one_reading_statement(&mut self, sql: &str) -> Result<Vec<ColumnInfo>, DbError> {
-        let columns = self.one_statement(sql).await?;
+    async fn one_reading_statement(
+        &mut self,
+        sql: &str,
+        table: Option<(&str, &str)>,
+    ) -> Result<Vec<ColumnInfo>, DbError> {
+        let columns = self.one_statement(sql, table).await?;
         if columns.is_empty() {
             return Err(InvalidDb::NoColumns.into());
         }
@@ -300,11 +297,19 @@ impl SqliteSession {
     }
 
     /// Exactly one statement, whether or not it returns rows. A write may
-    /// legitimately return none.
-    async fn one_statement(&mut self, sql: &str) -> Result<Vec<ColumnInfo>, DbError> {
+    /// legitimately return none. A preview says which `table` it reads.
+    async fn one_statement(
+        &mut self,
+        sql: &str,
+        table: Option<(&str, &str)>,
+    ) -> Result<Vec<ColumnInfo>, DbError> {
         let mut handle = self.connection.lock_handle().await.map_err(driver_error)?;
-        let facts = sqlite_statements::inspect(handle.as_raw_handle(), sql)?;
+        let facts = sqlite_statements::inspect(handle.as_raw_handle(), sql);
         drop(handle);
+        let facts = match facts {
+            Ok(facts) => facts,
+            Err(refused) => return Err(list_names(&mut self.connection, refused, table).await),
+        };
         match facts.count {
             0 => Err(InvalidDb::EmptyStatement.into()),
             1 => Ok(facts.columns.into_iter().map(column_info).collect()),
@@ -378,7 +383,7 @@ impl SqliteSession {
         max_affected_rows: Option<u64>,
     ) -> Result<DbStatementResult, DbError> {
         self.refuse_after_a_stop()?;
-        let columns = self.one_statement(&statement.sql).await?;
+        let columns = self.one_statement(&statement.sql, None).await?;
         let returns_rows = !columns.is_empty();
         let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
         for param in &statement.params {
@@ -425,10 +430,6 @@ impl SqliteSession {
     }
 }
 
-fn bool_text(value: bool) -> String {
-    if value { "true" } else { "false" }.to_owned()
-}
-
 fn column_info(column: PreparedColumn) -> ColumnInfo {
     ColumnInfo {
         name: column.name,
@@ -436,12 +437,12 @@ fn column_info(column: PreparedColumn) -> ColumnInfo {
     }
 }
 
-/// One cell, as the string the database stored. SQLite types values and not
-/// columns, so the storage class is read per cell.
+/// One cell. SQLite types values and not columns, so the storage class of the
+/// value says whether it is a number: a text of digits is a text.
 fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbError> {
     let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {
-        return Ok(Cell::new(Value::Null, DbEncoding::Text));
+        return Ok(Cell::new(CellValue::Null));
     }
     let kind = raw.type_info().name().to_owned();
     let unsupported = || DbFailure::UnsupportedType {
@@ -460,31 +461,30 @@ fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbErro
             data_type: kind.as_str().into(),
         })
     };
-    let (text, storage) = match kind.as_str() {
+    let (value, storage) = match kind.as_str() {
         "INTEGER" => {
             let integer: i64 = row.try_get(index).map_err(unreadable)?;
-            (integer.to_string(), DbStorage::Numbers)
+            (CellValue::number(integer.to_string()), DbStorage::Numbers)
         }
         // `{:?}` keeps the decimal point, so a REAL 1.0 is not reported as the
-        // integer 1.
+        // integer 1. An infinity is the word `inf`.
         "REAL" => {
             let real: f64 = row.try_get(index).map_err(unreadable)?;
-            (format!("{real:?}"), DbStorage::Numbers)
+            (CellValue::number(format!("{real:?}")), DbStorage::Numbers)
         }
-        "TEXT" => (row.try_get(index).map_err(unreadable)?, DbStorage::Texts),
+        "TEXT" => {
+            let text: String = row.try_get(index).map_err(unreadable)?;
+            (text.into(), DbStorage::Texts)
+        }
         "BLOB" => {
             let bytes: Vec<u8> = row.try_get(index).map_err(unreadable)?;
-            return Ok(Cell::new(
-                Value::String(base64::engine::general_purpose::STANDARD.encode(bytes)),
-                DbEncoding::Base64,
-            ));
+            return Ok(Cell::bytes(&bytes));
         }
         _ => return Err(unsupported().into()),
     };
     Ok(Cell {
-        value: Value::String(text),
-        encoding: DbEncoding::Text,
         storage: Some(storage),
+        ..Cell::new(value)
     })
 }
 

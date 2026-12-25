@@ -278,7 +278,8 @@ pub enum ApiFake {
     /// with a relative `Link` to `page + 1` (`rel="prev"` only on the last,
     /// none at all for a one-page listing); `cursor` answers the page the
     /// `cursor` parameter `c<N>` names with `meta.next` = `c<N+1>` (null on
-    /// the last); `none` has no marker. The page `fail` names answers 500;
+    /// the last); `none` has no marker. The page `fail` names answers 500,
+    /// or `fail_status`;
     /// with `bare_last` the last page carries no marker at all.
     /// Every body is `{"page", "items"}` of that page.
     Pages,
@@ -4116,7 +4117,7 @@ fn paged_response(request: &Request) -> ResponseTemplate {
         .get("fail")
         .is_some_and(|fail| fail.parse() == Ok(page))
     {
-        return ResponseTemplate::new(500)
+        return ResponseTemplate::new(number("fail_status", 500) as u16)
             .set_body_json(serde_json::json!({"message": format!("page {page} failed")}));
     }
     let items: Vec<String> = (1..=2).map(|item| format!("item-{page}-{item}")).collect();

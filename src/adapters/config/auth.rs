@@ -22,7 +22,7 @@
 //! kind = "token"                        # a credential issued elsewhere
 //! token = "aws-secrets://dev/example/api-key"  # a reference, never the value
 //! header = "X-API-Key"                  # default Authorization
-//! format = "{token}"                    # default "Bearer {token}"
+//! format = "{token}"                    # the default of a header but Authorization, whose is "Bearer {token}"
 //! env_var = "EXAMPLE_TOKEN"             # kurama env / exec; default KURAMA_TOKEN
 //!
 //! [auth.example-login]
@@ -45,9 +45,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::types::{
-    AuthKind, AuthSource, DEFAULT_TOKEN_ENV_VAR, DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER,
-    EndpointSource, GrantType, OAuthClientConfig, OAuthEndpoints, SecretRef, SecretsSourceConfig,
-    TokenPlacement, TokenSourceConfig, check_env_var,
+    AuthKind, AuthSource, DEFAULT_TOKEN_ENV_VAR, DEFAULT_TOKEN_HEADER, EndpointSource, GrantType,
+    OAuthClientConfig, OAuthEndpoints, SecretRef, SecretsSourceConfig, TokenPlacement,
+    TokenSourceConfig, check_env_var, default_token_format,
 };
 
 fn exclusive_with(key: &str, others: &[(&str, bool)]) -> Result<(), String> {
@@ -268,16 +268,14 @@ impl AuthToml {
                     param: param.clone(),
                 })
             }
-            (None, None) => Ok(TokenPlacement::Header {
-                name: self
-                    .header
-                    .clone()
-                    .unwrap_or_else(|| DEFAULT_TOKEN_HEADER.to_string()),
-                format: self
-                    .format
-                    .clone()
-                    .unwrap_or_else(|| DEFAULT_TOKEN_FORMAT.to_string()),
-            }),
+            (None, None) => {
+                let name = self.header.as_deref().unwrap_or(DEFAULT_TOKEN_HEADER);
+                let format = self.format.as_deref();
+                Ok(TokenPlacement::Header {
+                    name: name.to_owned(),
+                    format: format.unwrap_or(default_token_format(name)).to_owned(),
+                })
+            }
         }
     }
 
@@ -440,10 +438,30 @@ env_var = "GITHUB_TOKEN"
             source.placement,
             TokenPlacement::Header {
                 name: DEFAULT_TOKEN_HEADER.into(),
-                format: DEFAULT_TOKEN_FORMAT.into()
+                format: "Bearer {token}".into()
             }
         );
         assert_eq!(source.env_var, DEFAULT_TOKEN_ENV_VAR);
+    }
+
+    /// `Authorization` takes a scheme; a provider's own header takes the key
+    /// alone, and one with `Bearer ` before it is refused as a wrong key.
+    #[test]
+    fn a_header_of_its_own_holds_the_credential_alone() {
+        for (header, format) in [
+            ("X-Api-Key", "{token}"),
+            ("authorization", "Bearer {token}"),
+        ] {
+            let source = token_of(
+                &format!("kind = \"token\"\ntoken = \"op://Agent/x/y\"\nheader = \"{header}\"\n"),
+                "example",
+            );
+            let placement = TokenPlacement::Header {
+                name: header.into(),
+                format: format.into(),
+            };
+            assert_eq!(source.placement, placement);
+        }
     }
 
     #[test]

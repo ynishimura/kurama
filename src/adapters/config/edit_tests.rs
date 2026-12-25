@@ -120,9 +120,27 @@ fn a_set_outside_an_existing_entry_or_of_a_whole_unit_is_refused() {
 }
 
 #[test]
-fn a_value_that_is_not_toml_is_refused_and_not_echoed() {
+fn a_value_that_is_no_toml_is_a_string() {
+    for (value, written) in [
+        ("debug", "\"debug\""),
+        ("https://x.example/a?b=1", "\"https://x.example/a?b=1\""),
+        ("say \"hi\" # now", "'say \"hi\" # now'"),
+        ("", "\"\""),
+        ("3600", "3600"),
+        ("true", "true"),
+        ("\"3600\"", "\"3600\""),
+    ] {
+        let mut edit = edit();
+        edit.set("core.log_level", value).unwrap();
+        let line = format!("log_level = {written}");
+        assert!(edit.text().contains(&line), "{value}: {}", edit.text());
+    }
+}
+
+#[test]
+fn a_value_that_is_broken_toml_is_refused_and_not_echoed() {
     let mut edit = edit();
-    match edit.set("core.log_level", "debug-unquoted") {
+    match edit.set("core.log_level", "[debug-unquoted]") {
         Err(InputError::Invalid(message)) => {
             assert!(message.starts_with("the value for core.log_level is not a TOML value"));
             assert!(!message.contains("debug-unquoted"), "{message}");

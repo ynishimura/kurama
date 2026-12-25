@@ -3,8 +3,10 @@
 
 use std::path::Path;
 
+use crate::adapters::config::ApiProfile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
+use crate::domain::types::api_spec::SpecFormat;
 use crate::ports::HttpError;
 use crate::shell::agent_policy::AgentPolicyDenied;
 
@@ -23,6 +25,9 @@ pub enum ApiError {
         status: u16,
         reason: String,
         refused_key: Option<RefusedKey>,
+        /// For a 404 of a path that was typed, the API whose description lists
+        /// the paths there are.
+        described: Option<String>,
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
@@ -169,12 +174,12 @@ impl ApiError {
             | Self::OperationNotFound { api, .. }
             | Self::OperationInput { api, .. }
             | Self::IntrospectionRefused { api, .. } => Some(api),
+            Self::HttpStatus { described, .. } => described.as_deref(),
             Self::NotFound(_)
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
             | Self::BaseUrlRequired
             | Self::SectionRequired
-            | Self::HttpStatus { .. }
             | Self::RequestFailed(_)
             | Self::OutputFailed { .. }
             | Self::GraphQl => None,
@@ -183,6 +188,22 @@ impl ApiError {
 }
 
 impl ApiError {
+    /// The failure of a request to a path that was typed, which can be a guess:
+    /// one of an operation, of a `Link` or of kurama's own is none.
+    pub fn of_typed_path(mut self, api: &ApiProfile) -> Self {
+        if let Self::HttpStatus {
+            status: 404,
+            described,
+            ..
+        } = &mut self
+            && let Some(spec) = &api.spec
+            && !matches!(spec.format, SpecFormat::GraphQl(_))
+        {
+            *described = Some(api.name.clone());
+        }
+        self
+    }
+
     /// The failure with the path a person named.
     pub fn output_failed(path: &Path, status: Option<u16>, source: std::io::Error) -> Self {
         Self::OutputFailed {

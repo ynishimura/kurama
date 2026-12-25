@@ -111,8 +111,6 @@ pub enum InvalidInput {
     WorkspaceCsvOptions,
     #[error("unknown s3_source")]
     UnknownS3Source,
-    #[error("unknown source table; use --tables")]
-    UnknownTable,
     #[error("export needs a local .csv or .parquet path")]
     InvalidExportPath,
     #[error("S3 input requires aws_profile or s3_source")]
@@ -121,7 +119,7 @@ pub enum InvalidInput {
     S3RegionRequired,
     #[error("positional inputs cannot be mixed with --request; put from in the request")]
     PositionalRequestConflict,
-    #[error("invalid data request; see agent --kind data --json for the schema")]
+    #[error("invalid data request; see agent data --json for the schema")]
     InvalidRequest,
     #[error(
         "choose --tables, --describe, --preview, --summary or --query; without one a workspace opens the explorer, on a terminal"
@@ -252,7 +250,7 @@ impl InvalidInput {
             Self::UnknownWorkspace => {
                 Some("run `kurama status --kind data` to list configured workspaces")
             }
-            Self::UnknownTable | Self::TableRequired => {
+            Self::TableRequired => {
                 Some("run the same data input with --tables, then choose a listed table")
             }
             Self::ExplorerNeedsTerminal => {
@@ -270,9 +268,7 @@ impl InvalidInput {
             Self::S3RegionRequired | Self::EmptyRegion => {
                 Some("pass --region REGION or configure the AWS profile region")
             }
-            Self::InvalidRequest => {
-                Some("run `kurama agent --kind data --json` for the request schema")
-            }
+            Self::InvalidRequest => Some("run `kurama agent data --json` for the request schema"),
             Self::PositiveLimits | Self::InvalidMemorySize | Self::EngineSetting { .. } => {
                 Some("check the effective resource limits with --dry-run")
             }

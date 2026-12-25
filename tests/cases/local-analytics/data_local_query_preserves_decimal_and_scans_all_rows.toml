@@ -15,7 +15,7 @@ args = ["data", "--from", "{repo}/tests/fixtures/data/orders.csv", "--type", "am
 
 [expect]
 exit_code = 0
-stdout_json = { "/rows/0/0" = "33.00", "/truncated" = false, "/schema_version" = 1 }
+stdout_json = { "/rows/0/0" = 33.00, "/truncated" = false, "/schema_version" = 1 }
 sts_actions = []
 op_calls = 0
 no_files_written = true

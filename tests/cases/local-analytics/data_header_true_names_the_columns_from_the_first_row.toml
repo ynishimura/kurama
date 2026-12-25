@@ -16,7 +16,7 @@ args = ["data", "{repo}/tests/fixtures/data/ids.csv", "--header", "true", "--pre
 
 [expect]
 exit_code = 0
-stdout_json = { "/columns/0/name" = "id", "/row_count" = 120, "/rows/0/0" = "0", "/meta/sources/0/header" = true }
+stdout_json = { "/columns/0/name" = "id", "/row_count" = 120, "/rows/0/0" = 0, "/meta/sources/0/header" = true }
 sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }

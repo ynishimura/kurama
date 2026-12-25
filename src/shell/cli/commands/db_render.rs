@@ -33,10 +33,10 @@ fn render_text_result(output: &DbOutput) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::CellValue;
     use crate::domain::types::database::{
-        DbColumn, DbEncoding, DbEngineInfo, DbKind, DbLimits, DbMeta, DbOperation, DbResult,
+        DbColumn, DbEngineInfo, DbKind, DbLimits, DbMeta, DbOperation, DbResult,
     };
-    use serde_json::{Value, json};
 
     fn output(result: Option<DbResult>) -> DbOutput {
         DbOutput {
@@ -68,19 +68,19 @@ mod tests {
                 DbColumn {
                     name: "na\tme".into(),
                     data_type: Some("TEXT".into()),
-                    encoding: DbEncoding::Text,
+                    encoding: None,
                     storage: None,
                 },
                 DbColumn {
                     name: "note".into(),
                     data_type: None,
-                    encoding: DbEncoding::Text,
+                    encoding: None,
                     storage: None,
                 },
             ],
             vec![
-                vec![json!("a\u{1b}[31m"), Value::Null],
-                vec![json!("日本語"), json!("")],
+                vec!["a\u{1b}[31m".into(), CellValue::Null],
+                vec!["日本語".into(), "".into()],
             ],
             None,
             0,

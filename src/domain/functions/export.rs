@@ -4,9 +4,7 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::domain::types::{
-    Credentials, Profile, RequestAuth, SourceCredential, Timestamp, check_env_var,
-};
+use crate::domain::types::{Credentials, Profile, SourceCredential, Timestamp, check_env_var};
 
 /// Environment variables that hold AWS credentials or select an AWS profile.
 ///
@@ -191,14 +189,12 @@ pub fn auth_env_vars(name: &str, values: Vec<(String, String)>) -> Vec<(String, 
 /// The variables that carry a source's one credential, in export order.
 pub fn token_env_vars(
     credential: &SourceCredential,
-    source: &RequestAuth,
+    source: &str,
+    env_var: &str,
 ) -> Vec<(String, String)> {
     auth_env_vars(
-        source.name(),
-        vec![(
-            source.env_var().to_string(),
-            credential.expose().to_string(),
-        )],
+        source,
+        vec![(env_var.to_string(), credential.expose().to_string())],
     )
 }
 
@@ -346,37 +342,6 @@ mod tests {
         assert!(script.ends_with("unset GITHUB_TOKEN"));
     }
 
-    fn oauth_client() -> RequestAuth {
-        use crate::domain::types::{EndpointSource, GrantType, OAuthClientConfig, OAuthEndpoints};
-        RequestAuth::OAuth(OAuthClientConfig {
-            name: "github".into(),
-            grant_type: GrantType::AuthorizationCode,
-            endpoints: EndpointSource::Explicit(OAuthEndpoints {
-                auth_url: Some("https://as/auth".into()),
-                token_url: "https://as/token".into(),
-                device_auth_url: None,
-            }),
-            client_id: "id".into(),
-            client_secret: None,
-            scopes: vec![],
-            env_var: "GITHUB_TOKEN".into(),
-            redirect_port: None,
-        })
-    }
-
-    fn issued_source() -> RequestAuth {
-        use crate::domain::types::{SecretRef, TokenSourceConfig};
-        RequestAuth::Token(TokenSourceConfig {
-            name: "example".into(),
-            token: SecretRef::parse("op://Agent/Example/credential").unwrap(),
-            placement: crate::domain::types::TokenPlacement::Header {
-                name: "X-API-Key".into(),
-                format: "{token}".into(),
-            },
-            env_var: "EXAMPLE_TOKEN".into(),
-        })
-    }
-
     #[test]
     fn token_vars_are_deduplicated_and_end_with_the_active_markers() {
         assert_eq!(
@@ -440,14 +405,14 @@ mod tests {
     fn token_export_script_unsets_every_token_variable_then_exports_the_source() {
         let token = SourceCredential::OAuth(OAuthToken::bearer("gho_secret'quote"));
         let managed = token_managed_vars(["GITHUB_TOKEN", "OTHER_TOKEN"], None);
-        let script = generate_auth_export_script(token_env_vars(&token, &oauth_client()), &managed);
+        let script =
+            generate_auth_export_script(token_env_vars(&token, "github", "GITHUB_TOKEN"), &managed);
         assert_eq!(
             script,
             "unset GITHUB_TOKEN\nunset OTHER_TOKEN\nunset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
              export GITHUB_TOKEN='gho_secret'\"'\"'quote'\nexport KURAMA_AUTH='github'\n\
              export KURAMA_AUTH_VAR='GITHUB_TOKEN'"
         );
-        assert_eq!(token_env_vars(&token, &oauth_client())[0].0, "GITHUB_TOKEN");
     }
 
     /// A source of either kind exports the same three variables, so the shell
@@ -456,7 +421,7 @@ mod tests {
     fn an_issued_credential_exports_the_same_three_variables() {
         let credential = SourceCredential::Issued("api-key".into());
         let script = generate_auth_export_script(
-            token_env_vars(&credential, &issued_source()),
+            token_env_vars(&credential, "example", "EXAMPLE_TOKEN"),
             &token_managed_vars(["EXAMPLE_TOKEN"], None),
         );
         assert_eq!(

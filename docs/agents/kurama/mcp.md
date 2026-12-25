@@ -25,7 +25,7 @@ permitted (below), once as text and once as `structuredContent` when it is
 an object. A failure is a tool result with `isError: true` and the
 command's error document, `next_actions` included, as
 `{"error": {"code", "message", "hint", ...}}`; no other line of stderr is
-passed on. A query cut at `max_rows` or `max_result_bytes` answers the rows
+passed on. A number of a row is a JSON number with every digit, in both. A query cut at `max_rows` or `max_result_bytes` answers the rows
 it had, `truncated: true`, and that `error` beside them. Nothing waits for
 a person, because the call has no terminal. MCP offers no `--confirm`:
 a call the policy refuses is made by a person on the command line.
@@ -153,57 +153,3 @@ to dispatch. The command applies its own policy and logs separately, with the
 same `call_id`. The server makes that id and ignores one a client sends.
 Stdio uses the global lists without client authentication.
 
-### Listener review (#139)
-
-**Confirmed.** Stdio opens no socket and inherits the local process's
-authority. HTTP requires an explicit loopback listener and one matching
-authorization value. Host accepts IPv4 loopback addresses, `[::1]` and
-`localhost` with an optional port. Browser origins and preflight requests
-receive no CORS grant. Tool and section allowlists apply before execution.
-See `mcp_http_checks_the_listener_boundary_before_running_a_tool`,
-`mcp_http_holds_a_client_to_the_listed_sections` and
-`mcp_tool_results_follow_the_output_policy`.
-
-**Not applicable.** The OAuth login callback binds separately to IPv4
-loopback for one flow, checks state and has no MCP tools. Keep it out of
-the reverse proxy.
-
-**Needs follow-up.** A shared bearer identifies one trust group. Use
-independent tokens under `[mcp.clients.NAME]` to separate clients. Single-use
-approvals and finer client permissions remain in #58.
-Restrict access
-to the secret store and configuration. Tokens have no automatic expiry.
-Stop the listener to revoke access, rotate the secret and restart. Check
-proxy forwarding and token rotation on upgrades. Remote OAuth is #61.
-
-Use [short-lived roles with minimum permissions](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html).
-Review [CloudTrail events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html)
-for unexpected role use. Configure [AWS cost alerts](https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html)
-and usage alerts at the model provider.
-
-### Failed Standard executions
-
-`kurama diagnose ARN --json` and `diagnose_execution` use the local process
-UID and the one role and machine in `[agent.step_functions]`. Only the ARN
-is accepted. The tool must be named in `[mcp] tools` and is unavailable to
-`--listen`. All clients running as the same OS user share that authority.
-A denied request ends with `AGENT_POLICY_DENIED` before credential access. The
-message says whether the section is missing, which key does not fit, or that the
-ARN is of another state machine.
-There is no confirmation override. No failure holds text that AWS or a
-`credential_process` wrote:
-
-| Code | Do this |
-| --- | --- |
-| `DIAGNOSIS_THROTTLED` | wait a minute, then call once more |
-| `DIAGNOSIS_SESSION_EXPIRED` | call once more: every call asks for its own session |
-| `MFA_TOKEN_UNAVAILABLE`, `MFA_PROVIDER_FAILED` | ask a person for an MFA code or a 1Password sign-in, as the hint says |
-| `DIAGNOSIS_DENIED` | stop, and give the person the permissions the hint names |
-| `STS_*`, `AWS_CREDENTIALS_MISSING`, `SECRET_UNAVAILABLE` | the role gave no session; ask a person to run the command in the hint, which shows why |
-| `DIAGNOSIS_FAILED` | check the ARN and that the execution failed; it could not be verified |
-
-For a synthetic `arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed`,
-a linked `Charge` task can give `event_ids` of `[6,5,4,3,2]` and
-`confidence` of `state_only`. The state does not prove a root cause.
-Follow `next_check`. Never infer a state from missing, incomplete or
-withheld evidence. No automatic log or Lambda lookups follow.

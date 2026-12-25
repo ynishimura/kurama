@@ -245,7 +245,7 @@ pub(crate) fn command() -> Command {
              value at PATH in the JSON body, sent as the query parameter PARAM of the first\n\
              request. Each page is one line on stdout (the body, the --json envelope, or the\n\
              --jq results of that page), and a last stderr line says why paging stopped:\n\
-             limit, last, unsupported or refused (a JSON document with --json / --jq).\n\
+             limit, last, no_next, unsupported or refused (a JSON document with --json / --jq).\n\
              --pages takes a GET only: each page repeats the request.",
         )
         .arg(
@@ -387,7 +387,7 @@ pub(crate) fn command() -> Command {
                 .value_parser(clap::value_parser!(u32).range(1..))
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output"])
-                .help("Fetch up to N pages, following the Link rel=\"next\" of each response (or --cursor): one line per page on stdout, and why paging stopped (limit, last, unsupported, refused) as the last stderr line; GET only, not with --output"),
+                .help("Fetch up to N pages, following the Link rel=\"next\" of each response (or --cursor): one line per page on stdout, a --jq filter run on each, and why paging stopped (limit, last, no_next, unsupported, refused) as the last stderr line; GET only, not with --output"),
         )
         .arg(
             Arg::new("cursor")

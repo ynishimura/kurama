@@ -122,7 +122,7 @@ pub fn execute(
     let statement = match &analysis.request {
         DataRequest::Query(args) => {
             let sql = args.sql.as_deref().expect("validated inline or file SQL");
-            let names: Vec<_> = analysis.sources.iter().map(|s| s.name.clone()).collect();
+            let names: Vec<_> = analysis.sources.iter().flat_map(|s| s.names()).collect();
             let tree = connection.parse_select(sql, &names)?;
             scanned.publish(sql::referenced_columns(&tree));
             Some((sql, tree))
@@ -134,18 +134,31 @@ pub fn execute(
         _ => None,
     };
     let tree = statement.as_ref().map(|(_, tree)| tree);
+    let mut read = vec![];
     for source in &mut analysis.sources {
         cancel.check()?;
         let of_source = |file: &&InputFile| file.source == source.name;
         let files: Vec<_> = analysis.files.iter().filter(of_source).collect();
         unread_text::note_unread(&connection, &analysis.request, tree, source, &files)
-            .and_then(|()| connection.execute(&sql::view_sql(source, &files), "source schema"))
             .map_err(|error| name_csv_options(error, source))?;
+        // A view opens its files, so the second name of a source has one only
+        // for a statement that reads it.
+        let is_read = |name: &&str| tree.is_some_and(|tree| sql::reads_table(tree, name));
+        let mut names: Vec<_> = source.names().filter(is_read).map(String::from).collect();
+        read.extend(names.clone());
+        if names.is_empty() {
+            names.push(source.name.clone());
+        }
+        for name in names {
+            connection
+                .execute(&sql::view_sql(&name, source, &files), "source schema")
+                .map_err(|error| name_csv_options(error, source))?;
+        }
     }
     if let Some((sql, tree)) = &statement {
-        connection.bind_select(sql, tree)?;
+        connection.bind_select(sql, tree, &read)?;
     }
-    let query = sql::query_sql(&analysis.request);
+    let query = sql::query_sql(&analysis.request, &analysis.sources);
     let (result, export) = if let (Some(file), Some(destination)) = (&temporary, destination) {
         (
             None,
@@ -153,7 +166,18 @@ pub fn execute(
         )
     } else {
         (
-            Some(result::collect(&connection, &query, &analysis.limits)?),
+            Some(
+                result::collect(&connection, &query, &analysis.limits).map_err(|error| {
+                    match &analysis.request {
+                        DataRequest::Preview(args) => {
+                            let table = args.table.as_deref().expect("validated table");
+                            refusal::explain_preview(&connection, table, &args.columns)
+                                .map_or(error, Into::into)
+                        }
+                        _ => error,
+                    }
+                })?,
+            ),
             None,
         )
     };

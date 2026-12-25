@@ -152,9 +152,10 @@ pub(crate) fn schema() -> serde_json::Value {
 const JQ_OPTIONS: [&str; 4] = ["-r", "--raw-output", "-c", "--compact-output"];
 
 pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
-    use clap::error::{ContextKind, ErrorKind};
-    // Context values may contain SQL or a signed URL. Only print option names,
-    // never invalid values, suggestions derived from them, or raw clap text.
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    // Context values may contain SQL or a signed URL. Only print names and
+    // values kurama defines, never the ones it was given, suggestions derived
+    // from them, or raw clap text.
     let argument = |kind| {
         error.get(kind).and_then(|value| {
             let text = value.to_string();
@@ -167,6 +168,10 @@ pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
         })
     };
     let arg = argument(ContextKind::InvalidArg).unwrap_or_else(|| format!("{subcommand} argument"));
+    let defined = |kind| match error.get(kind) {
+        Some(ContextValue::Strings(names)) if !names.is_empty() => Some(names.join(", ")),
+        _ => None,
+    };
     // What is wrong with a filter is all there is to correct it by, and a
     // filter holds no secret.
     if let (Some(reason), "--jq") = (std::error::Error::source(error), arg.as_str()) {
@@ -186,7 +191,10 @@ pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
             format!("{arg} needs a value")
         }
         ErrorKind::InvalidValue | ErrorKind::ValueValidation => {
-            format!("invalid value for {arg}; check its type or range")
+            match defined(ContextKind::ValidValue) {
+                Some(values) => format!("invalid value for {arg}; it is one of {values}"),
+                None => format!("invalid value for {arg}; check its type or range"),
+            }
         }
         ErrorKind::UnknownArgument if JQ_OPTIONS.contains(&arg.as_str()) => {
             format!(
@@ -198,9 +206,10 @@ pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
             format!("invalid or missing value for {arg}")
         }
         ErrorKind::TooManyValues => format!("too many values for {arg}"),
-        ErrorKind::MissingRequiredArgument => {
-            format!("a required {subcommand} argument is missing")
-        }
+        ErrorKind::MissingRequiredArgument => match defined(ContextKind::InvalidArg) {
+            Some(names) => format!("{subcommand} needs {names}"),
+            None => format!("a required {subcommand} argument is missing"),
+        },
         _ => format!("invalid {subcommand} arguments"),
     };
     format!("{detail}; consult kurama {subcommand} --help")
@@ -242,14 +251,22 @@ mod tests {
     }
 
     #[test]
+    fn a_value_out_of_a_list_is_answered_with_the_list() {
+        let error = crate::build_command()
+            .try_get_matches_from(["kurama", "status", "--kind", "SECRET", "--json"])
+            .unwrap_err();
+        assert_eq!(
+            usage_message(&error, "status"),
+            "invalid value for --kind; it is one of data, db, s3; consult kurama status --help"
+        );
+    }
+
+    #[test]
     fn usage_diagnostics_name_the_subcommand_that_failed() {
         let error = crate::build_command()
             .try_get_matches_from(["kurama", "env"])
             .unwrap_err();
         let message = usage_message(&error, "db");
-        assert_eq!(
-            message,
-            "a required db argument is missing; consult kurama db --help"
-        );
+        assert_eq!(message, "db needs <PROFILE>; consult kurama db --help");
     }
 }

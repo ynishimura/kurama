@@ -286,7 +286,7 @@ async fn db_real_reads_every_value_as_the_server_stored_it() {
             .map(|column| column.encoding);
         assert_eq!(
             encoding,
-            Some(kurama::domain::types::database::DbEncoding::Base64),
+            Some(Some(kurama::domain::types::database::DbEncoding::Base64)),
             "{}",
             server.name()
         );
@@ -301,7 +301,10 @@ async fn db_real_reads_every_value_as_the_server_stored_it() {
             .await
             .expect("the all-null row");
         assert!(
-            nulls.rows[0].iter().skip(1).all(serde_json::Value::is_null),
+            nulls.rows[0]
+                .iter()
+                .skip(1)
+                .all(|cell| *cell == kurama::domain::types::CellValue::Null),
             "{}: a null came back as something else",
             server.name()
         );

@@ -1,10 +1,11 @@
 //! Read a result stream up to the bounds the caller asked for, whatever engine
 //! produced it, and build the result envelope from what was read.
+use crate::domain::types::CellValue;
 use crate::domain::types::database::{
     DbColumn, DbEncoding, DbError, DbLimits, DbResult, DbStopReason, DbStorage,
 };
+use base64::Engine as _;
 use futures_util::{Stream, TryStreamExt};
-use serde_json::Value;
 
 /// What a prepared statement says about one of its columns, before any row has
 /// arrived. An empty result still has to name its columns.
@@ -14,20 +15,32 @@ pub struct ColumnInfo {
     pub data_type: Option<String>,
 }
 
+#[derive(Debug, PartialEq)]
 pub struct Cell {
-    pub value: Value,
+    pub value: CellValue,
     /// Whether it had to be base64 to stay intact.
-    pub encoding: DbEncoding,
+    pub encoding: Option<DbEncoding>,
     /// `None` for an engine that types its columns.
     pub storage: Option<DbStorage>,
 }
 
 impl Cell {
-    pub fn new(value: Value, encoding: DbEncoding) -> Self {
+    pub fn new(value: CellValue) -> Self {
         Self {
             value,
-            encoding,
+            encoding: None,
             storage: None,
+        }
+    }
+
+    pub fn bytes(bytes: &[u8]) -> Self {
+        Self {
+            encoding: Some(DbEncoding::Base64),
+            ..Self::new(
+                base64::engine::general_purpose::STANDARD
+                    .encode(bytes)
+                    .into(),
+            )
         }
     }
 }
@@ -77,9 +90,9 @@ async fn read<R, S>(
 where
     S: Stream<Item = Result<R, DbError>>,
 {
-    let mut encodings = vec![DbEncoding::Text; columns.len()];
+    let mut encodings = vec![None; columns.len()];
     let mut storages: Vec<Option<DbStorage>> = vec![None; columns.len()];
-    let mut rows: Vec<Vec<Value>> = vec![];
+    let mut rows: Vec<Vec<CellValue>> = vec![];
     let mut result_bytes = 0;
     let mut stop_reason: Option<DbStopReason> = None;
     let mut seen = 0u64;
@@ -103,9 +116,7 @@ where
         let mut values = Vec::with_capacity(columns.len());
         for (index, column) in columns.iter().enumerate() {
             let cell = decode(&row, index, &column.name)?;
-            if cell.encoding == DbEncoding::Base64 {
-                encodings[index] = DbEncoding::Base64;
-            }
+            encodings[index] = encodings[index].or(cell.encoding);
             if let Some(storage) = cell.storage {
                 let seen = storages[index].get_or_insert(storage);
                 if *seen != storage {
@@ -148,7 +159,7 @@ where
 
 /// A result kurama built itself out of text cells: a catalog listing, or the
 /// columns of a table.
-pub fn text_result(columns: &[&str], rows: Vec<Vec<Value>>) -> DbResult {
+pub fn text_result(columns: &[&str], rows: Vec<Vec<CellValue>>) -> DbResult {
     let result_bytes = rows.iter().map(row_bytes).sum();
     DbResult::new(
         columns
@@ -156,7 +167,7 @@ pub fn text_result(columns: &[&str], rows: Vec<Vec<Value>>) -> DbResult {
             .map(|name| DbColumn {
                 name: (*name).to_owned(),
                 data_type: None,
-                encoding: DbEncoding::Text,
+                encoding: None,
                 storage: None,
             })
             .collect(),
@@ -166,7 +177,7 @@ pub fn text_result(columns: &[&str], rows: Vec<Vec<Value>>) -> DbResult {
     )
 }
 
-fn row_bytes(row: &Vec<Value>) -> usize {
+fn row_bytes(row: &Vec<CellValue>) -> usize {
     serde_json::to_string(row).map_or(0, |text| text.len())
 }
 
@@ -176,14 +187,14 @@ pub fn paged<T>(
     mut rows: Vec<T>,
     limit: usize,
     columns: &[&str],
-    cell: impl Fn(&T) -> Vec<Value>,
+    cell: impl Fn(&T) -> Vec<CellValue>,
     key: impl Fn(&T) -> (String, String),
 ) -> super::Listing {
     let next = (rows.len() > limit).then(|| {
         rows.truncate(limit);
         key(rows.last().expect("a full page has a last row"))
     });
-    let values: Vec<Vec<Value>> = rows.iter().map(&cell).collect();
+    let values: Vec<Vec<CellValue>> = rows.iter().map(&cell).collect();
     super::Listing {
         result: text_result(columns, values),
         next,
@@ -193,7 +204,6 @@ pub fn paged<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn rows(count: usize) -> impl Stream<Item = Result<usize, DbError>> {
         futures_util::stream::iter((0..count).map(Ok))
@@ -207,7 +217,7 @@ mod tests {
     }
 
     fn decode(row: &usize, _index: usize, _name: &str) -> Result<Cell, DbError> {
-        Ok(Cell::new(Value::String(row.to_string()), DbEncoding::Text))
+        Ok(Cell::new(row.to_string().into()))
     }
 
     #[tokio::test]
@@ -225,7 +235,7 @@ mod tests {
             !full.truncated(),
             "as many rows as the bound allows is not a cut"
         );
-        assert_eq!(full.rows[0], vec![json!("0")]);
+        assert_eq!(full.rows[0], vec!["0".into()]);
 
         let cut = collect(rows(4), one_column(), &limits(2, 1000), decode)
             .await
@@ -248,22 +258,23 @@ mod tests {
         assert_eq!(empty.row_count, 0);
         assert_eq!(empty.columns[0].name, "n");
         assert_eq!(empty.columns[0].data_type.as_deref(), Some("INT"));
-        assert_eq!(empty.columns[0].encoding, DbEncoding::Text);
+        assert_eq!(empty.columns[0].encoding, None);
     }
 
     #[tokio::test]
     async fn db_rows_mark_a_column_base64_when_one_of_its_cells_is_binary() {
         let binary = |row: &usize, _: usize, _: &str| -> Result<Cell, DbError> {
             Ok(if *row == 1 {
-                Cell::new(json!("AAEC"), DbEncoding::Base64)
+                Cell::bytes(&[0, 1, 2])
             } else {
-                Cell::new(json!("plain"), DbEncoding::Text)
+                Cell::new("plain".into())
             })
         };
         let result = collect(rows(3), one_column(), &DbLimits::default(), binary)
             .await
             .unwrap();
-        assert_eq!(result.columns[0].encoding, DbEncoding::Base64);
+        assert_eq!(result.columns[0].encoding, Some(DbEncoding::Base64));
+        assert_eq!(result.rows[1], vec!["AAEC".into()]);
     }
 
     #[tokio::test]
@@ -286,7 +297,7 @@ mod tests {
     #[test]
     fn db_rows_page_on_the_row_past_the_bound() {
         let items = vec![("main", "a"), ("main", "b"), ("main", "c")];
-        let cell = |row: &(&str, &str)| vec![json!(row.0), json!(row.1)];
+        let cell = |row: &(&str, &str)| vec![row.0.into(), row.1.into()];
         let key = |row: &(&str, &str)| (row.0.to_owned(), row.1.to_owned());
         let page = paged(items.clone(), 2, &["schema", "name"], cell, key);
         assert_eq!(page.result.row_count, 2);

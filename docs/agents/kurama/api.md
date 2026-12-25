@@ -255,12 +255,12 @@ and again after the description changes.
   an API that keeps the cursor on its last page, such as OpenAI's
   `last_id` beside `has_more: false`, costs one more GET whose empty page
   ends it, and `limit` can name a page that turns out empty),
-  `unsupported` (exit 0: the first page carried no `Link` header or nothing
-  at PATH, any page's body is not JSON under `--cursor`, or the next page is
-  one already requested -- a server that ignores PARAM or echoes the cursor
-  would otherwise answer the same page up to the limit; `detail` says which
-  -- such a listing may be one page long or page another way, and
-  `--cursor` names the other way), or `refused` (exit 0: a next page was
+  `no_next` (exit 0: the first page carried no `Link` header or nothing at
+  PATH: it is the whole listing, or the API pages in another way, which
+  `--cursor` names), `unsupported` (exit 0: a page's body is not JSON under
+  `--cursor`, or the next page is one already requested -- a server that
+  ignores PARAM or echoes the cursor would otherwise answer the same page up
+  to the limit; `detail` says which), or `refused` (exit 0: a next page was
   named and is not requested -- it is off the origin of `base_url`, not a
   URL, or the value at PATH is not a string or a number; `next` is null and
   `detail` says why). A page that fails ends the run as a single request
@@ -321,7 +321,7 @@ and again after the description changes.
   "validated" | "stale" | "unchecked", ...}, "cache_hit", "network"}`,
   where `network` says whether this dry run reached the server for it.
   `agent` is what an agent's run of the same call is told, by the rules it
-  is held to (rules.md): `{"decision": "allowed" | "needs_confirm" | "refused",
+  is held to (`kurama agent rules`): `{"decision": "allowed" | "needs_confirm" | "refused",
   "reason"}`, `reason` where it is not allowed. It is a preview and lets nothing
   through, whether or not `--confirm` is given: on `needs_confirm` ask the person
   before you call. With `--pages` it is about the first page. With
@@ -357,7 +357,7 @@ and again after the description changes.
   `--skill`, `--refresh-spec` and the explorer are `error[API_SPEC_REQUIRED]` (exit 2). A description
   that cannot be read or fetched (and is not cached) is
   `error[API_SPEC_UNAVAILABLE]` (exit 1), and so is, in an agent's run, an
-  `operationId` in no cached copy where the fetch takes the credential (rules.md); one that is not OpenAPI 3.x /
+  `operationId` in no cached copy where the fetch takes the credential (`kurama agent rules`); one that is not OpenAPI 3.x /
   Swagger 2.0 (or, under `discovery`, not a Google Discovery Document) is
   `error[API_SPEC_INVALID]` (exit 2).
 - A `METHOD /path` that the description does not know is sent as a plain

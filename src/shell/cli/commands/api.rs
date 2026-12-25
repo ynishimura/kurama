@@ -28,7 +28,7 @@ use super::api_spec::{
     describe_operation, list_operations, print_schema, print_skill, refresh_spec,
 };
 use super::api_target::{
-    SpecLoad, TargetInput, build_target_request, check_before_fetch, check_request,
+    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
     load_target_description, parse_params,
 };
 use super::connect_first::connect_first;
@@ -282,8 +282,8 @@ async fn execute_target(
     // Before the request's credential is read: a refused call reaches nothing.
     check_request(&call.request, call.route.as_deref(), policy)?;
     match pages {
-        Some(pages) => fetch_pages(runtime, api, output_options, pages, policy, call.request).await,
-        None => execute_request(runtime, api, output_options, call.request, call.graphql).await,
+        Some(pages) => fetch_pages(runtime, api, output_options, pages, policy, call).await,
+        None => execute_request(runtime, api, output_options, call).await,
     }
 }
 
@@ -407,16 +407,20 @@ async fn execute_request(
     runtime: &ApiRuntime,
     api: &ApiProfile,
     options: &ApiOutputOptions,
-    mut request: HttpRequest,
-    graphql: bool,
+    call: TargetRequest,
 ) -> Result<()> {
+    let (mut request, graphql) = (call.request, call.graphql);
     // Whether a GraphQL operation failed is in the body, so that one is read
     // before it is saved.
     request.save_to = options.output.clone().filter(|_| !graphql);
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
     let failure = if !response.is_success() {
-        Some(runtime.http_error(api, &response))
+        let failure = runtime.http_error(api, &response);
+        Some(match call.route {
+            Some(_) => failure,
+            None => failure.of_typed_path(api),
+        })
     } else if graphql {
         graphql_error_line(&response.body).map(|_| ApiError::GraphQl)
     } else {

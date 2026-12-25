@@ -1,0 +1,54 @@
+# One chapter by its name or by the name of a command it is about. A name that
+# is none is answered with the ones there are, also under `--json`. No topic
+# reads the configuration, which is invalid here.
+id = "agent_guide_prints_one_topic"
+feature = "agent-guide"
+
+[combination]
+command = "agent"
+config = "unread"
+
+[input]
+args = ["agent", "setup"]
+then_run = [
+  ["agent", "config", "--jq", ".topic"],
+  ["agent", "all"],
+  ["agent", "db", "--jq", ".kind"],
+  ["agent", "nope", "--json"],
+]
+replace_config = """
+[mfa.onepassword]
+enabled = false
+"""
+
+[expect]
+exit_code = 2
+stdout = "empty"
+json_error = { code = "ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["it is one of commands, ", "setup, ", ", all;"]
+stderr_excludes = ["nope"]
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { kind = "plain-text", contains = ["## Setup: add"] }
+stdout_excludes = ["# kurama for agents and scripts"]
+stderr_empty = true
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "setup\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { kind = "plain-text", contains = ["# kurama for agents and scripts", "## Setup: add", "## Exit codes"] }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "db\n" }

@@ -57,7 +57,7 @@ below).
    kind = "token"                       # an API key issued elsewhere: no grant, nothing cached
    token = "aws-secrets://<aws-profile>/<secret-id>"   # or op:// / aws-ssm:// / keychain://example; a literal is CONFIG_INVALID
    header = "X-API-Key"                 # default Authorization
-   format = "{token}"                   # default "Bearer {token}"; {token} is the only placeholder
+   # format = "Token {token}"           # what the header holds; default the credential alone, in Authorization "Bearer {token}"
    # username = "me@example.com"        # instead of header/format: HTTP Basic, the credential as the password
    # query = "apiKey"                   # instead of header/format/username: the credential in this query parameter
    env_var = "EXAMPLE_TOKEN"            # kurama env / exec put the credential here; default KURAMA_TOKEN
@@ -172,7 +172,6 @@ paths:
     get:
       operationId: issues/get
 ```
-
 
 ## Secret references
 
@@ -336,7 +335,6 @@ several sections that name each other in one run. With `new.toml` holding
 kind = "token"
 token = "op://Agent/example/credential"
 header = "X-API-Key"
-format = "{token}"
 
 [api.example]
 base_url = "https://api.example.com"
@@ -387,7 +385,8 @@ named entry (`auth.<name>`, `api.<name>`, `data.<name>`, `db.<name>`,
 `s3.<name>`). For example:
 
 ```sh
-kurama config set core.log_level '"debug"'
+kurama config set core.log_level debug
+kurama config set api.example.base_url https://api.example.com
 kurama config set aws.session_cache.duration 3600
 kurama config set auth.google.scopes '["openid", "email"]'
 kurama config unset api.example.description
@@ -395,8 +394,11 @@ kurama config remove api.example auth.example --dry-run
 ```
 
 - `set PATH VALUE` writes one dotted key inside a section the file has;
-  `VALUE` is TOML (quote a string, `'"debug"'`), and an array is replaced
-  whole. A fixed table the file omits is created; a new named entry is
+  `VALUE` is TOML, and an array is replaced whole. What is no TOML is a
+  string, so a word, a URL or a reference needs no quotes; a string that is a
+  number, a boolean or a date in TOML does (`'"1.10"'`), and so does one
+  inside an array.
+  A fixed table the file omits is created; a new named entry is
   `kurama config add`'s, and `set` refuses it (`CONFIG_INVALID`).
 - `set --file FILE` (`-` reads stdin) takes TOML with its own section
   headers and replaces each of those sections whole: a key it leaves out is

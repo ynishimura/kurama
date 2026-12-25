@@ -1,10 +1,10 @@
 //! Physical Parquet facts behind `--describe`: row groups, per-column compressed size and whether min/max statistics exist.
 use super::{connection::Connection, result};
 use crate::domain::types::{
+    CellValue,
     dataset::{DataError, DataLimits, InputFile, ParquetColumn, ParquetSummary, sql_string},
     limits::INPUT_LIST,
 };
-use serde_json::Value;
 
 /// Read the footers of at most `INPUT_LIST.listed` objects and aggregate them.
 ///
@@ -68,7 +68,7 @@ pub(super) fn read(
                 physical_type: text(row.get(1)),
                 compressed_bytes: number(row.get(2))?,
                 uncompressed_bytes: number(row.get(3))?,
-                has_statistics: row.get(4).and_then(Value::as_bool).unwrap_or(false),
+                has_statistics: row.get(4) == Some(&CellValue::Bool(true)),
             })
         })
         .collect::<Result<Vec<_>, DataError>>()?;
@@ -97,10 +97,13 @@ fn footer_limits(limits: &DataLimits) -> DataLimits {
 /// A number the footer must carry. Refusing is the honest answer when the
 /// engine stops printing one the way this module reads it: a published zero
 /// would be indistinguishable from a measured zero.
-fn number(value: Option<&Value>) -> Result<u64, DataError> {
+fn number(value: Option<&CellValue>) -> Result<u64, DataError> {
     result::number(value).ok_or(DataError::Engine("parquet file metadata"))
 }
 
-fn text(value: Option<&Value>) -> String {
-    value.and_then(Value::as_str).unwrap_or_default().to_owned()
+fn text(value: Option<&CellValue>) -> String {
+    value
+        .and_then(CellValue::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }

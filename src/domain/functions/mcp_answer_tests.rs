@@ -27,6 +27,11 @@ fn text(answer: &Value) -> &str {
     answer["content"][0]["text"].as_str().unwrap()
 }
 
+fn tool_answer(tool: &str, access: &Access, success: bool, stdout: &str, stderr: &str) -> Value {
+    let answer = super::tool_answer(tool, access, success, stdout, stderr);
+    serde_json::from_str(&answer).expect("the answer is JSON")
+}
+
 fn ok(tool: &str, access: &Access, stdout: &Value) -> Value {
     tool_answer(tool, access, true, &format!("{stdout}\n"), "")
 }
@@ -561,4 +566,27 @@ fn every_tool_has_a_rule_or_is_named_as_answered_whole() {
             "obsidian_files"
         ]
     );
+}
+
+/// A `Value` between the command and the client would round these.
+#[test]
+fn a_number_of_a_row_reaches_the_client_with_every_digit() {
+    let rows = r#"[[12345678901234567890123456789012345678,42.00,1e16,"NaN"],[1,2,3,"4"]]"#;
+    let printed = format!(r#"{{"operation":"query","rows":{rows},"row_count":2}}"#);
+    let answer = |access| super::tool_answer("query_db", &access, true, &printed, "");
+    let whole = answer(Access::open());
+    let text: Value = serde_json::from_str(&whole).unwrap();
+    assert_eq!(text["content"][0]["text"], printed);
+    let structured = format!(r#""structuredContent":{printed},"isError":false"#);
+    assert!(whole.contains(&structured), "{whole}");
+
+    // 57 bytes are what the first row has, not what a rounded one would.
+    for (limit, kept) in [(57, 1), (56, 0)] {
+        let cut = answer(Access {
+            max_result_bytes: Some(limit),
+            ..Access::open()
+        });
+        let cut: Value = serde_json::from_str(&cut).unwrap();
+        assert_eq!(cut["structuredContent"]["row_count"], kept, "{limit}");
+    }
 }

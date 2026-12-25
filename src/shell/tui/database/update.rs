@@ -7,7 +7,6 @@
 //! runs the effects and tells the update how long a request has taken.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use serde_json::Value;
 use strum::VariantArray;
 
 use super::effects::{DbAsk, DbEffect};
@@ -17,7 +16,8 @@ use super::model::{
     CellDetail, DbModal, DbModel, Focus, Grid, KeyReader, Reads, Running, Tab, TableEntry,
 };
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::types::database::DbEncoding;
+use crate::domain::functions::terminal_text::safe_text;
+use crate::domain::types::CellValue;
 use crate::shell::tui::clicks::{ClickTarget, Pane};
 use crate::shell::tui::components::list_navigation::moved_selection;
 use crate::shell::tui::components::{LineInput, closes_box, opens_help};
@@ -122,7 +122,7 @@ fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             model.tables.extend(result.rows.iter().map(|row| {
                 let text = |index: usize| {
                     row.get(index)
-                        .and_then(Value::as_str)
+                        .and_then(CellValue::as_str)
                         .unwrap_or_default()
                         .to_owned()
                 };
@@ -570,24 +570,16 @@ fn cell_detail(grid: &Grid) -> Option<CellDetail> {
     Some(CellDetail {
         column: column.name.clone(),
         data_type: column.data_type.clone(),
-        base64: column.encoding == DbEncoding::Base64,
-        value: match value {
-            Value::Null => None,
-            Value::String(text) => Some(text.clone()),
-            other => Some(other.to_string()),
-        },
+        base64: column.encoding.is_some(),
+        value: value.as_str().map(str::to_owned),
     })
 }
 
 /// One row as tab-separated text, each cell terminal-safe the way the CLI
 /// writes it, so a tab or a newline inside a cell cannot add a column.
-fn row_as_tsv(row: &[Value]) -> String {
+fn row_as_tsv(row: &[CellValue]) -> String {
     row.iter()
-        .map(|value| match value {
-            Value::Null => String::new(),
-            Value::String(text) => crate::domain::functions::terminal_text::safe_text(text),
-            other => other.to_string(),
-        })
+        .map(|value| safe_text(value.as_str().unwrap_or_default()))
         .collect::<Vec<_>>()
         .join("\t")
 }

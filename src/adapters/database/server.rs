@@ -7,12 +7,12 @@ use super::decode::DecodeError;
 use super::rows::{self, Cell, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
 use crate::adapters::config::DbEngine;
+use crate::domain::types::CellValue;
 use crate::domain::types::database::{
-    DbEncoding, DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
+    DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
     DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
 };
 use futures_util::TryStreamExt;
-use serde_json::Value;
 use sqlx::mysql::{MySqlConnection, MySqlRow};
 use sqlx::postgres::{PgConnection, PgRow};
 use sqlx::{
@@ -590,15 +590,13 @@ fn postgres_cell(row: &PgRow, index: usize, name: &str) -> Result<Cell, DbError>
         .try_get_raw(index)
         .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
     if raw.is_null() {
-        return Ok(Cell::new(Value::Null, DbEncoding::Text));
+        return Ok(Cell::new(CellValue::Null));
     }
     let type_name = raw.type_info().name().to_owned();
     let bytes = raw
         .as_bytes()
         .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    super::postgres_decode::decode(&type_name, bytes)
-        .map(|(text, encoding)| Cell::new(Value::String(text), encoding))
-        .map_err(|error| error.named(name, &type_name))
+    super::postgres_decode::decode(&type_name, bytes).map_err(|error| error.named(name, &type_name))
 }
 
 fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError> {
@@ -606,7 +604,7 @@ fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError>
         .try_get_raw(index)
         .map_err(|error| driver_error(DbEngine::Mysql, error))?;
     if raw.is_null() {
-        return Ok(Cell::new(Value::Null, DbEncoding::Text));
+        return Ok(Cell::new(CellValue::Null));
     }
     let type_name = raw.type_info().name().to_owned();
     // The raw bytes are not a public API on MySQL, but an unchecked decode to
@@ -614,9 +612,7 @@ fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError>
     let bytes: Vec<u8> = row
         .try_get_unchecked(index)
         .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    super::mysql_decode::decode(&type_name, &bytes)
-        .map(|(text, encoding)| Cell::new(Value::String(text), encoding))
-        .map_err(|error| error.named(name, &type_name))
+    super::mysql_decode::decode(&type_name, &bytes).map_err(|error| error.named(name, &type_name))
 }
 
 /// A failure while the connection was open.
