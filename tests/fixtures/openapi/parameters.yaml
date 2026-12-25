@@ -62,3 +62,11 @@ paths:
                 code: {type: string, pattern: "^[A-Z]{3}$", maxLength: 3}
                 amount: {type: integer, minimum: 1}
                 labels: {type: object, additionalProperties: {type: string}}
+  /files:
+    post:
+      operationId: files/upload
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {type: object, properties: {file: {type: string, format: binary}}}

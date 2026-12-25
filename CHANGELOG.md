@@ -262,6 +262,10 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** `kurama api` refuses a `multipart/...` body whose `Content-Type` has no
+  `boundary`, with exit 2. It was sent, and no API can read it. The hint, the example of
+  `--describe` and the command the explorer copies have the `-H` that names one; the
+  explorer itself sends no such body.
 - **Breaking:** `kurama api` sends an object for a query parameter in the `style` of the
   API description: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject` and
   `gte=1` for `form`. It was JSON text whatever the style, with exit 0, and an API that

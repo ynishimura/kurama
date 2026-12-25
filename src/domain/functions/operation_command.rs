@@ -1,5 +1,6 @@
 //! Pure presentation helpers for repeating an OpenAPI operation from the CLI.
 
+use crate::domain::functions::api_request::is_multipart;
 use crate::domain::types::api_spec::Operation;
 
 /// How a command line names the API: an `[api.*]` section, or a description
@@ -20,7 +21,8 @@ impl<'a> From<&'a str> for ApiArgument<'a> {
 }
 
 /// `kurama api <API> <OP> -P k=v ... -d '<body>' [--jq '<filter>']`: the
-/// command line that repeats a call.
+/// command line that repeats a call. A `multipart/*` body has a boundary that
+/// only its writer knows, so there it is a place to fill.
 pub fn cli_command<'a>(
     api: impl Into<ApiArgument<'a>>,
     operation: &Operation,
@@ -44,8 +46,19 @@ pub fn cli_command<'a>(
         words.push(shell_quote(&format!("{name}={value}")));
     }
     if let Some(body) = body {
-        words.push("-d".to_string());
-        words.push(shell_quote(body));
+        if let Some(content_type) = operation
+            .request_body
+            .as_ref()
+            .map(|body| &body.content_type)
+            .filter(|content_type| is_multipart(content_type))
+        {
+            words.push("-H".to_string());
+            words.push(shell_quote(&format!(
+                "Content-Type: {content_type}; boundary=<boundary>"
+            )));
+        }
+        let body = option_words("-d", body.to_string());
+        words.extend(body.iter().map(|word| shell_quote(word)));
     }
     if let Some(filter) = jq {
         words.push("--jq".to_string());
@@ -212,6 +225,17 @@ mod tests {
             example_command("github", &markdown),
             "kurama api github issues/create -P 'owner=<owner>' -P 'repo=<repo>' -d '@<file>'",
             "no JSON skeleton for a text body"
+        );
+        let mut upload = create_issue();
+        upload.request_body.as_mut().unwrap().content_type = "multipart/form-data".into();
+        assert_eq!(
+            example_command("github", &upload),
+            "kurama api github issues/create -P 'owner=<owner>' -P 'repo=<repo>' \
+             -H 'Content-Type: multipart/form-data; boundary=<boundary>' -d '@<file>'"
+        );
+        assert!(
+            cli_command("gh", &upload, &[], Some("--b\n"), None).ends_with("' '-d=--b\n'"),
+            "the first boundary is no option"
         );
         assert!(is_json("application/vnd.github+json"));
         assert!(!is_json("application/octet-stream"));

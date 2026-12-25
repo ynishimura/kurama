@@ -118,6 +118,10 @@ pub enum ApiError {
         api: String,
         error: OperationRequestError,
     },
+    /// A `multipart/*` body whose `Content-Type` does not say what separates
+    /// its parts, which no API can read.
+    #[error("a {media_type} body needs the boundary of its parts in Content-Type")]
+    BoundaryRequired { media_type: String },
     /// A GraphQL endpoint answered the introspection query with errors only.
     #[error("the GraphQL endpoint {location} refuses introspection: {message}")]
     IntrospectionRefused {
@@ -189,6 +193,7 @@ impl ApiError {
             | Self::SpecInvalid { .. }
             | Self::OperationNotFound { .. }
             | Self::OperationInput { .. }
+            | Self::BoundaryRequired { .. }
             | Self::IntrospectionRefused { .. }
             | Self::GraphQl { .. } => None,
         }
@@ -212,6 +217,7 @@ impl ApiError {
             Self::NotFound(_)
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
+            | Self::BoundaryRequired { .. }
             | Self::BaseUrlRequired
             | Self::SectionRequired
             | Self::RequestFailed(_)
@@ -269,16 +275,22 @@ impl ApiError {
 
     /// What to do about an argument kurama refused, when the message does not
     /// say it.
-    pub fn argument_hint(&self) -> Option<&'static str> {
-        match self {
+    pub fn argument_hint(&self) -> Option<String> {
+        let hint = match self {
             Self::BaseUrlRequired => {
-                Some("pass --base-url URL, the address the paths of the description are under")
+                "pass --base-url URL, the address the paths of the description are under"
             }
-            Self::SectionRequired => Some(
-                "`kurama status --only api --json` lists the sections; a person adds one, with base_url and openapi, to config.toml",
-            ),
-            _ => None,
-        }
+            Self::SectionRequired => {
+                "`kurama status --only api --json` lists the sections; a person adds one, with base_url and openapi, to config.toml"
+            }
+            Self::BoundaryRequired { media_type } => {
+                return Some(format!(
+                    "name the one that the body is written with: -H 'Content-Type: {media_type}; boundary=<boundary>'"
+                ));
+            }
+            _ => return None,
+        };
+        Some(hint.to_owned())
     }
 }
 

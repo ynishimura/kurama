@@ -1064,3 +1064,31 @@ fn a_form_of_a_description_without_a_server_sends_nothing() {
     assert_eq!(form.error.as_deref(), Some(NO_SERVER_URL));
     assert!(model.modal.is_none() && model.history.is_empty());
 }
+
+#[test]
+fn a_form_of_a_multipart_operation_sends_nothing_and_copies_its_header() {
+    let mut spec = (*spec()).clone();
+    let body = spec.operations[1].request_body.as_mut().unwrap();
+    body.content_type = "multipart/form-data".into();
+    let loaded = ExplorerMessage::SpecLoaded(Ok(Arc::new(spec)));
+    let (model, _) = update(ExplorerModel::new(api()), loaded);
+    let (model, _) = press(model, KeyCode::Down);
+    let (model, _) = press(model, KeyCode::Enter);
+    let (model, _) = update(model, ExplorerMessage::BodyEdited(Ok("--zz".into())));
+    let (model, effects) = press(model, KeyCode::Enter);
+    assert!(effects.is_empty(), "{effects:?}");
+    let Screen::Form(form) = &model.screen else {
+        panic!()
+    };
+    assert_eq!(
+        form.error.as_deref(),
+        Some("multipart/form-data needs a boundary: Ctrl-Y copies the command, whose -H names it")
+    );
+    let (_, effects) = update(model, key_with(KeyCode::Char('y'), KeyModifiers::CONTROL));
+    assert_eq!(
+        effects,
+        [ExplorerEffect::CopyToClipboard {
+            text: "kurama api pets pets/create -H 'Content-Type: multipart/form-data; boundary=<boundary>' -d=--zz".into()
+        }]
+    );
+}

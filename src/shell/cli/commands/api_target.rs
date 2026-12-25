@@ -10,8 +10,8 @@ use super::api_spec::{not_found, refresh_spec};
 use crate::adapters::config::{ApiDescription, ApiProfile};
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_request::{
-    ApiTarget, TargetLocation, join_base_path, parse_target, resolve_url, with_default_headers,
-    with_headers,
+    ApiTarget, TargetLocation, join_base_path, missing_boundary, parse_target, resolve_url,
+    with_default_headers, with_headers,
 };
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_lookup::{
@@ -308,7 +308,7 @@ fn method_or_default(method: Option<String>, has_body: bool) -> String {
 /// `-X`, `-H`, the API's `headers` and the defaults on a request: the
 /// method option wins, `headers` replace the ones of the same name, `-H`
 /// replaces both, `Accept` defaults to JSON and so does `Content-Type` when
-/// there is a body.
+/// there is a body. A `multipart/*` one has to name its boundary.
 fn apply_options(
     mut request: HttpRequest,
     api: &ApiProfile,
@@ -330,7 +330,10 @@ fn apply_options(
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
     let request = with_headers(with_headers(request, api.headers.iter()), headers);
-    Ok(with_default_headers(request))
+    match missing_boundary(&request) {
+        Some(media_type) => Err(ApiError::BoundaryRequired { media_type }),
+        None => Ok(with_default_headers(request)),
+    }
 }
 
 /// `--select` on a target that is not a GraphQL operation.

@@ -814,14 +814,11 @@ impl ErrorCode {
                 }
             },
             Self::ApiArgumentInvalid => {
-                return Hint::Derived(error.chain().find_map(|cause| {
-                    Some(
-                        cause
-                            .downcast_ref::<ApiError>()?
-                            .argument_hint()?
-                            .to_owned(),
-                    )
-                }));
+                return Hint::Derived(
+                    error
+                        .chain()
+                        .find_map(|cause| cause.downcast_ref::<ApiError>()?.argument_hint()),
+                );
             }
             Self::StsAccessDenied => {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
@@ -972,6 +969,7 @@ impl ErrorCode {
                     ApiError::NotFound(_) => Self::ApiNotFound,
                     ApiError::TargetRequired => Self::ApiTargetRequired,
                     ApiError::ArgumentInvalid(_)
+                    | ApiError::BoundaryRequired { .. }
                     | ApiError::BaseUrlRequired
                     | ApiError::SectionRequired => Self::ApiArgumentInvalid,
                     ApiError::HttpStatus { .. } => Self::ApiHttpError,
@@ -1651,6 +1649,14 @@ mod tests {
                         name: "x".into(),
                         known: vec![],
                     },
+                }
+                .into(),
+                ErrorCode::ApiArgumentInvalid,
+                2,
+            ),
+            (
+                ApiError::BoundaryRequired {
+                    media_type: "multipart/form-data".into(),
                 }
                 .into(),
                 ErrorCode::ApiArgumentInvalid,

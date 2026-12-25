@@ -20,7 +20,7 @@ use super::model::{
     result_command, result_lines,
 };
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, with_default_headers, with_headers,
+    body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
 };
 use crate::domain::functions::operation_command::{cli_command, example_command, is_json};
 use crate::domain::functions::operation_request::build_operation_request;
@@ -434,6 +434,12 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                 Ok(request) => {
                     let request =
                         with_default_headers(with_headers(request, model.api.headers.iter()));
+                    if let Some(media_type) = missing_boundary(&request) {
+                        form.error = Some(format!(
+                            "{media_type} needs a boundary: Ctrl-Y copies the command, whose -H names it"
+                        ));
+                        return Vec::new();
+                    }
                     form.error = None;
                     model.modal = Some(ExplorerModal::Sending {
                         request: format!("{} {}", request.method, request.url),

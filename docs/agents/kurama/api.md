@@ -123,6 +123,10 @@ a string, a number or a boolean; anything else is `API_ARGUMENT_INVALID`. A list
 written the same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b` or, without `explode`,
 `tags=a,b`, and any other value of such a parameter is one item. A parameter
 whose `content` is JSON is sent as it is typed.
+A `multipart/...` body is sent as `-d` gives it, its parts and their boundary lines
+included, so name the boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`,
+as the `example_command` does. Without one it is `API_ARGUMENT_INVALID` and nothing is
+sent.
 A path with a query of its own (`/search?kind=a`) keeps it before the parameters, and
 what a path has after `#` (`/#Action=ListUsers`) is not sent.
 A header parameter named `Authorization`, `Accept` or `Content-Type` is not one, as
