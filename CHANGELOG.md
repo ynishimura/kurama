@@ -14,6 +14,29 @@ skips it.
 
 ## Unreleased
 
+In short:
+
+- **Upgrade if you use `kurama db --execute --rollback`**: it could keep the change
+  (see Security).
+- `kurama` alone is enough to begin. The home screen lists what this directory and
+  this machine have, and Enter connects AWS (IAM Identity Center included) or a
+  provider. A pasted API key is kept in the login keychain.
+- What an agent types first works more often, or is answered with the right form.
+  Numbers are numbers, and `kurama agent` prints one short page.
+
+Before you upgrade:
+
+- A command that Claude Code or Codex runs follows the `[agent]` rules now, without
+  `KURAMA_AGENT`.
+- A script that reads `kurama api --json` for the status or the headers needs
+  `--include`, and one that filters `--pages` gets one list.
+- `rows` of `db` and `data` have numbers and booleans where they had strings.
+- A `kind = "token"` source with a `header` of its own sends the key alone. Where the
+  service wants `Bearer`, say so with `format`.
+- A `client_secret` written out in `config.toml` is refused.
+- `kurama agent --kind NAME --json` is `kurama agent NAME --json`.
+- The proxy in front of `kurama mcp --listen` has to send the upstream Host.
+
 ### Added
 
 - `kurama exec <SOURCE> --env-var NAME -- <command>` gives the token of an `[auth.*]`
