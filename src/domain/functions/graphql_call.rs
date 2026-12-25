@@ -454,7 +454,7 @@ mod tests {
         let error = call("query.issues", &[], None, None).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "operation query.issues returns no scalar field that can be selected without an argument; name what to select with --select, such as 'nodes { ... }' (its fields: nodes { ... })"
+            "operation query.issues returns no scalar field that can be selected without an argument; name what to select with --select, such as 'nodes { __typename }' (its fields: nodes { __typename })"
         );
         let scalar = json!({"__schema": {"queryType": {"name": "Q"}, "types": [
             {"kind": "OBJECT", "name": "Q", "fields": [{"name": "count", "args": [],

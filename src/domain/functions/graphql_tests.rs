@@ -101,23 +101,26 @@ fn a_type_without_a_default_selection_names_its_fields_as_a_selection_has_them()
             "query.product",
             r#"price(currency: "...")"#,
             &[
-                "parts { ... }",
+                "parts { __typename }",
                 "price(currency: String!)",
                 "title(languages: [String!]!, form: Form!)",
-                "supplier(id: ID!) { ... }",
+                "supplier(id: ID!) { __typename }",
             ][..],
         ),
         (
             &shop,
             "query.found",
-            "... on Part { ... }",
-            &["... on Part { ... }", "... on Supplier { ... }"],
+            "... on Part { __typename }",
+            &[
+                "... on Part { __typename }",
+                "... on Supplier { __typename }",
+            ],
         ),
         (
             &linear(),
             "query.issues",
-            "nodes { ... }",
-            &["nodes { ... }"],
+            "nodes { __typename }",
+            &["nodes { __typename }"],
         ),
     ] {
         assert_eq!(

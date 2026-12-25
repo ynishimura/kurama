@@ -33,11 +33,11 @@ api_calls = { count = 1 }
 [[expect.runs]]
 run = 0
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["operation query.product returns no scalar field that can be selected without an argument; name what to select with --select, such as 'price(currency: \"...\")' (its fields: parts { ... }, price(currency: String!), title(languages: [String!]!, form: Form!), supplier(id: ID!) { ... })"]
+stderr_contains = ["operation query.product returns no scalar field that can be selected without an argument; name what to select with --select, such as 'price(currency: \"...\")' (its fields: parts { __typename }, price(currency: String!), title(languages: [String!]!, form: Form!), supplier(id: ID!) { __typename })"]
 api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 1
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["name what to select with --select, such as '... on Part { ... }'"]
+stderr_contains = ["name what to select with --select, such as '... on Part { __typename }'"]
 api_calls = { count = 0 }

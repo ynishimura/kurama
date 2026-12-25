@@ -250,7 +250,7 @@ impl Types<'_> {
         let members = || {
             fields(kind, "possibleTypes")
                 .filter_map(|member| text(member, "name"))
-                .map(|name| format!("... on {name} {{ ... }}"))
+                .map(|name| format!("... on {name} {{ __typename }}"))
         };
         let example = leaves.iter().chain(&others).next();
         DefaultSelection::Missing {
@@ -272,8 +272,9 @@ impl Types<'_> {
             .is_some_and(is_leaf)
     }
 
-    /// `price(currency: String!)`, `nodes { ... }`: a field as a selection has
-    /// it, with what `value` makes of the type of each argument it needs.
+    /// `price(currency: String!)`, `nodes { __typename }`: a field as a
+    /// selection has it, with what `value` makes of the type of each argument
+    /// it needs. Every type has the field `__typename`.
     fn selected_field(&self, field: &Map<String, Value>, value: fn(&str) -> String) -> String {
         let mut written = text(field, "name").unwrap_or_default();
         let arguments: Vec<String> = required_arguments(field)
@@ -287,7 +288,7 @@ impl Types<'_> {
             written.push_str(&format!("({})", arguments.join(", ")));
         }
         if !self.has_leaf_type(field) {
-            written.push_str(" { ... }");
+            written.push_str(" { __typename }");
         }
         written
     }
