@@ -143,6 +143,15 @@ real = "db_real_catalog_lists_what_the_database_has"
 mock = ["db_listing_pages_continue_only_their_own_listing"]
 
 [[database.real.contracts]]
+real = "db_real_describe_names_every_key_to_a_user_who_may_only_read"
+mock = ["db_sqlite_structure_preview_and_query_use_the_cli_contract"]
+
+[[database.real.contracts]]
+real = "db_real_postgres_describes_what_a_preview_reads"
+mock = []
+note = "a materialized view and the names PostgreSQL gives its types"
+
+[[database.real.contracts]]
 real = "db_real_stops_at_the_bounds_and_says_which_one"
 mock = ["db_query_limits_return_one_partial_result_and_one_error"]
 

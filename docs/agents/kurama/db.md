@@ -143,7 +143,11 @@ not read.
 message about a table that a SQLite file does not have lists the ones it has, at
 most ten, and so does the one about a column of `--preview`.
 `--describe` reports each column's own type as `declared_type`, which is not
-the `data_type` of the envelope's own columns. A SQLite path that does not
+the `data_type` of the envelope's own columns, and as `references` the
+`table.column` of each foreign key the column is part of, with a comma between
+two. A table without a schema is the one `--preview` and a statement read, on
+the search path of PostgreSQL or in the database of the MySQL section; name
+another as `schema.table`. A SQLite path that does not
 exist is `DB_INVALID`, not `DB_UNREACHABLE`: no retry makes a file appear,
 while `DB_UNREACHABLE` is a server that could not be reached and retrying can
 work.

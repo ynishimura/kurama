@@ -59,6 +59,27 @@ INSERT INTO types (id) VALUES (2);
 -- The values no decimal type holds.
 INSERT INTO types (id, a_numeric, a_float8) VALUES (3, 'NaN', 'NaN');
 
+-- A key of two columns, and two constraints of one name, which PostgreSQL
+-- allows on two tables.
+CREATE TABLE pairs (a integer, b integer, PRIMARY KEY (a, b));
+CREATE TABLE pair_users (
+  x integer,
+  y integer,
+  CONSTRAINT same_name FOREIGN KEY (x, y) REFERENCES pairs(a, b)
+);
+CREATE TABLE pair_watchers (
+  customer integer CONSTRAINT same_name REFERENCES customers(id)
+);
+CREATE MATERIALIZED VIEW paid_orders AS SELECT id, amount FROM orders WHERE status = 'paid';
+
+-- A table named like one of `public`, and a user who may only read.
+CREATE SCHEMA warehouse;
+CREATE TABLE warehouse.orders (id integer PRIMARY KEY, shelf text);
+CREATE TABLE warehouse.shelves (id integer PRIMARY KEY, placed integer REFERENCES warehouse.orders(id));
+CREATE ROLE kurama_reader LOGIN PASSWORD 'fake-client-secret';
+GRANT USAGE ON SCHEMA public, warehouse TO kurama_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public, warehouse TO kurama_reader;
+
 -- A database whose `pg_cancel_backend` answers false, the answer PostgreSQL
 -- gives when the backend it names is not there to signal. No client can make
 -- a real backend vanish between the deadline and the cancel, so the role that

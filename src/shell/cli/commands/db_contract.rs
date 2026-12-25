@@ -27,7 +27,7 @@ pub fn capabilities() -> Value {
         "side_effects": {
             "schemas": "read the catalog",
             "tables": "read the catalog; it lists tables and views alike, and the type column says which",
-            "describe": "read the catalog; its rows carry declared_type, which is the column's own type, not the type of the catalog result",
+            "describe": "read the catalog; its rows carry declared_type, which is the column's own type, not the type of the catalog result, and references, which is table.column of each foreign key the column is part of, with a comma between two. A table without a schema is the one a statement would read; name another as schema.table",
             "preview": "read rows",
             "query": "read rows",
             "execute --rollback": "runs every statement and keeps nothing; the locks are still taken",

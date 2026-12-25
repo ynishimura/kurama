@@ -100,51 +100,9 @@ impl ServerSession {
         let engine = self.access.database.engine;
         let schema = schema.unwrap_or_default();
         // A catalog answer kurama reads itself is read completely.
-        let sql = match engine {
-            DbEngine::Postgresql => {
-                "SELECT c.column_name, c.data_type, c.is_nullable, \
-                        (c.column_default IS NOT NULL)::text, \
-                        COALESCE(k.constraint_type = 'PRIMARY KEY', false)::text, \
-                        COALESCE(f.referenced, '') \
-                 FROM information_schema.columns c \
-                 LEFT JOIN LATERAL ( \
-                   SELECT tc.constraint_type FROM information_schema.key_column_usage u \
-                   JOIN information_schema.table_constraints tc \
-                     ON tc.constraint_name = u.constraint_name \
-                    AND tc.table_schema = u.table_schema \
-                   WHERE u.table_schema = c.table_schema AND u.table_name = c.table_name \
-                     AND u.column_name = c.column_name AND tc.constraint_type = 'PRIMARY KEY' \
-                   LIMIT 1) k ON true \
-                 LEFT JOIN LATERAL ( \
-                   SELECT ccu.table_name || '.' || ccu.column_name AS referenced \
-                   FROM information_schema.key_column_usage u \
-                   JOIN information_schema.table_constraints tc \
-                     ON tc.constraint_name = u.constraint_name \
-                    AND tc.table_schema = u.table_schema \
-                   JOIN information_schema.constraint_column_usage ccu \
-                     ON ccu.constraint_name = u.constraint_name \
-                   WHERE u.table_schema = c.table_schema AND u.table_name = c.table_name \
-                     AND u.column_name = c.column_name AND tc.constraint_type = 'FOREIGN KEY' \
-                   LIMIT 1) f ON true \
-                 WHERE ($1 = '' OR c.table_schema = $1) AND c.table_name = $2 \
-                 ORDER BY c.ordinal_position"
-            }
-            DbEngine::Mysql | DbEngine::Sqlite => {
-                "SELECT c.column_name, c.data_type, c.is_nullable, \
-                        IF(c.column_default IS NULL, 'false', 'true'), \
-                        IF(c.column_key = 'PRI', 'true', 'false'), \
-                        COALESCE(CONCAT(k.referenced_table_name, '.', k.referenced_column_name), '') \
-                 FROM information_schema.columns c \
-                 LEFT JOIN information_schema.key_column_usage k \
-                   ON k.table_schema = c.table_schema AND k.table_name = c.table_name \
-                  AND k.column_name = c.column_name AND k.referenced_table_name IS NOT NULL \
-                 WHERE (? = '' OR c.table_schema = ?) AND c.table_name = ? \
-                 ORDER BY c.ordinal_position"
-            }
-        };
-        let params: &[&str] = match engine {
-            DbEngine::Postgresql => &[schema, table],
-            DbEngine::Mysql | DbEngine::Sqlite => &[schema, schema, table],
+        let (sql, params): (_, &[&str]) = match engine {
+            DbEngine::Postgresql => (POSTGRES_COLUMNS, &[schema, table]),
+            DbEngine::Mysql | DbEngine::Sqlite => (MYSQL_COLUMNS, &[schema, schema, table]),
         };
         let found: Vec<(String, String, String, String, String, String)> =
             self.read_catalog(sql, params).await?;
@@ -202,6 +160,55 @@ impl ServerSession {
         rows.map_err(|error| driver_error(engine, error))
     }
 }
+
+/// The columns of one table, with the names a statement would find it by: a
+/// table without a schema is the one of the search path.
+///
+/// It reads `pg_constraint` and not `information_schema`, which shows a key and
+/// a default only to who owns the table, joins constraints by a name that two
+/// tables may share, and has no materialized view.
+const POSTGRES_COLUMNS: &str = "\
+    SELECT a.attname::text, format_type(a.atttypid, NULL), \
+           CASE WHEN a.attnotnull OR t.typnotnull THEN 'NO' ELSE 'YES' END, \
+           (a.atthasdef AND a.attgenerated = '')::text, \
+           EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = c.oid \
+                   AND k.contype = 'p' AND a.attnum = ANY (k.conkey))::text, \
+           COALESCE(( \
+             SELECT string_agg( \
+                      CASE WHEN pg_table_is_visible(r.oid) THEN '' ELSE rn.nspname || '.' END \
+                      || r.relname || '.' || ra.attname, ', ' ORDER BY f.conname) \
+             FROM pg_constraint f \
+             CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(own, referenced) \
+             JOIN pg_class r ON r.oid = f.confrelid \
+             JOIN pg_namespace rn ON rn.oid = r.relnamespace \
+             JOIN pg_attribute ra ON ra.attrelid = r.oid AND ra.attnum = pair.referenced \
+             WHERE f.conrelid = c.oid AND f.contype = 'f' AND pair.own = a.attnum), '') \
+    FROM pg_class c \
+    JOIN pg_namespace n ON n.oid = c.relnamespace \
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+    JOIN pg_type t ON t.oid = a.atttypid \
+    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND c.relname = $2 \
+      AND CASE WHEN $1 = '' THEN pg_table_is_visible(c.oid) ELSE n.nspname = $1 END \
+    ORDER BY a.attnum";
+
+/// The same of MySQL, where a table without a schema is one of the database of
+/// the connection.
+const MYSQL_COLUMNS: &str = "\
+    SELECT c.column_name, c.data_type, c.is_nullable, \
+           IF(c.column_default IS NULL, 'false', 'true'), \
+           IF(c.column_key = 'PRI', 'true', 'false'), \
+           COALESCE(( \
+             SELECT GROUP_CONCAT( \
+                      IF(k.referenced_table_schema = DATABASE(), '', \
+                         CONCAT(k.referenced_table_schema, '.')), \
+                      k.referenced_table_name, '.', k.referenced_column_name \
+                      ORDER BY k.constraint_name SEPARATOR ', ') \
+             FROM information_schema.key_column_usage k \
+             WHERE k.table_schema = c.table_schema AND k.table_name = c.table_name \
+               AND k.column_name = c.column_name AND k.referenced_table_name IS NOT NULL), '') \
+    FROM information_schema.columns c \
+    WHERE c.table_schema = IF(? = '', DATABASE(), ?) AND c.table_name = ? \
+    ORDER BY c.ordinal_position";
 
 /// The condition on `column` that leaves out the schemas the server keeps for
 /// itself. Aurora DSQL adds `sys` (`sys.jobs`, `sys.iam_pg_role_mappings`); on

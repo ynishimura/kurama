@@ -16,7 +16,7 @@ use kurama::domain::types::database::{
     DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement, DbStopReason, InvalidDb,
     StatementEnd,
 };
-use kurama::domain::types::{DbUser, SecretRef};
+use kurama::domain::types::{CellValue, DbUser, SecretRef};
 use std::path::PathBuf;
 
 /// The tunnel tests set `PATH` and `KURAMA_*` for the whole process, so they
@@ -753,9 +753,9 @@ async fn db_real_a_wrong_number_of_parameters_changes_and_locks_nothing() {
         };
         let mut session = connect(server).await;
         let table = [
-            statement("DROP TABLE IF EXISTS counted", &[]),
-            statement("CREATE TABLE counted (id integer PRIMARY KEY)", &[]),
-            statement("INSERT INTO counted VALUES (1), (2)", &[]),
+            statement("DROP TABLE IF EXISTS param_rows", &[]),
+            statement("CREATE TABLE param_rows (id integer PRIMARY KEY)", &[]),
+            statement("INSERT INTO param_rows VALUES (1), (2)", &[]),
         ];
         let made = session.execute(&table, &limits, true, None).await;
         made.unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -768,7 +768,7 @@ async fn db_real_a_wrong_number_of_parameters_changes_and_locks_nothing() {
         };
         for (filter, params, expected) in wrong {
             let mut session = connect(server).await;
-            let read = format!("SELECT id FROM counted WHERE {filter}");
+            let read = format!("SELECT id FROM param_rows WHERE {filter}");
             let params_given = given(params);
             let read = session.query(&read, &params_given, &limits);
             let read = tokio::time::timeout(SOON, read).await.expect("it ends");
@@ -779,8 +779,8 @@ async fn db_real_a_wrong_number_of_parameters_changes_and_locks_nothing() {
 
             let mut session = connect(server).await;
             let change = [
-                statement("DELETE FROM counted WHERE id = 2", &[]),
-                statement(&format!("DELETE FROM counted WHERE {filter}"), params),
+                statement("DELETE FROM param_rows WHERE id = 2", &[]),
+                statement(&format!("DELETE FROM param_rows WHERE {filter}"), params),
             ];
             let change = session.execute(&change, &limits, true, None);
             let change = tokio::time::timeout(SOON, change).await.expect("it ends");
@@ -795,7 +795,7 @@ async fn db_real_a_wrong_number_of_parameters_changes_and_locks_nothing() {
             assert_eq!(session.transaction().outcome, DbOutcome::RolledBack);
 
             let mut other = connect(server).await;
-            let free = [statement("DELETE FROM counted WHERE id = 2", &[])];
+            let free = [statement("DELETE FROM param_rows WHERE id = 2", &[])];
             let free = other.execute(&free, &limits, false, None);
             let free = tokio::time::timeout(SOON, free).await;
             let free = free.expect("no lock is held").expect("the row is there");
@@ -929,6 +929,84 @@ async fn db_real_catalog_lists_what_the_database_has() {
             "{}: status has a default",
             server.name()
         );
+        session.close().await;
+    }
+}
+
+/// A user who may only read sees the keys too, a key of two columns refers by
+/// position, and two constraints of one name are two.
+#[tokio::test]
+async fn db_real_describe_names_every_key_to_a_user_who_may_only_read() {
+    if !enabled("db_real_describe_names_every_key_to_a_user_who_may_only_read") {
+        return;
+    }
+    for server in Server::every() {
+        let access = ServerAccess {
+            username: "kurama_reader".into(),
+            ..server.access()
+        };
+        let mut session = ServerSession::open(access).await.expect("the reader");
+        // The column, whether it is in the key, and what it refers to.
+        let pair_users = if server.is_postgres() {
+            [["x", "false", "pairs.a"], ["y", "false", "pairs.b"]]
+        } else {
+            let both = "customers.id, pairs.a";
+            [["x", "false", both], ["y", "false", "pairs.b"]]
+        };
+        let pairs = [["a", "true", ""], ["b", "true", ""]];
+        let shelves = [
+            ["id", "true", ""],
+            ["placed", "false", "warehouse.orders.id"],
+        ];
+        for (schema, table, expected) in [
+            (None, "pair_users", &pair_users),
+            (None, "pairs", &pairs),
+            (Some("warehouse"), "shelves", &shelves),
+        ] {
+            let described = session.describe(schema, table).await;
+            let described = described.unwrap_or_else(|error| panic!("{table}: {error}"));
+            let text = |cell: &CellValue| cell.as_str().unwrap_or_default().to_owned();
+            let keys = described.rows.iter();
+            let keys: Vec<_> = keys
+                .map(|row| [text(&row[0]), text(&row[4]), text(&row[5])])
+                .collect();
+            assert_eq!(keys, *expected, "{}: {table}", server.name());
+        }
+        // The table of another schema is not the one a statement would read.
+        let missing = failure(session.describe(None, "shelves").await, "shelves");
+        assert!(missing.to_string().contains("no such table: shelves"));
+
+        let orders = session.describe(None, "orders").await.expect("orders");
+        let columns = ["id", "customer_id", "status", "amount", "note"];
+        assert_eq!(orders.row_count, columns.len(), "{}", server.name());
+        assert_eq!(orders.rows[0][4], true.into(), "{}", server.name());
+        assert_eq!(orders.rows[1][5], "customers.id".into());
+        assert_eq!(orders.rows[2][3], true.into(), "a default is shown");
+        session.close().await;
+    }
+}
+
+#[tokio::test]
+async fn db_real_postgres_describes_what_a_preview_reads() {
+    if !enabled("db_real_postgres_describes_what_a_preview_reads") {
+        return;
+    }
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let mut session = connect(server).await;
+        let view = session.describe(None, "paid_orders").await;
+        let view = view.expect("a materialized view");
+        let columns: Vec<_> = view.rows.iter().map(|row| row[..3].to_vec()).collect();
+        assert_eq!(
+            columns,
+            [
+                ["id".into(), "integer".into(), true.into()],
+                ["amount".into(), "numeric".into(), true.into()],
+            ]
+        );
+        let types = session.describe(None, "types").await.expect("types");
+        let mut declared = types.rows.iter().map(|row| (&row[0], &row[1]));
+        let array = ("a_text_array".into(), "text[]".into());
+        assert!(declared.any(|(name, data_type)| (name, data_type) == (&array.0, &array.1)));
         session.close().await;
     }
 }

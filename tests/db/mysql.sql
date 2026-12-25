@@ -99,4 +99,9 @@ CREATE USER kurama_reader@'%' IDENTIFIED BY 'fake-client-secret';
 GRANT SELECT ON app.* TO kurama_reader@'%';
 CREATE DATABASE warehouse;
 CREATE TABLE warehouse.orders (id int PRIMARY KEY, shelf varchar(8));
+CREATE TABLE warehouse.shelves (
+  id int PRIMARY KEY,
+  placed int,
+  FOREIGN KEY (placed) REFERENCES warehouse.orders(id)
+);
 GRANT SELECT ON warehouse.* TO kurama@'%', kurama_reader@'%';
