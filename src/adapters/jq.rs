@@ -32,22 +32,12 @@ pub fn check_filter(filter: &str) -> Result<(), String> {
     compile_filter(filter).map(drop)
 }
 
-/// Every output of `filter` on JSON text, one line each, as `apply_filter`.
+/// Every output of `filter` on JSON text, one line each: strings raw, other
+/// values as compact JSON (like `jq -r` for strings and `jq -c` otherwise).
 pub fn filter_json(filter: &str, text: &[u8]) -> Result<Vec<String>, JqFailed> {
     parse_json(text)
         .and_then(|input| apply_filter_parsed(filter, &input, None))
         .map_err(JqFailed)
-}
-
-/// Every output of `filter` on `input`, one line each: strings raw, other
-/// values as compact JSON (like `jq -r` for strings and `jq -c` otherwise).
-pub fn apply_filter(
-    filter: &str,
-    input: &serde_json::Value,
-    max_outputs: Option<usize>,
-) -> Result<Vec<String>, String> {
-    let input = parse_input(input)?;
-    apply_filter_parsed(filter, &input, max_outputs)
 }
 
 /// Run a filter against an already parsed input value.
@@ -238,46 +228,44 @@ fn location(at: &str) -> String {
 mod tests {
     use super::*;
 
+    fn apply(filter: &str, input: &serde_json::Value) -> Result<Vec<String>, String> {
+        apply_filter_parsed(filter, &parse_input(input)?, None)
+    }
+
     #[test]
     fn strings_are_raw_and_other_values_are_json() {
         let input = serde_json::json!({"login": "octocat", "id": 1, "tags": ["a", "b"]});
-        assert_eq!(apply_filter(".login", &input, None).unwrap(), ["octocat"]);
-        assert_eq!(apply_filter(".id", &input, None).unwrap(), ["1"]);
+        assert_eq!(apply(".login", &input).unwrap(), ["octocat"]);
+        assert_eq!(apply(".id", &input).unwrap(), ["1"]);
+        assert_eq!(apply(".tags", &input).unwrap(), ["[\"a\",\"b\"]"]);
+        assert_eq!(apply(".tags[]", &input).unwrap(), ["a", "b"]);
         assert_eq!(
-            apply_filter(".tags", &input, None).unwrap(),
-            ["[\"a\",\"b\"]"]
-        );
-        assert_eq!(apply_filter(".tags[]", &input, None).unwrap(), ["a", "b"]);
-        assert_eq!(
-            apply_filter("{name: .login}", &input, None).unwrap(),
+            apply("{name: .login}", &input).unwrap(),
             ["{\"name\":\"octocat\"}"]
         );
-        assert_eq!(apply_filter(".missing", &input, None).unwrap(), ["null"]);
+        assert_eq!(apply(".missing", &input).unwrap(), ["null"]);
     }
 
     #[test]
     fn standard_library_filters_are_available() {
         let input = serde_json::json!([3, 1, 2]);
-        assert_eq!(
-            apply_filter("sort | map(. * 2)", &input, None).unwrap(),
-            ["[2,4,6]"]
-        );
-        assert_eq!(apply_filter("length", &input, None).unwrap(), ["3"]);
+        assert_eq!(apply("sort | map(. * 2)", &input).unwrap(), ["[2,4,6]"]);
+        assert_eq!(apply("length", &input).unwrap(), ["3"]);
     }
 
     #[test]
     fn a_row_is_written_as_csv_or_tsv() {
         let input = serde_json::json!([1.5, "a\"b", null, true, "c\\d\te\nf"]);
         assert_eq!(
-            apply_filter("@csv", &input, None).unwrap(),
+            apply("@csv", &input).unwrap(),
             ["1.5,\"a\"\"b\",,true,\"c\\d\te\nf\""]
         );
         assert_eq!(
-            apply_filter("@tsv", &input, None).unwrap(),
+            apply("@tsv", &input).unwrap(),
             ["1.5\ta\"b\t\ttrue\tc\\\\d\\te\\nf"]
         );
         for filter in ["@csv", "[[1]] | @tsv"] {
-            let error = apply_filter(filter, &serde_json::json!("x"), None).unwrap_err();
+            let error = apply(filter, &serde_json::json!("x")).unwrap_err();
             assert_eq!(error, NO_ROW);
         }
     }
@@ -316,7 +304,7 @@ mod tests {
             (".token | tonumber", "a text does not parse"),
             (".token | test(\"[\" + .)", "a regular expression"),
         ] {
-            let error = apply_filter(filter, &input, None).unwrap_err();
+            let error = apply(filter, &input).unwrap_err();
             assert!(error.contains(says), "{filter}: {error}");
             assert!(
                 !error.to_lowercase().contains("secret"),
@@ -328,7 +316,7 @@ mod tests {
     #[test]
     fn a_filter_that_halts_fails_and_ends_nothing() {
         for filter in ["halt", "1, halt", "halt(3)", "\"SECRET\" | halt_error"] {
-            let error = apply_filter(filter, &serde_json::json!(1), None).unwrap_err();
+            let error = apply(filter, &serde_json::json!(1)).unwrap_err();
             assert!(
                 error.contains("halt_error do not work"),
                 "{filter}: {error}"
@@ -353,14 +341,14 @@ mod tests {
     #[test]
     fn filter_and_runtime_errors_are_reported_in_words() {
         let input = serde_json::json!({"a": 1});
-        let unterminated = apply_filter(".[", &input, None).unwrap_err();
+        let unterminated = apply(".[", &input).unwrap_err();
         assert!(
             unterminated.starts_with("invalid jq filter \".[\": expected ")
                 && unterminated.ends_with("at the end of the filter")
                 && !unterminated.contains("File {"),
             "{unterminated}"
         );
-        let undefined = apply_filter("nosuchfilter", &input, None).unwrap_err();
+        let undefined = apply("nosuchfilter", &input).unwrap_err();
         assert_eq!(
             undefined,
             "invalid jq filter \"nosuchfilter\": undefined filter nosuchfilter"
@@ -389,12 +377,10 @@ mod preview_tests {
 
     #[test]
     fn jq_preview_limits_outputs_using_the_same_evaluator_as_apply() {
-        let input = serde_json::json!({});
-        assert_eq!(
-            apply_filter("range(0; 6)", &input, Some(4)).unwrap(),
-            ["0", "1", "2", "3"]
-        );
-        assert_eq!(apply_filter("range(0; 6)", &input, None).unwrap().len(), 6);
+        let input = parse_input(&serde_json::json!({})).unwrap();
+        let outputs = |max| apply_filter_parsed("range(0; 6)", &input, max).unwrap();
+        assert_eq!(outputs(Some(4)), ["0", "1", "2", "3"]);
+        assert_eq!(outputs(None).len(), 6);
     }
 
     #[test]
@@ -406,9 +392,10 @@ mod preview_tests {
             serde_json::json!([]),
             serde_json::json!(null),
         ] {
+            let parsed = parse_input(&input).unwrap();
             for example in examples(&JsonShape::from_value(&input)) {
                 assert!(
-                    apply_filter(&example.filter, &input, None).is_ok(),
+                    apply_filter_parsed(&example.filter, &parsed, None).is_ok(),
                     "{} on {input}",
                     example.filter
                 );
