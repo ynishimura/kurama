@@ -333,14 +333,16 @@ fixes this; `kurama login <source>` asks for it.
 ### Uninstalling
 
 ```bash
-kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
 kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
 Log out before you remove the binary: nothing else removes what is in the
-keychain. `logout --all` names the pasted keys that config.toml uses. One whose
-section is gone is under the service `kurama-secret` in Keychain Access.
+keychain. `logout --all` reads the names in config.toml. What is left of a source
+whose section is gone goes with `kurama logout <source>` too; Keychain Access has
+the pasted keys under the service `kurama-secret` and the tokens under
+`kurama-token`.
 
 Then remove the `eval "$(kurama init zsh)"` line from `~/.zshrc`. Your
 configuration stays in `~/.config/kurama/`.
@@ -374,7 +376,7 @@ kurama preset setup github --dry-run  # its TOML, checked with the file; nothing
 kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
 kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
-kurama logout --all          # remove every cached MFA session and stored token
+kurama logout --all          # remove the MFA session of every profile and the token of every source
 
 kurama login github          # OAuth source: run the grant and store the token (no-op while valid)
 kurama login github --no-browser   # print the authorization URL instead of opening the browser

@@ -237,22 +237,22 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
 
 ### アンインストール
-<!-- en: 83f131445a7b -->
+<!-- en: ebbfb9faed34 -->
 
 ```bash
-kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
 kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
-ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` が名前を挙げるのは、config.toml が使っている貼り付けたキーです。セクションを消したあとに残ったキーは、キーチェーンアクセスのサービス `kurama-secret` にあります。
+ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` は config.toml にある名前だけを見ます。セクションを消したソースのキーやトークンも `kurama logout <source>` で削除できます。キーチェーンアクセスでは、貼り付けたキーはサービス `kurama-secret` に、トークンは `kurama-token` にあります。
 
 そのあと `~/.zshrc` から `eval "$(kurama init zsh)"` の行を削除します。設定は `~/.config/kurama/` に残ります。
 
 </details>
 
 ## 使い方
-<!-- en: 8629d5f27079 -->
+<!-- en: e3beb08165fd -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -279,7 +279,7 @@ kurama preset setup github --dry-run  # its TOML, checked with the file; nothing
 kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
 kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
-kurama logout --all          # remove every cached MFA session and stored token
+kurama logout --all          # remove the MFA session of every profile and the token of every source
 
 kurama login github          # OAuth source: run the grant and store the token (no-op while valid)
 kurama login github --no-browser   # print the authorization URL instead of opening the browser

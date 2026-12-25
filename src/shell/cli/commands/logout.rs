@@ -4,13 +4,14 @@
 //! AWS sessions are keyed by MFA device, so logging out one profile also
 //! logs out every other profile that uses the same device. An `[auth.*]`
 //! source of kind `oauth` drops its token from the token store. A source of
-//! kind `token` stored nothing, so there is nothing to remove and `--all`
-//! does not name it.
+//! kind `token` stores nothing, and `--all` does not name it.
 //!
-//! The key a person pasted for a source goes with `logout <NAME>` alone,
-//! whatever config.toml says of the name by now: with the section gone nothing
-//! else would reach the key. An agent's run removes none. `--all` repairs a
-//! broken cache, and a pasted key is none: it leaves them and says so.
+//! `logout <NAME>` looks in the stores for the name, whatever config.toml says
+//! of it by now: with the section gone nothing else would reach what was kept.
+//!
+//! The key a person pasted for a source goes with `logout <NAME>` alone. An
+//! agent's run removes none. `--all` repairs a broken cache, and a pasted key
+//! is none: it leaves them and says so.
 //!
 //! A run that keeps nothing has nothing to remove, and says so. A store the
 //! person asked for and that failed is an error.
@@ -30,7 +31,9 @@ use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::types::AuthSource;
-use crate::ports::{PastedKeyError, SessionCache, SessionCacheError, TokenStore, TokenStoreError};
+use crate::ports::{
+    PastedKeyError, SessionCache, SessionCacheError, StoreError, TokenStore, TokenStoreError,
+};
 use crate::shell::agent_policy::{PastedKeyDenied, is_agent_run};
 use crate::shell::cli::executor::CliExecutorError;
 
@@ -51,21 +54,24 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
         LogoutTarget::All => (profiles, stored_token_sources(config)),
         LogoutTarget::Profile(name) => {
             let removed = remove_pasted_key(name)?;
-            if stored_token_sources(config).contains(name) {
-                (vec![], vec![name.clone()])
-            } else if let Some(profile) = find_profile(&profiles, name) {
-                (vec![profile], vec![])
-            } else if removed {
-                return Ok(());
-            } else if config.auth.contains_key(name) {
-                progress!("{}", say_nothing_kept(name, config));
-                return Ok(());
-            } else {
+            let profile = find_profile(&profiles, name);
+            let has_token = stored_token_sources(config).contains(name)
+                || is_token_kept(name, create_token_store().as_ref()).await;
+            if profile.is_none() && !has_token {
+                if removed {
+                    return Ok(());
+                }
+                if config.auth.contains_key(name) {
+                    progress!("{}", say_nothing_kept(name, config));
+                    return Ok(());
+                }
                 let error = CliExecutorError::ProfileNotFound(name.clone());
                 return Err(
                     anyhow::Error::from(error).context(format!("nothing was kept for '{name}'"))
                 );
             }
+            let token = has_token.then(|| name.clone());
+            (profile.into_iter().collect(), token.into_iter().collect())
         }
     };
     if let Err(reason) = choose_store()
@@ -110,6 +116,14 @@ fn remove_pasted_key(name: &str) -> Result<bool> {
     Ok(true)
 }
 
+/// Whether there is a token for `name`, one that cannot be read included.
+async fn is_token_kept(name: &str, store: &dyn TokenStore) -> bool {
+    !matches!(
+        store.load(name).await,
+        Ok(None) | Err(TokenStoreError(StoreError::NotKept(_)))
+    )
+}
+
 fn say_nothing_kept(name: &str, config: &Config) -> String {
     if !pasted_key_sources(config)
         .iter()
@@ -147,7 +161,7 @@ pub fn pasted_key_sources(config: &Config) -> Vec<String> {
 
 /// The sources that can have a token in the store: only a grant writes one,
 /// so a `kind = "token"` source is not among them.
-fn stored_token_sources(config: &Config) -> Vec<String> {
+pub fn stored_token_sources(config: &Config) -> Vec<String> {
     config
         .auth_sources()
         .into_iter()
@@ -191,7 +205,7 @@ pub async fn clear_tokens(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ports::StoreError;
+    use crate::domain::types::NotKept;
     use crate::ports::session_cache::MockSessionCache;
     use crate::ports::token_store::MockTokenStore;
 
@@ -251,6 +265,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(stored_token_sources(&config), ["github"]);
+    }
+
+    #[tokio::test]
+    async fn a_token_that_cannot_be_read_is_there_and_a_run_without_a_store_has_none() {
+        for (error, kept) in [
+            (StoreError::Backend("locked".into()), true),
+            (StoreError::NotKept(NotKept::NoUnlockedKeyring), false),
+        ] {
+            let mut store = MockTokenStore::new();
+            store
+                .expect_load()
+                .return_once(move |_| Err(TokenStoreError(error)));
+            assert_eq!(is_token_kept("gone", &store).await, kept);
+        }
     }
 
     #[tokio::test]

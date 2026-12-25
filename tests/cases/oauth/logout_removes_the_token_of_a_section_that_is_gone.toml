@@ -1,0 +1,88 @@
+# A refresh token lasts for months. The edit that takes the last use of it out
+# of config.toml says that it stays, and `logout` finds it by its name, beside a
+# client secret that a person pasted.
+id = "logout_removes_the_token_of_a_section_that_is_gone"
+feature = "oauth"
+
+[combination]
+command = "logout"
+source = "oauth"
+grant = "client_credentials"
+token = "section-gone"
+
+secret = "keychain"
+
+[input]
+args = ["config", "remove", "auth.gone"]
+then_run = [
+  ["config", "set", "--file", "{home}/moved.toml"],
+  ["logout", "gone"],
+  ["logout", "gone"],
+  ["logout", "moved"],
+  ["logout", "moved"],
+]
+stored_tokens = [
+  { source = "gone", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true },
+  { source = "moved", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true },
+]
+pasted_keys = ["gone"]
+config = """
+[auth.gone]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+client_secret = "keychain://gone"
+
+[auth.moved]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+client_secret = "op://Agent/Service/client_secret"
+"""
+
+[input.home_files]
+"moved.toml" = """
+[auth.moved]
+kind = "token"
+token = "op://Agent/moved/credential"
+"""
+
+[fakes]
+token_store = true
+
+[expect]
+oauth_paths = []
+pasted_keys = []
+op_calls = 0
+token_store = []
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_contains = ["# warning: [auth.gone] gets no token after this; one that was stored for it stays until `kurama logout gone` removes it"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stderr_contains = ["`kurama logout moved` removes it"]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stderr_contains = ["# Removed the pasted key of 'gone'", "# Cleared token: gone"]
+
+[[expect.runs]]
+run = 3
+error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "nothing was kept for 'gone': Profile not found: gone" }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stderr_contains = ["# Cleared token: moved"]
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stderr_contains = ["there is nothing to remove"]

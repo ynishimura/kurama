@@ -744,6 +744,9 @@ Before you upgrade:
 - Of several commands of one MFA profile started together with no session cached, all but
   one or two ended with `STS_INVALID_MFA_TOKEN`: they read the same code from 1Password,
   and AWS takes a code once. They now use the session the first one stored.
+- `kurama logout <source>` removes the token of a source whose `[auth.*]` section was
+  removed, or has another `kind` now. It said that nothing was kept, and the token
+  stayed. `kurama config remove` and `config set` name the command for it.
 
 ### Security
 
