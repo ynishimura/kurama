@@ -55,7 +55,7 @@ stdout_json = { "/status" = 404, "/body/message" = "Not Found" }
 [[expect.runs]]
 run = 1
 exit_code = 4
-stdout = { equals = "{\"message\":\"Not Found\"}" }
+stdout = { equals = "{\"message\":\"Not Found\"}\n" }
 stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
 
 # A filter is written for the answer of a call that worked.
@@ -76,7 +76,7 @@ stderr_json = { "/error/hint" = "the API got this request: find out what it chan
 [[expect.runs]]
 run = 4
 exit_code = 4
-stdout = { equals = "{\"message\":\"Not Found\"}" }
+stdout = { equals = "{\"message\":\"Not Found\"}\n" }
 stderr_json = { "/error/code" = "API_HTTP_ERROR" }
 
 # `-i` joined with another short option means JSON errors as well.

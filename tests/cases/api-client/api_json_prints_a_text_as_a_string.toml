@@ -53,7 +53,7 @@ stdout = { equals = "<p>Sign in</p>" }
 [[expect.runs]]
 run = 3
 exit_code = 0
-stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5}]" }
+stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5}]\n" }
 
 [[expect.runs]]
 run = 4

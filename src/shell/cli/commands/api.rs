@@ -551,8 +551,9 @@ fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
 /// The body, the `--jq` results, or the `--include` envelope on stdout.
 ///
 /// A person reading a body on a terminal gets it as text, JSON laid out, with
-/// a final newline; a pipe or a file gets the server's bytes exactly, and
-/// `--include` and `--jq` one line per document.
+/// a final newline; a pipe or a file gets the server's bytes exactly, which
+/// `--json` ends with a newline, and `--include` and `--jq` one line per
+/// document.
 pub(super) fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     if let Some(lines) = result_lines(response, options)? {
         print_lines(lines);
@@ -560,6 +561,10 @@ pub(super) fn write_output(response: &HttpResponse, options: &ApiOutputOptions) 
     }
     if !stdout_is_interactive() {
         write_bytes(&response.body);
+        if options.json && !response.body.ends_with(b"\n") {
+            // A line, as of every command: what follows is stderr's.
+            write_bytes(b"\n");
+        }
         return Ok(());
     }
     let body = indent_json(&response.body)

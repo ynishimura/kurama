@@ -1367,7 +1367,7 @@ when `-d` is given.
 The response body goes to stdout. On a terminal, a JSON body is indented
 for reading, keeping the values, key order and number notation the server
 sent, and control characters in any answer are written out, such as `\u001b`.
-In a pipe or a file you get the exact bytes, with nothing added.
+In a pipe or a file you get the exact bytes, with nothing added (`--json` ends them with a newline).
 `--json` prints the body as JSON, a text as a string, also of an HTTP error, and
 errors as JSON.
 `--include` (`-i`) prints `{"status", "headers", "body"}` instead of the body, and

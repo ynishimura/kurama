@@ -192,7 +192,7 @@ and again after the description changes.
   changes, so the values, the key order and the number notation stay the
   server's. A control character in any answer is written out as JSON does
   (`\u001b`). A pipe or a file gets the server's bytes exactly, with nothing
-  added (not even a final newline); a terminal gets a final newline. A
+  added (not even a final newline, which `--json` adds); a terminal gets a final newline. A
   agent's run gets the pipe's bytes on a terminal too.
 - `--include` and `--jq` print the same results wherever they run. `--jq` on the
   body and `--json` print a number with the digits the server wrote. The `--include` envelope
