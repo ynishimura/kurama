@@ -168,6 +168,11 @@ real = "db_real_postgres_holds_the_bound_against_every_row_a_statement_changes"
 mock = ["db_a_bound_refuses_a_change_nobody_counts"]
 
 [[database.real.contracts]]
+real = "db_real_a_statement_said_twice_sees_the_table_as_it_is_now"
+mock = []
+note = "a stand-in has no table to alter; db_sqlite_a_statement_said_twice_sees_the_table_as_it_is_now holds it for a file"
+
+[[database.real.contracts]]
 real = "db_real_postgres_holds_the_bound_against_a_deferred_trigger"
 mock = []
 note = "when a deferred trigger runs is the server's own; the unit test db_a_server_counts_deferred_triggers_behind_the_last_statement holds that a stand-in is asked for them once"

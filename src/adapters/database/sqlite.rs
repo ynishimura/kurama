@@ -56,6 +56,8 @@ impl SqliteSession {
             .busy_timeout(Duration::from_secs(limits.query_timeout_secs))
             // Rows SQLite reads ahead, each of which may be a large one.
             .row_buffer_size(1)
+            // A kept statement has the columns its table had when it was new.
+            .statement_cache_capacity(0)
             .disable_statement_logging();
         let mut connection = options.connect().await.map_err(open_error)?;
         let cancel = Arc::new(AtomicBool::new(false));

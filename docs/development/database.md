@@ -314,6 +314,7 @@ names before it was listed.
 | A MySQL statement means what it means to any other client | `db_real_mysql_reads_a_statement_as_the_server_is_set_up` |
 | `--describe` shows the keys to a user who may only read | `db_real_describe_names_every_key_to_a_user_who_may_only_read` |
 | A `KILL` or a `SET` does not run as a read | `db_real_mysql_answers_what_it_names_the_columns_of_late` |
+| A statement said twice sees the table as it is now | `db_real_a_statement_said_twice_sees_the_table_as_it_is_now` |
 | `max_affected_rows` holds what a statement changes through others, on PostgreSQL | `db_real_postgres_holds_the_bound_against_every_row_a_statement_changes` |
 | Also through a deferred trigger, and without refusing rows that refer to each other | `db_real_postgres_holds_the_bound_against_a_deferred_trigger` |
 | And on SQLite | `db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change` |

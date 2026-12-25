@@ -963,6 +963,25 @@ async fn db_sqlite_a_change_that_was_stopped_runs_nothing_further() {
     }
 }
 
+/// The driver kept the columns of a text it had seen before.
+#[tokio::test]
+async fn db_sqlite_a_statement_said_twice_sees_the_table_as_it_is_now() {
+    let (_directory, path) = fixture(&["CREATE TABLE t (a)", "INSERT INTO t VALUES (1)"]).await;
+    let limits = DbLimits::default();
+    let again = "SELECT * FROM t";
+    let change = [again, "ALTER TABLE t ADD COLUMN b DEFAULT 2", again].map(|sql| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let done = writer.execute(&change, &limits, true, None).await;
+    let done = done.unwrap_or_else(|error| panic!("{error}"));
+    writer.close().await;
+    let rows = |index: usize| done[index].result.as_ref().map(|result| &result.rows);
+    assert_eq!(rows(0), Some(&vec![vec![number("1")]]));
+    assert_eq!(rows(2), Some(&vec![vec![number("1"), number("2")]]));
+}
+
 /// SQLite ends the transaction itself where it stops a change, and on
 /// `OR ROLLBACK`. Its lock is gone with it.
 #[rstest::rstest]

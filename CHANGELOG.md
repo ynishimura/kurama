@@ -769,6 +769,9 @@ Before you upgrade:
   that the statement has a placeholder that cannot be bound.
 - `kurama db --describe` on PostgreSQL names a partitioned table that a column refers to
   once, and not each of its partitions too.
+- `kurama db` reads a statement that it ran before with the columns its table has now. After
+  an `ALTER TABLE` the same `SELECT` in one `--execute` ended the driver with a panic on
+  SQLite, was refused by PostgreSQL (`0A000`), and left the new column out on MySQL.
 - `kurama db` on SQLite ends when it has all the rows it may take. It waited for the row
   after them, with no deadline, which on a large table is the rest of the scan.
 - `kurama db` no longer copies a value that is longer than what is left of

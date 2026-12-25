@@ -304,6 +304,11 @@ impl ServerSession {
         stopped: StatementEnd,
     ) -> Result<Vec<ColumnInfo>, DbError> {
         self.refuse_after_a_stop(stopped)?;
+        // A kept statement has the columns its table had when it was new.
+        on_either_engine!(&mut self.wire, |connection| connection
+            .clear_cached_statements()
+            .await
+            .map_err(driver_error))?;
         let engine = self.access.database.engine;
         let statement = sql;
         let sql = AssertSqlSafe(sql.to_owned()).into_sql_str();

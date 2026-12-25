@@ -1486,6 +1486,40 @@ async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes(
     }
 }
 
+/// The driver kept the plan of a text it had seen before, and PostgreSQL
+/// refuses that one once the table has another column.
+#[tokio::test]
+async fn db_real_a_statement_said_twice_sees_the_table_as_it_is_now() {
+    if !enabled("db_real_a_statement_said_twice_sees_the_table_as_it_is_now") {
+        return;
+    }
+    for server in Server::every() {
+        let again = "SELECT * FROM widened";
+        let change = [
+            "DROP TABLE IF EXISTS widened",
+            "CREATE TABLE widened (a integer)",
+            again,
+            "ALTER TABLE widened ADD COLUMN b integer",
+            again,
+            "DROP TABLE widened",
+        ];
+        let change = change.map(|sql| DbStatement {
+            sql: sql.to_owned(),
+            params: vec![],
+        });
+        let mut writer = connect(server).await;
+        let limits = DbLimits::default();
+        let done = writer.execute(&change, &limits, true, None);
+        let done = done
+            .await
+            .unwrap_or_else(|error| panic!("{}: {error}", server.name()));
+        let columns = done.iter().filter_map(|done| done.result.as_ref());
+        let columns: Vec<_> = columns.map(|result| result.columns.len()).collect();
+        assert_eq!(columns, [1, 2], "{}", server.name());
+        writer.close().await;
+    }
+}
+
 /// A deferred trigger deleted a hundred rows at the COMMIT of a change that was
 /// allowed one. Two rows that refer to each other still get in, one by one.
 #[tokio::test]
