@@ -381,9 +381,9 @@ kurama config unset KEY... [--dry-run] [--json]
 kurama config remove SECTION... [--dry-run] [--json]
 ```
 
-A section is a fixed table (`core`, `aws`, `onepassword`, `openapi`) or one
-named entry (`auth.<name>`, `api.<name>`, `data.<name>`, `db.<name>`,
-`s3.<name>`). For example:
+A section is a fixed table, such as `core` or `mcp`, or one named entry
+(`auth.<name>`, `api.<name>`, `data.<name>`, `db.<name>`, `s3.<name>`). For
+example:
 
 ```sh
 kurama config set core.log_level debug

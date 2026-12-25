@@ -8,9 +8,10 @@
 //! type, a `<bogus>://` where a secret reference sits answers that the
 //! scheme is unknown, and a type that refuses a plain word but takes an
 //! `http://` URL reads a URL. So a field added to a type, or a variant added to an
-//! enum, is in the inventory without anyone listing it. An optional table
-//! the sample leaves out has no keys to walk, so the inventory stops and asks
-//! for it in `SAMPLE` rather than list it without them.
+//! enum, is in the inventory without anyone listing it. A table the sample
+//! leaves out has no keys to walk, and one that is skipped when it is
+//! serialized is not there, so the inventory stops rather than list the keys
+//! without them.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -81,16 +82,23 @@ fn walk<T: DeserializeOwned>(
     let Value::Object(table) = value else {
         return;
     };
+    for field in fields_read::<T>(sample, path) {
+        assert!(
+            table.contains_key(&field),
+            "{} {field}: skipped when it is serialized, so the inventory cannot see it",
+            section.label()
+        );
+    }
     for (key, value) in table {
         path.push(Step::Key(key.clone()));
         if key != ANY_NAME {
-            let (kind, values) = kind_of::<T>(sample, value, path);
             assert!(
-                !(value.is_null() && kind == "table"),
-                "{} {key}: an optional table absent from the sample hides its keys; \
+                !hides_keys::<T>(sample, value, path),
+                "{} {key}: a table absent from the sample hides its keys; \
                  add it to known_keys::SAMPLE",
                 section.label()
             );
+            let (kind, values) = kind_of::<T>(sample, value, path);
             keys.push(ConfigKey {
                 section: section.label(),
                 key: key.clone(),
@@ -111,6 +119,30 @@ fn walk<T: DeserializeOwned>(
         }
         path.pop();
     }
+}
+
+/// The fields the type of the table at `path` reads, where it refuses any
+/// other.
+fn fields_read<T: DeserializeOwned>(sample: &str, path: &[Step]) -> Vec<String> {
+    let unknown = [path, &[Step::Key(PROBE.into())]].concat();
+    match probe::<T>(sample, &unknown, PROBE) {
+        Err(message) if message.contains("unknown field") => expected_names(&message),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `value` stands for tables the sample leaves out: nothing, or a map
+/// or a list of none. A map of free names to strings has no keys to hide.
+fn hides_keys<T: DeserializeOwned>(sample: &str, value: &Value, path: &[Step]) -> bool {
+    let inside = match value {
+        Value::Null => path.to_vec(),
+        Value::Object(table) if table.is_empty() => [path, &[Step::Key(PROBE.into())]].concat(),
+        Value::Array(items) if items.is_empty() => [path, &[Step::First]].concat(),
+        _ => return false,
+    };
+    probe::<T>(sample, &inside, PROBE).is_err_and(|message| {
+        message.contains("expected struct") || message.contains("expected a map")
+    })
 }
 
 /// The kind of the value at `path`, and the variants when it is an enum.
@@ -139,7 +171,7 @@ fn probed_kind<T: DeserializeOwned>(sample: &str, path: &[Step]) -> (String, Vec
     match probe::<T>(sample, path, PROBE) {
         Ok(()) => ("string".into(), Vec::new()),
         Err(message) if message.contains("unknown variant") => {
-            ("enum".into(), expected_variants(&message))
+            ("enum".into(), expected_names(&message))
         }
         Err(_) if probe::<T>(sample, path, URL_PROBE).is_ok() => ("url".into(), Vec::new()),
         Err(message) => (kind_named_by(&message).into(), Vec::new()),
@@ -168,8 +200,9 @@ fn kind_named_by(message: &str) -> &'static str {
     }
 }
 
-/// The backticked names after `expected` in serde's `unknown variant` message.
-fn expected_variants(message: &str) -> Vec<String> {
+/// The backticked names after `expected` in serde's message about an unknown
+/// variant or field.
+fn expected_names(message: &str) -> Vec<String> {
     let Some((_, rest)) = message.split_once("expected") else {
         return Vec::new();
     };
@@ -218,8 +251,10 @@ fn set(node: &mut toml::Value, path: &[Step], value: toml::Value) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::saved::{FIXED, NAMED};
     use super::*;
     use serde::Deserialize;
+    use std::collections::BTreeMap;
 
     fn find<'a>(keys: &'a [ConfigKey], section: &str, key: &str) -> &'a ConfigKey {
         keys.iter()
@@ -341,6 +376,54 @@ mod tests {
         assert_eq!(inner.values, ["fast", "slow"]);
     }
 
+    #[derive(Serialize, Deserialize)]
+    struct WithNamedTables {
+        #[serde(default)]
+        headers: BTreeMap<String, String>,
+        #[serde(default)]
+        clients: BTreeMap<String, Inner>,
+    }
+
+    /// A map of none hides the keys of its tables as an absent table does, and
+    /// one of free names hides none.
+    #[test]
+    fn a_map_of_tables_missing_from_the_sample_stops_the_inventory() {
+        let keys = keys_of::<WithNamedTables>("[clients.\"*\"]\nmode = \"slow\"\n");
+        assert_eq!(find(&keys, "[clients.*]", "mode").values, ["fast", "slow"]);
+        assert_eq!(find(&keys, "the top level", "headers").kind, "table");
+        let stopped = std::panic::catch_unwind(|| keys_of::<WithNamedTables>(""));
+        let message = stopped.unwrap_err().downcast::<String>().unwrap();
+        assert!(message.contains("the top level clients: a table absent from the sample"));
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct WithSkippedMap {
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        clients: BTreeMap<String, Inner>,
+    }
+
+    /// Without the field the walk would not know that there is one.
+    #[test]
+    #[should_panic(expected = "the top level clients: skipped when it is serialized")]
+    fn a_field_that_is_not_serialized_stops_the_inventory() {
+        keys_of::<WithSkippedMap>("");
+    }
+
+    #[test]
+    fn every_top_level_table_is_a_unit_that_can_be_edited() {
+        let keys = config_keys();
+        let mut tables: Vec<&str> = keys
+            .iter()
+            .filter(|entry| entry.section == "the top level")
+            .map(|entry| entry.key.as_str())
+            .collect();
+        let mut units = [&FIXED[..], &NAMED].concat();
+        tables.sort_unstable();
+        units.sort_unstable();
+        assert_eq!(tables, units);
+    }
+
     /// A message none of the kinds matches would otherwise be called a
     /// string, and an enum behind it would lose its values.
     #[test]
@@ -372,11 +455,11 @@ mod tests {
             "table"
         );
         assert_eq!(
-            expected_variants("unknown variant `x`, expected one of `a`, `b`, `c`"),
+            expected_names("unknown variant `x`, expected one of `a`, `b`, `c`"),
             ["a", "b", "c"]
         );
         assert_eq!(
-            expected_variants("unknown variant `x`, expected `a` or `b`"),
+            expected_names("unknown variant `x`, expected `a` or `b`"),
             ["a", "b"]
         );
     }

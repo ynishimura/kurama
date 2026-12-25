@@ -747,6 +747,9 @@ Before you upgrade:
   ended with `PROFILE_NOT_FOUND`.
 - A source of a `[data.*]` with an `https://` path is refused because only local files
   and S3 are read. The message asked for a `root_dir`, which does not help.
+- `kurama config set` of a key in no section names every section there is; it left out
+  `[agent]`, `[audit]`, `[mcp]`, `[obsidian]` and `[tui]`, which it can set. `kurama
+  inventory` and the hint for a key in the wrong section know `[mcp.clients.*]`.
 
 ### Security
 

@@ -103,10 +103,14 @@ fn a_set_outside_an_existing_entry_or_of_a_whole_unit_is_refused() {
         edit.set("api.docs", "{ base_url = \"https://x\" }"),
         Err(InputError::WholeUnit { key }) if key == "api.docs"
     ));
-    assert!(matches!(
-        edit.set("nope.key", "1"),
-        Err(InputError::NotAUnit { .. })
-    ));
+    let message = edit.set("nope.key", "1").unwrap_err().to_string();
+    let (_, sections) = message
+        .split_once("nope.key is not in a section: a section is ")
+        .unwrap();
+    let named = NAMED.map(|table| format!("{table}.<name>"));
+    for section in FIXED.map(str::to_owned).iter().chain(&named) {
+        assert!(sections.contains(section), "{section}: {message}");
+    }
     assert!(matches!(
         edit.set("api", "1"),
         Err(InputError::NotAUnit { .. })
