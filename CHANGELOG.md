@@ -777,6 +777,7 @@ Before you upgrade:
 - `kurama db --describe orders` on a server describes the table a statement would read.
   It joined the columns of the tables of that name in every schema. A column in two
   foreign keys is one row that names both, on every engine.
+- `kurama db --describe` on SQLite lists generated columns.
 
 ### Security
 

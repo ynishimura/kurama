@@ -24,7 +24,7 @@ use std::time::Duration;
 /// check costs nothing on a short one.
 const PROGRESS_STEPS: i32 = 1000;
 
-/// One row of `pragma_table_info`: the name, the declared type, whether the
+/// One row of `pragma_table_xinfo`: the name, the declared type, whether the
 /// column is NOT NULL, its default, and its place in the primary key.
 type TableColumn = (String, Option<String>, i64, Option<String>, i64);
 
@@ -263,7 +263,7 @@ impl SqliteSession {
         // bound must not silently shorten what the columns are joined against.
         let columns: Vec<TableColumn> = sqlx::query_as(
             "SELECT name, type, \"notnull\", dflt_value, pk \
-             FROM pragma_table_info(?1, ?2) ORDER BY cid",
+             FROM pragma_table_xinfo(?1, ?2) WHERE hidden <> 1 ORDER BY cid",
         )
         .bind(table)
         .bind(&schema)
@@ -275,7 +275,8 @@ impl SqliteSession {
             return Err(list_names(&mut self.connection, DbError::Rejected(refused), None).await);
         }
         let keys: Vec<ForeignKey> = sqlx::query_as(
-            "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?1, ?2)",
+            "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?1, ?2) \
+             ORDER BY id DESC",
         )
         .bind(table)
         .bind(&schema)
@@ -285,13 +286,14 @@ impl SqliteSession {
         let rows = columns
             .iter()
             .map(|(name, data_type, not_null, default, primary_key)| {
-                let reference =
-                    keys.iter()
-                        .find(|(from, _, _)| from == name)
-                        .map(|(_, table, to)| match to {
-                            Some(to) => format!("{table}.{to}"),
-                            None => table.clone(),
-                        });
+                let references: Vec<String> = keys
+                    .iter()
+                    .filter(|(from, _, _)| from == name)
+                    .map(|(_, table, to)| match to {
+                        Some(to) => format!("{table}.{to}"),
+                        None => table.clone(),
+                    })
+                    .collect();
                 vec![
                     name.clone().into(),
                     // A column declared without a type reads back as an empty
@@ -300,7 +302,9 @@ impl SqliteSession {
                     (*not_null == 0).into(),
                     default.is_some().into(),
                     (*primary_key > 0).into(),
-                    reference.into(),
+                    (!references.is_empty())
+                        .then(|| references.join(", "))
+                        .into(),
                 ]
             })
             .collect();

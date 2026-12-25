@@ -361,7 +361,9 @@ named like a function is a syntax error where another client takes it.
 a default only to the owner of the table, so to the user with SELECT alone whom the
 guide recommends there was none; it joins a constraint by its name, which two tables
 may share; and it has no materialized view. The columns of a key and what they refer to
-are paired by position.
+are paired by position. SQLite is asked with `pragma_table_xinfo`, because
+`pragma_table_info` leaves out a generated column; the internal columns of a virtual
+table stay out.
 
 MySQL names the columns of `EXPLAIN`, `SHOW CREATE TABLE`, `SHOW GRANTS` and others
 only when it runs them. `names_columns_late` in `server.rs` lists the first words of

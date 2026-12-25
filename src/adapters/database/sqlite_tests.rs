@@ -533,6 +533,48 @@ async fn db_sqlite_describes_a_table_with_its_keys_and_references() {
     session.close().await;
 }
 
+/// `SELECT *` has them, and pragma_table_info leaves them out.
+#[tokio::test]
+async fn db_sqlite_describes_generated_columns_and_no_internal_one() {
+    let (_directory, path) = fixture(&[
+        "CREATE TABLE a (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE b (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE goods (price INTEGER, \
+         tax INTEGER AS (price / 10), total INTEGER AS (price + tax) STORED, \
+         part INTEGER REFERENCES a (id), FOREIGN KEY (part) REFERENCES b (id))",
+        "CREATE VIRTUAL TABLE notes USING fts5 (body)",
+    ])
+    .await;
+    let mut session = session(&path).await;
+    for (table, expected) in [
+        (
+            "goods",
+            vec![
+                ("price", None),
+                ("tax", None),
+                ("total", None),
+                ("part", Some("a.id, b.id")),
+            ],
+        ),
+        ("notes", vec![("body", None)]),
+    ] {
+        let described = session.describe(None, table).await.expect("its columns");
+        let columns: Vec<_> = described
+            .rows
+            .iter()
+            .map(|row| (row[0].as_str().unwrap(), row[5].as_str()))
+            .collect();
+        assert_eq!(columns, expected);
+    }
+    let wanted = ["tax".to_owned(), "nope".to_owned()];
+    let limits = DbLimits::default();
+    let missing = session.preview(None, "goods", &wanted, &limits).await;
+    let missing = failure(missing).to_string();
+    let names = r#"the columns are "price", "tax", "total", "part""#;
+    assert!(missing.contains(names), "{missing}");
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_lists_schemas_and_tables_one_page_at_a_time() {
     let (_directory, path) = fixture(ORDERS).await;
