@@ -23,8 +23,8 @@ skips it.
   the whole API, as before.
   - `--schema=<OP>` and `--describe=<OP>` are refused, and `--describe` without an
     operation and `--skill` with one too; each error has the command to type.
-  - A path is enough: `kurama api github /user --describe` is about its `GET`, or the
-    method of `-X`.
+  - A path is enough: `kurama api github /user --describe` is about its `GET`, the
+    method of `-X`, or its `POST` with `-d`.
   - `API_PARAMETER_MISSING`, the Skill of `--skill` and the MCP server use the new form.
     For a Skill that is installed, run `kurama api <API> --skill` and `kurama agent
     install` again.
@@ -53,6 +53,9 @@ skips it.
   another one has its method and path: `query.viewer` offered those of the first query of
   the schema. For a GraphQL operation they begin where the answer has them, at
   `.data.viewer`, and the endpoint itself has none.
+- The endpoint of a GraphQL API, such as `POST /graphql`, is no operation for `--describe`
+  and `--schema`: it is `API_OPERATION_NOT_FOUND`. The answer was the first field of the
+  schema.
 - A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
   `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
   than 20 digits as `1.2345678901234568e+22`.

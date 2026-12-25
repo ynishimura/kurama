@@ -101,11 +101,13 @@ or tag; every operation without QUERY).
 
 `--describe` and `--schema` are flags: the operation is the TARGET, as in a call, and is
 not called. Put one of them on the command that calls it, `-P`, `-X`, `-d` and `--confirm`
-included, and nothing is sent, also in an agent's run that may not make the call. A bare
-`/path` is the operation that command calls: of GET, of `-X`, or of POST with `-d`; what
-follows its `?` is left out. `--describe` without an operation, `--skill` with one, and an
-option about the answer of a call (`-o`, `--include`, `--shape`, `--sample`, `--pages`,
-`--select`) beside any of the three are refused (exit 2).
+included, and the call is not sent, so an agent's run may do it where it may not make the
+call. The description is loaded as for `--ops`, which can take the API's credential
+(`openapi_auth`, `graphql`). A bare `/path` is the operation that command calls: of GET, of
+`-X`, or of POST with `-d`; what follows its `?` is left out. The endpoint of a GraphQL API
+is no operation. `--describe` without an operation, `--skill` with one, and an option about
+the answer of a call (`-o`, `--include`, `--shape`, `--sample`, `--pages`, `--select`)
+beside any of the three are refused (exit 2).
 
 `kurama api <API> <OP> --describe --json` returns
 the parameters (`name`, `in`, `type` = the schema type, `required`, `enum`,

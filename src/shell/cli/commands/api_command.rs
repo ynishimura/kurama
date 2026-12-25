@@ -117,8 +117,8 @@ pub(crate) struct ApiConnectionOptions {
 /// What is read off the description, and its cache control.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ApiSpecOptions {
-    /// The run prints this, and calls nothing: a TARGET beside it is the
-    /// operation it is about.
+    /// The run prints this, and calls no operation: a TARGET beside it is the
+    /// one it is about.
     pub(crate) reading: Option<SpecReading>,
     /// `--refresh-spec`.
     pub(crate) refresh: bool,
@@ -296,7 +296,7 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("describe")
                 .long("describe")
-                .help("Describe the operation TARGET and do not call it: parameters, body skeleton, scopes, example command; --json for JSON")
+                .help("Describe the operation TARGET (required) and do not call it: parameters, body skeleton, scopes, example command; --json for JSON")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -309,7 +309,7 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("skill")
                 .long("skill")
-                .help("Print an Agent Skill (SKILL.md) for the whole API, written from the --schema contract; loads the description like --ops and calls no operation")
+                .help("Print an Agent Skill (SKILL.md) for the whole API (no TARGET), written from the --schema contract; loads the description like --ops and calls no operation")
                 .action(ArgAction::SetTrue)
                 .conflicts_with_all(["ops", "describe", "schema", "json", "jq"]),
         )

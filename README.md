@@ -1610,9 +1610,10 @@ the description's path template, is an operation call:
 A `METHOD /path` the description does not know is still sent as a plain
 request, as long as no `-P` is given.
 
-A call with `--describe` or `--schema` added to it sends nothing. It prints what the
-description says about the operation. A bare path such as `/user` is the `GET` of
-that path there, or the method that `-X` names.
+A call with `--describe` or `--schema` added to it is not sent. It prints what the
+description says about the operation. The description is loaded as for `--ops`, which
+can take the API's credential. A bare path such as `/user` is the operation that the
+call is for: the `GET` of the path, the method that `-X` names, or the `POST` with `-d`.
 
 `--schema` prints one versioned JSON document for agents, about the operation
 before it or, without one, about the whole API. It holds the
