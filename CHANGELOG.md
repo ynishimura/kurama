@@ -754,6 +754,9 @@ Before you upgrade:
 - `MFA_PROVIDER_FAILED` names the 1Password item that has no one-time password, and
   repeats what `op` says of an account or a vault it did not find. Both errors said
   `MFA token not found for serial` and the ARN of the device.
+- `kurama console` no longer sends AWS a `DurationSeconds` of twelve hours, which its
+  sign-in request does not have. As before, the console lasts as long as the role
+  credentials: an hour, or the `duration_seconds` of the profile.
 
 ### Security
 

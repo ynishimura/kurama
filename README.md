@@ -456,7 +456,9 @@ itself with that command. The exit code and signals are the command's own.
 `kurama console` hands the sign-in URL to the browser and prints it nowhere:
 for 15 minutes, whoever opens that URL is signed in with the role. When the
 browser does not open, or it is on another machine, `--no-browser` prints the
-URL on stdout instead; an agent's run is refused it.
+URL on stdout instead; an agent's run is refused it. The console stays signed in
+as long as the role credentials last, an hour by default; `duration_seconds` of the
+profile in `~/.aws/config` makes them last longer, up to what the role allows.
 
 ### Exit codes and error output
 

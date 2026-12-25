@@ -3,9 +3,7 @@
 //! lives in `domain::functions::federation`; this file makes the HTTP call.
 
 use super::config_builder::SILENCE;
-use crate::adapters::config::constants::{
-    app::FEDERATION_SESSION_DURATION, aws::FEDERATION_ENDPOINT,
-};
+use crate::adapters::config::constants::aws::FEDERATION_ENDPOINT;
 use crate::domain::functions::federation::{build_console_url, build_session_credentials};
 use serde::Deserialize;
 
@@ -65,8 +63,8 @@ impl FederationService {
         }
     }
 
-    /// The console URL that signs in with these role credentials, valid for
-    /// the longest session federation allows.
+    /// The console URL that signs in with these role credentials. The console
+    /// stays open as long as they last: the request asks for no other time.
     pub async fn console_url(
         &self,
         access_key_id: &str,
@@ -76,7 +74,6 @@ impl FederationService {
         let session = build_session_credentials(access_key_id, secret_access_key, session_token);
         let params = [
             ("Action", "getSigninToken"),
-            ("DurationSeconds", &FEDERATION_SESSION_DURATION.to_string()),
             ("SessionType", "json"),
             ("Session", &session.to_string()),
         ];
@@ -123,6 +120,25 @@ impl Default for FederationService {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn the_request_names_no_lifetime() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_string(r#"{"SigninToken":"t"}"#),
+            )
+            .mount(&server)
+            .await;
+        let service = FederationService {
+            endpoint: server.uri(),
+            ..FederationService::new()
+        };
+        service.console_url("ASIAKEY", "s", "t").await.unwrap();
+        let request = &server.received_requests().await.unwrap()[0];
+        let names: Vec<_> = request.url.query_pairs().map(|(name, _)| name).collect();
+        assert_eq!(names, ["Action", "SessionType", "Session"]);
+    }
 
     /// The clock is paused, so it jumps to the next limit when nothing moves.
     #[tokio::test(start_paused = true)]
