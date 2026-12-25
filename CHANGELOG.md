@@ -543,8 +543,8 @@ Before you upgrade:
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
 - **Breaking:** `[core] log_level` is one of `off`, `error`, `warn`, `info`, `debug` and
-  `trace`; anything else is `CONFIG_INVALID` with its line. A misspelled level was saved,
-  called valid and ignored. `RUST_LOG` names the targets, as before.
+  `trace` in lower case; anything else is `CONFIG_INVALID` with its line. A misspelled
+  level was saved, called valid and ignored; `Debug` and `3` worked. `RUST_LOG` names the targets, as before.
 - **Breaking:** a `[db.*]` or `[data.*]` that is called like a file, as `[db."app.db"]`
   or `[data."t.csv"]`, is `CONFIG_INVALID`. `kurama db app.db` is the file of that name,
   so nothing ever read the section. An `[api.*]` keeps such a name.
@@ -739,7 +739,8 @@ Before you upgrade:
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
 - `kurama config unset` keeps a comment that is not the key's: only the lines right
-  above the key go with it. It deleted what is above a blank line too, the opening
+  above the key go with it, and those right below the last key of a table that is
+  removed whole. It deleted what is above a blank line too, the opening
   comment of the file included, which `config remove` kept.
 - `kurama config check` and every command that saves a section follow the AWS profile
   inside an `aws-secrets://` or `aws-ssm://` reference, as they do an `aws_profile`,

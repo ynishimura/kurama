@@ -9,15 +9,22 @@ use toml_edit::{Decor, Document, Item, Key, Table, Value};
 /// after the last key of a header before the next blank line (none when no
 /// blank line follows them: those sit right above the next header and are
 /// its). Every other line stays, a file's opening comment included; of two
-/// blank lines that meet, one goes.
-pub(super) fn without(text: &str, keys: &[Key]) -> String {
+/// blank lines that meet, one goes. `None` for a key that has no lines of its
+/// own in an inline table.
+pub(super) fn without(text: &str, keys: &[Key]) -> Option<String> {
     let doc = Document::parse(text).expect("the text is TOML");
     let (last, parents) = keys.split_last().expect("a key");
-    let (key, item) = parents
+    let parent = parents
         .iter()
         .try_fold(doc.as_item(), |item, key| item.get(key.get()))
-        .and_then(|parent| parent.as_table_like()?.get_key_value(last.get()))
+        .expect("the text has the table");
+    let (key, item) = parent
+        .as_table_like()
+        .and_then(|table| table.get_key_value(last.get()))
         .expect("the text has the key");
+    if parent.is_inline_table() && !has_own_lines(text, key, item) {
+        return None;
+    }
     let mut cuts: Vec<Range<usize>> = match item {
         Item::Value(value) => vec![lines(text, key.leaf_decor(), place(value))],
         // `session_cache.enabled = true` prints no header.
@@ -55,7 +62,19 @@ pub(super) fn without(text: &str, keys: &[Key]) -> String {
         }
         left.replace_range(cut, "");
     }
-    left
+    Some(left)
+}
+
+/// Whether nothing but a comma and a comment is on the lines of an entry of an
+/// inline table.
+fn has_own_lines(text: &str, key: &Key, item: &Item) -> bool {
+    let (Some(key), Some(value)) = (key.span(), item.span()) else {
+        return false;
+    };
+    let before = text[..key.start].rsplit('\n').next().unwrap_or_default();
+    let after = text[value.end..].lines().next().unwrap_or_default().trim();
+    let after = after.strip_prefix(',').unwrap_or(after).trim_start();
+    is_blank(before) && (after.is_empty() || is_comment(after))
 }
 
 fn place(value: &Value) -> Range<usize> {
@@ -63,12 +82,18 @@ fn place(value: &Value) -> Range<usize> {
 }
 
 /// The whole lines of what is at `own`, with the comment lines right above:
-/// those of `decor`, what is in front of it, after its last blank line.
+/// those of `decor`, what is in front of it, after its last blank line. In an
+/// inline table the first is the rest of the line of the entry before.
 fn lines(text: &str, decor: &Decor, own: Range<usize>) -> Range<usize> {
     let start = text[..own.start].rfind('\n').map_or(0, |end| end + 1);
     let above = decor.prefix().and_then(|prefix| prefix.span());
-    let comment: usize = text[above.map_or(start, |above| above.start.min(start))..start]
+    let from = above.map_or(start, |above| above.start.min(start));
+    let shared = !text[..from].is_empty() && !text[..from].ends_with('\n');
+    let comment: usize = text[from..start]
         .split_inclusive('\n')
+        .skip(usize::from(shared))
+        .collect::<Vec<_>>()
+        .into_iter()
         .rev()
         .take_while(|line| !is_blank(line))
         .map(str::len)

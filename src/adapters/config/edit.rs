@@ -335,17 +335,19 @@ impl Edit {
         Ok(())
     }
 
-    /// Remove what `keys` names, a key inside an inline table or whole lines
-    /// (see [`without`]).
+    /// Remove what `keys` names: whole lines (see [`without`]), or a key that
+    /// shares its line with the rest of an inline table.
     fn take_away(&mut self, keys: &[Key]) {
+        if let Some(left) = without(&self.after.text(), keys) {
+            self.after = Saved::parse(&left).expect("TOML without some of its lines is TOML");
+            return;
+        }
         let (last, parents) = keys.split_last().expect("a key");
         let parent = item_mut(&mut self.after, parents).expect("the key was found");
-        if let Some(inline) = parent.as_inline_table_mut() {
-            inline.remove(last.get());
-        } else {
-            let left = without(&self.after.text(), keys);
-            self.after = Saved::parse(&left).expect("TOML without some of its lines is TOML");
-        }
+        let inline = parent.as_inline_table_mut();
+        inline
+            .expect("no other key shares its line")
+            .remove(last.get());
     }
 
     fn absent(&self, units: Vec<String>) -> InputError {

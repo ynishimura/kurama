@@ -403,6 +403,19 @@ mod tests {
         clients: BTreeMap<String, Inner>,
     }
 
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct WithListedTables {
+        #[serde(default)]
+        clients: Vec<Inner>,
+    }
+
+    #[test]
+    #[should_panic(expected = "the top level clients: a table absent from the sample")]
+    fn a_list_of_tables_missing_from_the_sample_stops_the_inventory() {
+        keys_of::<WithListedTables>("");
+    }
+
     /// Without the field the walk would not know that there is one.
     #[test]
     #[should_panic(expected = "the top level clients: skipped when it is serialized")]

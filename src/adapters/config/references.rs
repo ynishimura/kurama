@@ -114,15 +114,23 @@ pub fn aws_references(config: &Config) -> Vec<AwsReference> {
     found
 }
 
+/// The keys whose values are a person's own text, whatever they look like.
+const TEXTS: [&str; 3] = ["description", "headers", "mappings"];
+
 /// The references of `table`, which is at `path` in `section`.
 fn find_references(table: &Value, section: &str, path: &str, found: &mut Vec<AwsReference>) {
     for (key, value) in table.as_object().into_iter().flatten() {
+        if TEXTS.contains(&key.as_str()) {
+            continue;
+        }
         find_references(value, section, &format!("{path}{key}."), found);
         let Some(text) = value.as_str() else { continue };
-        let profile = match SecretRef::parse(text) {
-            Ok(SecretRef::Aws(reference)) => reference.aws_profile,
-            Err(_) if key == "aws_profile" => text.to_owned(),
-            _ => continue,
+        let profile = if key == "aws_profile" {
+            text.to_owned()
+        } else if let Ok(SecretRef::Aws(reference)) = SecretRef::parse(text) {
+            reference.aws_profile
+        } else {
+            continue;
         };
         found.push(AwsReference {
             section: section.to_owned(),
@@ -171,6 +179,29 @@ mod tests {
                 profile: "gone".into()
             }]
         );
+    }
+
+    /// An `aws_profile` is a name, whatever it looks like, and a text is none.
+    #[test]
+    fn a_reference_is_no_aws_profile_and_a_text_no_reference() {
+        let config = Config::parse(
+            r#"
+            [api.a]
+            base_url = "https://x.example"
+            description = "aws-secrets://text/x"
+            headers = { aws_profile = "text" }
+            [onepassword.mappings]
+            aws_profile = "text"
+            [s3.b]
+            aws_profile = "op://Agent/aws/profile"
+            "#,
+        )
+        .unwrap();
+        let [only] = &aws_references(&config)[..] else {
+            panic!("one names a profile")
+        };
+        assert_eq!(only.place(), "[s3.b] aws_profile");
+        assert_eq!(only.profile, "op://Agent/aws/profile");
     }
 
     /// Whatever names a profile is followed, inside a secret's reference too,

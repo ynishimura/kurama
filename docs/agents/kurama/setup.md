@@ -408,7 +408,8 @@ kurama config remove api.example auth.example --dry-run
   the sections it does not name keep every byte.
 - `unset KEY...` removes keys, so their defaults apply again; `remove
   SECTION...` removes whole sections. Both take the comment right above with
-  them; one above a blank line stays.
+  them, and a table one right below its last key too; one beyond a blank line
+  stays.
 - A key or section the file does not have, one given twice, or a key given
   with the section that holds it is `CONFIG_INVALID`, and so is removing an
   `[auth.*]` that an API left in the file still uses -- by `auth`, or by

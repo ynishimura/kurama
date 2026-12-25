@@ -453,6 +453,48 @@ fn a_removed_section_takes_its_own_comments_and_leaves_the_rest() {
     );
 }
 
+/// An inline table on several lines is no other: a key takes its line and the
+/// comment lines right above, and what follows the comma of another stays.
+#[test]
+fn a_key_on_a_line_of_an_inline_table_takes_that_line() {
+    let entries = [
+        "  A = \"op://a/b/c\", # for A\n",
+        "  # above B\n  B = \"op://a/b/d\", # for B\n",
+        "  C = \"op://a/b/e\" # for C\n",
+    ];
+    let file = |entries: &[&str]| {
+        let entries = entries.concat();
+        format!("[auth.s]\nkind = \"secrets\"\nenv = {{ # all\n{entries}}}\n")
+    };
+    let [a, b, c] = entries;
+    for (key, left) in [("A", [b, c]), ("B", [a, c]), ("C", [a, b])] {
+        let key = format!("auth.s.env.{key}");
+        assert_eq!(
+            edited(&file(&entries), |edit| edit.unset(&[key]).unwrap()),
+            file(&left)
+        );
+    }
+}
+
+/// The tables of a section can be apart, in any order, and a key can have
+/// spaces around its dots.
+#[test]
+fn a_section_in_several_places_goes_whole() {
+    let rest = "[core]\nlog_level = \"debug\"\n";
+    let file =
+        format!("[aws.session_cache]\nduration = 900\n\n{rest}\n[aws]\nsts_proxy = \"off\"\n");
+    assert_eq!(
+        edited(&file, |edit| edit.remove(&["aws".into()]).unwrap()),
+        rest
+    );
+    assert_eq!(
+        edited("[aws]\n# on\nsession_cache . enabled = true\n", |edit| {
+            edit.unset(&["aws.session_cache.enabled".into()]).unwrap();
+        }),
+        "[aws]\n"
+    );
+}
+
 /// `aws` written only as `[aws.session_cache]` has no header of its own:
 /// the comment and blank line above its first header stay above the
 /// replacement's.
