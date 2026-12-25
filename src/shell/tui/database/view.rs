@@ -14,6 +14,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
+use super::effects::DbAsk;
 use super::grid_render::render_grid;
 use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, KeyReader, Reads, Tab, result_status};
@@ -102,6 +103,12 @@ const SQL_HINTS: [(&str, &str); 5] = [
     ("Esc", "tables"),
     ("F1", "help"),
 ];
+const UNLISTED_HINTS: [(&str, &str); 4] = [
+    ("Enter", "list tables"),
+    ("s", "SQL"),
+    ("q", "quit"),
+    ("?", "help"),
+];
 // Nothing is selected: the keys that act on a table are left out.
 const NO_TABLE_HINTS: [(&str, &str); 4] =
     [("s", "SQL"), ("/", "filter"), ("q", "quit"), ("?", "help")];
@@ -163,6 +170,7 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
         KeyReader::Pane => {}
     }
     match model.focus {
+        Focus::Tables if !model.tables_loaded => &UNLISTED_HINTS,
         Focus::Tables if model.selected_table().is_none() => &NO_TABLE_HINTS,
         Focus::Tables => &TABLES_HINTS,
         Focus::Detail => match model.grid() {
@@ -222,8 +230,12 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if !model.tables_loaded {
+        let message = match &model.running {
+            Some(running) if matches!(running.ask, DbAsk::Tables { .. }) => "Listing the tables…",
+            _ => "The tables were not listed. Enter lists them.",
+        };
         frame.render_widget(
-            Paragraph::new(Span::styled("Listing the tables…", theme::hint())),
+            Paragraph::new(Span::styled(message, theme::hint())).wrap(Wrap { trim: true }),
             inner,
         );
         return;

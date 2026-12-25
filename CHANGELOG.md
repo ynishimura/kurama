@@ -736,6 +736,8 @@ Before you upgrade:
   draw, such as a long audit log or a large answer, is drawn when no further key waits.
 - The API explorer no longer copies the whole answer for every key, and an answer at
   rest is not drawn again four times a second.
+- The database and data explorers list the tables again with Enter when the first
+  listing was stopped or failed. The pane said `Listing the tables…` until the end.
 
 ### Security
 

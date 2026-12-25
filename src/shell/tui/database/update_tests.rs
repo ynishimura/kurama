@@ -36,8 +36,8 @@ fn answer(model: &mut DbModel, ask: DbAsk, outcome: Result<Answered, Failure>) -
 #[test]
 fn db_tui_the_table_list_continues_from_its_cursor_as_the_selection_reaches_the_end() {
     let mut model = fixtures::loading();
-    let first = start(&mut model);
-    assert!(matches!(asked(&first), Some(DbAsk::Tables { after: None })));
+    let first = &model.running.as_ref().unwrap().ask;
+    assert!(matches!(first, DbAsk::Tables { after: None }));
     let next = Some(("main".to_owned(), "b".to_owned()));
     let effects = answer(
         &mut model,
@@ -66,6 +66,28 @@ fn db_tui_the_table_list_continues_from_its_cursor_as_the_selection_reaches_the_
     assert!(model.more_tables.is_none());
     let effects = key(&mut model, KeyCode::End);
     assert!(effects.is_empty(), "the whole list is here");
+}
+
+/// Nothing else asks for the list, and a statement can run without it.
+#[test]
+fn db_tui_a_list_that_did_not_arrive_is_asked_for_with_enter() {
+    let mut model = fixtures::unlisted();
+    model.sql = "SELECT 1".into();
+    let effects = key(&mut model, KeyCode::F(5));
+    let ask = asked(&effects).cloned().unwrap();
+    let rows = fixtures::rows(&["1"], vec![vec![json!(1)]]);
+    answer(&mut model, ask, Ok(Answered::Rows(rows, None)));
+    key(&mut model, KeyCode::Esc);
+    let effects = key(&mut model, KeyCode::Enter);
+    let ask = asked(&effects).cloned().expect("a request");
+    assert!(matches!(ask, DbAsk::Tables { after: None }));
+    let listing = Answered::Listing {
+        result: fixtures::listing(&["a"]),
+        next: None,
+    };
+    answer(&mut model, ask, Ok(listing));
+    let effects = key(&mut model, KeyCode::Enter);
+    assert!(matches!(asked(&effects), Some(DbAsk::Describe { table, .. }) if table == "a"));
 }
 
 #[test]

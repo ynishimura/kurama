@@ -207,7 +207,12 @@ impl DbModel {
             preview: None,
             result: None,
             sql: LineInput::default(),
-            running: None,
+            // The runtime sends it as the screen opens.
+            running: Some(Running {
+                ask: DbAsk::Tables { after: None },
+                elapsed_secs: 0,
+                stopping: false,
+            }),
             last_stop: None,
             sql_fault: None,
             modal: None,
