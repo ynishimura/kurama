@@ -181,7 +181,9 @@ const POSTGRES_COLUMNS: &str = "\
              JOIN pg_class r ON r.oid = f.confrelid \
              JOIN pg_namespace rn ON rn.oid = r.relnamespace \
              JOIN pg_attribute ra ON ra.attrelid = r.oid AND ra.attnum = pair.referenced \
-             WHERE f.conrelid = c.oid AND f.contype = 'f' AND pair.own = a.attnum), '') \
+             WHERE f.conrelid = c.oid AND f.contype = 'f' AND pair.own = a.attnum \
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint u \
+                               WHERE u.oid = f.conparentid AND u.conrelid = f.conrelid)), '') \
     FROM pg_class c \
     JOIN pg_namespace n ON n.oid = c.relnamespace \
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \

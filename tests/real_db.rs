@@ -1000,6 +1000,16 @@ async fn db_real_describe_names_every_key_to_a_user_who_may_only_read() {
                 .collect();
             assert_eq!(keys, *expected, "{}: {table}", server.name());
         }
+        // Each partition of either table has a constraint of its own.
+        for table in ["stops", "stops_1"].iter().filter(|_| server.is_postgres()) {
+            let stops = session.describe(Some("warehouse"), table).await;
+            let stops = stops.unwrap_or_else(|error| panic!("{table}: {error}"));
+            assert_eq!(
+                stops.rows[0][5].as_str(),
+                Some("warehouse.trips.id"),
+                "{table}"
+            );
+        }
         // The table of another schema is not the one a statement would read.
         let missing = failure(session.describe(None, "shelves").await, "shelves");
         assert!(missing.to_string().contains("no such table: shelves"));

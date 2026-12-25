@@ -76,6 +76,13 @@ CREATE MATERIALIZED VIEW paid_orders AS SELECT id, amount FROM orders WHERE stat
 CREATE SCHEMA warehouse;
 CREATE TABLE warehouse.orders (id integer PRIMARY KEY, shelf text);
 CREATE TABLE warehouse.shelves (id integer PRIMARY KEY, placed integer REFERENCES warehouse.orders(id));
+-- A partitioned table that a partitioned table refers to: PostgreSQL keeps a
+-- constraint for each partition of either.
+CREATE TABLE warehouse.trips (id integer PRIMARY KEY) PARTITION BY RANGE (id);
+CREATE TABLE warehouse.trips_1 PARTITION OF warehouse.trips FOR VALUES FROM (0) TO (10);
+CREATE TABLE warehouse.trips_2 PARTITION OF warehouse.trips FOR VALUES FROM (10) TO (20);
+CREATE TABLE warehouse.stops (trip integer REFERENCES warehouse.trips(id)) PARTITION BY RANGE (trip);
+CREATE TABLE warehouse.stops_1 PARTITION OF warehouse.stops FOR VALUES FROM (0) TO (10);
 CREATE ROLE kurama_reader LOGIN PASSWORD 'fake-client-secret';
 GRANT USAGE ON SCHEMA public, warehouse TO kurama_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public, warehouse TO kurama_reader;
