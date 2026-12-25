@@ -232,12 +232,14 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-024"
-summary = "The TUI's view, update, layout, theme and components are pure: no I/O, no clock, no logging, no adapters"
+summary = "Every file of the TUI is pure (no I/O, no clock, no logging, no adapters) but the named ones that do its I/O"
 method = "syntax"
 limits = "names are not resolved: super:: and self:: stay relative, a glob import is the path it names, a macro body is read as tokens, and a path built by a macro from pieces is not seen"
-checks = ["tests/architecture/layers.rs::tui_view_update_layout_theme_and_components_are_pure"]
+checks = ["tests/architecture/tui_layers.rs::every_file_of_the_screens_is_pure_but_the_named_ones"]
+violating_fixtures = ["tests/architecture/tui_layers.rs::io_a_clock_or_an_adapter_in_a_screen_is_found"]
+passing_fixtures = ["tests/architecture/tui_layers.rs::drawing_and_test_code_in_a_screen_are_not_io"]
 docs = ["AGENTS.md", "docs/development/tui-testing.md"]
-exemptions = []
+exemptions = ["tests/architecture/tui_layers.rs::SCREEN_FILES_WITH_IO"]
 
 [[rule]]
 id = "ARCH-025"

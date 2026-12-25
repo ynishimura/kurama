@@ -26,60 +26,6 @@ const FORBIDDEN_IN_PURE_LAYERS: [&str; 17] = [
     "Instant::now",
 ];
 
-/// The TUI's pure files: they draw a model and change state, nothing else.
-const TUI_PURE_PATHS: [&str; 31] = [
-    "src/shell/tui/components",
-    "src/shell/tui/layout.rs",
-    "src/shell/tui/theme.rs",
-    "src/shell/tui/tea/update.rs",
-    "src/shell/tui/tea/view.rs",
-    "src/shell/tui/tea/connect_rows.rs",
-    "src/shell/tui/tea/home_list.rs",
-    "src/shell/tui/tea/list_keys.rs",
-    "src/shell/tui/tea/home_view.rs",
-    "src/shell/tui/tea/row_state.rs",
-    "src/shell/tui/tea/add_provider.rs",
-    "src/shell/tui/tea/add_provider_view.rs",
-    "src/shell/tui/explorer/update.rs",
-    "src/shell/tui/explorer/jq_input.rs",
-    "src/shell/tui/explorer/jq_view.rs",
-    "src/shell/tui/explorer/view.rs",
-    "src/shell/tui/explorer/messages.rs",
-    "src/shell/tui/explorer/model.rs",
-    "src/shell/tui/explorer/effects.rs",
-    "src/shell/tui/database/update.rs",
-    "src/shell/tui/database/view.rs",
-    "src/shell/tui/database/messages.rs",
-    "src/shell/tui/database/model.rs",
-    "src/shell/tui/database/effects.rs",
-    "src/shell/tui/s3/update.rs",
-    "src/shell/tui/s3/view.rs",
-    "src/shell/tui/s3/messages.rs",
-    "src/shell/tui/s3/model.rs",
-    "src/shell/tui/s3/effects.rs",
-    "src/shell/tui/activity/update.rs",
-    "src/shell/tui/activity/view.rs",
-];
-
-/// What the TUI's pure files may not touch: everything the domain may not,
-/// except the terminal crates they draw with and their sibling modules.
-const FORBIDDEN_IN_TUI_PURE_PATHS: [&str; 14] = [
-    "crate::adapters",
-    "tokio::",
-    "std::fs",
-    "std::env",
-    "std::process",
-    "std::net",
-    "reqwest",
-    "aws_config",
-    "aws_sdk",
-    "security_framework",
-    "tracing::",
-    "clock::now",
-    "SystemTime::now",
-    "Instant::now",
-];
-
 const FORBIDDEN_IN_PORTS: [&str; 5] = [
     "crate::adapters",
     "crate::shell",
@@ -97,19 +43,6 @@ fn domain_and_workflows_do_no_io_and_read_no_clock() {
     assert!(
         found.is_empty(),
         "pure layers must not perform I/O, read the clock, log, or depend on adapters/shell:\n{}",
-        found.join("\n")
-    );
-}
-
-#[test]
-fn tui_view_update_layout_theme_and_components_are_pure() {
-    let found: Vec<String> = TUI_PURE_PATHS
-        .iter()
-        .flat_map(|path| violations(path, &FORBIDDEN_IN_TUI_PURE_PATHS))
-        .collect();
-    assert!(
-        found.is_empty(),
-        "the TUI's view, update, layout, theme and components must not perform I/O, read the clock, log, or depend on adapters:\n{}",
         found.join("\n")
     );
 }
