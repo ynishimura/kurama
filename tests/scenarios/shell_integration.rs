@@ -6,7 +6,6 @@ use crate::support::tui::{self, Key};
 use crate::support::{COMPLETION_CONFIG, Scenario, SpecFake, completion_values, run};
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_completes_a_subcommand() {
     let id = "completion_zsh_completes_a_subcommand";
     let mut t = tui::launch_zsh(
@@ -31,7 +30,6 @@ fn completion_zsh_completes_a_subcommand() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_lists_flags_with_their_descriptions() {
     let id = "completion_zsh_lists_flags_with_their_descriptions";
     let mut t = tui::launch_zsh(
@@ -51,7 +49,6 @@ fn completion_zsh_lists_flags_with_their_descriptions() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_completes_the_shell_name() {
     let id = "completion_zsh_completes_the_shell_name";
     let mut t = tui::launch_zsh(
@@ -382,7 +379,6 @@ fn completion_describe_uses_operation_candidates() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_api_and_operation_names_bypass_the_wrapper() {
     let id = "completion_zsh_api_and_operation_names_bypass_the_wrapper";
     let mut t = tui::launch_zsh(
@@ -417,7 +413,6 @@ fn completion_zsh_api_and_operation_names_bypass_the_wrapper() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_preserves_data_file_and_directory_completion() {
     let id = "completion_zsh_preserves_data_file_and_directory_completion";
     let mut t = tui::launch_zsh(
@@ -492,7 +487,6 @@ fn completion_offers_a_configured_name_before_files() {
 }
 /// Nothing is configured, so a file is all there is to start from.
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_offers_files_where_a_command_opens_one() {
     let id = "completion_offers_files_where_a_command_opens_one";
     let mut t = tui::launch_zsh(
@@ -639,7 +633,6 @@ fn completion_parameter_values_filter_the_current_value_prefix() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_inserts_a_parameter_name_without_a_space() {
     let id = "completion_zsh_inserts_a_parameter_name_without_a_space";
     let mut t = tui::launch_zsh(
@@ -807,7 +800,6 @@ fn completion_parameter_candidates_cannot_break_candidate_protocol() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn init_zsh_wrapper_sources_exports_and_preserves_exit() {
     let id = "init_zsh_wrapper_sources_exports_and_preserves_exit";
     let mut t = tui::launch_zsh_wrapper(

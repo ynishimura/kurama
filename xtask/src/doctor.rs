@@ -74,7 +74,7 @@ pub(crate) fn doctor() -> Result<(), String> {
         "zsh",
         zsh,
         "available",
-        "missing; shell integration test is skipped",
+        "missing; the scenarios of the zsh integration fail without it",
     );
     optional(
         "cargo-machete",

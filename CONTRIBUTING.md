@@ -29,8 +29,8 @@ You need:
 - `git`, `curl` and network access for the first build, which downloads
   DuckDB's `httpfs` extension and checks its SHA-256 (set
   `KURAMA_HTTPFS_ARCHIVE` to a downloaded archive to build offline);
-- `zsh`, for the shell integration tests (`cargo xtask doctor` says when they
-  will be skipped).
+- `zsh`, for the scenarios of the zsh integration (`cargo xtask doctor` says when
+  it is missing).
 
 Then, once per clone:
 
