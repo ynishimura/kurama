@@ -1,7 +1,7 @@
-# A cursor the server ignores, here a PARAM it does not read, makes it answer
-# the same page again. That is an error, or the items of the first page would be
-# there twice. An API that names its last cursor again on the last page has
-# answered them all: paging stops `repeated` with exit 0.
+# A next page that is one already fetched ends the paging. An API that names its
+# last cursor again has answered them all; one that ignores the cursor, here for
+# a PARAM it does not read, has answered its first page twice. The two look
+# alike, so the report names both.
 id = "api_pages_that_repeat_do_not_go_on_to_the_limit"
 feature = "api-client"
 
@@ -22,15 +22,14 @@ base_url = "{server}/api"
 api = "pages"
 
 [expect]
-exit_code = 1
-stdout = { equals = "1\n" }
-stderr_json = { "/error/code" = "API_PAGE_UNUSABLE", "/error/message" = "page 2: the same answer as the page before, so the API did not read what it was asked with", "/error/hint" = { contains = "PARAM is the query parameter that takes the value at PATH" } }
+exit_code = 0
+stdout = { equals = "1\n1\n" }
+stderr_json = { "/pages/stopped" = "repeated", "/pages/next" = "<null>", "/pages/detail" = { contains = "or the API does not read the parameter cursr and the first page is there twice" } }
 api_calls = { count = 2, calls = [{ path = "/api/items?style=cursor&pages=5" }, { path = "/api/items?style=cursor&pages=5&cursr=c2" }] }
 no_files_written = true
 
 [[expect.runs]]
 run = 0
-exit_code = 0
 stdout = { equals = "2\n" }
-stderr_json = { "/pages/fetched" = 2, "/pages/list_of" = "pages", "/pages/stopped" = "repeated", "/pages/next" = "<null>" }
+stderr_json = { "/pages/fetched" = 2, "/pages/list_of" = "pages", "/pages/stopped" = "repeated" }
 api_calls = { count = 2 }

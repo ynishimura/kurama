@@ -251,7 +251,7 @@ skips it.
     (`list_of`), and `repeated` where the next page is one already fetched. It said
     `unsupported`. It quotes no `Link` and no value of a page any more.
   - **Breaking:** a page that is not JSON is `API_PAGE_UNUSABLE` (exit 1) and was a
-    string. So is the same answer twice, which a wrong PARAM in `--cursor` gives.
+    string.
 - **Breaking:** `kurama api --pages` says `no_next` where the first page names no next
   one: it is the whole listing, or the API pages in another way. It said `unsupported`,
   which read like a failure.

@@ -14,7 +14,7 @@ fn shop() -> Connection {
     let shop = Connection::open(&[("threads", "1".into())], Arc::default()).unwrap();
     for (name, columns) in SOURCES.into_iter().zip([
         "1 AS id, 20 AS amount, 'SYNTHETIC' AS note, 0 AS \"lat,lng\"",
-        "1 AS id, 'East' AS region",
+        "1 AS id, 'East' AS region, 0 AS \"user.name\"",
         "1 AS \"Größe\", 2 AS \"user.name\"",
     ]) {
         let view = format!("CREATE VIEW \"{name}\" AS SELECT {columns}");
@@ -72,6 +72,11 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
             "idd",
             Some("customers\".\"id"),
         ),
+        (
+            "SELECT ^user_name FROM \"Übersicht\", customers",
+            "user_name",
+            Some("customers\".\"user.name"),
+        ),
     ] {
         let guess = closest.map_or(String::new(), |name| format!("; did you mean \"{name}\"?"));
         let expected = format!("no column \"{name}\" here{guess}");
@@ -92,7 +97,7 @@ fn data_refusal_lists_the_columns_of_the_tables_that_are_read() {
     };
     let orders = "\"id\", \"amount\", \"note\" and more";
     let both = "\"orders\".\"id\", \"orders\".\"amount\", \"orders\".\"note\", \"customers\".\"id\", \
-                \"customers\".\"region\" and more";
+                \"customers\".\"region\", \"customers\".\"user.name\" and more";
     for (sql, expected) in [
         ("SELECT x FROM orders", Some(orders)),
         ("SELECT o.x FROM orders o", Some(orders)),

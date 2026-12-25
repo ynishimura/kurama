@@ -192,17 +192,25 @@ impl ListOf {
     }
 }
 
-/// Whether a page has a place in the list: it is JSON, or has no body.
-pub fn can_be_listed(page: &HttpResponse) -> bool {
-    page.body.trim_ascii().is_empty() || body_as_json(&page.body).is_some()
+/// A page has a place in the list when it is JSON or has no body. The reason
+/// names a place in the body, and nothing of it.
+pub fn check_page(page: &HttpResponse) -> Result<(), String> {
+    let body = page.body.trim_ascii();
+    match serde_json::from_slice::<serde_json::Value>(body) {
+        Err(error) if !body.is_empty() => Err(error.to_string()),
+        _ => Ok(()),
+    }
 }
 
 /// The pages as one JSON array, each value in the text the server wrote. A
-/// page without a body adds nothing. Every one `can_be_listed`.
+/// page without a body adds nothing, and neither does a `null`, which some
+/// servers answer for no items. Every page passed `check_page`.
 pub fn join_pages(pages: &[HttpResponse]) -> (Vec<u8>, ListOf) {
     let has_text = |text: &&[u8]| !text.is_empty();
     let pages = pages.iter().map(|page| page.body.trim_ascii());
-    let pages: Vec<&[u8]> = pages.filter(has_text).collect();
+    let pages: Vec<&[u8]> = pages
+        .filter(|text| has_text(text) && *text != b"null")
+        .collect();
     let arrays = pages
         .iter()
         .map(|text| text.strip_prefix(b"[")?.strip_suffix(b"]"));
@@ -493,7 +501,7 @@ mod tests {
     fn pages_are_joined_in_the_text_the_server_wrote() {
         let joined = |bodies: &[&str]| {
             let pages: Vec<_> = bodies.iter().map(|body| response(&[], body)).collect();
-            assert!(pages.iter().all(can_be_listed), "{bodies:?}");
+            assert!(pages.iter().all(|page| check_page(page).is_ok()));
             let (list, list_of) = join_pages(&pages);
             (String::from_utf8(list).unwrap(), list_of.as_str())
         };
@@ -504,14 +512,9 @@ mod tests {
                 "items",
             ),
             (&["{\"b\":[1]}\n", "[2]"], "[{\"b\":[1]},[2]]\n", "pages"),
-            (
-                &["{\"b\":[1]}", "", "null"],
-                "[{\"b\":[1]},null]\n",
-                "pages",
-            ),
-            // A 204 after the last item.
-            (&["[1]", ""], "[1]\n", "items"),
-            (&[""], "[]\n", "items"),
+            // A 204 after the last item, and no items in Go.
+            (&["[1]", "", "null"], "[1]\n", "items"),
+            (&["null"], "[]\n", "items"),
         ] {
             assert_eq!(joined(bodies), (list.to_owned(), list_of), "{bodies:?}");
         }
@@ -519,20 +522,28 @@ mod tests {
 
     #[test]
     fn a_page_that_is_not_json_has_no_place_in_the_list() {
-        for body in [
-            "<html>",
-            "{}\n{}",
-            "[1] x",
-            "\u{feff}[1]",
-            "[1e400]",
-            r#"["\ud83d"]"#,
-        ] {
-            assert!(!can_be_listed(&response(&[], body)), "{body}");
-        }
-        let latin = HttpResponse {
-            body: b"[\"caf\xe9\"]".to_vec(),
-            ..response(&[], "")
+        let reason = |body: &[u8]| {
+            let page = HttpResponse {
+                body: body.to_vec(),
+                ..response(&[], "")
+            };
+            check_page(&page).unwrap_err()
         };
-        assert!(!can_be_listed(&latin));
+        for (body, expected) in [
+            (&b"<html>"[..], "expected value at line 1 column 1"),
+            (b"{}\n{}", "trailing characters at line 2 column 1"),
+            (b"\xef\xbb\xbf[1]", "expected value at line 1 column 1"),
+            (b"[1e400]", "number out of range at line 1 column 6"),
+            (
+                br#"["\ud83d"]"#,
+                "unexpected end of hex escape at line 1 column 9",
+            ),
+            (
+                b"[\"caf\xe9\"]",
+                "invalid unicode code point at line 1 column 6",
+            ),
+        ] {
+            assert_eq!(reason(body), expected);
+        }
     }
 }

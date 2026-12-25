@@ -32,7 +32,7 @@ pub enum ApiError {
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
     /// A 2xx answer to `--pages` that has no place in the one list.
-    #[error("{0}")]
+    #[error("the response body is not JSON that can go into one list: {0}")]
     PageUnusable(String),
     /// They are held until the last one is there.
     #[error("the pages together are longer than the limit of {limit} bytes")]

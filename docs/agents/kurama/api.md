@@ -240,7 +240,7 @@ and again after the description changes.
   off the origin of `base_url` is not requested. Requests are sequential.
   stdout gets one JSON array once the last page is there, each value in the
   text the server wrote: the items where every page is an array, otherwise the
-  pages. A page without a body adds nothing. `--jq` runs once, on that array:
+  pages. A page without a body, or `null`, adds nothing. `--jq` runs once, on that array:
   `length` counts the items, or the pages where they are objects, whose items
   are `.[].items[]`. `--json` prints one envelope with the array as its `body`
   and the `status` and `headers` of the last page. The last stderr line says
@@ -260,17 +260,18 @@ and again after the description changes.
   `no_next` (exit 0: the first page carried no `Link` header or nothing at
   PATH: it is the whole listing, or the API pages in another way, which
   `--cursor` names), `repeated` (exit 0: the next page is one already
-  requested, as of an API that names its last cursor again at the end), or
+  requested: the API names its last cursor again at the end, or it does not
+  read PARAM and its first page is in the list twice, which looks the same;
+  compare the items when PARAM was a guess), or
   `refused` (exit 0: a next page was
   named and is not requested -- it is off the origin of `base_url`, not a
   URL, or the value at PATH is not a string or a number; `next` is null and
   `detail` says why). A page that fails ends the run as a single request
   would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, ...) with
   its message starting `page N:` and no stop report; stdout has the pages
-  before it, and with `--json` a second line, the envelope of the answer that
-  failed. A 2xx page that is not JSON, or the same answer as the page before,
-  which a PARAM the API does not read gives, is `API_PAGE_UNUSABLE` (exit 1)
-  in the same way. Together the pages are held to the limit of one response
+  before it, and with `--json` and no `--jq` a second line, the envelope of the
+  answer that failed. A 2xx page that is not JSON kurama can read is
+  `API_PAGE_UNUSABLE` (exit 1) in the same way, with the place in its body. Together the pages are held to the limit of one response
   (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.
   `--pages` needs a TARGET and refuses `--output` (a file
   holds one body); `--cursor` needs `--pages`. `--dry-run` sends nothing

@@ -74,7 +74,7 @@ pub(super) fn explain_binding(
             name: error["name"]
                 .as_str()
                 .and_then(|name| PlainName::of(&[name])),
-            closest: closest_column(error, |name| columns.iter().any(|(_, known)| known == name)),
+            closest: closest_column(error, &columns),
         }
     } else {
         column_at(tree, error).map_or(SqlFaultKind::Unexplained, SqlFaultKind::RefusedColumn)
@@ -128,20 +128,29 @@ fn columns_of(connection: &Connection, table: &str) -> Option<Vec<String>> {
 
 /// The engine joins its candidates with commas, which a header can hold as
 /// well: a whole name is in quotes on the line of the message that lists them.
-fn closest_column(error: &Value, is_column: impl Fn(&str) -> bool) -> Option<PlainName> {
+fn closest_column(error: &Value, columns: &[(&String, String)]) -> Option<PlainName> {
     let (_, listed) = error["exception_message"].as_str()?.split_once('\n')?;
     let names = error["candidates"].as_str()?.split(',');
     let whole = names.filter(|name| listed.contains(&format!("\"{name}\"")));
-    // One that two tables have comes with its table, which is no part of the
-    // name the person meant; a header can have a dot too.
-    let parts_of = |name| match is_column(name) {
-        true => vec![name],
-        false => name.split('.').collect(),
-    };
-    let parts: Vec<Vec<&str>> = whole.map(parts_of).collect();
+    let parts: Vec<Vec<&str>> = whole.map(|name| name_parts(name, columns)).collect();
     let columns = parts.iter().filter_map(|name| name.last().copied());
     let closest = closest_name(error["name"].as_str()?, columns)?;
     PlainName::of(parts.iter().find(|name| name.last() == Some(&closest))?)
+}
+
+/// A column that two tables have comes with its table, which is no part of the
+/// name the person meant. A header and a file name can have a dot too, so the
+/// columns that are read say where the name of one begins.
+fn name_parts<'a>(name: &'a str, columns: &[(&String, String)]) -> Vec<&'a str> {
+    let before = columns
+        .iter()
+        .filter_map(|(_, column)| name.strip_suffix(column.as_str()));
+    let table = before.filter(|table| table.is_empty() || table.ends_with('.'));
+    match table.min_by_key(|table| table.len()) {
+        Some("") => vec![name],
+        Some(table) => vec![&table[..table.len() - 1], &name[table.len()..]],
+        None => name.split('.').collect(),
+    }
 }
 
 /// The column the statement has at the place of the error, which is all the

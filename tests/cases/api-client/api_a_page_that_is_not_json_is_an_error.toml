@@ -35,7 +35,7 @@ no_files_written = true
 run = 0
 exit_code = 1
 stdout = { equals = "2\n" }
-stderr_json = { "/error/code" = "API_PAGE_UNUSABLE", "/error/message" = "page 2: the response body is not JSON, so it has no place in the list of --pages", "/error/hint" = { contains = "leave --pages out" } }
+stderr_json = { "/error/code" = "API_PAGE_UNUSABLE", "/error/message" = "page 2: the response body is not JSON that can go into one list: expected value at line 1 column 1", "/error/hint" = { contains = "the same command with --json" } }
 api_calls = { count = 2 }
 
 [[expect.runs]]

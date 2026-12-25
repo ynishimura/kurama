@@ -730,7 +730,7 @@ impl ErrorCode {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
             Self::ApiPageUnusable => {
-                "leave --pages out to read one answer, with --json its headers too; in --cursor PATH=PARAM, PARAM is the query parameter that takes the value at PATH"
+                "the same command with --json and without --jq prints this answer too, with its status and headers, behind the pages before it"
             }
             Self::ApiResponseTooLong => {
                 "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
