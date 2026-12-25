@@ -250,6 +250,8 @@ skips it.
   - `-r` with `--jq` says that a string is raw already.
   - `halt` and `halt_error` in a filter are `JQ_ERROR`. They ended kurama itself, and
     the audit log had no entry of the call.
+- A write to stdout that fails, such as to a file on a full disk, is `OUTPUT_FAILED`
+  (exit 1) after the command went to its end. It was a panic and left no audit entry.
 - A command that failed reports its own error, also where `--jq` does not fit the JSON
   it printed: `kurama api <API> /missing --json --jq '.body.items[]'` is
   `API_HTTP_ERROR`, not `JQ_ERROR`.

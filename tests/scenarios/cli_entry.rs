@@ -232,7 +232,7 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
         r#"
         trap '' XFSZ
         head -c 512 /dev/zero > "$HOME/full"
-        (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 --jq '.,.,.,.,.' >> "$HOME/full" 2> /dev/tty; echo "ended=$?")
+        (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 >> "$HOME/full" 2> /dev/tty; echo "ended=$?")
         echo finished
         "#,
     );
@@ -240,10 +240,16 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
     let screen = t.screen_text();
     t.check(
         "the run says what failed and exits 1",
-        screen.contains("stdout did not take the output") && screen.contains("ended=1"),
+        screen.contains(&format!("error[{}]: stdout did not take", "OUTPUT_FAILED"))
+            && screen.contains("ended=1"),
         screen,
     );
-    let mut v = t.exit_then_run(&[&["audit", "--jq", ".entries[] | .exit_code"]]);
-    v.keyed_run(1, "recorded", |v| v.expect_stdout_contains("1\n"));
+    let mut v = t.exit_then_run(&[&["audit", "--jq", ".entries[] | .error_code"]]);
+    v.keyed_run(0, "one page", |v| {
+        v.expect_exit_code(0).expect_api_call_count(1)
+    });
+    v.keyed_run(1, "recorded", |v| {
+        v.expect_stdout_contains("OUTPUT_FAILED\n")
+    });
     v.finish();
 }

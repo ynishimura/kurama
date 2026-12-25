@@ -35,6 +35,7 @@ use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
 use crate::shell::key_proof::KeyNotTried;
 use crate::shell::oauth_executor::OAuthError;
+use crate::stdout::OutputFailed;
 
 /// `strum::VariantArray` gives `ErrorCode::VARIANTS`, every code in
 /// declaration order, which `kurama agent --json` groups by exit code.
@@ -79,6 +80,7 @@ pub enum ErrorCode {
     ApiParameterMissing,
     ApiOutputFailed,
     JqError,
+    OutputFailed,
     DataInvalid,
     DataFailed,
     DataRejected,
@@ -189,6 +191,7 @@ impl ErrorCode {
             Self::ApiParameterMissing => "API_PARAMETER_MISSING",
             Self::ApiOutputFailed => "API_OUTPUT_FAILED",
             Self::JqError => "JQ_ERROR",
+            Self::OutputFailed => "OUTPUT_FAILED",
             Self::DataInvalid => "DATA_INVALID",
             Self::DataFailed => "DATA_FAILED",
             Self::DataRejected => "DATA_REJECTED",
@@ -274,6 +277,7 @@ impl ErrorCode {
             | Self::ApiSpecUnavailable
             | Self::ApiOutputFailed
             | Self::JqError
+            | Self::OutputFailed
             | Self::Internal
             | Self::DataFailed
             | Self::SecretFailed
@@ -564,6 +568,9 @@ impl ErrorCode {
             Self::SecretFailed => {
                 "check the network and the region of the reference; nothing was read, so retrying can work"
             }
+            Self::OutputFailed => {
+                "make room or send stdout elsewhere; the command had run, so read what it changed before running it again"
+            }
             Self::ApiOutputFailed => {
                 "name a file in a directory that exists and is writable, not a directory or a read-only file; nothing at the path was changed"
             }
@@ -838,6 +845,9 @@ impl ErrorCode {
             }
             if cause.downcast_ref::<JqFailed>().is_some() {
                 return Self::JqError;
+            }
+            if cause.downcast_ref::<OutputFailed>().is_some() {
+                return Self::OutputFailed;
             }
             if let Some(error) = cause.downcast_ref::<S3Error>() {
                 return match error {
@@ -1515,6 +1525,11 @@ mod tests {
                 1,
             ),
             (JqFailed("bad".into()).into(), ErrorCode::JqError, 1),
+            (
+                OutputFailed(std::io::ErrorKind::StorageFull.into()).into(),
+                ErrorCode::OutputFailed,
+                1,
+            ),
             (
                 ApiError::OutputFailed {
                     path: "/x/body.json".into(),

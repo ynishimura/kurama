@@ -60,9 +60,18 @@ pub fn is_closed() -> bool {
     CLOSED.load(Ordering::Relaxed)
 }
 
+/// A write that failed. The command had gone to its end.
+#[derive(Debug, thiserror::Error)]
+#[error("stdout did not take the output")]
+pub struct OutputFailed(#[source] pub io::Error);
+
 /// The end of a run: the write that failed, if one did.
-pub fn finish() -> io::Result<()> {
-    FAILED.lock().unwrap().take().map_or(Ok(()), Err)
+pub fn finish() -> Result<(), OutputFailed> {
+    FAILED
+        .lock()
+        .unwrap()
+        .take()
+        .map_or(Ok(()), |error| Err(OutputFailed(error)))
 }
 
 /// Have `print_json` print what `filter` makes of a document.

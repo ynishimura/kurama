@@ -26,8 +26,6 @@ pub mod executor;
 mod log_subscriber;
 pub mod parser;
 
-use anyhow::Context as _;
-
 pub use args::build_command;
 pub use client::{ClientInvocation, ClientKind, JsonErrorKind, classify_invocation};
 pub use completion::build_completed_command;
@@ -71,7 +69,7 @@ pub async fn run(matches: &clap::ArgMatches) -> anyhow::Result<()> {
     }
     let result = dispatch::execute_command(command, config)
         .await
-        .and_then(|()| crate::stdout::finish().context("stdout did not take the output"));
+        .and_then(|()| Ok(crate::stdout::finish()?));
     let code = result.as_ref().err().map(ErrorCode::classify);
     crate::shell::audit::finish(
         Some(code.map_or(0, ErrorCode::exit_code)),

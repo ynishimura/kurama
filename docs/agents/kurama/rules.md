@@ -10,6 +10,8 @@
   or written. One that parses and does not fit the JSON is `JQ_ERROR` (exit 1) after
   the command ran: before running one that writes again, read what it wrote. A
   command that failed reports its own error, whatever the filter made of the JSON.
+  `OUTPUT_FAILED` (exit 1) is a stdout that took no more, such as a file on a full
+  disk: here too the command had run.
 - With `--json` or `--jq` a failure is one
   JSON error document on stderr instead of the `error[CODE]` and `hint:`
   lines, usage failures included:
