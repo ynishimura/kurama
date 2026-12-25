@@ -5,7 +5,7 @@
 //! a `Schema` reduced to what the CLI and the explorer show: the type, the
 //! enum, an example and the properties a request body skeleton needs.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// The kind of document an API description is, named by the `[api.*]` key
 /// that configures it; each is normalized into the same `ApiSpec`.
@@ -204,7 +204,13 @@ pub struct Schema {
     pub default: Option<Value>,
     pub example: Option<Value>,
     pub items: Option<Box<Schema>>,
+    /// The properties the document names, also those it only requires.
     pub properties: Vec<Property>,
+    /// The values of a map: `additionalProperties` that is a schema.
+    pub additional_properties: Option<Box<Schema>>,
+    /// The other keywords that limit a value (`pattern`, `maximum`), as the
+    /// document writes them. Shown, never checked.
+    pub constraints: Map<String, Value>,
     pub unresolved_ref: Option<String>,
     /// What the reduction of this schema object left out.
     pub limitations: Vec<SchemaLimitation>,
@@ -225,6 +231,10 @@ pub enum SchemaLimitation {
     DepthBound,
     /// A 3.1 `type` array: the entries other than the type kept.
     OtherTypes { types: Vec<String> },
+    /// A part of `allOf` is a `$ref` that does not resolve.
+    UnresolvedPart { reference: String },
+    /// A keyword that limits the value by a schema kurama does not read.
+    KeywordNotRead { keyword: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -243,7 +253,10 @@ impl Schema {
             SchemaLimitation::OtherTypes { types } => {
                 self.enum_values.is_empty() && types.iter().any(|name| name != "null")
             }
-            SchemaLimitation::Cycle { .. } | SchemaLimitation::DepthBound => false,
+            SchemaLimitation::Cycle { .. }
+            | SchemaLimitation::DepthBound
+            | SchemaLimitation::UnresolvedPart { .. }
+            | SchemaLimitation::KeywordNotRead { .. } => false,
         })
     }
 
@@ -270,6 +283,8 @@ impl Schema {
             example: _,
             items,
             properties,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
@@ -300,6 +315,8 @@ impl Schema {
             example: _,
             items,
             properties: _,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
@@ -338,6 +355,8 @@ impl Schema {
             example,
             items,
             properties,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
@@ -386,6 +405,8 @@ impl Schema {
             example,
             items,
             properties,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;

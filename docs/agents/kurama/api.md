@@ -138,14 +138,21 @@ away), `api` (`name`, `base_url`), `description` (`title`, `version`,
 and `warnings`. Each operation carries what `--describe` does plus whole
 JSON Schemas instead of the skeleton and shape: each parameter's `schema`,
 `request_body.schema` and `response.schema` (`type` -- an array such as
-`["string", "null"]` for a 3.1 type array or a 3.0 `nullable` --, `enum`, `default`,
-`example`, `items`, `properties`, `required`, and `$ref` for a reference
+`["string", "null"]` for a 3.1 type array or a 3.0 `nullable` --, `enum`, which has
+one value for a `const`, `default`, `example`, `items`, `additionalProperties`,
+`properties` with `{}` for a name the document only requires, `required`, the
+keywords that limit a value as the document writes them, such as `format`,
+`pattern`, `maxLength`, `minimum` and `readOnly`, and `$ref` for a reference
 outside the document), and `limitations`: every place the reduction left
 something out, with `at` a JSON pointer into the operation and `kind` one
 of `first_alternative_only` (`keyword`, `alternatives`), `cycle` (`ref`),
-`depth_bound`, `unresolved_ref` (`ref`), `other_content_types` (media types whose schema
+`depth_bound`, `unresolved_ref` (`ref`), `keyword_not_read` (`keyword`: one that
+limits the value by a schema of its own, such as `not` or `patternProperties`),
+`other_content_types` (media types whose schema
 is not read) and `unsupported_parameter` (`detail`; a call is refused). An
-empty `limitations` means the schemas are the document's own. `--jq`
+empty `limitations` means the schemas have every rule the document gives for a
+value, but for one that a 3.1 document writes beside a `$ref`. kurama checks the
+type and the enum of a `-P` value; the API holds it to the rest. `--jq`
 applies to the document; `--json` changes nothing. For a description file
 `api.name` is the path, and `api.base_url` is `null` when the file names no
 absolute server URL and `--base-url` is not given.

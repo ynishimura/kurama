@@ -128,42 +128,40 @@ impl<'d> Document<'d> {
         // Past the bound nothing nested is read, a combinator's parts
         // included: each part may be a `$ref` that adds no object level.
         let bounded = depth >= MAX_SCHEMA_DEPTH;
+        let mut combinators = ["allOf", "oneOf", "anyOf"]
+            .into_iter()
+            .filter_map(|keyword| Some((keyword, object.get(keyword)?.as_array()?)))
+            .filter(|(_, parts)| !parts.is_empty());
         if bounded {
-            if ["items", "properties", "allOf", "oneOf", "anyOf"]
+            if ["items", "additionalProperties", "properties"]
                 .iter()
-                .any(|key| object.contains_key(*key))
+                .any(|key| object.get(*key).is_some_and(|value| !value.is_boolean()))
+                || combinators.next().is_some()
             {
                 schema.limitations.push(SchemaLimitation::DepthBound);
             }
-        } else if let Some(parts) = object.get("allOf").and_then(Value::as_array) {
-            // `{"required": [...]}` alone tightens the other parts, in any
-            // order: the names are applied once every part is merged.
-            let mut names = Vec::new();
-            for part in parts {
-                let merged = self.schema(part, depth + 1, stack);
-                merge(&mut schema, merged);
-                if let Some(part) = part.as_object() {
-                    names.extend(required_names(part));
+        } else if let Some((keyword, parts)) = combinators.next() {
+            if keyword == "allOf" {
+                for part in parts {
+                    let part = self.schema(part, depth + 1, stack);
+                    merge(&mut schema, part);
+                }
+            } else {
+                schema = self.schema(&parts[0], depth + 1, stack);
+                if parts.len() > 1 {
+                    schema
+                        .limitations
+                        .push(SchemaLimitation::FirstAlternativeOnly {
+                            keyword,
+                            alternatives: parts.len(),
+                        });
                 }
             }
-            mark_required(&mut schema, &names);
-        } else if let Some((keyword, options)) =
-            ["oneOf", "anyOf"].into_iter().find_map(|keyword| {
-                object
-                    .get(keyword)
-                    .and_then(Value::as_array)
-                    .filter(|options| !options.is_empty())
-                    .map(|options| (keyword, options))
-            })
-        {
-            schema = self.schema(&options[0], depth + 1, stack);
-            if options.len() > 1 {
-                schema
-                    .limitations
-                    .push(SchemaLimitation::FirstAlternativeOnly {
-                        keyword,
-                        alternatives: options.len(),
-                    });
+            // One of the three is read.
+            for (keyword, _) in combinators {
+                schema.limitations.push(SchemaLimitation::KeywordNotRead {
+                    keyword: keyword.to_string(),
+                });
             }
         }
         if let Some((type_name, mut others)) = type_name(object.get("type")) {
@@ -183,6 +181,10 @@ impl<'d> Document<'d> {
         if let Some(values) = object.get("enum").and_then(Value::as_array) {
             schema.enum_values = values.iter().map(sanitize_value).collect();
         }
+        if let Some(value) = object.get("const") {
+            schema.enum_values = vec![sanitize_value(value)];
+        }
+        read_constraints(&mut schema, object);
         if let Some(default) = object.get("default") {
             schema.default = Some(sanitize_value(default));
         }
@@ -197,32 +199,100 @@ impl<'d> Document<'d> {
         if bounded {
             return schema;
         }
-        if let Some(items) = object.get("items") {
-            schema.items = Some(Box::new(self.schema(items, depth + 1, stack)));
+        // `true` or `false` in place of a schema is in `constraints`.
+        let mut subschema = |keyword: &str| {
+            let value = object.get(keyword).filter(|value| value.is_object())?;
+            Some(Box::new(self.schema(value, depth + 1, stack)))
+        };
+        if let Some(items) = subschema("items") {
+            schema.items = Some(items);
             if schema.type_name.is_empty() {
                 schema.type_name = "array".into();
             }
         }
-        let required = required_names(object);
+        if let Some(values) = subschema("additionalProperties") {
+            schema.additional_properties = Some(values);
+            if schema.type_name.is_empty() {
+                schema.type_name = "object".into();
+            }
+        }
         if let Some(properties) = object.get("properties").and_then(Value::as_object) {
             for (name, property) in properties {
-                let name = sanitize_text(name);
                 let property = Property {
-                    name: name.clone(),
-                    required: required.contains(&name),
+                    name: sanitize_text(name),
+                    required: false,
                     schema: self.schema(property, depth + 1, stack),
                 };
-                match schema.properties.iter().position(|p| p.name == name) {
-                    Some(index) => schema.properties[index] = property,
-                    None => schema.properties.push(property),
-                }
+                add_property(&mut schema, property);
             }
             if schema.type_name.is_empty() {
                 schema.type_name = "object".into();
             }
         }
-        mark_required(&mut schema, &required);
+        for name in required_names(object) {
+            let named = Property {
+                name,
+                required: true,
+                schema: Schema::default(),
+            };
+            add_property(&mut schema, named);
+        }
         schema
+    }
+}
+
+/// The keywords that limit a value and are no field of `Schema`: carried as
+/// the document writes them, or named as not read where a schema of their own
+/// does the limiting.
+fn read_constraints(schema: &mut Schema, object: &Map<String, Value>) {
+    for (keyword, value) in object {
+        let is_rule = matches!(
+            keyword.as_str(),
+            "format"
+                | "pattern"
+                | "minLength"
+                | "maxLength"
+                | "contentEncoding"
+                | "contentMediaType"
+                | "minimum"
+                | "maximum"
+                | "exclusiveMinimum"
+                | "exclusiveMaximum"
+                | "multipleOf"
+                | "minItems"
+                | "maxItems"
+                | "uniqueItems"
+                | "minProperties"
+                | "maxProperties"
+                | "dependentRequired"
+                | "readOnly"
+                | "writeOnly"
+        );
+        let is_switch = value.is_boolean()
+            && matches!(
+                keyword.as_str(),
+                "items" | "additionalProperties" | "unevaluatedItems" | "unevaluatedProperties"
+            );
+        if is_rule || is_switch {
+            schema
+                .constraints
+                .insert(keyword.clone(), sanitize_value(value));
+        } else if matches!(
+            keyword.as_str(),
+            "not"
+                | "if"
+                | "prefixItems"
+                | "contains"
+                | "patternProperties"
+                | "propertyNames"
+                | "dependentSchemas"
+                | "unevaluatedItems"
+                | "unevaluatedProperties"
+        ) {
+            schema.limitations.push(SchemaLimitation::KeywordNotRead {
+                keyword: keyword.clone(),
+            });
+        }
     }
 }
 
@@ -241,13 +311,21 @@ fn required_names(object: &Map<String, Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Mark the properties `names` as required (a `required` list may come
-/// from an `allOf` part that declares no property of its own).
-fn mark_required(schema: &mut Schema, names: &[String]) {
-    for property in &mut schema.properties {
-        if names.contains(&property.name) {
-            property.required = true;
+/// `property` among those of `schema`. One that is there stays required, and
+/// keeps its schema where the new one says nothing of the value.
+fn add_property(schema: &mut Schema, property: Property) {
+    match schema
+        .properties
+        .iter_mut()
+        .find(|existing| existing.name == property.name)
+    {
+        Some(existing) => {
+            existing.required |= property.required;
+            if property.schema != Schema::default() {
+                existing.schema = property.schema;
+            }
         }
+        None => schema.properties.push(property),
     }
 }
 
@@ -289,20 +367,18 @@ fn merge(schema: &mut Schema, part: Schema) {
     if schema.items.is_none() {
         schema.items = part.items;
     }
+    if schema.additional_properties.is_none() {
+        schema.additional_properties = part.additional_properties;
+    }
+    schema.constraints.extend(part.constraints);
     schema.limitations.extend(part.limitations);
-    for mut property in part.properties {
-        match schema
-            .properties
-            .iter()
-            .position(|existing| existing.name == property.name)
-        {
-            // A part that declares a property again keeps it required.
-            Some(index) => {
-                property.required |= schema.properties[index].required;
-                schema.properties[index] = property;
-            }
-            None => schema.properties.push(property),
-        }
+    if let Some(reference) = part.unresolved_ref {
+        schema
+            .limitations
+            .push(SchemaLimitation::UnresolvedPart { reference });
+    }
+    for property in part.properties {
+        add_property(schema, property);
     }
 }
 
@@ -432,5 +508,41 @@ mod tests {
         let deepest = innermost(&schema);
         assert!(deepest.properties.is_empty(), "{schema:?}");
         assert_eq!(deepest.type_name, "array");
+    }
+
+    /// `{"required": [...]}` alone tightens the other parts of an `allOf`, in
+    /// any order, and a part that names a property again says no less of it.
+    #[test]
+    fn the_parts_of_an_all_of_add_up() {
+        let base = json!({"type": "object", "properties": {
+            "id": {"type": "integer"}, "name": {"type": "string"}
+        }});
+        let tightened = json!({"required": ["id"], "properties": {"id": {}}});
+        for parts in [
+            json!([base, tightened]),
+            json!([tightened, base]),
+            json!([base, {"required": ["id"]}]),
+            json!([{"required": ["id"]}, base]),
+        ] {
+            let schema = reduced(&json!({"allOf": parts}));
+            let properties: Vec<_> = schema
+                .properties
+                .iter()
+                .map(|p| (p.name.as_str(), p.schema.type_name.as_str(), p.required))
+                .collect();
+            assert_eq!(
+                properties,
+                [("id", "integer", true), ("name", "string", false)],
+                "{parts}"
+            );
+        }
+        let schema = reduced(&json!({
+            "allOf": [{"type": "string", "maxLength": 9, "pattern": "^a"}, {"maxLength": 5}],
+            "minLength": 1
+        }));
+        assert_eq!(
+            Value::Object(schema.constraints),
+            json!({"maxLength": 5, "pattern": "^a", "minLength": 1})
+        );
     }
 }

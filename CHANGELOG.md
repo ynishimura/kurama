@@ -560,6 +560,14 @@ Before you upgrade:
 
 ### Fixed
 
+- `kurama api <API> --schema` carries what limits a value: `const` (as an `enum` of one),
+  `format`, `pattern`, lengths, ranges, `readOnly`, `additionalProperties` and a
+  `required` name that has no property. They were left out while `limitations` was
+  empty, which the guide says means the document's own schema. A keyword that is still
+  not read, such as `not`, is a limitation of the kind `keyword_not_read`, and so is one
+  of `allOf`, `oneOf` and `anyOf` where a schema has two; a `$ref` in an `allOf` that
+  does not resolve is an `unresolved_ref`. The body that `--describe` prints has the
+  `const` and every required name.
 - An operation of an API description whose path has a `?` or a `#`, such as
   `/search?kind=a` or `/#Action=ListUsers`, is called with its query parameters. They
   went into the value of `kind`, or were not sent at all, with exit 0.

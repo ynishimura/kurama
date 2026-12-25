@@ -1,4 +1,4 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info: {title: Parameters, version: "1"}
 paths:
   /workflows/{workflow_id}/runs:
@@ -44,3 +44,16 @@ paths:
         - name: filter
           in: query
           content: {application/json: {schema: {type: object}}}
+    post:
+      operationId: charges/create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, code, note]
+              properties:
+                kind: {const: card}
+                code: {type: string, pattern: "^[A-Z]{3}$", maxLength: 3}
+                amount: {type: integer, minimum: 1}
+                labels: {type: object, additionalProperties: {type: string}}

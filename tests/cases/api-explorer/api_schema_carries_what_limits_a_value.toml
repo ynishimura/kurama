@@ -1,0 +1,31 @@
+# With no limitation, the contract holds every rule the document gives for a
+# value: a `const`, a pattern, a range, the values of a map, and a name that is
+# required and described nowhere. The skeleton has the required ones.
+id = "api_schema_carries_what_limits_a_value"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+output = "schema"
+
+[input]
+args = ["api", "pay", "--schema", "charges/create"]
+then_run = [["api", "pay", "--describe", "charges/create", "--json"]]
+config = """
+[api.pay]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+exit_code = 0
+stderr_empty = true
+api_calls = { count = 0 }
+stdout_json = { "/request_body/skeleton/kind" = "card", "/request_body/skeleton/code" = "", "/request_body/optional" = ["amount", "labels"], "/example_command" = { contains = "\"note\":null" } }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 0 }
+stdout_json = { "/operations/0/limitations" = { length = 0 }, "/operations/0/request_body/schema/required" = ["kind", "code", "note"], "/operations/0/request_body/schema/properties/kind/enum" = ["card"], "/operations/0/request_body/schema/properties/code/pattern" = "^[A-Z]{3}$", "/operations/0/request_body/schema/properties/code/maxLength" = 3, "/operations/0/request_body/schema/properties/amount/minimum" = 1, "/operations/0/request_body/schema/properties/labels/additionalProperties/type" = "string" }
