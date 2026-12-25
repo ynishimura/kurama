@@ -56,9 +56,11 @@ named by its key (`expect.exit_code: exit code is 4: observed exit code
 Some(2)`). `[expect]` reads the last run and a `[[expect.runs]]` block
 with `run = N` run `N` of a case with `then_run`, with the same keys;
 what spans every run -- the secrets read, the files written, the env
-script -- reads the same wherever it sits. A run that calls STS, `op`, an
-API, a server or the browser fails where its block has no key about that
-kind of call; the failure names the key and the calls. An `api_calls` that names no
+script -- reads the same wherever it sits. A run that calls STS, `op`, the
+authorization server, an API or its description, federation, IAM Identity
+Center, a secret store, Obsidian or the browser fails where no block about
+it has the key of that call; the failure names the key and the calls, and
+`may_call = ["op_calls"]` leaves a kind open. That holds for `[local]` too. An `api_calls` that names no
 `authorization` says the requests carry none, unless every request is
 checked for it under `calls`, or a `signing_region` says it is a
 signature (`tests/support/expect_detail.rs` holds the request-by-request,

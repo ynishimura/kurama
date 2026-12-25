@@ -99,6 +99,9 @@ pub const SESSION_ACCESS_KEY: &str = "ASIASESSIONKEY00001";
 pub const SECOND_SESSION_ACCESS_KEY: &str = "ASIASESSIONKEY00002";
 pub const SESSION_SECRET: &str = "session-secret-key";
 pub const SESSION_TOKEN: &str = "fake-mfa-session-token";
+/// The keys of a profile in `~/.aws/credentials` that signs a call itself.
+pub const FILE_ACCESS_KEY: &str = "AKIAWORKONLYKEY00001";
+const FILE_SECRET: &str = "work-secret-key";
 /// Role credentials returned by the fake AssumeRole. These must only ever
 /// appear on stdout, never in a file.
 pub const RESULT_ACCESS_KEY: &str = "ASIARESULTKEY000001";
@@ -1000,7 +1003,8 @@ pub struct Sigv4Signature {
 
 /// `Sigv4Signature` from the `Authorization` and `x-amz-date` headers; the
 /// signature is recomputed over the received method, URL, signed headers
-/// and body with `RESULT_*`, the only credentials a signature may carry.
+/// and body with the credentials of the role, `RESULT_*`, or for
+/// `FILE_ACCESS_KEY` with those of a case that signs with a profile's own keys.
 fn decode_sigv4(request: &Request) -> Option<Sigv4Signature> {
     let header = |name: &str| {
         request
@@ -1046,14 +1050,14 @@ fn decode_sigv4(request: &Request) -> Option<Sigv4Signature> {
             &amz_date[13..15]
         ))
         .ok_or("invalid x-amz-date")?;
-        let identity = aws_credential_types::Credentials::new(
-            RESULT_ACCESS_KEY,
-            RESULT_SECRET,
-            Some(RESULT_TOKEN.to_string()),
-            None,
-            "scenario",
-        )
-        .into();
+        let (known_key, secret, token) = if access_key == FILE_ACCESS_KEY {
+            (FILE_ACCESS_KEY, FILE_SECRET, None)
+        } else {
+            (RESULT_ACCESS_KEY, RESULT_SECRET, Some(RESULT_TOKEN.into()))
+        };
+        let identity =
+            aws_credential_types::Credentials::new(known_key, secret, token, None, "scenario")
+                .into();
         let mut settings = SigningSettings::default();
         if matches!(service, "s3" | "aoss") {
             settings.payload_checksum_kind =
@@ -1103,7 +1107,7 @@ fn decode_sigv4(request: &Request) -> Option<Sigv4Signature> {
             .map_err(|_| "signature calculation failed")?
             .signature()
             .to_string();
-        let valid = access_key == RESULT_ACCESS_KEY && expected == signature;
+        let valid = access_key == known_key && expected == signature;
         Ok(Sigv4Signature {
             access_key: access_key.to_string(),
             date: date.to_string(),

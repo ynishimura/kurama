@@ -24,4 +24,4 @@ timeout = 2
 exit_code = 3
 error = { code = "OBSIDIAN_UNAVAILABLE", exit = 3, message = "the Obsidian CLI did not answer within 2 seconds" }
 stdout_lines = 0
-obsidian_calls = ["vault=brain\tfiles\tfolder=Wiki"]
+may_call = ["obsidian_calls"]

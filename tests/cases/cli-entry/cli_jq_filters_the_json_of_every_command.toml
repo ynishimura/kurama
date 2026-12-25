@@ -1,6 +1,7 @@
 # `--jq` is the same option on every command that prints JSON: it implies
 # --json and prints a line for each result, a string raw. These commands reach
-# nothing; `api`, `db`, `data`, `s3` and `audit` have cases of their own.
+# nothing but `token --fingerprint`, which reads the key it is about; `api`,
+# `db`, `data`, `s3` and `audit` have cases of their own.
 id = "cli_jq_filters_the_json_of_every_command"
 feature = "cli-entry"
 
