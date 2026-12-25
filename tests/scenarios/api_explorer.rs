@@ -967,6 +967,15 @@ graphql_schema = \"{fixtures}/graphql-linear.json\"
         "query.viewer",
         "--jq",
         ".data.viewer.em",
+    ])
+    .then_run(&[
+        "--",
+        "kurama",
+        "api",
+        "linear",
+        "POST /graphql",
+        "--jq",
+        ".data.",
     ]));
     let runs = v.observed.runs.clone();
     v.check(
@@ -978,6 +987,11 @@ graphql_schema = \"{fixtures}/graphql-linear.json\"
         "a GraphQL field offers its own fields, below the `data` of the answer",
         runs[1].stdout == "\t.data.viewer.email:string",
         runs[1].stdout.clone(),
+    );
+    v.check(
+        "the endpoint answers a document of one's own, whose fields nobody knows",
+        runs[2].stdout.is_empty(),
+        runs[2].stdout.clone(),
     );
     v.finish();
 }

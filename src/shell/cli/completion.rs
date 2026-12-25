@@ -211,7 +211,8 @@ fn called_operation<'a>(spec: &'a ApiSpec, context: &ApiContext) -> Option<&'a O
         }
     };
     let method = context.method.as_ref().unwrap_or(&method);
-    find_operation(spec, &format!("{method} {path}"))
+    // Every GraphQL operation is at one path, which answers any document.
+    find_operation(spec, &format!("{method} {path}")).filter(|found| found.graphql.is_none())
 }
 
 #[derive(Debug)]
