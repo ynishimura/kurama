@@ -447,6 +447,13 @@ fn each_item_of_a_list_is_held_to_the_enum_of_the_items() {
         r#""new, old" is not one of new, old, 3; write several as ["new","old"]"#
     );
     assert_eq!(validate_parameter(&header, "new, old"), Ok(()));
+    let mut path = header.clone();
+    path.location = ParameterLocation::Path;
+    assert_eq!(
+        refused(&path, "new, old"),
+        r#"" old" is not one of new, old, 3"#,
+        "a path has the blank"
+    );
     let open = json!({"type": ["array", "null"], "items": {"anyOf": [{"enum": ["a"]}, {"type": "string"}]}});
     let open = read_parameter(json!({"schema": open}));
     for value in ["b", "null"] {
@@ -469,4 +476,9 @@ fn a_joined_list_is_text_with_its_own_delimiter_too() {
         assert_eq!(validate_parameter(&parameter, right), Ok(()), "{style}");
         assert!(validate_parameter(&parameter, wrong).is_err(), "{style}");
     }
+    let sort = read_parameter(json!({
+        "schema": {"type": "array", "items": {"enum": ["name,asc", "name,desc"]}},
+        "explode": false
+    }));
+    assert_eq!(validate_parameter(&sort, "name,asc"), Ok(()));
 }

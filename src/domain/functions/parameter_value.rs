@@ -249,18 +249,22 @@ pub fn validate_parameter(parameter: &Parameter, value: &str) -> Result<(), Stri
         return texts.try_for_each(|text| validate_enum(items, &text));
     }
     let check = |texts: &[&str]| texts.iter().try_for_each(|text| validate_enum(items, text));
-    check(&split_items(parameter, value)).map_err(|message| {
+    // An item can have the delimiter in it: `sort=name,asc`.
+    let checked = check(&[value]).or_else(|_| check(&split_items(parameter, value)));
+    checked.map_err(|message| {
         let parts: Vec<&str> = value.split(',').map(str::trim).collect();
         match check(&parts) {
-            Ok(()) => format!("{message}; write several as {}", json!(parts)),
-            Err(_) => message,
+            Ok(()) if parameter.location == ParameterLocation::Query => {
+                format!("{message}; write several as {}", json!(parts))
+            }
+            _ => message,
         }
     })
 }
 
 /// The items of a list written as plain text: with the delimiter of its style,
 /// and one item where each has a pair of its own. Blanks after the commas of a
-/// header or a path are no part of them.
+/// header are no part of them.
 fn split_items<'v>(parameter: &Parameter, value: &'v str) -> Vec<&'v str> {
     let Some(ValueStyle::Joined(delimiter)) = parameter.style else {
         return vec![value];
@@ -268,8 +272,8 @@ fn split_items<'v>(parameter: &Parameter, value: &'v str) -> Vec<&'v str> {
     let delimiter = percent_decode_str(delimiter).decode_utf8_lossy();
     let items = value.split(&*delimiter);
     match parameter.location {
-        ParameterLocation::Query => items.collect(),
-        ParameterLocation::Path | ParameterLocation::Header => items.map(str::trim).collect(),
+        ParameterLocation::Header => items.map(str::trim).collect(),
+        ParameterLocation::Path | ParameterLocation::Query => items.collect(),
     }
 }
 
