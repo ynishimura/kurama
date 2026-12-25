@@ -12,6 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::effects::TuiEffect;
 use super::palette::Palette;
+use super::requests::refuse_while_opening;
 use super::rows::{Enter, Kind, RowId};
 use super::update::{Screen, TuiModel, UpdateResult};
 use crate::domain::functions::pasted_key::{Pasted, names_a_reference, parse_pasted};
@@ -261,6 +262,11 @@ impl AddProvider {
 
 /// Open the dialog for `preset`.
 pub fn start_adding(mut model: TuiModel, preset: &'static Preset) -> UpdateResult {
+    // Trying its key would take the place of the request for the console.
+    if let Some(notice) = refuse_while_opening(&model) {
+        model.notice = Some(notice);
+        return UpdateResult::no_effect(model);
+    }
     let dialog = AddProvider {
         preset,
         step: Step::Reading,

@@ -740,6 +740,7 @@ Before you upgrade:
   listing was stopped or failed. The pane said `Listing the tables…` until the end.
 - The box of a cell says `cut; y copies all of it` where the value goes on, and `y`
   copies it there. A value of 65,535 lines was an empty box.
+- Adding a provider waits for a console that is opening, as every other step does.
 
 ### Security
 
