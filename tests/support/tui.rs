@@ -472,6 +472,15 @@ impl Tui {
         self.raw_output.lock().unwrap().clone()
     }
 
+    /// How many frames the program has drawn so far: each is one synchronized
+    /// update.
+    pub fn frames_drawn(&self) -> usize {
+        const FRAME: &[u8] = b"\x1b[?2026h";
+        let output = self.raw_output();
+        let starts = output.windows(FRAME.len());
+        starts.filter(|bytes| *bytes == FRAME).count()
+    }
+
     /// The screen with its styles, for change detection: a key that only
     /// changes a color (a badge toggle) is a visible reaction too.
     fn screen_state(&self) -> String {

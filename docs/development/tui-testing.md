@@ -58,7 +58,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
 | `src/shell/tui/tea/requests.rs` | What Enter and `o` ask AWS for, one request at a time. Pure. |
 | `src/shell/tui/request_thread.rs` | The thread a request of the home screen or the API explorer runs on beside the event loop. `Esc` drops it; a panic of one that is waited for ends the screen. |
-| `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle. |
+| `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle or while a further event waits. |
 | `src/shell/tui/explorer/update.rs`, `view.rs` | The same for `kurama api <API>`: the list with search and detail, the form, the result with headers and a jq filter, the help / error / sending / jq-input modals. Pure. |
 | `src/shell/tui/explorer/jq_input.rs`, `jq_view.rs` | Pure jq completion/examples/history state and rendering. Preview effects reuse the parsed response through `Arc<Value>`; `layout::jq_modal_rows` caps choice and preview rows. |
 | `src/shell/tui/explorer/history.rs`, `history_view.rs` | The request history: which parameter values are left out (a secret header or name), the order favorites and sent requests are listed in, the modal's keys and rendering. Pure; `adapters/request_history.rs` reads and appends the file. |
@@ -355,8 +355,9 @@ system font, no tmux, no external tool, so the image is identical everywhere.
   ratatui upgrade drops the API, wrap each body line with
   `components::take_width` and count the pieces instead.
 - **The runtime draws after events only** (`tea/runtime.rs`): once after
-  every dispatched event and once more after its effects. An idle TUI writes
-  nothing, so the harness treats an unchanged screen as a finished frame.
+  every dispatched event and once more after its effects, unless the next event
+  is here already (`session.rs`). An idle TUI writes nothing, so the harness
+  treats an unchanged screen as a finished frame; `Tui::frames_drawn` counts them.
   While a request runs, its elapsed seconds change the screen once a second.
 - **Snapshots: plain `.txt` files with a small comparison helper** instead
   of `insta`. The files are the screens; an agent reads them without a tool,

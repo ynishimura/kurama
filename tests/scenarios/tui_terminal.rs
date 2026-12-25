@@ -196,6 +196,42 @@ fn tui_every_frame_is_one_synchronized_update() {
     v.finish();
 }
 
+/// Keys that are held come faster than a slow frame is drawn: the frames
+/// between them are left out, and the last one shows them all.
+#[test]
+fn tui_queued_keys_are_drawn_once() {
+    let mut t = tui::launch(
+        Scenario::tui("tui_queued_keys_are_drawn_once"),
+        tui::STANDARD,
+    );
+    t.wait_for("What you can use (3)")
+        .expect_row_with(&["▸", "aws", "default"]);
+    let before = t.frames_drawn();
+    let (down, home) = ("\x1b[B", "\x1b[H");
+    t.type_text(&format!("{}{home}{down}", down.repeat(40)))
+        .wait_for("▸   aws  dev ");
+    let frames = t.frames_drawn() - before;
+    // A slow machine hands the keys over in pieces, and each may be one.
+    t.check(
+        "42 keys are far fewer frames",
+        (1..=20).contains(&frames),
+        format!("{frames} frames"),
+    )
+    .snapshot("after-the-keys");
+    // A click that comes with the key before it finds what that key drew: the
+    // list is under the help by then.
+    let click = t
+        .mouse_report(Mouse::Click, "ops-mfa")
+        .expect("it is listed");
+    t.type_text(&format!("?{click}"))
+        .wait_for("Shift-drag")
+        .key(Key::Esc)
+        .expect_row_with(&["▸", "aws", "dev"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_sts_actions(&[]);
+    v.finish();
+}
+
 /// The wheel and a click move the selection and the tab, and nothing more:
 /// the profile clicked twice is not assumed.
 #[test]

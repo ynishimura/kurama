@@ -34,6 +34,10 @@ pub trait TuiApplication {
 }
 
 /// Run the common initial draw, event polling and redraw lifecycle.
+///
+/// A frame is left out while a further event waits, so that keys that are held
+/// end with the last one however long a frame takes. A click finds the frame of
+/// what it is applied to: none is left out before it or while it is handled.
 pub async fn run_application<A: TuiApplication + ?Sized>(
     app: &mut A,
     terminal: &mut Terminal,
@@ -51,22 +55,32 @@ pub async fn run_application<A: TuiApplication + ?Sized>(
                 continue;
             }
         };
-        let Event::Paste(text) = event else {
-            app.handle_event(event, terminal, events).await?;
-            continue;
-        };
-        // On a list its characters would be keys, and one of them quits.
-        if app.takes_text() {
-            terminal.skips_frames = true;
-            for key in type_paste(&text) {
-                app.handle_event(Event::Key(key), terminal, events).await?;
+        match event {
+            // On a list its characters would be keys, and one of them quits.
+            Event::Paste(_) if !app.takes_text() => {}
+            Event::Paste(text) => {
+                terminal.skips_frames = true;
+                for key in type_paste(&text) {
+                    app.handle_event(Event::Key(key), terminal, events).await?;
+                }
             }
-            terminal.skips_frames = false;
+            event => {
+                terminal.skips_frames = !event.is_click() && is_outrun(events);
+                app.handle_event(event, terminal, events).await?;
+            }
+        }
+        terminal.skips_frames = is_outrun(events);
+        if terminal.owes_a_frame {
             app.draw(terminal)?;
         }
     }
 
     Ok(())
+}
+
+/// Whether the next event is here already and needs no frame before it.
+fn is_outrun(events: &mut EventHandler) -> bool {
+    events.peek().is_some_and(|next| !next.is_click())
 }
 
 /// Own the alternate-screen terminal, event reader and held console output.

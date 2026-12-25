@@ -72,6 +72,11 @@ end. What they mean is the
 input's to say: a key of two lines is refused, a statement of two lines runs.
 Where no input is open (`TuiApplication::takes_text`) a paste is dropped: its
 characters would be keys, and one of them quits.
+Between two events that wait nothing is drawn either: `run_application` looks at the
+next one (`EventHandler::peek`), so keys that are held end with the last one however
+long a frame takes. A click is looked up in the frame on screen, so the frame before
+it is always drawn. A frame left out is owed (`Terminal::owes_a_frame`) and drawn as
+soon as nothing waits.
 The same screen connects AWS, from the start URL of an IAM Identity Center to profiles
 in `~/.aws/config`. `tea/connect_aws.rs` is the dialog, a `Step` at a time;
 `tea/aws_connector.rs` does what it asks for; `tea/role_picker.rs` is the list of the

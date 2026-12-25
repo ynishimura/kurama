@@ -760,7 +760,6 @@ fn tui_an_api_without_a_description_says_how_to_call_it() {
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn tui_a_long_paste_is_shown_at_once() {
-    const FRAME: &[u8] = b"\x1b[?2026h";
     let mut t = tui::launch(
         Scenario::pasting_a_key("tui_a_long_paste_is_shown_at_once")
             .with_config("[onepassword]\nenabled = false\n"),
@@ -772,13 +771,9 @@ fn tui_a_long_paste_is_shown_at_once() {
         .wait_for("▸ kurama   connect github")
         .key(Key::Enter)
         .wait_for("Paste the token");
-    let before = t.raw_output().len();
+    let before = t.frames_drawn();
     t.paste_text(&"k".repeat(4000)).wait_for("•••");
-    let output = t.raw_output();
-    let frames = output[before..]
-        .windows(FRAME.len())
-        .filter(|bytes| *bytes == FRAME)
-        .count();
+    let frames = t.frames_drawn() - before;
     // A slow machine hands the paste over in pieces, and each may be one.
     t.check(
         "4000 characters are far fewer frames",

@@ -162,8 +162,10 @@ pub struct Terminal {
     mouse: bool,
     /// What a click on the last frame selects.
     clicks: ClickMap,
-    /// In the middle of a paste, whose characters are not worth one each.
+    /// What comes next changes the frame at once: it is not worth its time.
     pub skips_frames: bool,
+    /// A frame was skipped, and none was drawn since.
+    pub owes_a_frame: bool,
 }
 
 impl Terminal {
@@ -196,6 +198,7 @@ impl Terminal {
             mouse,
             clicks: ClickMap::default(),
             skips_frames: false,
+            owes_a_frame: false,
         };
         terminal.capture_mouse()?;
         injected_failure("mouse")?;
@@ -222,6 +225,7 @@ impl Terminal {
     where
         F: FnOnce(&mut Frame) -> ClickMap,
     {
+        self.owes_a_frame = self.skips_frames;
         if self.skips_frames {
             return Ok(());
         }

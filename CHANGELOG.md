@@ -732,6 +732,8 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- A key that is held no longer goes on after it is released: a screen that is slow to
+  draw, such as a long audit log or a large answer, is drawn when no further key waits.
 
 ### Security
 
