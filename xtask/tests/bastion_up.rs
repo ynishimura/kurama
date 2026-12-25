@@ -47,7 +47,8 @@ case "$*" in
 esac
 "#;
 
-/// The database is active from the `asks`th time it is asked for.
+/// The database is active from the `asks`th time it is asked for, and answers
+/// once before the seed has written its rows.
 fn bastion_up(engine: &str, asks: u32, database_seconds: u32) -> Output {
     let dir = std::env::temp_dir().join(format!(
         "xtask-bastion-up-{engine}-{asks}-{}",
@@ -63,7 +64,10 @@ fn bastion_up(engine: &str, asks: u32, database_seconds: u32) -> Output {
         "#!/bin/sh\necho asked >> \"$SCRATCH/asked\"\n[ \"$(wc -l < \"$SCRATCH/asked\")\" -ge \"$ASKS\" ]\n",
     );
     for client in ["psql", "mysql"] {
-        executable(&bin.join(client), "#!/bin/sh\necho 4\n");
+        executable(
+            &bin.join(client),
+            "#!/bin/sh\n[ -e \"$SCRATCH/seeded\" ] && echo 4 && exit\n: > \"$SCRATCH/seeded\"\necho 0\n",
+        );
     }
     executable(
         &bin.join("tail"),
@@ -93,7 +97,7 @@ fn bastion_up_waits_for_a_database_that_is_still_being_installed() {
         assert!(output.status.success(), "{engine}: {output:?}");
         let said = String::from_utf8_lossy(&output.stdout);
         assert!(
-            said.contains("the database answers: 4 rows in orders"),
+            said.contains("the database answers with the 4 rows of the seed"),
             "{engine}: {said}"
         );
     }

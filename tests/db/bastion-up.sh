@@ -64,10 +64,15 @@ say "the agent is online"
 # ends with the log: one command instead of one per attempt.
 say "waiting for the database (up to ${database_deadline}s)"
 if [ "$engine" = mysql ]; then
-  ask="systemctl is-active --quiet mysqld && mysql -ukurama -pfake-client-secret -N -e 'SELECT count(*) FROM app.orders' 2>/dev/null"
+  service=mysqld
+  count="mysql -ukurama -pfake-client-secret -N -e 'SELECT count(*) FROM app.orders' 2>/dev/null"
 else
-  ask="systemctl is-active --quiet postgresql && psql -U postgres -h 127.0.0.1 -tAc 'SELECT count(*) FROM orders'"
+  service=postgresql
+  count="psql -U postgres -h 127.0.0.1 -tAc 'SELECT count(*) FROM orders'"
 fi
+# It answers before the seed of bastion.yaml has written its rows.
+rows=4
+ask="systemctl is-active --quiet $service && [ \"\$($count)\" = $rows ]"
 parameters=$(mktemp)
 trap 'rm -f "$parameters"' EXIT
 python3 - "$ask" "$database_deadline" "$parameters" <<'BUILD'
@@ -77,7 +82,7 @@ wait = f"""
 deadline=$(($(date +%s) + {deadline}))
 until {ask}; do
   if [ "$(date +%s)" -ge "$deadline" ]; then
-    echo "the database never started; the end of cloud-init:"
+    echo "the database never had its rows; the end of cloud-init:"
     tail -20 /var/log/cloud-init-output.log
     exit 1
   fi
@@ -107,13 +112,12 @@ while :; do
   [ "$(date +%s)" -lt "$give_up" ] || break
   sleep 5
 done
-output=$(invocation StandardOutputContent)
 if [ "$status" != Success ]; then
   say "the database did not come up ($status):"
-  printf '%s\n' "$output"
+  invocation StandardOutputContent
   exit 1
 fi
-say "the database answers: $(printf '%s' "$output" | tr -d '[:space:]') rows in orders"
+say "the database answers with the $rows rows of the seed"
 
 cat <<EOF
 
