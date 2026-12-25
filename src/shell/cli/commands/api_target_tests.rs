@@ -98,6 +98,36 @@ fn configured_headers_are_sent_and_an_option_replaces_them_by_name() {
     assert_eq!(request.headers.len(), 2);
 }
 
+/// A front end for several hosts can give the request to the one that `Host`
+/// names, so beside a credential only the configuration names it.
+#[test]
+fn a_host_beside_a_credential_is_the_configurations_to_name() {
+    let mut with_host = options();
+    with_host.headers = vec!["host: other.example".into()];
+    let send = |api: &ApiProfile, options: &ApiRequestOptions| {
+        apply_options(HttpRequest::new("get", "https://x/items"), api, options)
+    };
+    let public = api_with("");
+    let sent = send(&public, &with_host).unwrap();
+    assert_eq!(sent.header("host"), Some("other.example"));
+
+    let mut signed = api_with("aws_profile = \"dev\"");
+    let mut keyed = api_with("");
+    keyed.auth = Some("svc".into());
+    for api in [&signed, &keyed] {
+        let refused = send(api, &with_host).unwrap_err().to_string();
+        assert!(refused.contains("headers of [api.svc]"), "{refused}");
+        // A header parameter of the description is no way around it.
+        let of_operation =
+            HttpRequest::new("get", "https://x/items").with_header("Host", "other.example");
+        assert!(apply_options(of_operation, api, &options()).is_err());
+    }
+    signed.headers =
+        ApiHeaders::new([("Host".to_string(), "abc.example".to_string())].into()).unwrap();
+    let sent = send(&signed, &options()).unwrap();
+    assert_eq!(sent.header("host"), Some("abc.example"));
+}
+
 #[test]
 fn options_on_an_operation_request_replace_its_headers_by_name() {
     let mut with_headers = options();

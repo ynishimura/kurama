@@ -284,7 +284,7 @@ impl ApiToml {
         name: &str,
         sources: &BTreeMap<String, AuthToml>,
     ) -> Result<ApiProfile, String> {
-        check_http_url("base_url", &self.base_url)?;
+        check_base_url("base_url", &self.base_url)?;
         if let Some(agent) = &self.agent {
             agent.validate()?;
         }
@@ -305,9 +305,7 @@ impl ApiToml {
             (None, None) => sources.contains_key(name).then(|| name.to_string()),
         };
         if auth.is_some() || self.aws_profile.is_some() {
-            check_credential_url("base_url", &self.base_url).map_err(|_| {
-                "base_url must be an https URL (http is allowed only for localhost or a loopback address)".to_string()
-            })?;
+            check_credential_url("base_url", &self.base_url)?;
         }
         // Its values go to the environment of a command; no request carries
         // them, so an API that named it would be sent without a credential.
@@ -477,6 +475,15 @@ mod tests {
                 .unwrap_err()
                 .contains("base_url is not a URL")
         );
+        for (url, reason) in [
+            ("https://me:hunter2@example.com", "no user name or password"),
+            ("https://example.com/v1?key=hunter2", "no query or fragment"),
+            ("https://example.com/v1#hunter2", "no query or fragment"),
+        ] {
+            let api: ApiToml = toml::from_str(&format!("base_url = '{url}'")).unwrap();
+            let message = api.typed("x", &BTreeMap::new()).unwrap_err();
+            assert_eq!(message, format!("base_url must hold {reason}"));
+        }
         let public: ApiToml = toml::from_str("base_url = 'http://example.com'").unwrap();
         assert!(public.typed("public", &sources).is_ok());
     }

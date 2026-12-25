@@ -1,7 +1,7 @@
 //! Where the requests of an API go: the `base_url` of its `[api.*]` section, or for a description file opened by its path `--base-url` or the server the file names.
 
 use super::api_spec::ApiSpec;
-use super::oauth_client::check_http_url;
+use super::oauth_client::{check_http_url, check_no_user_info};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BaseUrl {
@@ -47,15 +47,12 @@ impl std::fmt::Display for BaseUrl {
     }
 }
 
-/// `value` is a URL requests may go to without a section saying so: http(s),
-/// no user name or password, which would be sent as a credential, and
-/// nothing a path cannot follow.
+/// `value` is a URL that the path of a request can follow: http(s), no user
+/// name or password, no query or fragment.
 pub fn check_base_url(key: &str, value: &str) -> Result<(), String> {
     check_http_url(key, value)?;
     let url = url::Url::parse(value).expect("check_http_url parsed it");
-    if !url.username().is_empty() || url.password().is_some() {
-        return Err(format!("{key} must hold no user name or password"));
-    }
+    check_no_user_info(key, &url)?;
     if url.query().is_some() || url.fragment().is_some() {
         return Err(format!("{key} must hold no query or fragment"));
     }

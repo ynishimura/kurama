@@ -373,11 +373,14 @@ async fn load_url(
             body: response.body,
         };
         let spec = parse_spec(api, url, &entry.body)?;
-        if let Err(message) = cache
-            .store_async(&entry, || {
-                progress!("# Waiting for another kurama process that is updating the API description cache")
-            })
-            .await
+        // A copy is read by every section with this URL, so one from a server
+        // whose certificate nobody checked (`-k`) serves this run alone.
+        if !runtime.accept_invalid_certs
+            && let Err(message) = cache
+                .store_async(&entry, || {
+                    progress!("# Waiting for another kurama process that is updating the API description cache")
+                })
+                .await
         {
             progress!("# warning: the API description could not be cached: {message}");
         }
@@ -764,6 +767,27 @@ auth = "pets"
         let cached = cache_of(&runtime, &api).load(URL).unwrap();
         assert_eq!(cached.etag.as_deref(), Some("\"v2\""));
         assert_eq!(calls.load(Ordering::SeqCst), 3);
+    }
+
+    /// The copy would be read by every section with the URL, one with a
+    /// credential among them.
+    #[tokio::test]
+    async fn a_description_from_an_unchecked_server_is_not_cached() {
+        for (insecure, cached) in [(true, false), (false, true)] {
+            let mut http = MockHttpClient::new();
+            http.expect_send()
+                .times(1)
+                .returning(|_| Ok(ok(PETSTORE, None)));
+            let (mut runtime, _dir) = runtime(http);
+            runtime.accept_invalid_certs = insecure;
+            let api = api(&format!(
+                "base_url = \"https://api.example.com\"\nopenapi = \"{URL}\"\n"
+            ));
+            let loaded = load_spec(&runtime, &api, false, "--ops").await.unwrap();
+            assert!(!loaded.spec.operations.is_empty());
+            let copy = cache_of(&runtime, &api).load(URL);
+            assert_eq!(copy.is_some(), cached, "-k: {insecure}");
+        }
     }
 
     #[tokio::test]

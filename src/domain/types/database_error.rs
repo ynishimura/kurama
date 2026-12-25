@@ -326,6 +326,8 @@ pub enum InvalidDb {
     OtherFile { index: usize },
     #[error("MySQL may commit statement {index} by itself, so --rollback could not undo it")]
     CannotRollBack { index: usize },
+    #[error("max_affected_rows does not count what statement {index} changes")]
+    NotCounted { index: usize },
     #[error(
         "statement {index} does not start with a word; only blank lines and -- lines may stand before it"
     )]
@@ -464,6 +466,9 @@ impl InvalidDb {
             ),
             Self::CannotRollBack { .. } => Some(
                 "leave the statement out; only --commit runs it, and that keeps the whole change",
+            ),
+            Self::NotCounted { .. } => Some(
+                "write each DELETE, INSERT or UPDATE as a statement of its own, not inside WITH; a DELETE without WHERE is counted, TRUNCATE is not",
             ),
             Self::StatementStart { .. } => Some(
                 "start the statement with a word such as DELETE; a /* */ comment can stand behind it",

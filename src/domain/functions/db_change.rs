@@ -59,6 +59,34 @@ pub fn check_change(
     Ok(())
 }
 
+/// Refuse the first statement whose changes the server does not count, where
+/// `max_affected_rows` bounds them: the bound would let any number pass. What
+/// a function, a trigger or DDL changes is not told from the statement; the
+/// guide says so.
+pub fn check_counted(statements: &[DbStatement]) -> Result<(), InvalidDb> {
+    for (index, statement) in statements.iter().enumerate() {
+        let is_one_of = |sql: &str, words: &[&str]| {
+            first_word(sql)
+                .is_some_and(|word| words.iter().any(|known| word.eq_ignore_ascii_case(known)))
+        };
+        let sql = &statement.sql;
+        // PostgreSQL counts the statement after a `WITH`, and none that
+        // changes rows inside it: those begin behind a parenthesis, or behind
+        // a comment that follows one.
+        let changes_inside = is_one_of(sql, &["WITH"])
+            && sql
+                .split('(')
+                .skip(1)
+                .flat_map(|part| part.split("*/"))
+                .any(|part| is_one_of(part, &["DELETE", "INSERT", "MERGE", "UPDATE"]));
+        // `EXPLAIN ANALYZE` runs what it explains, and counts the plan.
+        if changes_inside || is_one_of(sql, &["CALL", "DO", "EXPLAIN", "TRUNCATE"]) {
+            return Err(InvalidDb::NotCounted { index });
+        }
+    }
+    Ok(())
+}
+
 fn first_word(sql: &str) -> Option<&str> {
     let mut rest = sql.trim_ascii_start();
     while rest.starts_with("--") {
@@ -144,6 +172,41 @@ mod tests {
             check(&[sql], true, false),
             Err("statement 0 does not start with a word; only blank lines and -- lines may stand before it".into())
         );
+    }
+
+    #[test]
+    fn a_bound_takes_only_changes_the_server_counts() {
+        let counted = |sql: &str| {
+            let statement = DbStatement {
+                sql: sql.to_owned(),
+                params: vec![],
+            };
+            check_counted(&[statement]).map_err(|error| error.to_string())
+        };
+        for sql in [
+            "TRUNCATE big",
+            "-- all of it\ntruncate table big",
+            "DO $$ BEGIN DELETE FROM big; END $$",
+            "CALL purge()",
+            "EXPLAIN ANALYZE DELETE FROM big",
+            "WITH d AS (/* old */ DELETE FROM big RETURNING id) SELECT count(*) FROM d",
+            "WITH d AS (DELETE FROM big RETURNING id) SELECT count(*) FROM d",
+            "with d as materialized (\n  -- old ones\n  delete from big returning *)\ninsert into old select * from d",
+        ] {
+            assert_eq!(
+                counted(sql),
+                Err("max_affected_rows does not count what statement 0 changes".into()),
+                "{sql}"
+            );
+        }
+        for sql in [
+            "DELETE FROM big WHERE id IN (SELECT id FROM old)",
+            "WITH old AS (SELECT id FROM big FOR UPDATE) DELETE FROM big USING old WHERE big.id = old.id",
+            "INSERT INTO log(id) VALUES (1)",
+            "CREATE INDEX by_name ON big (name)",
+        ] {
+            assert_eq!(counted(sql), Ok(()), "{sql}");
+        }
     }
 
     #[test]

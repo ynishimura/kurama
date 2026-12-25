@@ -14,6 +14,7 @@ use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value};
 use super::line_of;
 use crate::adapters::error::CoreError;
 use crate::domain::types::SecretRef;
+use crate::domain::types::http::is_secret_header;
 
 /// The top-level tables that are units whole.
 pub const FIXED: [&str; 9] = [
@@ -138,6 +139,15 @@ impl Saved {
     /// a value's comments. The file may be one kurama refuses.
     pub fn redact(&mut self) {
         let file: &mut dyn TableLike = self.doc.as_table_mut();
+        redact_user_info(file);
+        for api in entries(file, "api") {
+            let headers = api.get_mut("headers").and_then(Item::as_table_like_mut);
+            for (name, value) in headers.into_iter().flat_map(|headers| headers.iter_mut()) {
+                if is_secret_header(name.get()) {
+                    redact(value);
+                }
+            }
+        }
         for source in entries(file, "auth") {
             redact_key(source, "client_secret");
             redact_key(source, "token");
@@ -241,6 +251,42 @@ fn redact(item: &mut Item) {
         *redacted.decor_mut() = value.decor().clone();
     }
     *item = Item::Value(redacted);
+}
+
+/// Every `scheme://user:password@host` below `table`, whatever its key is.
+fn redact_user_info(table: &mut dyn TableLike) {
+    for (_, item) in table.iter_mut() {
+        match item {
+            Item::None => {}
+            Item::Value(value) => redact_urls(value),
+            Item::Table(below) => redact_user_info(below),
+            Item::ArrayOfTables(tables) => {
+                tables.iter_mut().for_each(|below| redact_user_info(below))
+            }
+        }
+    }
+}
+
+fn redact_urls(value: &mut Value) {
+    if let Some(url) = value.as_str().and_then(without_user_info) {
+        let decor = value.decor().clone();
+        *value = Value::from(url);
+        *value.decor_mut() = decor;
+    } else if let Some(values) = value.as_array_mut() {
+        values.iter_mut().for_each(redact_urls);
+    } else if let Some(table) = value.as_inline_table_mut() {
+        table.iter_mut().for_each(|(_, value)| redact_urls(value));
+    }
+}
+
+/// `text` with what stands before the `@` of its host redacted; `None` for
+/// one that has none.
+fn without_user_info(text: &str) -> Option<String> {
+    let (scheme, rest) = text.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let (_, host) = authority.rsplit_once('@')?;
+    let path = &rest[authority.len()..];
+    Some(format!("{scheme}://{REDACTED}@{host}{path}"))
 }
 
 /// `path`, or the tables below it where it has no header of its own.
@@ -394,6 +440,30 @@ token = "op://Agent/catalog/credential"
             saved.json_of("auth.svc.client_secret"),
             Some(Json::from(REDACTED))
         );
+    }
+
+    /// The file is one kurama refuses, which is when somebody looks at it.
+    #[test]
+    fn a_password_in_a_url_and_a_credential_header_are_redacted() {
+        let mut saved = Saved::parse(
+            "[aws]\nsts_proxy = \"http://me:hunter2@proxy.corp:3128\" # the proxy\n\
+             [auth.svc]\ntoken_url = \"https://id:hunter2@as.example/token?a=b@c\"\n\
+             [api.gh]\nbase_url = \"https://api.github.com/a@b\"\n\
+             headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\" }\n\
+             [data.lake]\nsources = [{ location = \"https://u:hunter2@x.example/y\" }]\n",
+        )
+        .unwrap();
+        saved.redact();
+        let text = saved.text();
+        assert!(!text.contains("hunter2"), "{text}");
+        for kept in [
+            "sts_proxy = \"http://<redacted>@proxy.corp:3128\" # the proxy",
+            "token_url = \"https://<redacted>@as.example/token?a=b@c\"",
+            "base_url = \"https://api.github.com/a@b\"",
+            "Accept = \"application/json\", Authorization = \"<redacted>\"",
+        ] {
+            assert!(text.contains(kept), "{kept}: {text}");
+        }
     }
 
     /// Every value of `[auth.<name>.env]` is a secret of its own: a literal

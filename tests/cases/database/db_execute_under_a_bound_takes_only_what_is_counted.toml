@@ -1,0 +1,40 @@
+# `max_affected_rows` is held against the number the database reports, and
+# it reports none for these: a CTE that deletes, a TRUNCATE. Under a bound
+# they are refused before the database is opened, whoever set the bound.
+id = "db_execute_under_a_bound_takes_only_what_is_counted"
+feature = "database"
+
+[combination]
+command = "db"
+
+[input]
+args = ["db", "app", "--execute", "WITH d AS (DELETE FROM big RETURNING id) SELECT count(*) FROM d", "--rollback"]
+then_run = [
+  ["db", "free", "--execute", "TRUNCATE big", "--rollback", "--max-affected-rows", "10"],
+]
+config = """
+[db.app]
+engine = "postgresql"
+host = "db.invalid"
+database = "app"
+username = "app"
+password = "op://Agent/app/password"
+allow_write = true
+max_affected_rows = 10
+
+[db.free]
+engine = "postgresql"
+host = "db.invalid"
+database = "app"
+username = "app"
+password = "op://Agent/app/password"
+allow_write = true
+"""
+
+[expect]
+error = { code = "DB_INVALID", exit = 2, message = "max_affected_rows does not count what statement 0 changes" }
+
+[[expect.runs]]
+run = 0
+error = { code = "DB_INVALID", exit = 2, message = "max_affected_rows does not count what statement 0 changes" }
+hint = "write each DELETE, INSERT or UPDATE as a statement of its own"

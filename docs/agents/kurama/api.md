@@ -377,7 +377,8 @@ and again after the description changes.
 - A `METHOD /path` that the description does not know is sent as a plain
   request when no `-P` is given, so undocumented paths still work.
 - `headers` under `[api.<name>]` go with every request, over the default
-  `Accept`; `-H` replaces one of the same name (case does not matter).
+  `Accept`; `-H` replaces one of the same name (case does not matter). Beside a
+  credential, `Host` is set here only: `-H 'Host: ...'` is refused.
   `--dry-run` and `-v` omit their values. They are signed like any other header
   on an `aws_profile` API. A recognized credential header or a
   value that is not printable ASCII on one line is

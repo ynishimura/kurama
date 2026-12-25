@@ -79,6 +79,10 @@ and so is an `ATTACH`: a change stays in the configured file. On MySQL
 one fails.
 `max_affected_rows` rolls back and fails when a statement reaches further than
 that, so a forgotten `WHERE` is caught before the commit rather than after it.
+Under a bound, a statement whose changes the server does not count is
+`DB_INVALID` before a connection is opened: `TRUNCATE`, `DO`, `CALL`, `EXPLAIN`, and a
+`WITH` with a `DELETE`, `INSERT`, `MERGE` or `UPDATE` inside. Rows that a function,
+a trigger, a cascade or DDL changes are in no `rows_affected`, with a bound or not.
 The `[db.*]` section sets it for every write it allows, and the call may only
 be stricter; left out in both, a write is unbounded.
 `statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or

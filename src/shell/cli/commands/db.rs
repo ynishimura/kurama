@@ -5,7 +5,7 @@ use super::db_render::print_result;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::config::{Config, DbConnection, DbEngine};
 use crate::adapters::database::{DbSession, Listing, Page};
-use crate::domain::functions::db_change::check_change;
+use crate::domain::functions::db_change::{check_change, check_counted};
 use crate::domain::types::database::{
     CursorTarget, DbCursor, DbEngineInfo, DbError, DbFailure, DbKind, DbLimits, DbMeta,
     DbNextAction, DbOperation, DbOutcome, DbOutput, DbRequest, DbResult, DbStatementResult,
@@ -60,6 +60,9 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
             let is_mysql = connection.engine() == DbEngine::Mysql;
             check_change(&write.statements, command.commit == Some(true), is_mysql)
                 .map_err(DbError::from)?;
+            if limits.max_affected_rows.is_some() {
+                check_counted(&write.statements).map_err(DbError::from)?;
+            }
         }
         // `allow_write` is the database's permission; keeping an agent's
         // change also needs a person's.

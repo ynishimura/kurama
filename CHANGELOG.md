@@ -262,6 +262,19 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** What a URL or a header in `config.toml` or on the command line may hold:
+  - `base_url`, `token_url`, `issuer`, `auth_url` and `device_auth_url` hold no user name
+    or password, and `base_url` no query or fragment.
+  - A `Host` header beside a credential is set in `headers` of the `[api.<name>]`, not
+    with `-H`.
+  - No `CONFIG_INVALID` message repeats the value, and `kurama config show` and
+    `--dry-run` redact a password in a URL and the credential headers of an API.
+- **Breaking:** An agent's `X-HTTP-Method-Override`, `X-HTTP-Method` and
+  `X-Method-Override` are held to `allow_methods` of `[agent]`.
+- **Breaking:** Under `max_affected_rows`, `kurama db` refuses a statement whose changes
+  the database does not count: `TRUNCATE`, `DO`, `CALL`, `EXPLAIN`, and a `WITH` that
+  changes rows inside. The bound let any number of rows pass.
+- A description fetched with `kurama api -k` is used by that run and not kept.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as

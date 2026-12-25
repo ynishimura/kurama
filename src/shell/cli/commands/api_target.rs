@@ -308,7 +308,8 @@ fn method_or_default(method: Option<String>, has_body: bool) -> String {
 /// `-X`, `-H`, the API's `headers` and the defaults on a request: the
 /// method option wins, `headers` replace the ones of the same name, `-H`
 /// replaces both, `Accept` defaults to JSON and so does `Content-Type` when
-/// there is a body.
+/// there is a body. A `Host` beside a credential is the configuration's to
+/// name, as it can decide who is given the request.
 fn apply_options(
     mut request: HttpRequest,
     api: &ApiProfile,
@@ -329,6 +330,17 @@ fn apply_options(
             Ok((name.trim(), value.trim()))
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
+    let names_host = headers
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(request.headers.iter().map(|(name, _)| name.as_str()))
+        .any(|name| name.eq_ignore_ascii_case("host"));
+    if names_host && (api.auth.is_some() || api.aws_profile.is_some()) {
+        return Err(ApiError::ArgumentInvalid(format!(
+            "a Host header beside a credential is set in headers of [api.{}]",
+            api.name
+        )));
+    }
     let request = with_headers(with_headers(request, api.headers.iter()), headers);
     Ok(with_default_headers(request))
 }
