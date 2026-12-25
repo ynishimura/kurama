@@ -2170,9 +2170,9 @@ development tools and Git hooks. Before each push, Lefthook runs
 `cargo xtask branch-check --quick` (`cargo xtask check` on `main`) and
 blocks the push if a check fails. Without `--quick` it runs the scenarios of
 your change too: do that before a pull request. On GitHub, every pull request runs
-formatting, clippy, the unit tests and the architecture rules on Ubuntu,
-all required before a merge; the full gate runs on manual dispatch, where you choose
-Ubuntu, macOS or both, and optionally coverage. See the
+formatting, clippy, the unit tests, the architecture rules and a few scenarios
+on Ubuntu, all required before a merge; the full gate runs on manual dispatch,
+where you choose Ubuntu, macOS or both, and optionally coverage. See the
 [setup guide](docs/development/setup.md#local-checks-before-push) for
 details.
 

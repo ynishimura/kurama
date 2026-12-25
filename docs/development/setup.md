@@ -101,11 +101,13 @@ mise exec -- lefthook run pre-push
 ### Manual GitHub Actions
 
 Every pull request and every push to `main` runs `.github/workflows/pr.yml`
-(rustfmt, clippy, the unit tests and the architecture rules on Ubuntu; the
-`main` ruleset requires both jobs). The full gate below is manual. For another OS, the minimum
-Rust version, or coverage, open **Actions > CI > Run workflow**, select the branch,
-and choose `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the
-coverage checkbox only when needed; it runs an additional Ubuntu job.
+on Ubuntu: rustfmt, clippy, the unit tests, the architecture rules and the few
+scenarios of `.github/scripts/linux-runtime.sh`, in the two jobs the `main`
+ruleset requires, and the development builds in a third that it does not. The
+full gate below is manual. For another OS, the minimum Rust version, or
+coverage, open **Actions > CI > Run workflow**, select the branch, and choose
+`ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the coverage
+checkbox only when needed; it runs an additional Ubuntu job.
 
 `.github/workflows/audit.yml` runs `cargo audit` against `Cargo.lock` (one
 lockfile: `fuzz/` is a workspace member outside `default-members`) on the same
@@ -173,12 +175,11 @@ compiled in with `--features test-fakes` (`cargo xtask check` and
 `cargo xtask verify` pass the flag; without it `cargo test` reports those
 scenarios as ignored). Every scenario is also checked for a secret of the fakes
 on disk or in the output and for error logs in successful runs. Each scenario
-records
-what it observed under `target/agent/scenarios/`, and `cargo xtask check` or
-`cargo xtask verify` turns those files into
-`target/agent/verification-report.md`. A CLI command
-that needs a terminal (an OAuth `login`) runs on the pseudo terminal through
-`tests/support/tui.rs` (`launch_command`).
+records what it observed under `target/agent/scenarios/`, and `cargo xtask
+check` or `cargo xtask verify` turns those files into
+`target/agent/verification-report.md`. A CLI command that needs a terminal (an
+OAuth `login`) runs on the pseudo terminal through `tests/support/tui.rs`
+(`launch_command`).
 
 ### TUI checks
 
