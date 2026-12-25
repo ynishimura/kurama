@@ -218,15 +218,15 @@ fn tui_queued_keys_are_drawn_once() {
         format!("{frames} frames"),
     )
     .snapshot("after-the-keys");
-    // A click that comes with the key before it finds what that key drew: the
-    // list is under the help by then.
-    let click = t
-        .mouse_report(Mouse::Click, "ops-mfa")
-        .expect("it is listed");
-    t.type_text(&format!("?{click}"))
-        .wait_for("Shift-drag")
-        .key(Key::Esc)
-        .expect_row_with(&["▸", "aws", "dev"]);
+    // The mouse finds what the key before it drew: the list is under the help
+    // by then.
+    for mouse in [Mouse::Click, Mouse::WheelDown] {
+        let report = t.mouse_report(mouse, "ops-mfa").expect("it is listed");
+        t.type_text(&format!("?{report}{report}"))
+            .wait_for("Shift-drag")
+            .key(Key::Esc)
+            .expect_row_with(&["▸", "aws", "dev"]);
+    }
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();

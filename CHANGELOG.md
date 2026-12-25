@@ -733,7 +733,8 @@ Before you upgrade:
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
 - A key that is held no longer goes on after it is released: a screen that is slow to
-  draw, such as a long audit log or a large answer, is drawn when no further key waits.
+  draw, such as a long audit log or a large answer, is drawn when no further key waits
+  or a tenth of a second has passed.
 - The API explorer no longer copies the whole answer for every key, and an answer at
   rest is not drawn again four times a second.
 - The database and data explorers list the tables again with Enter when the first

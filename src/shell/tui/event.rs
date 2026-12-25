@@ -3,9 +3,7 @@
 use crate::adapters::config::constants;
 use crate::adapters::error::CoreError;
 use crate::domain::types::Secret;
-use crossterm::event::{
-    self, Event as CrosstermEvent, KeyCode, KeyEvent, MouseEvent, MouseEventKind,
-};
+use crossterm::event::{self, Event as CrosstermEvent, KeyCode, KeyEvent, MouseEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -48,13 +46,6 @@ pub enum Event {
     Tick,
     /// Work done off the event loop has its answer
     Answered,
-}
-
-impl Event {
-    /// Whether it is a click, which is looked up in the frame on screen.
-    pub fn is_click(&self) -> bool {
-        matches!(self, Self::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::Down(_)))
-    }
 }
 
 /// Event handler for the TUI
@@ -139,6 +130,21 @@ impl EventHandler {
         self._tx.clone()
     }
 
+    /// One that reads no terminal: `waiting` is all there is.
+    #[cfg(test)]
+    pub fn with_waiting(waiting: impl IntoIterator<Item = Event>) -> Self {
+        let (tx, rx) = mpsc::channel();
+        for event in waiting {
+            tx.send(event).unwrap();
+        }
+        Self {
+            rx,
+            ahead: None,
+            _tx: tx,
+            closed: Arc::default(),
+        }
+    }
+
     /// The event `next` will return, if it is here already.
     pub fn peek(&mut self) -> Option<&Event> {
         if self.ahead.is_none() {
@@ -203,21 +209,12 @@ mod tests {
     /// The loop looks ahead; no event is lost or passes another by that.
     #[tokio::test]
     async fn a_look_ahead_leaves_the_events_in_their_order() {
-        let (tx, rx) = mpsc::channel();
-        let mut events = EventHandler {
-            rx,
-            ahead: None,
-            _tx: tx.clone(),
-            closed: Arc::default(),
-        };
-        assert!(events.peek().is_none());
-        for event in [Event::Resize, Event::Answered] {
-            tx.send(event).unwrap();
-        }
+        let mut events = EventHandler::with_waiting([Event::Resize, Event::Answered]);
         assert!(matches!(events.peek(), Some(Event::Resize)));
         assert!(matches!(events.peek(), Some(Event::Resize)));
         assert!(matches!(events.next().await, Ok(Some(Event::Resize))));
         assert!(matches!(events.next().await, Ok(Some(Event::Answered))));
+        assert!(events.peek().is_none());
         assert!(matches!(events.next().await, Ok(None)));
     }
 

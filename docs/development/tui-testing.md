@@ -356,7 +356,8 @@ system font, no tmux, no external tool, so the image is identical everywhere.
   `components::take_width` and count the pieces instead.
 - **The runtime draws after events only** (`tea/runtime.rs`): once after
   every dispatched event and once more after its effects, unless the next event
-  is here already (`session.rs`). An idle TUI writes nothing, so the harness
+  is here already and the frame on screen is young (`session.rs`, whose tests
+  drive the loop with a fake screen). An idle TUI writes nothing, so the harness
   treats an unchanged screen as a finished frame; `Tui::frames_drawn` counts them.
   While a request runs, its elapsed seconds change the screen once a second.
 - **Snapshots: plain `.txt` files with a small comparison helper** instead
