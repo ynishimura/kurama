@@ -9,7 +9,7 @@
 //! agent reads to see what a user would see. `exit` collects the process
 //! result and the fake services' records into the same report as a CLI run.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
@@ -186,6 +186,8 @@ pub struct Tui {
     size: Size,
     screens: Vec<ScreenRecord>,
     checks: Vec<(String, bool, String)>,
+    /// The secrets a screen has shown so far.
+    shown: BTreeSet<&'static str>,
     artifact_dir: PathBuf,
 }
 
@@ -368,6 +370,7 @@ fn launch_program(
         size,
         screens: Vec::new(),
         checks: Vec::new(),
+        shown: BTreeSet::new(),
         artifact_dir,
     }
 }
@@ -484,7 +487,14 @@ impl Tui {
             ));
         }
         self.quiet();
+        self.look_for_secrets();
         self
+    }
+
+    /// Keep what a screen shows now: another one may wipe it off, and the
+    /// stream has the rows of two panes mixed.
+    fn look_for_secrets(&mut self) {
+        self.shown.extend(leaked_secrets(&self.screen_text()));
     }
 
     /// Wait until kurama looks `name` up; only a scenario
@@ -950,6 +960,7 @@ impl Tui {
             ));
         }
         self.quiet();
+        self.look_for_secrets();
         let captured = self.reports_the_mouse();
         self.check(
             "the mouse is the terminal's again after the exit",
@@ -1005,7 +1016,8 @@ impl Tui {
             verification.check(&name, ok, detail);
         }
         // What a later redraw wiped off the screen counts too.
-        let mut shown = leaked_secrets(&completion_output);
+        let mut shown = self.shown;
+        shown.extend(leaked_secrets(&completion_output));
         if self.command.get(1).is_some_and(|command| command == "env") {
             shown.retain(|secret| !is_printed_by("env", secret));
         }
@@ -1161,6 +1173,28 @@ mod tests {
         for secret in [RESULT_SECRET, GRANTED_ACCESS_TOKEN] {
             assert_eq!(leaked_secrets(&format!("Secret {secret}")), [secret]);
         }
+    }
+
+    #[test]
+    fn a_secret_that_a_pane_beside_another_wrapped_is_reported() {
+        // Drawn by moves of the cursor, row by row through both panes, and
+        // wiped off before the end: only the screen between shows it.
+        let mut terminal = launch_shell(
+            Scenario::tui("a_secret_that_a_pane_beside_another_wrapped_is_reported"),
+            STANDARD,
+            "printf '\\033[2;1H┃ left ┃ fake-granted- ┃\\033[3;1H┃ pane ┃ access-token  ┃ SHOWN'; \
+             read -r go; printf '\\033[2J\\033[HGONE'",
+        );
+        terminal
+            .wait_for("SHOWN")
+            .key(Key::Enter)
+            .wait_for("GONE")
+            .expect_no_text("SHOWN");
+        let failures = terminal.exit().failed_checks();
+        assert_eq!(
+            failures,
+            ["the terminal never received a secret: {\"fake-granted-access-token\"}"]
+        );
     }
 
     #[test]
