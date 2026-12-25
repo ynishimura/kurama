@@ -1706,7 +1706,7 @@ One file is the table `data`, and the same table under its own name:
 In the JSON a number is a number with every digit, however long, so `--jq`
 compares it by value: `--jq '[.rows[] | select(.[1] > 500)]'`. `NaN` and the
 infinities, which JSON has no number for, are strings. A list or a struct is
-its JSON in a string, with the numbers in it as strings.
+its JSON in a string; `fromjson` in a filter reads it.
 
 S3 objects are read in the bucket's own region, which the AWS profile does
 not have to name; `--region` pins it. AssumeRole still runs in the

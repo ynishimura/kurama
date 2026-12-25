@@ -5,8 +5,8 @@
 use super::error_code::ErrorCode;
 use crate::adapters::jq::check_filter;
 use crate::domain::functions::terminal_text::safe_text;
-use clap::builder::ArgPredicate;
 use crate::domain::types::CellValue;
+use clap::builder::ArgPredicate;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use std::ffi::OsString;
 use std::io::Read;

@@ -43,7 +43,7 @@ stdout_json = { "/operation" = "tables", "/target" = "app", "/rows" = [["main", 
 
 [[expect.runs]]
 run = 1
-stdout_json = { "/rows/0/0" = "id", "/rows/0/1" = "INTEGER", "/rows/0/2" = "true", "/rows/0/3" = "false", "/rows/0/4" = "true", "/rows/0/5" = "<null>", "/rows/1" = ["customer_id", "INTEGER", "true", "false", "false", "customers.id"], "/rows/3/1" = "<null>" }
+stdout_json = { "/rows/0/0" = "id", "/rows/0/1" = "INTEGER", "/rows/0/2" = true, "/rows/0/3" = false, "/rows/0/4" = true, "/rows/0/5" = "<null>", "/rows/1" = ["customer_id", "INTEGER", true, false, false, "customers.id"], "/rows/3/1" = "<null>" }
 
 [[expect.runs]]
 run = 2

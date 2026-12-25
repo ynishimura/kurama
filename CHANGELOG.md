@@ -259,12 +259,13 @@ skips it.
 - `kurama agent --kind data` needs no `--json`, and a bad argument of `agent` and `audit`
   under `--json` is the JSON error document.
 - **Breaking:** the numbers in the `rows` of `kurama db` and `kurama data` are JSON
-  numbers, in `--json`, through `--jq` and in the answers of `kurama mcp`. They were
+  numbers, and the booleans of PostgreSQL and of `db --describe` are `true` and
+  `false`, in `--json`, through `--jq` and in the answers of `kurama mcp`. They were
   strings, and in a filter a string is greater than any number: `select(.[1] > 500)`
   kept every row and exited 0. A number has every digit the database or the file
   gave, however long, as `rows` of `--jq '.rows'` has.
   - `NaN` and the infinities are strings, as JSON has no number for them, and a list, a
-    struct or a map of `kurama data` is still its JSON in a string with strings in it.
+    struct or a map of `kurama data` is still its JSON in a string, with numbers in it.
     SQLite is read by value: digits stored as text are a string.
   - `columns[].encoding` of `kurama db` is there only as `base64`, for a column with
     binary cells; `text` is gone.

@@ -192,9 +192,9 @@ impl ServerSession {
                 vec![
                     name.into(),
                     data_type.into(),
-                    (nullable == "YES").to_string().into(),
-                    default.into(),
-                    key.into(),
+                    (nullable == "YES").into(),
+                    (default == "true").into(),
+                    (key == "true").into(),
                     if reference.is_empty() {
                         CellValue::Null
                     } else {

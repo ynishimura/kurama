@@ -1,7 +1,7 @@
 # A number of any length is a JSON number with every digit, also through
 # `--jq`, which compares it by value. `NaN` and an infinity, which JSON has no
 # number for, are strings, and so are a text of digits and a list, which is its
-# JSON with strings in it. The text output prints the same digits.
+# JSON with numbers in it. The text output prints the same digits.
 id = "data_numbers_keep_every_digit"
 feature = "local-analytics"
 
@@ -31,7 +31,7 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout = { contains = ['"rows":[[12345678901234567890123456789012345678,-0.0000000001,9223372036854775807,18446744073709551615,1e16,"NaN","-inf","700",null,"[\"1.50\",\"9007199254740993.00\"]"]]'] }
+stdout = { contains = ['"rows":[[12345678901234567890123456789012345678,-0.0000000001,9223372036854775807,18446744073709551615,1e16,"NaN","-inf","700",null,"[1.50,9007199254740993.00]"]]'] }
 
 [[expect.runs]]
 run = 1

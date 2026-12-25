@@ -301,7 +301,7 @@ is null, and any other value is a string. `CellValue`
 (`src/domain/types/cell_value.rs`) holds the literal a decoder wrote and prints it as
 it is, so no digit passes through a float; one that is no JSON number (`NaN`,
 `Infinity`) is a string. Integers, `numeric` and the float types are numbers;
-`money`, `oid`, a boolean of PostgreSQL and an array are not. SQLite types values
+`money`, `oid` and an array are not. A boolean of PostgreSQL is a JSON boolean. SQLite types values
 and not columns, so the storage class is read per cell and a text of digits stays a
 string, `columns[].data_type` is the declared type (null for an expression or an
 undeclared column), and `columns[].encoding` is there, as `base64`, when at least one

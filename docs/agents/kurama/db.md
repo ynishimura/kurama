@@ -101,7 +101,7 @@ the comparison matches nothing instead of failing.
 
 Results keep ordered `columns` and positional `rows`, duplicate column names
 included. A number is a JSON number with every digit the database gave, NULL is
-`null`, and any other value is a string. So `--jq` compares numbers by value and
+`null`, a PostgreSQL `boolean` is `true` or `false`, and any other value is a string. So `--jq` compares numbers by value and
 prints their digits:
 
 ```bash
@@ -109,17 +109,15 @@ kurama db shop.db --query 'SELECT id, amount FROM orders' --jq '[.rows[] | selec
 ```
 
 A JSON parser that reads 64-bit floats rounds a number of more than 15 digits.
-`NaN` and the infinities are strings, as JSON has no number for them, a
-PostgreSQL `boolean` is `"true"` or `"false"`, and a MySQL `BOOLEAN` is
-`TINYINT(1)`, so `1` or `0`.
+`NaN` and the infinities are strings, as JSON has no number for them, and a MySQL
+`BOOLEAN` is `TINYINT(1)`, so `1` or `0`.
 `columns[].data_type` is the declared type and is null when the column or the
 expression has none; `columns[].encoding` is `base64` when at least one cell
 of that column came back binary, and absent otherwise. SQLite types values and
 not columns, so one column may hold strings and numbers, digits stored as text
 are a string (`CAST` them in the statement), and a column it declares
 `NUMERIC` or `DECIMAL` was stored as a float by SQLite before kurama read it.
-A type kurama has no reader for
-is `DB_FAILED` naming the column and the type, never a blank cell: cast it to
+A type kurama has no reader for is `DB_FAILED` naming the column and the type, never a blank cell: cast it to
 text in the statement. PostgreSQL `interval`, `inet`, `money` and `point` are
 not read.
 

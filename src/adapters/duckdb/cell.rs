@@ -1,12 +1,12 @@
 //! One value of a result, read from the engine's vector and written as JSON:
-//! binary as base64, lists, structs, maps and unions in place, and the
-//! numbers inside of one as strings. A number that is a cell of its own is
-//! written by [`super::result`] from [`Cell::number`].
+//! binary as base64, numbers with every digit, and lists, structs, maps and
+//! unions in place.
 use super::engine_type::{DecimalStorage, EngineType, EnumIndex};
 use super::handles::{Chunk, Column};
 use super::value_text::{
     Decimal, Interval, Uuid, date_text, time_text, timestamp_text, zoned_time_text,
 };
+use crate::domain::types::CellValue;
 use base64::{display::Base64Display, engine::general_purpose::STANDARD};
 use libduckdb_sys as ffi;
 use serde::{
@@ -84,11 +84,8 @@ impl<'a> Cell<'a> {
         }
     }
 
-    /// The digits of a cell that is a number and not NULL.
-    pub(super) fn number(&self) -> Option<String> {
-        if self.is_null() {
-            return None;
-        }
+    /// The digits of a cell that is not NULL and has a number.
+    fn number(&self) -> Option<String> {
         // SAFETY: each arm reads the layout the engine documents for the type
         // the column declared, at a row the chunk or a parent's entry names.
         Some(unsafe {
@@ -118,7 +115,6 @@ impl<'a> Cell<'a> {
                     };
                     Decimal(unscaled, *scale).to_string()
                 }
-                EngineType::Union(members) => return self.union_member(members)?.number(),
                 _ => return None,
             }
         })
@@ -231,7 +227,9 @@ impl Serialize for Cell<'_> {
                 | EngineType::UnsignedHugeInt
                 | EngineType::Float32
                 | EngineType::Float64
-                | EngineType::Decimal { .. } => self.number().serialize(serializer),
+                | EngineType::Decimal { .. } => {
+                    self.number().map(CellValue::number).serialize(serializer)
+                }
                 EngineType::Text => serializer
                     .serialize_str(std::str::from_utf8(self.bytes()).map_err(S::Error::custom)?),
                 EngineType::Uuid => {

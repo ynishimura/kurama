@@ -264,9 +264,9 @@ impl SqliteSession {
                     // A column declared without a type reads back as an empty
                     // string; it has no declared type, so it reports none.
                     data_type.clone().filter(|text| !text.is_empty()).into(),
-                    (*not_null == 0).to_string().into(),
-                    default.is_some().to_string().into(),
-                    (*primary_key > 0).to_string().into(),
+                    (*not_null == 0).into(),
+                    default.is_some().into(),
+                    (*primary_key > 0).into(),
                     reference.into(),
                 ]
             })

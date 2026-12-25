@@ -189,8 +189,7 @@ number with the digits the engine gives, of any length: `CellValue`
 (`src/domain/types/cell_value.rs`) holds the literal and writes it as it is, so no
 digit passes through a float. `NaN`, `inf` and `-inf` are strings, as JSON has no
 number for them. Null is JSON null, booleans are booleans, binary is base64, and a
-nested value is its JSON in a string, with the numbers in it as strings: the text
-output prints that same string. Dates and times are ISO 8601 text
+nested value is its JSON in a string: the text output prints that same string. Dates and times are ISO 8601 text
 (`2024-02-29`, `12:34:56.500`, `2024-02-29T12:34:56.123456`): a year outside
 0000-9999 carries a sign, a TIMESTAMP WITH TIME ZONE is the instant in UTC
 with `Z`, a TIME WITH TIME ZONE keeps its offset (`12:34:56+09:00`), and the

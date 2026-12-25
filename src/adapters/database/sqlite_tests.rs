@@ -454,9 +454,9 @@ async fn db_sqlite_describes_a_table_with_its_keys_and_references() {
         vec![
             "id".into(),
             "INTEGER".into(),
-            "true".into(),
-            "false".into(),
-            "true".into(),
+            true.into(),
+            false.into(),
+            true.into(),
             CellValue::Null
         ]
     );
@@ -465,15 +465,15 @@ async fn db_sqlite_describes_a_table_with_its_keys_and_references() {
         vec![
             "customer_id".into(),
             "INTEGER".into(),
-            "true".into(),
-            "false".into(),
-            "false".into(),
+            true.into(),
+            false.into(),
+            false.into(),
             "customers.id".into()
         ]
     );
     // status is NOT NULL with a default; amount has no declared type.
-    assert_eq!(result.rows[2][2], "false".into());
-    assert_eq!(result.rows[2][3], "true".into());
+    assert_eq!(result.rows[2][2], false.into());
+    assert_eq!(result.rows[2][3], true.into());
     assert_eq!(result.rows[3][1], CellValue::Null);
     let missing = failure(session.describe(None, "nope").await);
     assert_eq!(

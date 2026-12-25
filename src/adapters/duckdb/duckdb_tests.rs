@@ -354,11 +354,11 @@ fn data_engine_nested_values_need_exactly_one_json_parse() {
     let output = execute(local("SELECT [{'a': 1, 'more': [2, NULL]}] AS l, MAP {'k': {'x': 3}} AS m, true AS b, from_base64('AAEC/w==') AS bytes"), Arc::default()).unwrap().result;
     assert_eq!(
         serde_json::from_str::<Value>(output["rows"][0][0].as_str().unwrap()).unwrap(),
-        json!([{"a":"1", "more":["2", null]}])
+        json!([{"a": 1, "more": [2, null]}])
     );
     assert_eq!(
         serde_json::from_str::<Value>(output["rows"][0][1].as_str().unwrap()).unwrap(),
-        json!([{"key":"k", "value":{"x":"3"}}])
+        json!([{"key": "k", "value": {"x": 3}}])
     );
     assert_eq!(output["rows"][0][2], true);
     assert_eq!(output["rows"][0][3], "AAEC/w==");
@@ -518,20 +518,14 @@ fn data_engine_secret_literal_escapes_without_plaintext_temporaries() {
 #[test]
 fn data_engine_nested_unsigned_hugeint_preserves_its_upper_half() {
     let output = execute(local("SELECT [340282366920938463463374607431768211455::UHUGEINT], {'n': 340282366920938463463374607431768211455::UHUGEINT}, MAP {'k': 340282366920938463463374607431768211455::UHUGEINT}, [340282366920938463463374607431768211455::UHUGEINT]::UHUGEINT[1]"), Arc::default()).unwrap().result;
-    let cells: Vec<Value> = output["rows"][0]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|value| serde_json::from_str(value.as_str().unwrap()).unwrap())
-        .collect();
     assert_eq!(
-        cells,
-        vec![
-            json!(["340282366920938463463374607431768211455"]),
-            json!({"n":"340282366920938463463374607431768211455"}),
-            json!([{"key":"k","value":"340282366920938463463374607431768211455"}]),
-            json!(["340282366920938463463374607431768211455"])
-        ]
+        output["rows"][0],
+        json!([
+            "[340282366920938463463374607431768211455]",
+            r#"{"n":340282366920938463463374607431768211455}"#,
+            r#"[{"key":"k","value":340282366920938463463374607431768211455}]"#,
+            "[340282366920938463463374607431768211455]"
+        ])
     );
 }
 
@@ -540,7 +534,7 @@ fn data_engine_union_values_keep_numeric_precision_and_nested_shape() {
     let output = execute(local("SELECT union_value(v := 340282366920938463463374607431768211455::UHUGEINT), union_value(v := [{'n': 1}]), 'x'::ENUM('x', 'y')"), Arc::default()).unwrap();
     assert_eq!(
         output.rows,
-        r#"[[340282366920938463463374607431768211455,"[{\"n\":\"1\"}]","x"]]"#
+        r#"[[340282366920938463463374607431768211455,"[{\"n\":1}]","x"]]"#
     );
 }
 

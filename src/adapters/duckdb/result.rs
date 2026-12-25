@@ -99,10 +99,6 @@ fn row_values(
             if !write_json(&mut output, text)? {
                 return Ok(None);
             }
-        } else if let Some(digits) = cell.number() {
-            if !write_json(&mut output, &CellValue::number(digits))? {
-                return Ok(None);
-            }
         } else if !write_json(&mut output, &cell)? {
             return Ok(None);
         }

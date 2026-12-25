@@ -31,10 +31,7 @@ fn other(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
         return array(element, bytes).map(|text| Cell::new(text.into()));
     }
     let text = match type_name {
-        "BOOL" => match one(bytes)? {
-            0 => "false".to_owned(),
-            _ => "true".to_owned(),
-        },
+        "BOOL" => return Ok(Cell::new((one(bytes)? != 0).into())),
         "TEXT" | "VARCHAR" | "BPCHAR" | "NAME" | "CHAR" | "JSON" => utf8(bytes)?,
         // jsonb carries a format version byte before the document.
         "JSONB" => match bytes.split_first() {

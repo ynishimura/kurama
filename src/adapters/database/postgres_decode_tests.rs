@@ -73,8 +73,8 @@ fn array_bytes_from(
 
 #[test]
 fn db_postgres_numbers_keep_their_own_width_and_their_digits() {
-    assert_eq!(text("BOOL", &[1]), "true");
-    assert_eq!(text("BOOL", &[0]), "false");
+    assert_eq!(read("BOOL", &[1]), true.into());
+    assert_eq!(read("BOOL", &[0]), false.into());
     assert_eq!(number("INT2", &i16::MIN.to_be_bytes()), "-32768");
     assert_eq!(number("INT4", &(-1i32).to_be_bytes()), "-1");
     assert_eq!(
