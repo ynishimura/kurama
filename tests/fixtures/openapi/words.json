@@ -1,0 +1,35 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Words", "version": "1"},
+  "paths": {
+    "/stores/{id}": {
+      "get": {
+        "operationId": "stores/get",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "minimum": -9223372036854776000, "maximum": 18446744073709551616}},
+          {"name": "country", "in": "query", "schema": {"type": "string", "enum": ["SE", "NO", "DK"], "default": "NO"}},
+          {"name": "y", "in": "query", "schema": {"type": "integer"}},
+          {"name": "light", "in": "query", "schema": {"enum": ["on", "off", true]}},
+          {"name": "code", "in": "query", "schema": {"type": "string", "enum": ["0123", "1_000", "0X1F", "12:30", "2026-12-26"]}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Yes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "on": {"type": "boolean"},
+                    "null": {"type": "string"},
+                    "0123": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

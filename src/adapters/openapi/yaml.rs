@@ -11,6 +11,13 @@ pub(super) fn read_yaml(bytes: &[u8]) -> Result<Value, serde_saphyr::Error> {
     options.budget = None;
     // The lines around the fault may hold a credential: any file can be named.
     options.with_snippet = false;
+    // OpenAPI has the types of JSON in YAML 1.2. `NO`, `on`, `1_000`, `0123` and
+    // `0X1F` are texts there, and a key is one whatever it is, `null` too.
+    options.strict_booleans = true;
+    options.allow_numeric_underscores = false;
+    options.leading_zero_numbers_as_strings = true;
+    options.lowercase_radix_prefixes_only = true;
+    options.null_as_string = true;
     serde_saphyr::from_slice_with_options::<Node>(bytes, options).map(|Node(value)| value)
 }
 

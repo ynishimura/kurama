@@ -34,6 +34,7 @@ is used with a `# warning:` line when the server is unreachable or sends a
 document longer than the limit.
 `--refresh-spec` ignores the interval, and `-v` prints the source and cache
 timestamp. Local JSON / YAML files, absolute or under `~`, are always reread.
+YAML is read with the types of JSON: `NO`, `on`, `0123` and `1_000` are texts.
 A copy fetched with a credential (`openapi_auth`, `graphql`) belongs to the
 `[auth.*]` section as config.toml has it, or to the name of the AWS profile. What
 changes behind them (a `role_arn`, a login, the value of a secret reference) is

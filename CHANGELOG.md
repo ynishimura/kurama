@@ -41,6 +41,11 @@ skips it.
 - A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
   `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
   than 20 digits as `1.2345678901234568e+22`.
+- An API description in YAML is read as YAML 1.2, as OpenAPI says, where `NO`, `y` and
+  `on` are texts and no booleans. `enum: [SE, NO, DK]` was `SE|false|DK`, so
+  `-P country=NO` was refused, and a parameter with the name `y` or `n` could not be
+  given. `1_000` and `0123` are texts too, and a property with the name `null` no longer
+  makes the whole description `API_SPEC_INVALID`.
 - A description in YAML with an integer outside 64 bits is read, as the same one in JSON
   is. The one that OpenAI publishes was `API_SPEC_INVALID` (`JSON number out of range`)
   for its `minimum: -9223372036854776000`.

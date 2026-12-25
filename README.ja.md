@@ -923,9 +923,9 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 444976656d2f -->
+<!-- en: 205099ef57bf -->
 
-`[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
+`[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。YAML の値の型は、OpenAPI の決まりどおり JSON と同じです。`NO` や `on` は真偽値ではなく文字列、`0123` や `1_000` は数値ではなく文字列として読みます。
 
 URL の場合は API の HTTP クライアントで取得し、`~/.cache/kurama/openapi/` にキャッシュします。キャッシュは 1 時間、リクエストなしで再利用します。この間隔は `[openapi] revalidate_after` に秒数で設定でき、`0` にすると毎回再検証します。間隔が過ぎると、kurama は `ETag` / `Last-Modified` を送って更新を確認し、304 が返れば次の間隔が始まります。サーバーに届かない場合は、期限切れのキャッシュを警告付きで使います。`--refresh-spec` は、単独でも `--ops`、`--describe`、TARGET と併用しても、常に取得し直します。`-v` を付けると、定義の取得元と取得日時を表示します。
 
@@ -968,7 +968,7 @@ kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
 TARGET が `operationId`、または定義のパステンプレートどおりに書いた `METHOD /path/{param}` の場合は、オペレーションの呼び出しになります。
 
 - `-P name=value` で、パス、クエリ、ヘッダーのパラメーターを定義上の位置に埋めます。
-- 値はパラメーターの型と enum で検査します。複数の型のどれかを取るパラメーターは検査しません。
+- 値はパラメーターの型と enum で検査します。複数の型のどれかを取るパラメーターは検査しません。整数は桁数にかかわらず、入力したとおりに送ります。
 - クエリパラメーターに JSON のオブジェクトやリストを渡すと、定義にある style の形で送ります。`-P 'created={"gte":1}'` は `created[gte]=1` か `gte=1`、`-P 'tags=["a","b"]'` は `tags=a&tags=b` になり、`-P` を 2 つ指定したときと同じです。入力する JSON の形は `--describe` に出ます。
 - 同じ名前がパスとクエリの両方にある場合は、`-P` を 2 つ指定します。最初の値がパスに入ります。
 - 必須のパラメーターやボディが足りなければ、何も送らずに止まり（終了コード 2）、足りない名前を一覧表示します。

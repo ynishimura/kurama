@@ -1,0 +1,48 @@
+# A description in YAML has the types of YAML 1.2, as the same one in JSON:
+# `NO` and `off` are texts and `y` is a name, where YAML 1.1 has booleans, and
+# a limit outside 64 bits is a number. An integer of any length goes out as it
+# is typed, and one with a fraction does not.
+id = "api_a_yaml_description_keeps_words_that_look_like_booleans"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+
+[input]
+args = ["api", "shop", "stores/get", "-P", "id=18446744073709551616", "-P", "country=NO", "-P", "y=1", "-P", "light=off", "-P", "code=0123"]
+then_run = [
+  ["api", "same", "stores/get", "-P", "id=18446744073709551616", "-P", "country=NO", "-P", "y=1", "-P", "light=off", "-P", "code=0123"],
+  ["api", "shop", "--schema", "stores/get"],
+  ["api", "shop", "stores/get", "-P", "id=1.5"],
+]
+config = """
+[api.shop]
+base_url = "{server}/api"
+openapi = "{fixtures}/words.yaml"
+
+[api.same]
+base_url = "{server}/api"
+openapi = "{fixtures}/words.json"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter id: \"1.5\" is not an integer"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/stores/18446744073709551616?country=NO&y=1&light=off&code=0123" }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/stores/18446744073709551616?country=NO&y=1&light=off&code=0123" }] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/operations/0/parameters/0/schema/minimum" = -9223372036854776000.0 }

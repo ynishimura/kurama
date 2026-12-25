@@ -69,6 +69,15 @@ mod tests {
         assert_eq!(document["name"], "x");
     }
 
+    /// The two files are one document: what is plain in the YAML is a text in the
+    /// JSON wherever YAML 1.2 has a text.
+    #[test]
+    fn a_description_is_the_same_in_yaml_and_in_json() {
+        let json = include_bytes!("../../../tests/fixtures/openapi/words.json");
+        let yaml = include_bytes!("../../../tests/fixtures/openapi/words.yaml");
+        assert_eq!(parse_document(yaml).unwrap(), parse_document(json).unwrap());
+    }
+
     #[test]
     fn an_integer_of_yaml_outside_64_bits_is_read_as_json_reads_it() {
         for digits in [
