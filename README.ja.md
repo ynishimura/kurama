@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: e3beb08165fd -->
+<!-- en: cc4cdf5e410e -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
