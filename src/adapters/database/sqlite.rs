@@ -458,7 +458,12 @@ impl Transaction for SqliteSession {
     }
 
     async fn roll_back(&mut self) -> Result<(), DbError> {
-        self.run("ROLLBACK").await
+        match self.run("ROLLBACK").await {
+            // It refuses one only where no transaction is open any more: it
+            // rolls back itself on a stop, a full disk and `OR ROLLBACK`.
+            Err(DbError::Rejected(_)) => Ok(()),
+            answer => answer,
+        }
     }
 }
 

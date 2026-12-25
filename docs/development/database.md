@@ -321,6 +321,7 @@ names before it was listed.
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
 | A `COMMIT` that ended the connection is unknown, and a refused one is not | `db_a_commit_that_ended_the_connection_is_unknown` |
 | A failure says that the change was rolled back only when the database confirmed it | `db_a_lost_rollback_keeps_the_failure_and_claims_nothing` |
+| What SQLite rolled back by itself is rolled back | `db_sqlite_a_change_it_rolled_back_itself_is_rolled_back` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
 | Only a `COMMIT` that was never answered is unknown | `db_a_commit_that_was_never_answered_is_the_only_unknown_one` |
 | A read stopped while its guard opens leaves no transaction to the next read | `db_a_read_stopped_while_its_guard_opens_leaves_no_transaction` |

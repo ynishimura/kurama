@@ -963,6 +963,39 @@ async fn db_sqlite_a_change_that_was_stopped_runs_nothing_further() {
     }
 }
 
+/// SQLite ends the transaction itself where it stops a change, and on
+/// `OR ROLLBACK`. Its lock is gone with it.
+#[rstest::rstest]
+#[case::conflict("INSERT OR ROLLBACK INTO orders (id) VALUES (9), (1)", "UNIQUE")]
+#[case::stop(
+    "INSERT INTO orders (id) WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n) \
+     SELECT i FROM n",
+    "interrupted"
+)]
+#[tokio::test]
+async fn db_sqlite_a_change_it_rolled_back_itself_is_rolled_back(
+    #[case] sql: &str,
+    #[case] failed: &str,
+) {
+    let (_directory, path) = fixture(ORDERS).await;
+    let limits = DbLimits::default();
+    let change = ["DELETE FROM orders WHERE id = 2", sql].map(|sql| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let stop = writer.cancellation();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        stop.store(true, Ordering::Relaxed);
+    });
+    let error = failure(writer.execute(&change, &limits, true, None).await);
+    assert!(error.to_string().contains(failed), "{error}");
+    assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
+    writer.close().await;
+    assert_eq!(count_orders(&path).await, "3");
+}
+
 /// A second writer keeps the change from starting, and a reader that is not
 /// done keeps its COMMIT out.
 #[rstest::rstest]

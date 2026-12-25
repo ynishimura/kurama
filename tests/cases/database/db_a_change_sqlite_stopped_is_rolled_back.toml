@@ -1,0 +1,32 @@
+# SQLite rolls a change back itself when it is stopped, so the ROLLBACK that
+# follows has nothing to do. The outcome said `not_committed`, and that the
+# database may still hold locks, which a file of nobody else does not.
+id = "db_a_change_sqlite_stopped_is_rolled_back"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "execute"
+
+[input]
+args = ["db", "writable", "--timeout", "1", "--rollback", "--json", "--execute", "INSERT INTO customers WITH RECURSIVE n(i) AS (SELECT 1000 UNION ALL SELECT i + 1 FROM n) SELECT i, 'new' FROM n"]
+copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/db_stopped.sqlite3" }]
+config = """
+[db.writable]
+engine = "sqlite"
+allow_write = true
+path = "{repo}/target/agent/fixtures/db_stopped.sqlite3"
+"""
+
+[expect]
+exit_code = 1
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+stdout_json = { "/meta/transaction/outcome" = "rolled_back", "/statements" = "<null>" }
+stderr_json = { "/error/code" = "DB_FAILED", "/error/message" = { contains = "timed out after 1 seconds" } }
+files_unchanged = ["{repo}/target/agent/fixtures/db_stopped.sqlite3"]
+paths_absent = ["{repo}/target/agent/fixtures/db_stopped.sqlite3-journal"]
