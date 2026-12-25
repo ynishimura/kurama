@@ -817,14 +817,11 @@ impl ErrorCode {
                 }
             },
             Self::ApiArgumentInvalid => {
-                return Hint::Derived(error.chain().find_map(|cause| {
-                    Some(
-                        cause
-                            .downcast_ref::<ApiError>()?
-                            .argument_hint()?
-                            .to_owned(),
-                    )
-                }));
+                return Hint::Derived(
+                    error
+                        .chain()
+                        .find_map(|cause| cause.downcast_ref::<ApiError>()?.argument_hint()),
+                );
             }
             Self::StsAccessDenied => {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
@@ -998,6 +995,7 @@ impl ErrorCode {
                     ApiError::NotFound(_) => Self::ApiNotFound,
                     ApiError::TargetRequired => Self::ApiTargetRequired,
                     ApiError::ArgumentInvalid(_)
+                    | ApiError::BoundaryRequired { .. }
                     | ApiError::BaseUrlRequired
                     | ApiError::SectionRequired => Self::ApiArgumentInvalid,
                     ApiError::HttpStatus { .. } => Self::ApiHttpError,
@@ -1666,9 +1664,10 @@ mod tests {
             (
                 ApiError::OperationInput {
                     api: "gh".into(),
+                    base_url: None,
                     error: OperationRequestError::Missing {
                         operation: "issues/create".into(),
-                        missing: vec!["owner".into()],
+                        missing: vec!["-P owner=<value>".into()],
                     },
                 }
                 .into(),
@@ -1678,10 +1677,19 @@ mod tests {
             (
                 ApiError::OperationInput {
                     api: "gh".into(),
+                    base_url: None,
                     error: OperationRequestError::UnknownParameter {
                         name: "x".into(),
                         known: vec![],
                     },
+                }
+                .into(),
+                ErrorCode::ApiArgumentInvalid,
+                2,
+            ),
+            (
+                ApiError::BoundaryRequired {
+                    media_type: "multipart/form-data".into(),
                 }
                 .into(),
                 ErrorCode::ApiArgumentInvalid,
@@ -1747,9 +1755,10 @@ mod tests {
         );
         let error: anyhow::Error = ApiError::OperationInput {
             api: "github".into(),
+            base_url: None,
             error: OperationRequestError::Missing {
                 operation: "issues/create".into(),
-                missing: vec!["owner".into(), "body".into()],
+                missing: vec!["-P owner=<value>".into()],
             },
         }
         .into();

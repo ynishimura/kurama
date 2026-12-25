@@ -31,6 +31,9 @@ Before you upgrade:
 - A script that reads `kurama api --json` for the status or the headers needs
   `--include`, and one that filters `--pages` gets one list.
 - `rows` of `db` and `data` have numbers and booleans where they had strings.
+- `kurama api -P` writes a JSON object or list for a query parameter in the style of the
+  description. An API that wants the JSON text itself, against its description, gets it
+  with a plain path: `kurama api NAME '/path?filter=...'`.
 - A `kind = "token"` source with a `header` of its own sends the key alone. Where the
   service wants `Bearer`, say so with `format`.
 - A `client_secret` written out in `config.toml` is refused.
@@ -262,6 +265,43 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** `kurama api` refuses a `multipart/...` body whose `Content-Type` has no
+  `boundary`, with exit 2. It was sent, and no API can read it. The hint, the example of
+  `--describe` and the command the explorer copies have the `-H` that names one; the
+  explorer itself sends no such body.
+- **Breaking:** `kurama api` sends an object for a query parameter in the `style` of the
+  API description: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject` and
+  `gte=1` for `form`. It was JSON text whatever the style, with exit 0, and an API that
+  ignores a filter it does not know answers the whole list. A JSON list is written the
+  same way, `-P 'tags=["a","b"]'` as `tags=a&tags=b`, and several `-P` of one list are
+  that list: `ids=1,2` without `explode`, `expand[]=a&expand[]=b` for `deepObject`.
+  Numbers keep their spelling. A list or an object inside of either is refused, as no
+  style has a form for one, and so are an empty one, a key given twice and a value that
+  is no object where the parameter takes nothing else; the hint has the call to write
+  instead. JSON goes out as it is typed where the description does not say object or
+  array, and an object for a list of strings is one of its items. `--describe` and
+  `--skill` show the JSON to type, `--describe --json` and `--schema` as
+  `example_value`.
+- **Breaking:** each value of a list for `kurama api -P` is held to the enum of the items
+  before anything is sent. `-P status=new,old` is one item unless the description joins
+  them with commas (`explode: false`), so write `-P 'status=["new","old"]'`.
+- **Breaking:** a JSON list or object for a path or header parameter of `kurama api` that
+  is one is refused: it went out as JSON text. Write `-P ids=1,2`.
+- **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
+  before anything is sent. `-P id=1 -P id=2` called 1 and said nothing of 2. Where the
+  operation has an `id` in the query too, the second value goes there; it could not be
+  given, and a required one was not reported as missing. `--describe` and `--schema`
+  list the parameters of the path first. A second `-P` for a GraphQL argument that is no
+  list is refused too.
+- In the explorer a value belongs to the row it was typed in, also where the operation
+  has two parameters of one name. A command that lacks a required value is no longer
+  copied; the form says which one it is.
+- **Breaking:** a header parameter named `Authorization`, `Accept`, `Content-Type` or
+  `Host` in an API description is no `-P` of the operation. `kurama api` asked for a
+  required one, with exit 2, although the section has the credential and the URL the
+  host. `-H` sets `Accept` and `Content-Type`.
+- A Google Discovery parameter that is `repeated` is a list in `--describe` and
+  `--schema`, and takes `-P 'ranges=["A1","B2"]'` as well as two `-P`.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as
@@ -542,9 +582,36 @@ Before you upgrade:
   Request logs use fixed labels.
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
+- **Breaking:** `[core] log_level` is one of `off`, `error`, `warn`, `info`, `debug` and
+  `trace` in lower case; anything else is `CONFIG_INVALID` with its line. A misspelled
+  level was saved, called valid and ignored; `Debug` and `3` worked. `RUST_LOG` names the targets, as before.
+- **Breaking:** a `[db.*]` or `[data.*]` that is called like a file, as `[db."app.db"]`
+  or `[data."t.csv"]`, is `CONFIG_INVALID`. `kurama db app.db` is the file of that name,
+  so nothing ever read the section. An `[api.*]` keeps such a name.
 
 ### Fixed
 
+- `kurama api <API> --schema` carries what limits a value: `const` (as an `enum` of one),
+  `format`, `pattern`, lengths, ranges, `readOnly`, `additionalProperties`, a
+  `required` name that has no property, and any keyword kurama does not know. They were
+  left out while `limitations` was empty, which the guide says means the document's own
+  schema. Of two parts of an `allOf` that limit one value the tighter rule is kept, and
+  what stands beside a `$ref` or a combinator is read too; the last part had won. What no
+  one schema says, such as two patterns, is a limitation of the kind `keyword_not_read`.
+  `anyOf: [X, null]` is `X` with `null` allowed and no longer a choice of two. The body
+  that `--describe` prints has the `const` and every required name.
+- `--describe`, `--schema` and `--skill` name every value of a `oneOf` or `anyOf` whose
+  alternatives are a `const` or an `enum` each. They named those of the first as if they
+  were all; where another alternative takes more, `--describe` and `--skill` name none.
+- `kurama api <API> 'GET /path?filter={"a":1}'` is sent. A `{` in the query was read as a
+  path template, with `API_OPERATION_NOT_FOUND`.
+- An operation of an API description whose path has a `?` or a `#`, such as
+  `/search?kind=a` or `/#Action=ListUsers`, is called with its query parameters. They
+  went into the value of `kind`, or were not sent at all, with exit 0. The `{q}` of
+  `/search?q={q}` is the query parameter `q`, not a second one.
+- `kurama api <API> <OP> -P` takes a value of any type the parameter allows. It was
+  held to the first alternative: `workflow_id` in GitHub's description, an integer or
+  a string, refused `ci.yml` with "is not an integer".
 - `kurama agent | head`, and any other command whose reader closes the pipe, ends with
   the exit code of the command. It ended with 101 and a panic. `kurama api --pages`
   fetches no further page then.
@@ -767,6 +834,19 @@ Before you upgrade:
 - `kurama console` no longer sends AWS a `DurationSeconds` of twelve hours, which its
   sign-in request does not have. As before, the console lasts as long as the role
   credentials: an hour, or the `duration_seconds` of the profile.
+- `kurama config unset` keeps a comment that is not the key's: only the lines right
+  above the key go with it, and those right below the last key of a table that is
+  removed whole. It deleted what is above a blank line too, the opening
+  comment of the file included, which `config remove` kept.
+- `kurama config check` and every command that saves a section follow the AWS profile
+  inside an `aws-secrets://` or `aws-ssm://` reference, as they do an `aws_profile`,
+  and name the key that has it. `config check` called such a file valid, and the run
+  ended with `PROFILE_NOT_FOUND`.
+- A source of a `[data.*]` with an `https://` path is refused because only local files
+  and S3 are read. The message asked for a `root_dir`, which does not help.
+- `kurama config set` of a key in no section names every section there is; it left out
+  `[agent]`, `[audit]`, `[mcp]`, `[obsidian]` and `[tui]`, which it can set. `kurama
+  inventory` and the hint for a key in the wrong section know `[mcp.clients.*]`.
 
 ### Security
 

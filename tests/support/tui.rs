@@ -1088,7 +1088,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
     fn completion_session_real_zsh_always_gets_effect_and_file_checks() {
         let terminal = launch_zsh(
             Scenario::tui("completion_session_guard_regression"),

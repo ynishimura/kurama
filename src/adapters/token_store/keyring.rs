@@ -22,15 +22,14 @@ impl TokenStore for KeyringTokenStore {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::keychain;
 
     #[test]
     fn keyring_password_decodes_a_token() {
         let token: OAuthToken =
-            keychain::decode(r#"{"access_token":"at","refresh_token":"rt"}"#).unwrap();
+            serde_json::from_str(r#"{"access_token":"at","refresh_token":"rt"}"#).unwrap();
         assert_eq!(token.access_token, "at");
         assert_eq!(token.refresh_token.as_deref(), Some("rt"));
     }

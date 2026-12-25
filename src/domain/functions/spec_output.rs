@@ -4,10 +4,8 @@
 use serde_json::{Value, json};
 use unicode_width::UnicodeWidthStr;
 
-use crate::domain::functions::operation_command::{ApiArgument, example_command};
-use crate::domain::types::api_spec::{
-    Operation, Parameter, RequestBody, Response, Schema, scalar_text,
-};
+use crate::domain::functions::operation_command::{ApiArgument, example_command, example_value};
+use crate::domain::types::api_spec::{Operation, Parameter, RequestBody, Response, scalar_text};
 
 /// Columns between two table cells.
 const GAP: &str = "  ";
@@ -119,6 +117,7 @@ fn parameter_json(parameter: &Parameter) -> Value {
         location,
         required,
         schema,
+        style: _,
         description,
     } = parameter;
     json!({
@@ -126,8 +125,9 @@ fn parameter_json(parameter: &Parameter) -> Value {
         "in": location.as_str(),
         "required": required,
         "type": if schema.type_name.is_empty() { "any" } else { schema.type_name.as_str() },
-        "enum": schema.enum_values,
+        "enum": schema.known_values(),
         "default": schema.default,
+        "example_value": example_value(parameter),
         "description": description,
     })
 }
@@ -186,14 +186,15 @@ pub fn render_operation_description<'a>(
                     location,
                     required,
                     schema,
-                    description,
+                    style: _,
+                    description: _,
                 } = parameter;
                 [
                     name.clone(),
                     location.as_str().to_string(),
                     schema.display_type(),
                     if *required { "yes" } else { "no" }.to_string(),
-                    parameter_notes(schema, description.as_deref()),
+                    parameter_notes(parameter),
                 ]
             })
             .collect();
@@ -272,13 +273,18 @@ fn push_indented(out: &mut String, text: &str) {
     }
 }
 
-/// The parameter's description with its default, on one line.
-fn parameter_notes(schema: &Schema, description: Option<&str>) -> String {
+/// The parameter's description with its default and the JSON an object or a
+/// list is typed as, on one line.
+fn parameter_notes(parameter: &Parameter) -> String {
+    let (name, schema) = (&parameter.name, &parameter.schema);
     let mut notes = Vec::new();
     if let Some(default) = &schema.default {
         notes.push(format!("default {}", scalar_text(default)));
     }
-    if let Some(description) = description {
+    if let Some(json) = example_value(parameter) {
+        notes.push(format!("as JSON: {name}={json}"));
+    }
+    if let Some(description) = &parameter.description {
         notes.push(first_line(description));
     }
     notes.join("; ")
@@ -379,6 +385,7 @@ google-sheets  oauth
                         type_name: "string".into(),
                         ..Schema::default()
                     },
+                    style: None,
                     description: Some("The account owner.\nMore.".into()),
                 },
                 Parameter {
@@ -391,6 +398,7 @@ google-sheets  oauth
                         default: Some(json!("open")),
                         ..Schema::default()
                     },
+                    style: None,
                     description: None,
                 },
             ],

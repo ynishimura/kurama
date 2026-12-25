@@ -41,7 +41,7 @@ struct McpClient {
 #[serde(deny_unknown_fields)]
 pub struct McpConfig {
     /// Named HTTP clients. Each can only narrow the listener's lists.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
     clients: BTreeMap<String, McpClient>,
     /// The address `--listen` binds, which has to be a loopback one: the
     /// token travels in plain HTTP up to whatever terminates TLS.

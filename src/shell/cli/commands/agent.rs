@@ -295,7 +295,9 @@ mod tests {
                 ("issues/get", "/api/v2/issues/{issueIdOrKey}"),
             ]
         );
-        assert_eq!(spec.operations[2].required_inputs(), ["issueIdOrKey"]);
+        let undeclared = &spec.operations[2].parameters[0];
+        assert_eq!(undeclared.name, "issueIdOrKey");
+        assert!(undeclared.required);
     }
 
     /// It is read whole, or not at all: a caller cuts a long page.

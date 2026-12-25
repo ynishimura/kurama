@@ -1,0 +1,46 @@
+# A multipart body without the boundary of its parts can be read by no server:
+# nothing is sent, and the hint has the option that names the boundary, as the
+# example of --describe does. It is the same for a path that was typed.
+id = "api_operation_multipart_without_a_boundary_sends_nothing"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+
+[input]
+args = ["api", "pay", "files/upload", "-d=--zz\r\n\r\nx\r\n--zz--", "-H", "Content-Type: multipart/form-data; boundary=zz"]
+then_run = [
+  ["api", "pay", "--describe", "files/upload", "--jq", ".example_command"],
+  ["api", "pay", "/files", "-d", "x", "-H", "Content-Type: multipart/mixed"],
+  ["api", "pay", "files/upload", "-d", "x"],
+]
+config = """
+[api.pay]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["a multipart/form-data body needs the boundary of its parts in Content-Type"]
+hint = "name the one that the body is written with: -H 'Content-Type: multipart/form-data; boundary=<boundary>'"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", path = "/api/files", body = "--zz\r\n\r\nx\r\n--zz--", headers = { "content-type" = "multipart/form-data; boundary=zz" } }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "kurama api pay files/upload -H 'Content-Type: multipart/form-data; boundary=<boundary>' -d '@<file>'\n" }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+hint = "name the one that the body is written with: -H 'Content-Type: multipart/mixed; boundary=<boundary>'"
+api_calls = { count = 0 }

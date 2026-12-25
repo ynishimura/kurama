@@ -58,9 +58,9 @@ pub fn set_command() -> Command {
         .long_about(
             "Set one key inside a section of config.toml, or replace whole sections.\n\
              PATH is a dotted key inside a section the file has (api.github.base_url,\n\
-             aws.session_cache.duration); a fixed table the file omits (core, aws,\n\
-             onepassword, openapi) is created, a new [auth.*] / [api.*] / ... is added\n\
-             with `kurama config add`. VALUE is TOML: 3600, true, '[\"a\", \"b\"]', which is\n\
+             aws.session_cache.duration); a fixed table the file omits, such as [core],\n\
+             is created, a new [auth.*] / [api.*] / ... is added with\n\
+             `kurama config add`. VALUE is TOML: 3600, true, '[\"a\", \"b\"]', which is\n\
              replaced whole; what is no TOML is a string: debug, https://api.example.com. --file takes TOML with its own section headers\n\
              and replaces each of those sections whole: keys it leaves out are removed,\n\
              nothing is merged. client_secret, token and password take a secret\n\

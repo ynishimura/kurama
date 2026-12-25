@@ -728,7 +728,7 @@ permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
-log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
@@ -1589,11 +1589,19 @@ the description's path template, is an operation call:
 
 - `-P name=value` fills the path, query and header parameters wherever the
   description puts them.
-- Values are checked against the parameter's type and enum.
+- Values are checked against the parameter's type and enum, unless it takes one of
+  several types.
+- A JSON object or list for a query parameter is written in the style the
+  description names: `-P 'created={"gte":1}'` as `created[gte]=1` or `gte=1`,
+  `-P 'tags=["a","b"]'` as `tags=a&tags=b`, the same as two `-P`. `--describe`
+  shows the JSON to type.
+- A name that is both in the path and in the query takes two `-P`, the one of
+  the path first.
 - A missing required parameter or body stops the call before anything is
   sent (exit code 2), and the missing names are listed.
 - An unknown operation is reported with up to three candidates.
-- The body (`-d`) is sent with the operation's media type.
+- The body (`-d`) is sent with the operation's media type. A multipart body
+  needs its boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`.
 
 A `METHOD /path` the description does not know is still sent as a plain
 request, as long as no `-P` is given.
@@ -1601,8 +1609,9 @@ request, as long as no `-P` is given.
 `--schema [OP]` prints one versioned JSON document for agents. It holds the
 API's identity and description source, every option of `kurama api`, and
 each operation with the full JSON Schemas of its parameters, request body
-and response. It also lists `limitations`: a JSON pointer and a kind for
-every construct the normalizer simplified, instead of dropping it silently.
+and response, patterns, ranges and lengths included. It also lists
+`limitations`: a JSON pointer and a kind for every construct the normalizer
+simplified, instead of dropping it silently.
 Examples are a `oneOf` cut to its first branch, a cycle, an external
 `$ref`, a media type whose schema is not read, and a `formData` parameter.
 `--schema` loads the description like `--ops` and calls no operation.
@@ -1630,7 +1639,8 @@ any other 2xx, then `default`. Its media type is `application/json`, or
 else the first one listed. A response without a schema has no shape.
 
 Local references are followed up to six levels deep, a cycle ends as an
-empty object, and `oneOf` / `anyOf` show their first branch only.
+empty object, and `oneOf` / `anyOf` show their first branch only, or every
+value where the branches only name values.
 `formData` and `cookie` parameters, and `$ref`s that do not resolve, are not
 supported: the operation says so, and a call to it is refused.
 

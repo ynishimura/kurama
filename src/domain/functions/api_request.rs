@@ -102,6 +102,24 @@ pub fn with_default_headers(mut request: HttpRequest) -> HttpRequest {
     request
 }
 
+/// The `multipart/*` media type of a request that names no `boundary`, without
+/// which no server can tell the parts of the body apart.
+pub fn missing_boundary(request: &HttpRequest) -> Option<String> {
+    let content_type = request.header("content-type")?.to_ascii_lowercase();
+    if !is_multipart(&content_type) || content_type.contains("boundary=") {
+        return None;
+    }
+    content_type
+        .split(';')
+        .next()
+        .map(|media_type| media_type.trim().to_owned())
+}
+
+/// Whether a media type carries several parts (`multipart/form-data`).
+pub fn is_multipart(content_type: &str) -> bool {
+    content_type.to_ascii_lowercase().starts_with("multipart/")
+}
+
 /// Only the origin is suitable for a request summary. Paths and queries
 /// may contain signed access links, and userinfo must stay private.
 pub fn diagnostic_origin(url: &str) -> String {
@@ -540,6 +558,30 @@ mod tests {
         let request = with_default_headers(HttpRequest::new("GET", "https://x"));
         assert_eq!(request.header("accept"), Some("application/json"));
         assert!(request.header("content-type").is_none());
+    }
+
+    #[test]
+    fn a_multipart_body_without_its_boundary_is_found() {
+        let missing = |content_type: &str| {
+            let request =
+                HttpRequest::new("POST", "https://x").with_header("content-type", content_type);
+            missing_boundary(&request)
+        };
+        assert_eq!(
+            missing("multipart/form-data").as_deref(),
+            Some("multipart/form-data")
+        );
+        assert_eq!(
+            missing("Multipart/Mixed; charset=utf-8").as_deref(),
+            Some("multipart/mixed")
+        );
+        assert_eq!(missing("multipart/form-data; Boundary=x"), None);
+        assert_eq!(missing("application/json"), None);
+        assert!(is_multipart("Multipart/Mixed") && !is_multipart("text/plain"));
+        assert_eq!(
+            missing_boundary(&HttpRequest::new("GET", "https://x")),
+            None
+        );
     }
 
     #[test]

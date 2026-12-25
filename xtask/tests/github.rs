@@ -355,8 +355,9 @@ fn github_worktree_remove_preserves_unpushed_work() {
 
 /// A worktree starts from a clone of the main checkout's `target/`, so its
 /// first build reuses what the main checkout compiled; without one it says so
-/// and goes on as before.
+/// and goes on as before. `cp -c`, which costs no disk, is of macOS alone.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "needs `cp -c`")]
 fn github_worktree_add_clones_the_main_target_directory() {
     let sandbox = sandbox(json!([issue(84), issue(85), issue(86)]));
 
