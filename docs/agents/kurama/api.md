@@ -8,13 +8,14 @@ API's OpenAPI description (an `operationId` such as `issues/create`, or
 `-H "Name: value"` (repeatable), `-d DATA` (`@file`, `@-` for stdin; makes
 the default method POST), `-P name=value` (repeatable; an operation's path,
 query or header parameter, placed where the description says), `--json`,
+`--include` (`-i`),
 `--jq FILTER`, `-o` / `--output PATH`, `--pages N`, `--cursor PATH=PARAM`,
 `--shape`, `--sample N`, `--dry-run`, `-v`, `-k` (anonymous calls only),
 `--timeout SECONDS` (60), `--max-bytes BYTES` (`max_response_bytes` of the
 `[api.*]`, else 256 MiB, or no limit with `--output PATH`): a longer 2xx response is `API_RESPONSE_TOO_LONG`
 (exit 1) with nothing on stdout, after the API carried the request out -- narrow
 the request or raise the limit, and do not repeat a write. A longer error
-response is `API_HTTP_ERROR` without the envelope. Use verified HTTPS for authenticated APIs,
+response is `API_HTTP_ERROR` with nothing on stdout. Use verified HTTPS for authenticated APIs,
 descriptions and pagination. HTTP is allowed for credentials only on loopback.
 `-v` also prints one `< secret read: ...` line on stderr each time a secret
 is read from its store -- `ssm:GetParameter <id> (<region>)`,
@@ -79,8 +80,8 @@ the object); a non-null argument without a value is
 id title }'` is the selection set; without it the return type's scalar and
 enum fields are selected, and a type with none is `API_ARGUMENT_INVALID`
 naming its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]`
-(exit 4) with the first error's message and path, whatever the status;
-with `--json` the envelope, `data` included, is printed first. `--dry-run`
+(exit 4), whatever the status;
+with `--json` the answer, `data` included, is printed first. `--dry-run`
 prints the document and variables it would send. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy
 every GraphQL call is a POST to the endpoint. `kurama api <name> POST
@@ -175,10 +176,15 @@ mkdir -p "$dir" && printf '%s\n' "$skill" > "$dir/SKILL.md"
 
 and again after the description changes.
 
-- stdout is the response body. With `--json` it is one line
-  `{"status": 200, "headers": {...}, "body": <JSON or string>}`; with `--jq`
-  it is one line per result (strings raw, other values compact JSON) applied
-  to the body, or to the envelope with `--json`. Header names are lowercase
+- stdout is the response body. `--json` prints it as one JSON document, also of
+  a call that failed: JSON is what the server wrote, and any other body is a string.
+  An error is a JSON document on stderr. With
+  `--jq` it is one line per result (strings raw, other values compact JSON), and
+  `--json` beside it changes nothing. A body that is not JSON is `JQ_ERROR` there,
+  and an empty one, such as of a DELETE, has no result. `--include` prints one line
+  `{"status": 200, "headers": {...}, "body": <JSON or string>}` in place of the
+  body, also of an HTTP error, implies `--json`, and is what `--jq` then filters:
+  `--include --jq '.headers.etag'`. Header names are lowercase
   and a repeated header is joined with `, `, except `set-cookie`, which is
   always an array with one string per cookie (`.headers["set-cookie"][0]`).
 - On a terminal a JSON body is laid out over several lines (two-space
@@ -186,15 +192,15 @@ and again after the description changes.
   changes, so the values, the key order and the number notation stay the
   server's. A control character in any answer is written out as JSON does
   (`\u001b`). A pipe or a file gets the server's bytes exactly, with nothing
-  added (not even a final newline); a terminal gets a final newline. A
+  added (not even a final newline, which `--json` adds); a terminal gets a final newline. A
   agent's run gets the pipe's bytes on a terminal too.
-- `--json` and `--jq` print the same results wherever they run. `--jq` on the
-  body prints a number with the digits the server wrote. The `--json` envelope
+- `--include` and `--jq` print the same results wherever they run. `--jq` on the
+  body and `--json` print a number with the digits the server wrote. The `--include` envelope
   is built from the parsed body: `10.00` comes
   back as `10.0`. Integers up to 64 bits (ids included) are exact; one beyond
   that becomes a double and loses digits, and a number outside a double's
   range makes the whole body a string in the envelope. Read an exact decimal
-  without `--json`.
+  without `--include`.
 - `--output PATH` writes a 2xx body to PATH byte for byte (binary, an
   empty body, the server's number notation and duplicate keys included) and
   prints nothing on stdout. The bytes go to a temporary file in PATH's
@@ -213,9 +219,9 @@ and again after the description changes.
   `error[API_OUTPUT_FAILED]` (exit 1) before any request; a directory the
   file cannot be created in (missing, no write permission) is the same
   error after the request, with the path and the cause only. `--output -`
-  is stdout, the same as leaving the option out, and combines with `--json`
+  is stdout, the same as leaving the option out, and combines with `--include`
   / `--jq`; an empty `--output` is a usage error.
-  `--output PATH` with `--json` or `--jq` is `error[API_ARGUMENT_INVALID]`
+  `--output PATH` with `--include` or `--jq` is `error[API_ARGUMENT_INVALID]`
   (exit 2) before anything is sent: the file takes the body, and the
   envelope or the filter results would have to go elsewhere. A dry run
   accepts them, because `--dry-run --json` prints the plan and writes no
@@ -242,7 +248,7 @@ and again after the description changes.
   text the server wrote: the items where every page is an array, otherwise the
   pages. A page without a body, or `null`, adds nothing. `--jq` runs once, on that array:
   `length` counts the items, or the pages where they are objects, whose items
-  are `.[].items[]`. `--json` prints one envelope with the array as its `body`
+  are `.[].items[]`. `--include` prints one envelope with the array as its `body`
   and the `status` and `headers` of the last page. The last stderr line says
   which of the two the array has (`list_of`: `items` or `pages`) and why
   paging stopped: with `--json` or `--jq` one JSON document
@@ -270,7 +276,7 @@ and again after the description changes.
   `detail` says why). A page that fails ends the run as a single request
   would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, ...) with
   its message starting `page N:` and no stop report; stdout has the pages
-  before it, and with `--json` and no `--jq` a second line, the envelope of the
+  before it, with `--json` alone the answer of a first page that failed, and with `--include` and no `--jq` a second line, the envelope of the
   answer that failed. A 2xx page that is not JSON kurama can read is
   `API_PAGE_UNUSABLE` (exit 1) in the same way, with the place in its body. Together the pages are held to the limit of one response
   (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.
@@ -289,13 +295,15 @@ and again after the description changes.
   JSON array of the alternatives. `--sample N` keeps the first N
   elements of every array at any depth and ends one it cut with
   `{"…": {"omitted": M}}`. A body that is not JSON has the shape `"string"`
-  and is not sampled. Both apply to the body before `--json` (whose status
+  and is not sampled; an empty one stays empty. Both apply to the body before `--include` (whose status
   and headers stay the server's) and `--jq`, and with `--pages` to the one array,
   while the next page is still read from the body the server sent. They exclude
   each other and `--output`, which writes the server's bytes: either beside
   it is a usage error with exit code 2.
-- A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4. With `--json` the envelope is still printed
-  on stdout (behind the pages of `--pages` only without `--jq`), and stderr is the JSON error document with that code and
+- A status outside 2xx is `error[API_HTTP_ERROR]: HTTP 404 Not Found` with exit code 4. `--json` prints what the API answered
+  on stdout, and `--include` the envelope;
+  with `--jq` alone, or none of them, stdout has nothing of it. Use `--json` or `--include` for a call that
+  writes: sending it again to see why it failed can do it twice. With `--json`, stderr is the JSON error document with that code and
   `category: "remote"`. On an `oauth` source a 401 discards the token, gets a new one and
   retries once; on a `token` source nothing was cached and reading the
   reference again would send the same value, so the 401 is the answer.

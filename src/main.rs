@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use kurama::domain::functions::terminal_text::one_line;
 use kurama::{
-    ErrorCode, ZshCompletion, build_command, build_completed_command, classify_invocation,
-    explain_inherited_mark, forget_libpq_variables, run, run_to_the_end,
+    ClientInvocation, ErrorCode, ZshCompletion, asks_json, build_command, build_completed_command,
+    classify_invocation, explain_inherited_mark, forget_libpq_variables, run, run_to_the_end,
 };
 
 fn main() -> ExitCode {
@@ -32,15 +32,15 @@ fn run_command() -> ExitCode {
     // `--json`, answers its own usage failures, with its own code, before clap
     // prints the help text meant for a person.
     let client = classify_invocation(&args);
-    let client_json = client.as_ref().is_some_and(|client| client.json);
+    let has_json_errors = client.is_some();
     let reports_usage = client.as_ref().is_some_and(|client| client.reports_usage());
     let matches = match build_command().try_get_matches_from(args) {
         Ok(matches) => matches,
         Err(error) if reports_usage && error.use_stderr() => {
-            let kind = client.expect("a client was classified").kind;
+            let ClientInvocation { kind, json } = client.expect("a client was classified");
             let code = kind.usage_code();
             let message = ErrorCode::usage_message(&error, kind.as_str());
-            if client_json {
+            if json {
                 eprintln!("{}", code.json_error(&message, kind.usage_hint()));
             } else {
                 eprintln!("error[{code}]: {message}");
@@ -49,6 +49,8 @@ fn run_command() -> ExitCode {
         }
         Err(error) => error.exit(),
     };
+
+    let client_json = has_json_errors && asks_json(&matches);
 
     // The command of `exec` gets the environment as it is.
     if matches.subcommand_name() != Some("exec") {

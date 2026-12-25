@@ -10,7 +10,7 @@ pages = "off"
 
 [input]
 args = ["api", "public", "/items?pages=5"]
-then_run = [["api", "public", "/items?pages=5&style=cursor", "--json", "--jq", ".body.page"]]
+then_run = [["api", "public", "/items?pages=5&style=cursor", "--include", "--jq", ".body.page"]]
 config = """
 [api.public]
 base_url = "{server}/api"

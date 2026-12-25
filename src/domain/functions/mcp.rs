@@ -1,7 +1,7 @@
 //! `kurama mcp`, pure: the JSON-RPC messages it answers, the tools it lists, the kurama command line each tool call runs, and the result that call becomes.
 //!
 //! A tool call is never a request built here: it is one of kurama's own
-//! JSON commands (`api --json`, `data --request - --json`, ...), so the
+//! JSON commands (`api --include`, `data --request - --json`, ...), so the
 //! `[agent]` policy, the audit log and the error document are the ones the
 //! command line has. Every value an agent passes goes after `--` or glued to
 //! its option with `=`, so a value that starts with `-` can never become an
@@ -204,7 +204,7 @@ fn every_tool() -> Value {
         {
             "name": "call_api",
             "description": "Send one request to an [api.*] profile with its credential and \
-                            answer the {status, headers, body} envelope (kurama api --json). \
+                            answer the {status, headers, body} envelope (kurama api --include). \
                             The [agent] policy decides which methods and paths are sent.",
             "inputSchema": object(json!({
                 "api": name("[api.*] profile"),
@@ -386,7 +386,7 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
 }
 
 fn call_api(arguments: &Value, api: String, target: String) -> Result<ToolRun, String> {
-    let mut args = vec!["api".to_owned(), "--json".to_owned()];
+    let mut args = vec!["api".to_owned(), "--include".to_owned()];
     if let Some(method) = arguments.get("method").and_then(Value::as_str) {
         args.push(format!("--method={method}"));
     }

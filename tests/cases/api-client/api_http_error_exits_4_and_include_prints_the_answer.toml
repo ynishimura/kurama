@@ -1,0 +1,102 @@
+# An HTTP error is exit 4, and no text of the error quotes the body. --json
+# prints the body on stdout before the exit and --include the envelope, so
+# nobody has to repeat a call to see why it failed; where stdout has not all
+# of it, the hint says how.
+id = "api_http_error_exits_4_and_include_prints_the_answer"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "oauth"
+grant = "authorization_code"
+token = "stored"
+api_response = "not-found"
+
+[input]
+stored_tokens = [{ source = "github", access_token = "stored-access-token", expires_in = 3600 }]
+args = ["api", "github", "/missing", "--include"]
+then_run = [
+  ["api", "github", "/missing", "--json"],
+  ["api", "github", "/missing", "--jq", ".message"],
+  ["api", "github", "POST /missing", "-d", "{}", "--jq", ".id"],
+  ["api", "github", "/missing", "-o", "{home}/body.json", "--json"],
+  ["api", "github", "/missing", "-iXGET"],
+  ["api", "github", "/missing", "--shape", "--json"],
+  ["api", "github", "POST /missing", "-d", "{}", "--max-bytes", "5", "--json"],
+  ["api", "github", "/missing"],
+]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+scopes = ["repo"]
+env_var = "GITHUB_TOKEN"
+
+[api.github]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "not-found"
+
+[expect]
+error = { code = "API_HTTP_ERROR", exit = 4 }
+stderr_contains = ["HTTP 404 Not Found"]
+files_written = ["home/.cache/kurama/locks/github.lock"]
+hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
+
+[[expect.runs]]
+run = 0
+exit_code = 4
+stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
+stdout_json = { "/status" = 404, "/body/message" = "Not Found" }
+
+[[expect.runs]]
+run = 1
+exit_code = 4
+stdout = { equals = "{\"message\":\"Not Found\"}\n" }
+stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
+
+# A filter is written for the answer of a call that worked.
+[[expect.runs]]
+run = 2
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stdout = "empty"
+stderr_json = { "/error/hint" = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered" }
+
+# Sending it again is no way to see what the API answered.
+[[expect.runs]]
+run = 3
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stdout = "empty"
+stderr_json = { "/error/hint" = "the API got this request: find out what it changed before you send it again. With --json, and without --jq, a call prints what the API answers, also when it fails" }
+
+# The file is for a 2xx body.
+[[expect.runs]]
+run = 4
+exit_code = 4
+stdout = { equals = "{\"message\":\"Not Found\"}\n" }
+stderr_json = { "/error/code" = "API_HTTP_ERROR" }
+
+# `-i` joined with another short option means JSON errors as well.
+[[expect.runs]]
+run = 5
+exit_code = 4
+stdout_json = { "/status" = 404 }
+stderr_json = { "/error/code" = "API_HTTP_ERROR" }
+
+# The shape is what was asked for.
+[[expect.runs]]
+run = 6
+exit_code = 4
+stdout = { equals = "{\"message\":\"string\"}\n" }
+stderr_json = { "/error/hint" = "<null>" }
+
+[[expect.runs]]
+run = 7
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stdout = "empty"
+stderr_json = { "/error/hint" = "--max-bytes BYTES raises the limit; if this was a write, find out what it changed before you send it again" }

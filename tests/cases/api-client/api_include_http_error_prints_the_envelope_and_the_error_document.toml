@@ -1,6 +1,6 @@
-# An HTTP status outside 2xx with --json: the envelope still goes to stdout,
+# An HTTP status outside 2xx with --include: the envelope still goes to stdout,
 # and stderr is one JSON error document, category remote, exit 4.
-id = "api_json_http_error_keeps_the_envelope_and_the_error_document"
+id = "api_include_http_error_prints_the_envelope_and_the_error_document"
 feature = "api-client"
 
 [combination]
@@ -13,7 +13,7 @@ api_response = "not-found"
 
 [input]
 stored_tokens = [{ source = "github", access_token = "stored-access-token", expires_in = 3600 }]
-args = ["api", "github", "/missing", "--json"]
+args = ["api", "github", "/missing", "--include"]
 config = """
 [auth.github]
 kind = "oauth"
@@ -35,5 +35,5 @@ api = "not-found"
 exit_code = 4
 stdout_json = { "/status" = 404, "/body/message" = "Not Found" }
 stderr_lines = 1
-stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/exit_code" = 4, "/error/category" = "remote", "/error/retry" = "never", "/error/message" = { contains = "HTTP 404 Not Found" }, "/error/next_actions/0/message" = { contains = "envelope on stdout" } }
+stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/exit_code" = 4, "/error/category" = "remote", "/error/retry" = "never", "/error/message" = { contains = "HTTP 404 Not Found" }, "/error/next_actions/0/message" = { contains = "answered outside 2xx" } }
 api_calls = { count = 1, authorization = "Bearer stored-access-token" }

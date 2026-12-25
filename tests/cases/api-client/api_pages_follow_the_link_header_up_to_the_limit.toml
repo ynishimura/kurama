@@ -1,6 +1,6 @@
 # --pages N follows the Link rel="next" of each response, one list
 # on stdout: at the limit the stop report names the page left unrequested,
-# at the end of the listing it says last; --json prints one
+# at the end of the listing it says last; --include prints one
 # envelope with the list as its body and the report as a JSON document on
 # stderr, --jq filters the list, and a dry run sends nothing and plans the requests that may follow.
 id = "api_pages_follow_the_link_header_up_to_the_limit"
@@ -14,7 +14,7 @@ pages = "link"
 [input]
 args = ["api", "public", "/items?pages=5", "--pages", "3"]
 then_run = [
-  ["api", "public", "/items?pages=2", "--pages", "5", "--json"],
+  ["api", "public", "/items?pages=2", "--pages", "5", "--include"],
   ["api", "public", "/items?pages=3", "--pages", "3", "--jq", ".[].page"],
   ["api", "public", "/items?pages=3", "--pages", "3", "--dry-run", "--json"],
 ]

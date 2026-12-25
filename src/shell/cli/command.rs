@@ -160,7 +160,7 @@ impl CliCommand {
                 // `api --dry-run --json` is one: its plan goes to stdout. `-v`
                 // prints on stderr what was asked for, and so does a
                 // `--dry-run` without `--json`, so they are not.
-                output: if api.output.wants_json() && !api.output.verbose {
+                output: if api.output.json && !api.output.verbose {
                     Output::JsonErrors
                 } else {
                     Output::Text
@@ -417,6 +417,7 @@ mod tests {
             &["api", "github", "/user", "--json"][..],
             &["api", "github", "/user", "--jq", ".id"],
             &["api", "github", "/user", "--json", "--dry-run"],
+            &["api", "github", "/user", "--include"],
             &["status", "--json"],
             &["status", "--kind", "data", "--json"],
             &["env", "dev", "--json"],

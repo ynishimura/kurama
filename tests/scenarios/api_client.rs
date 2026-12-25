@@ -37,15 +37,15 @@ fn api_terminal_lays_out_the_json_body() {
     v.finish();
 }
 #[test]
-fn api_terminal_json_envelope_stays_one_line() {
-    let id = "api_terminal_json_envelope_stays_one_line";
+fn api_terminal_include_envelope_stays_one_line() {
+    let id = "api_terminal_include_envelope_stays_one_line";
     let mut t = tui::launch_command(
         Scenario::tui(id)
             .for_feature("api-client")
             .api(ApiFake::CompactArray)
             .with_extra_config(PUBLIC_API_CONFIG),
         tui::STANDARD,
-        &["api", "public", "/user", "--json"],
+        &["api", "public", "/user", "--include"],
     );
     t.wait_for("\"status\":200");
     // The envelope wraps on the screen; join the rows to read the document.
@@ -56,7 +56,7 @@ fn api_terminal_json_envelope_stays_one_line() {
         && !joined.contains("\"status\": 200")
         && joined.contains("\"amount\":10.0}");
     t.check(
-        "--json is the compact envelope on a terminal too, with the body reserialized",
+        "--include is the compact envelope on a terminal too, with the body reserialized",
         ok,
         if ok { String::new() } else { joined },
     )
@@ -227,7 +227,8 @@ fn api_output_writes_the_body_bytes_to_the_path() {
     for (data, output, _) in saves {
         let mut args = vec!["api", "public", "/echo", data];
         if data == "-d" {
-            args.push("");
+            // `--json` is about the errors here, and the file is the same.
+            args.extend(["", "--json"]);
         }
         args.extend(["--output", output]);
         runs.push(sandbox.run_cli(&args));

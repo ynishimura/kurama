@@ -116,7 +116,7 @@ pub fn parameters(current: &OsStr) -> Vec<CompletionCandidate> {
             given,
             method: _,
             has_body: _,
-            json: _,
+            include: _,
         }),
     ) = (current.to_str(), read_completion_context())
     else {
@@ -182,7 +182,7 @@ pub fn jq(current: &OsStr) -> Vec<CompletionCandidate> {
     if shape == JsonShape::Unknown {
         return Vec::new();
     }
-    let shape = if context.json {
+    let shape = if context.include {
         JsonShape::response_envelope(shape)
     } else {
         shape
@@ -208,7 +208,7 @@ struct ApiContext {
     given: Vec<String>,
     method: Option<String>,
     has_body: bool,
-    json: bool,
+    include: bool,
 }
 
 fn read_completion_context() -> Option<ApiContext> {
@@ -235,7 +235,7 @@ fn parse_completion_context(args: Vec<OsString>, index: usize) -> Option<ApiCont
         target: args.get_one::<String>("target").cloned(),
         method: args.get_one::<String>("method").cloned(),
         has_body: args.get_one::<String>("data").is_some(),
-        json: args.get_flag("json"),
+        include: args.get_flag("include"),
         given: args
             .get_many::<String>("param")
             .into_iter()

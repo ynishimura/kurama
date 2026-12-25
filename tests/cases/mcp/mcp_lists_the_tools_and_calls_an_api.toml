@@ -1,5 +1,5 @@
 # An MCP client on stdio: `initialize`, the `initialized` notification (not
-# answered), `tools/list`, then three calls. `call_api` is `kurama api --json`
+# answered), `tools/list`, then three calls. `call_api` is `kurama api --include`
 # run as an agent, so its answer is the {status, headers, body} envelope, and
 # a POST the default [agent] policy refuses is the AGENT_POLICY_DENIED error
 # document with nothing sent; `query_db` reads the SQLite fixture. The server

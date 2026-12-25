@@ -82,7 +82,7 @@ const CONTRACT: Permitted = Fields(&[
     ("warnings", Whole),
 ]);
 
-/// `kurama api --json`: the response, without the headers that hand a
+/// `kurama api --include`: the response, without the headers that hand a
 /// session to whoever reads them.
 const ENVELOPE: Permitted = Fields(&[("status", Whole), ("headers", Headers), ("body", Whole)]);
 

@@ -458,6 +458,7 @@ impl ApiRuntime {
             reason: reason_phrase(response.status).to_string(),
             refused_key: self.refused_key(api, response.status),
             described: None,
+            unprinted: None,
         }
     }
 

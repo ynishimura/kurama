@@ -21,7 +21,7 @@ use crate::domain::functions::operation_request::{build_operation_request, fill_
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
-use crate::shell::api_error::ApiError;
+use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::spec_loader::{LoadedSpec, SpecAccess, load_spec_verbose};
 
@@ -40,9 +40,24 @@ pub struct TargetRequest {
     pub request: HttpRequest,
     /// The path template of the operation called, for the audit log.
     pub route: Option<String>,
-    /// Whether the request calls a GraphQL operation, whose answer may
-    /// carry `errors` with a 200.
-    pub graphql: bool,
+    /// `query` or `mutation`, where the request calls a GraphQL operation,
+    /// whose answer may carry `errors` with a 200.
+    pub graphql: Option<String>,
+}
+
+impl TargetRequest {
+    /// What a second call to see the answer of a failed one would be.
+    pub fn unprinted(&self) -> Unprinted {
+        let is_read = match &self.graphql {
+            Some(root) => root == "query",
+            None => matches!(self.request.method.as_str(), "GET" | "HEAD"),
+        };
+        if is_read {
+            Unprinted::Read
+        } else {
+            Unprinted::Write
+        }
+    }
 }
 
 /// How a target loads the description: `--refresh-spec`, whether it may use
@@ -228,7 +243,7 @@ pub fn build_target_request(
         Ok(TargetRequest {
             request: build_request(api, spec, input.options, target, body)?,
             route: None,
-            graphql: false,
+            graphql: None,
         })
     };
     let (TargetKind::Operation, Some(spec)) = (target_kind(api, target), spec) else {
@@ -260,7 +275,7 @@ pub fn build_target_request(
     Ok(TargetRequest {
         request: apply_options(request, api, input.options)?,
         route: operation.graphql.is_none().then(|| operation.path.clone()),
-        graphql: operation.graphql.is_some(),
+        graphql: operation.graphql.as_ref().map(|field| field.root.clone()),
     })
 }
 

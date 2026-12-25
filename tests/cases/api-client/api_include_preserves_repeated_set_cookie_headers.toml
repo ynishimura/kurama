@@ -1,8 +1,8 @@
 # RFC 6265 §3.1: several Set-Cookie are never folded into one field, and an
 # Expires date has a comma of its own. The envelope keeps each cookie as its
-# own string in an array, so --json and --jq tell them apart; the fake
+# own string in an array, so --include and --jq tell them apart; the fake
 # answers one Set-Cookie for each line of the body it was sent.
-id = "api_json_preserves_repeated_set_cookie_headers"
+id = "api_include_preserves_repeated_set_cookie_headers"
 feature = "api-client"
 
 [combination]
@@ -12,10 +12,10 @@ output = "json-jq"
 api_response = "set-cookie"
 
 [input]
-args = ["api", "public", "/echo?set_cookies", "-d", "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\nb=2", "--json"]
+args = ["api", "public", "/echo?set_cookies", "-d", "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\nb=2", "--include"]
 then_run = [
-  ["api", "public", "/echo?set_cookies", "-d", "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\nb=2", "--jq", ".headers[\"set-cookie\"][0]", "--json"],
-  ["api", "public", "/echo?set_cookies", "-d", "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\nb=2", "--jq", ".headers[\"set-cookie\"][1]", "--json"],
+  ["api", "public", "/echo?set_cookies", "-d", "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\nb=2", "--jq", ".headers[\"set-cookie\"][0]", "--include"],
+  ["api", "public", "/echo?set_cookies", "-d", "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT\nb=2", "--jq", ".headers[\"set-cookie\"][1]", "--include"],
 ]
 config = """
 [api.public]

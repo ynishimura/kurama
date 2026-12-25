@@ -16,13 +16,13 @@
 | `kurama exec <profile> [--env-var NAME] -- <cmd>...` | the command's output | Run tools with the credentials or the token in their environment. The token of an `[auth.*]` source is in its `env_var` (`kurama status --json` names it), or in NAME, where the command reads it from a variable of its own |
 | `kurama env <aws-profile> --json` | credential_process JSON; an `[auth.*]` source is `KIND_UNSUPPORTED` (use `token --json`) | A program needs AWS credentials as JSON |
 | `kurama unset` | `unset` lines for every variable `env` exports | Clear the credentials from a shell you exported them into |
-| `kurama api <API> <TARGET> [--json] [--jq F]` | response body, envelope, or jq results | Call an API with the source's bearer token or a SigV4 signature |
+| `kurama api <API> <TARGET> [--json] [--jq F] [--include]` | response body, jq results, or `{status, headers, body}` | Call an API with the source's bearer token or a SigV4 signature |
 | `kurama api <API> --ops [QUERY] --json` | JSON array of operations | Find an operation in the API's OpenAPI description |
 | `kurama api <API> --describe <OP> --json` | parameters, request/response shapes, scopes, example command | Learn what an operation takes before calling it |
 | `kurama api <API> --schema [OP]` | one versioned JSON contract: options, full parameter/body schemas, limitations | Build calls to an API from its description without calling it |
 | `kurama api ./openapi.yaml --ops\|--describe\|--schema` | the same documents | Read a description file no `[api.*]` section names; an agent's run sends nothing to it |
 | `kurama api <API> --skill` | a `SKILL.md` (Agent Skill) for the API, written from the `--schema` contract | Install an API-specific Skill for an agent |
-| `kurama api <API> <OP> -P name=value ... [-d BODY]` | response body, envelope, or jq results | Call an operation of the description; kurama places the parameters |
+| `kurama api <API> <OP> -P name=value ... [-d BODY]` | the same | Call an operation of the description; kurama places the parameters |
 | `kurama data [WORKSPACE_OR_INPUT] --query SQL --json` | one bounded result | Analyze a workspace or local/S3 CSV, JSONL and Parquet input |
 | `kurama agent data --json` | capability and request schemas | Discover the data CLI without configuration or service calls |
 | `kurama db <DATABASE> --tables --json` | one bounded result | See what a configured database or a SQLite file holds |
