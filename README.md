@@ -1577,11 +1577,18 @@ the description's path template, is an operation call:
 
 - `-P name=value` fills the path, query and header parameters wherever the
   description puts them.
-- Values are checked against the parameter's type and enum.
+- Values are checked against the parameter's type and enum, unless it takes one of
+  several types.
+- A JSON object or list for a query parameter is written in the style the
+  description names: `-P 'created={"gte":1}'` as `created[gte]=1` or `gte=1`,
+  `-P 'tags=["a","b"]'` as `tags=a&tags=b`.
+- A name that is both in the path and in the query takes two `-P`, the one of
+  the path first.
 - A missing required parameter or body stops the call before anything is
   sent (exit code 2), and the missing names are listed.
 - An unknown operation is reported with up to three candidates.
-- The body (`-d`) is sent with the operation's media type.
+- The body (`-d`) is sent with the operation's media type. A multipart body
+  needs its boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`.
 
 A `METHOD /path` the description does not know is still sent as a plain
 request, as long as no `-P` is given.
@@ -1589,7 +1596,7 @@ request, as long as no `-P` is given.
 `--schema [OP]` prints one versioned JSON document for agents. It holds the
 API's identity and description source, every option of `kurama api`, and
 each operation with the full JSON Schemas of its parameters, request body
-and response. It also lists `limitations`: a JSON pointer and a kind for
+and response, patterns, ranges and lengths included. It also lists `limitations`: a JSON pointer and a kind for
 every construct the normalizer simplified, instead of dropping it silently.
 Examples are a `oneOf` cut to its first branch, a cycle, an external
 `$ref`, a media type whose schema is not read, and a `formData` parameter.
