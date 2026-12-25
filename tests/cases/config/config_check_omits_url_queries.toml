@@ -45,7 +45,7 @@ openapi = "https://PRIVATE_USER@specs.example.com/PRIVATE_PATH/openapi.json?sig=
 
 [expect]
 json_error = { code = "CONFIG_INVALID", exit = 2 }
-stdout_json = { "/openapi" = { length = 2 }, "/openapi/0/api" = "unread", "/openapi/0/state" = "not_cached", "/openapi/0/location" = "https://specs.example.com", "/openapi/1/api" = "user", "/openapi/1/location" = "https://specs.example.com", "/diagnostics" = { length = 5 }, "/diagnostics/0/section" = "api.elsewhere", "/diagnostics/0/line" = 5, "/diagnostics/0/message" = { contains = "https://specs.example.com" }, "/diagnostics/1/section" = "api.scheme", "/diagnostics/1/line" = 10, "/diagnostics/2/section" = "api.noscheme", "/diagnostics/3/section" = "api.endpoint", "/diagnostics/4/section" = "api.schema" }
+stdout_json = { "/openapi" = { length = 1 }, "/openapi/0/api" = "unread", "/openapi/0/state" = "not_cached", "/openapi/0/location" = "https://specs.example.com", "/diagnostics" = { length = 6 }, "/diagnostics/0/section" = "api.elsewhere", "/diagnostics/0/line" = 5, "/diagnostics/0/message" = { contains = "https://specs.example.com" }, "/diagnostics/1/section" = "api.scheme", "/diagnostics/1/line" = 10, "/diagnostics/2/section" = "api.noscheme", "/diagnostics/3/section" = "api.endpoint", "/diagnostics/4/section" = "api.schema", "/diagnostics/5/section" = "api.user", "/diagnostics/5/message" = { contains = "openapi must hold no user name or password" } }
 stdout_excludes = ["PRIVATE"]
 stderr_excludes = ["PRIVATE"]
 sts_actions = []

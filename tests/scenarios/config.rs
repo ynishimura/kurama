@@ -526,7 +526,7 @@ fn config_set_file_replaces_related_sections_atomically() {
     v.keyed_run(0, "one bad section", |v| {
         v.expect_error("CONFIG_INVALID", 2)
             .expect_stderr_contains("[api.svc]")
-            .expect_stderr_contains("names no [auth.nope]")
+            .expect_stderr_contains("names no [auth.*] section")
             .expect_stderr_contains("hint: fix the input; the file was not changed")
     });
     v.keyed_run(1, "dry run", |v| {

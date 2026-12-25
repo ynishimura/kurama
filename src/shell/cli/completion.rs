@@ -129,7 +129,8 @@ pub fn parameters(current: &OsStr) -> Vec<CompletionCandidate> {
         return Vec::new();
     };
     let values = if let Some((name, _)) = current.split_once('=') {
-        let Some(parameter) = operation.parameter(name) else {
+        let Some(parameter) = completion_candidates::named_parameter(operation, &given, name)
+        else {
             return Vec::new();
         };
         completion_candidates::parameter_value_candidates(parameter)

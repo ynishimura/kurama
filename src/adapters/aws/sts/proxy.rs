@@ -58,6 +58,7 @@ pub(super) fn build_http_client(proxy: &StsProxy) -> SharedHttpClient {
             let https = HttpsConnector::from((socks, Arc::clone(&TUNNEL_TLS)));
             SharedHttpConnector::new(SocksTunnel {
                 client: Client::builder(TokioExecutor::new()).build(https),
+                read_timeout: settings.read_timeout(),
             })
         }),
     }
@@ -123,18 +124,21 @@ fn read_system_roots() -> rustls::RootCertStore {
 #[derive(Debug)]
 struct SocksTunnel {
     client: Client<HttpsConnector<SocksV5<TcpConnector>>, SdkBody>,
+    read_timeout: Option<Duration>,
 }
 
 impl HttpConnector for SocksTunnel {
     fn call(&self, request: HttpRequest) -> HttpConnectorFuture {
         let client = self.client.clone();
+        // Without one the SDK asks for no limit.
+        let limit = self.read_timeout.unwrap_or(Duration::MAX);
         HttpConnectorFuture::new(async move {
             let request = request
                 .try_into_http1x()
                 .map_err(|error| ConnectorError::user(error.into()))?;
-            let response = client
-                .request(request)
+            let response = tokio::time::timeout(limit, client.request(request))
                 .await
+                .map_err(|_| ConnectorError::timeout(format!("no answer within {limit:?}").into()))?
                 .map_err(|error| ConnectorError::io(error.into()))?;
             HttpResponse::try_from(response.map(SdkBody::from_body_1_x))
                 .map_err(|error| ConnectorError::other(error.into(), None))

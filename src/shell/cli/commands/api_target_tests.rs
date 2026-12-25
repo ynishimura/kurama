@@ -98,6 +98,32 @@ fn configured_headers_are_sent_and_an_option_replaces_them_by_name() {
     assert_eq!(request.headers.len(), 2);
 }
 
+/// A front end for several hosts can give the request to the one that `Host`
+/// names, so beside a credential only the configuration names it.
+#[test]
+fn a_host_beside_a_credential_is_the_configurations_to_name() {
+    let mut with_host = options();
+    with_host.headers = vec!["host: other.example".into()];
+    let send = |api: &ApiProfile, options: &ApiRequestOptions| {
+        apply_options(HttpRequest::new("get", "https://x/items"), api, options)
+    };
+    let public = api_with("");
+    let sent = send(&public, &with_host).unwrap();
+    assert_eq!(sent.header("host"), Some("other.example"));
+
+    let mut signed = api_with("aws_profile = \"dev\"");
+    let mut keyed = api_with("");
+    keyed.auth = Some("svc".into());
+    for api in [&signed, &keyed] {
+        let refused = send(api, &with_host).unwrap_err().to_string();
+        assert!(refused.contains("headers of [api.svc]"), "{refused}");
+    }
+    signed.headers =
+        ApiHeaders::new([("Host".to_string(), "abc.example".to_string())].into()).unwrap();
+    let sent = send(&signed, &options()).unwrap();
+    assert_eq!(sent.header("host"), Some("abc.example"));
+}
+
 #[test]
 fn options_on_an_operation_request_replace_its_headers_by_name() {
     let mut with_headers = options();
@@ -270,6 +296,31 @@ fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
     }
 }
 
+/// The method that a header names is held to the policy before the secret is
+/// read that fetches a private description.
+#[test]
+fn a_method_in_a_header_is_decided_before_the_fetch() {
+    let private = api_with(
+        "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
+    );
+    let policy = Config::parse("").unwrap().agent.policy_for(None);
+    for (method, allowed) in [("GET", true), ("DELETE", false)] {
+        let mut by_option = options();
+        by_option.headers = vec![format!("X-HTTP-Method-Override: {method}")];
+        let by_param = [("X-HTTP-Method-Override".to_owned(), method.to_owned())];
+        for (options, params) in [(&by_option, &[][..]), (&options(), &by_param)] {
+            let input = TargetInput {
+                target: "GET /pets",
+                options,
+                params,
+                body: None,
+            };
+            let checked = check_before_fetch(&private, &input, Some(&policy), None);
+            assert_eq!(checked.is_ok(), allowed, "{method}");
+        }
+    }
+}
+
 #[test]
 fn a_graphql_operation_is_a_post_of_the_endpoint_without_its_schema() {
     let graphql = api_with("aws_profile = \"dev\"\ngraphql = \"/graphql\"");
@@ -312,4 +363,42 @@ fn params_are_name_value_pairs() {
     );
     assert!(parse_params(&["owner".into()]).is_err());
     assert!(parse_params(&["=x".into()]).is_err());
+}
+
+/// The boundary is in the body that `-d` gives, and only `-H` can name it.
+#[test]
+fn a_multipart_body_without_a_boundary_is_refused() {
+    let header = |value: &str| {
+        let mut options = options();
+        options.headers = vec![format!("Content-Type: {value}")];
+        options
+    };
+    let operation = || {
+        HttpRequest::new("post", "https://x/files")
+            .with_header("Content-Type", "multipart/form-data")
+            .with_body(b"--zz".to_vec())
+    };
+    let api = api_with("");
+    for error in [
+        apply_options(operation(), &api, &options()).unwrap_err(),
+        build_request(
+            &api,
+            None,
+            &header("multipart/mixed"),
+            "/files",
+            Some(vec![]),
+        )
+        .unwrap_err(),
+    ] {
+        assert!(
+            matches!(error, ApiError::BoundaryRequired { .. }),
+            "{error:?}"
+        );
+    }
+    let named = header("multipart/form-data; boundary=zz");
+    let request = apply_options(operation(), &api, &named).unwrap();
+    assert_eq!(
+        request.header("content-type"),
+        Some("multipart/form-data; boundary=zz")
+    );
 }

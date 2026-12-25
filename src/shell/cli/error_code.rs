@@ -537,6 +537,9 @@ impl ErrorCode {
                     .find_map(|cause| match cause.downcast_ref::<OAuthError>()? {
                         OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
                         OAuthError::Rejected(_)
+                        | OAuthError::Unavailable(_)
+                        | OAuthError::NotRenewed { .. }
+                        | OAuthError::ClientRejected { .. }
                         | OAuthError::PastedSecretRejected { .. }
                         | OAuthError::Failed(_)
                         | OAuthError::Config(_)
@@ -814,17 +817,35 @@ impl ErrorCode {
                 }
             },
             Self::ApiArgumentInvalid => {
-                return Hint::Derived(error.chain().find_map(|cause| {
-                    Some(
-                        cause
-                            .downcast_ref::<ApiError>()?
-                            .argument_hint()?
-                            .to_owned(),
-                    )
-                }));
+                return Hint::Derived(
+                    error
+                        .chain()
+                        .find_map(|cause| cause.downcast_ref::<ApiError>()?.argument_hint()),
+                );
             }
             Self::StsAccessDenied => {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
+            }
+            Self::OAuthRejected
+                if let Some(OAuthError::Unavailable(_)) = find_oauth_error(error) =>
+            {
+                "try again later"
+            }
+            Self::OAuthRejected
+                if let Some(OAuthError::NotRenewed { profile, .. }) = find_oauth_error(error) =>
+            {
+                return Hint::derived(format!(
+                    "run `kurama login {} --force` in a terminal",
+                    shell_quote(profile)
+                ));
+            }
+            Self::OAuthRejected
+                if let Some(OAuthError::ClientRejected { profile, .. }) =
+                    find_oauth_error(error) =>
+            {
+                return Hint::derived(format!(
+                    "check `client_id` and `client_secret` of [auth.{profile}] in config.toml"
+                ));
             }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
@@ -928,9 +949,11 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<OAuthError>() {
                 return match error {
                     OAuthError::LoginRequired { .. } => Self::OAuthLoginRequired,
-                    OAuthError::Rejected(_) | OAuthError::PastedSecretRejected { .. } => {
-                        Self::OAuthRejected
-                    }
+                    OAuthError::Rejected(_)
+                    | OAuthError::Unavailable(_)
+                    | OAuthError::NotRenewed { .. }
+                    | OAuthError::ClientRejected { .. }
+                    | OAuthError::PastedSecretRejected { .. } => Self::OAuthRejected,
                     OAuthError::Failed(_) => Self::OAuthFailed,
                     OAuthError::Config(_) => Self::ConfigInvalid,
                     OAuthError::UnexpectedState(_) => Self::Internal,
@@ -972,6 +995,7 @@ impl ErrorCode {
                     ApiError::NotFound(_) => Self::ApiNotFound,
                     ApiError::TargetRequired => Self::ApiTargetRequired,
                     ApiError::ArgumentInvalid(_)
+                    | ApiError::BoundaryRequired { .. }
                     | ApiError::BaseUrlRequired
                     | ApiError::SectionRequired => Self::ApiArgumentInvalid,
                     ApiError::HttpStatus { .. } => Self::ApiHttpError,
@@ -1138,7 +1162,7 @@ impl ErrorCode {
     /// A JSON client keeps stderr to one error document, including usage
     /// errors; `hint` is the subcommand's own, when it has one.
     pub fn json_error(self, message: &str, hint: Option<String>) -> serde_json::Value {
-        super::client_error::document(self, message, hint, None, None)
+        super::client_error::document(self, message, hint, None, None, None)
     }
 
     /// Include the same typed cause chain and actionable hint as text errors,
@@ -1157,6 +1181,7 @@ impl ErrorCode {
             self.hint(error),
             data,
             database,
+            find_oauth_error(error),
         )
     }
 
@@ -1207,6 +1232,10 @@ fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&Remedy>> {
         };
         Some(remedy.as_ref())
     })
+}
+
+fn find_oauth_error(error: &anyhow::Error) -> Option<&OAuthError> {
+    error.chain().find_map(|cause| cause.downcast_ref())
 }
 
 /// The pasted key that a provider refused.
@@ -1449,7 +1478,7 @@ mod tests {
         );
         for (error, code, exit) in [
             (
-                anyhow::Error::from(OAuthError::Rejected("invalid_client".into())),
+                anyhow::Error::from(OAuthError::Rejected("access_denied".into())),
                 ErrorCode::OAuthRejected,
                 4,
             ),
@@ -1635,9 +1664,10 @@ mod tests {
             (
                 ApiError::OperationInput {
                     api: "gh".into(),
+                    base_url: None,
                     error: OperationRequestError::Missing {
                         operation: "issues/create".into(),
-                        missing: vec!["owner".into()],
+                        missing: vec!["-P owner=<value>".into()],
                     },
                 }
                 .into(),
@@ -1647,10 +1677,19 @@ mod tests {
             (
                 ApiError::OperationInput {
                     api: "gh".into(),
+                    base_url: None,
                     error: OperationRequestError::UnknownParameter {
                         name: "x".into(),
                         known: vec![],
                     },
+                }
+                .into(),
+                ErrorCode::ApiArgumentInvalid,
+                2,
+            ),
+            (
+                ApiError::BoundaryRequired {
+                    media_type: "multipart/form-data".into(),
                 }
                 .into(),
                 ErrorCode::ApiArgumentInvalid,
@@ -1716,9 +1755,10 @@ mod tests {
         );
         let error: anyhow::Error = ApiError::OperationInput {
             api: "github".into(),
+            base_url: None,
             error: OperationRequestError::Missing {
                 operation: "issues/create".into(),
-                missing: vec!["owner".into(), "body".into()],
+                missing: vec!["-P owner=<value>".into()],
             },
         }
         .into();

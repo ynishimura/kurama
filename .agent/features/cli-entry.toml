@@ -36,6 +36,12 @@ scenarios = [
   "cli_non_interactive_never_rewrites_a_progress_line",
   "cli_output_closed_early_ends_quietly",
   "cli_output_that_fails_is_an_error_after_the_call_is_recorded",
+  "cli_log_level_off_of_a_refused_role",
+  "cli_log_level_error_of_a_refused_role",
+  "cli_log_level_warn_of_a_refused_role",
+  "cli_log_level_info_of_a_refused_role",
+  "cli_log_level_debug_of_a_refused_role",
+  "cli_log_level_trace_of_a_refused_role",
 ]
 
 [cli-entry.real]

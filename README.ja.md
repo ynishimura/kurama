@@ -237,22 +237,22 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
 
 ### アンインストール
-<!-- en: 83f131445a7b -->
+<!-- en: f2f2e32cff70 -->
 
 ```bash
-kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
 kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
-ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` が名前を挙げるのは、config.toml が使っている貼り付けたキーです。セクションを消したあとに残ったキーは、キーチェーンアクセスのサービス `kurama-secret` にあります。
+ログアウトは、バイナリを削除する前に行ってください。キーチェーンに残ったものを消す手段が、ほかにないためです。`logout --all` は、MFA デバイスを `~/.aws/config` から、ソースを config.toml から読み取ります。セクションを消したソースのキーやトークンも `kurama logout <source>` で削除できます。キーチェーンアクセスでは、貼り付けたキーはサービス `kurama-secret` に、トークンは `kurama-token` にあります。
 
 そのあと `~/.zshrc` から `eval "$(kurama init zsh)"` の行を削除します。設定は `~/.config/kurama/` に残ります。
 
 </details>
 
 ## 使い方
-<!-- en: 8629d5f27079 -->
+<!-- en: cc4cdf5e410e -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -279,7 +279,7 @@ kurama preset setup github --dry-run  # its TOML, checked with the file; nothing
 kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
 kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
-kurama logout --all          # remove every cached MFA session and stored token
+kurama logout --all          # remove the MFA session of every profile and the token of every source
 
 kurama login github          # OAuth source: run the grant and store the token (no-op while valid)
 kurama login github --no-browser   # print the authorization URL instead of opening the browser
@@ -335,7 +335,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 </details>
 
-`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。
+`kurama console` はサインイン URL をブラウザにだけ渡し、どこにも出力しません。この URL は、15 分のあいだ、開いた人をそのロールでサインインさせるためです。ブラウザが開かないときや、ブラウザが別のマシンにあるときは、`--no-browser` を付けると URL を stdout に出力します。エージェントの実行ではこれを拒否します。コンソールのサインインは、ロールの認証情報の有効期間（既定では 1 時間）だけ続きます。延ばすには、`~/.aws/config` のプロファイルに `duration_seconds` を書きます（ロールが許す長さまで）。
 
 ### 終了コードとエラー出力
 <!-- en: f35bef3b4006 -->
@@ -424,7 +424,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 0f2fff98d9ad -->
+<!-- en: de1bc20c1d27 -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -474,7 +474,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 
 ```toml
 [core]
-log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
@@ -624,7 +624,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 `kurama exec` は親プロセスの `OP_SERVICE_ACCOUNT_TOKEN` を除いてから、選択したソースの変数を設定します。ソース側で同名の変数を明示的に指定することはできます。ほかの環境変数は引き継がれる場合があり、実行したコマンドは受け取った値を出力できます。自律型エージェントには専用の OS アカウントを用意し、ロールと保管庫へのアクセスを必要最小限に絞ってください。重要な操作には、エージェントから独立した承認手続きを設けてください。
 
 ### エージェント向けのガードレール（`[agent]`）
-<!-- en: e40294e47910 -->
+<!-- en: 3ef253131f2a -->
 
 Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`。Claude Code は 2.1.172 以降）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。kurama を呼び出す MCP サーバーも、`kurama mcp` でなければ同じです。コマンドの前に `KURAMA_AGENT=0` を付けると、その実行は人の実行になります。`export` はしないでください。そのシェルから起動したエージェントにも引き継がれます。エージェントもこれらの変数や config.toml を変更できるので、意図して避けるエージェントを止める境界にはなりません。
 
@@ -648,7 +648,7 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
-パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。
+パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。リクエストのメソッドの代わりにヘッダーが名指しするメソッド（`X-HTTP-Method-Override` など）も `allow_methods` と照合します。クエリや本文が名指しするもの（`_method=DELETE`）はわかりません。
 
 エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`exec_readonly` のもとでは、AWS プロファイルの `exec` と `env` が受け取るロールに ReadOnlyAccess が付きます。`--confirm` を付けると、ロール本来の権限のままになります。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルには、kurama が ReadOnlyAccess を付けられるロールセッションがないため、どちらも拒否され、`--confirm` が必要です。`~/.aws/config` に書いた `credential_process = kurama env <profile> --json` も、エージェントがそのツールを実行したときはこの制限を受けます。ロール本来の権限で使わせるには、その行に `--confirm` を書いておきます。
 
@@ -856,7 +856,7 @@ keychain://<source>
 
 `kurama status`、`--dry-run`、シェル補完では何も解決しません。解決した値をファイル、ログ、エラーメッセージに書き込むこともありません。
 ## OAuth ソースと `kurama api`
-<!-- en: 27622c045376 -->
+<!-- en: 9e187a256dd7 -->
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 
@@ -866,7 +866,7 @@ keychain://<source>
 
 `client_secret` が `keychain://<source>` のソースは、グラントの前に一度だけクライアントシークレットを尋ね、グラントが成功したら保存します。`--force` を付けると、新しいクライアントシークレットを尋ねてからグラントをやり直します。何も入力せずに Enter を押せば、今のものを使い続けます。尋ねるときに、シークレットの送り先のホスト（`issuer` の場合は、送り先を決める `issuer`）を示します。
 
-保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。
+保存済みのトークンは有効な間は再利用され、リフレッシュトークンがあれば更新されます。そのため、たいていは `login` でやることはありません。端末がない場合、人の操作が必要なグラントは終了コード 3 と `hint: run \`kurama login <source>\` in a terminal` で止まります。更新で新しいログインが必要になるのは、このトークンはもう更新しないとサーバーが答えたときだけです。`client_credentials` は、トークンのない応答が返ると自分で新しいトークンを取得します。それ以外の応答では、コマンドは止まりますが、保存済みのトークンは残ります。サーバーが混雑しているとき（後で再実行します）、クライアントシークレットが受け付けられないとき、ほかの理由で拒否されたとき（`kurama login <source> --force` で新しいトークンを取得します）は `OAUTH_REJECTED`（終了コード 4）で、ヒントが次の操作を示します。認可サーバーのものではない応答が返ったときは `OAUTH_FAILED`（終了コード 1）です。
 
 保存済みのトークンは、それを取得した設定のものです。設定とは、その `[auth.*]` セクションの `issuer`（または `token_url`）、`client_id`、`grant_type`、`scopes` を指します。どれかを書き換えると、保存済みのトークンは送信もリフレッシュもされません。`client_credentials` のソースは次の呼び出しで新しいトークンを取得し、それ以外のグラントは `kurama login <source>` を求めます。古いエントリは、新しいトークンで置き換わるか `kurama logout <source>` で削除するまでキーチェーンに残ります。
 
@@ -896,7 +896,7 @@ keychain://<source>
 
 `[api.*]` の `max_response_bytes`（指定がなければ 256 MiB、`--output PATH` では上限なし）より長いレスポンスは、`API_RESPONSE_TOO_LONG`（終了コード 1）になります。その内容は stdout に一切出ず、`--output` のファイルも元のまま残ります。この時点で API はリクエストを処理し終えているので、書き込みは繰り返さないでください。1 回の呼び出しだけ上限を変えるには `--max-bytes BYTES` を使います。表示する本文はメモリに置き、`--json`、`--jq`、`--pages` ではその数倍を使います。エラーのステータスは、本文が長くても `API_HTTP_ERROR` のままですが、stdout には何も出ません。URL から取得する API 定義にも同じ上限がかかり、超えた場合は警告を出してキャッシュ済みの定義を使います。
 
-残りのオプションは `--timeout`（既定は 60 秒）、`-v`、`-k` です。`auth`（同名ソースの自動選択を含む）、`aws_profile`、または認証情報として認識されるヘッダーを使う場合は、信頼できる証明書を持つ HTTPS を使ってください。認証付きの API 定義取得やページ送りにも同じ条件が適用されます。認証付きで HTTP を使えるのは `localhost` などのループバックに限ります。`-k` / `--insecure` は認証なしの呼び出し専用です。認証なしでは引き続き HTTP も使えます。`-v` を付けると、シークレットをストアから読むたびに 1 行ずつ表示します。値は表示しません。たとえば `< secret read: ssm:GetParameter <id> (<region>)`、`secretsmanager:GetSecretValue ...`、`op item get <item> --vault <vault>` のような行です。同じプロセスで読み込み済みのシークレットについては何も表示しません。`kurama token`、`env`、`exec`、`login` も、`[auth.*]` ソースのシークレットに対して同じ `-v` を受け付けます。`exec` は、コマンドを起動する前にこれらの行を出力します。
+残りのオプションは `--timeout`（既定は 60 秒）、`-v`、`-k` です。`auth`（同名ソースの自動選択を含む）、`aws_profile`、または認証情報として認識されるヘッダーを使う場合は、信頼できる証明書を持つ HTTPS を使ってください。認証付きの API 定義取得やページ送りにも同じ条件が適用されます。認証付きで HTTP を使えるのは `localhost` などのループバックに限ります。`-k` / `--insecure` は認証なしの呼び出し専用で、その実行が取得した API 定義は保存しません。認証なしでは引き続き HTTP も使えます。`-v` を付けると、シークレットをストアから読むたびに 1 行ずつ表示します。値は表示しません。たとえば `< secret read: ssm:GetParameter <id> (<region>)`、`secretsmanager:GetSecretValue ...`、`op item get <item> --vault <vault>` のような行です。同じプロセスで読み込み済みのシークレットについては何も表示しません。`kurama token`、`env`、`exec`、`login` も、`[auth.*]` ソースのシークレットに対して同じ `-v` を受け付けます。`exec` は、コマンドを起動する前にこれらの行を出力します。
 
 `[auth.*]` ソースのトークンがファイルに書かれることはありません。同じソースに対する `kurama api` を並列に実行した場合、`~/.cache/kurama/locks/` 以下のロックによってリフレッシュは 1 回にまとめられます。
 
@@ -923,7 +923,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: b795c9c9b94e -->
+<!-- en: aa14e950e3f9 -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。
 
@@ -968,14 +968,16 @@ kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
 TARGET が `operationId`、または定義のパステンプレートどおりに書いた `METHOD /path/{param}` の場合は、オペレーションの呼び出しになります。
 
 - `-P name=value` で、パス、クエリ、ヘッダーのパラメーターを定義上の位置に埋めます。
-- 値はパラメーターの型と enum で検査します。
+- 値はパラメーターの型と enum で検査します。複数の型のどれかを取るパラメーターは検査しません。
+- クエリパラメーターに JSON のオブジェクトやリストを渡すと、定義にある style の形で送ります。`-P 'created={"gte":1}'` は `created[gte]=1` か `gte=1`、`-P 'tags=["a","b"]'` は `tags=a&tags=b` になり、`-P` を 2 つ指定したときと同じです。入力する JSON の形は `--describe` に出ます。
+- 同じ名前がパスとクエリの両方にある場合は、`-P` を 2 つ指定します。最初の値がパスに入ります。
 - 必須のパラメーターやボディが足りなければ、何も送らずに止まり（終了コード 2）、足りない名前を一覧表示します。
 - 未知のオペレーションには、候補を最大 3 つ示します。
-- ボディ（`-d`）はオペレーションのメディアタイプで送ります。
+- ボディ（`-d`）はオペレーションのメディアタイプで送ります。multipart のボディには境界の指定が必要です（`-H 'Content-Type: multipart/form-data; boundary=x'`）。
 
 定義にない `METHOD /path` も、`-P` を指定しなければ通常のリクエストとして送ります。
 
-`--schema [OP]` は、エージェント向けにバージョン付きの JSON ドキュメントを 1 つ出力します。API の識別情報と定義の取得元、`kurama api` の全オプション、各オペレーションのパラメーター・リクエストボディ・レスポンスの完全な JSON Schema が入っています。さらに `limitations` として、ノーマライザーが簡略化した構成要素ごとに JSON ポインターと種類を列挙します。黙って落とすことはしません。たとえば最初の分岐だけに絞った `oneOf`、循環、外部の `$ref`、スキーマを読まないメディアタイプ、`formData` パラメーターなどです。`--schema` は `--ops` と同じように定義を読み込むだけで、オペレーションは呼びません。
+`--schema [OP]` は、エージェント向けにバージョン付きの JSON ドキュメントを 1 つ出力します。API の識別情報と定義の取得元、`kurama api` の全オプション、各オペレーションのパラメーター・リクエストボディ・レスポンスの完全な JSON Schema（パターン、範囲、長さの制約を含む）が入っています。さらに `limitations` として、ノーマライザーが簡略化した構成要素ごとに JSON ポインターと種類を列挙します。黙って落とすことはしません。たとえば最初の分岐だけに絞った `oneOf`、循環、外部の `$ref`、スキーマを読まないメディアタイプ、`formData` パラメーターなどです。`--schema` は `--ops` と同じように定義を読み込むだけで、オペレーションは呼びません。
 
 `--skill` は、同じ契約を Agent Skill（`SKILL.md`）に変換します。スキルには、プロファイルとその認証方法、オペレーションの探し方・プレビューの仕方・呼び出し方、失敗の読み方が書かれ、オプションとオペレーションが一覧になります。詳しく説明するオペレーションは 25 個までで、それを超えると 1 つにつき 1 行、最大 200 個までです。出力は `~/.claude/skills/<name>/` に `SKILL.md` として保存してください。`<name>` は出力の `name:` 行の値です（`github` なら `kurama-api-github`）。プロファイル名が英小文字、数字、ハイフンだけでできていない場合は、ハッシュが付加されます。定義が変わったらスキルを生成し直してください。同じ定義からは常に同じバイト列が生成されます。
 
@@ -983,7 +985,7 @@ TARGET が `operationId`、または定義のパステンプレートどおり�
 
 レスポンスの形には任意のフィールドも含まれ、サンプル値ではなくスカラー型の名前を示します。表示するレスポンスは、`200`、`201`、その他の 2xx、`default` の順で最初に見つかったものです。メディアタイプは `application/json`、なければ最初に列挙されたものを使います。スキーマのないレスポンスには形がありません。
 
-ローカルの参照は 6 階層までたどります。循環は空のオブジェクトで打ち切り、`oneOf` / `anyOf` は最初の分岐だけを示します。`formData` と `cookie` のパラメーター、および解決できない `$ref` には対応していません。該当するオペレーションにはその旨が表示され、呼び出しは拒否されます。
+ローカルの参照は 6 階層までたどります。循環は空のオブジェクトで打ち切り、`oneOf` / `anyOf` は最初の分岐だけを示します。分岐が値を挙げるだけの場合は、すべての値を示します。`formData` と `cookie` のパラメーター、および解決できない `$ref` には対応していません。該当するオペレーションにはその旨が表示され、呼び出しは拒否されます。
 
 ホーム画面で `Ctrl-K`（または `:`）を押すと、名前の一部で検索できるパレットが開きます。単語の順序は問いません。検索対象は、リストのすべての行、接続できるもの（`connect aws`、`connect github`）、エクスプローラーの履歴にあるリクエスト、ディスク上にある定義（ファイル、または URL のキャッシュ。取得はしません）のオペレーションです。`console dev`、`readonly dev`、`login github`、`open app.sqlite`、`readonly mode` のように、キーで行う操作も見つかります。名前を最後まで入力すると、その名前のものが先頭に来ます。行に対する操作を名前なしで入力すると、選択中の行に対して行います。Enter を押すと、行末に表示されたキーを押したときと同じことをします。オペレーションやリクエストなら、そのフォームを開いた状態でエクスプローラーが開き、閉じるとホーム画面に戻ります。
 
@@ -1193,7 +1195,7 @@ IAM で認証するユーザーには、保存しておくパスワードが要�
 書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。詳しくは [ガード、上限、未検証の事項](docs/development/database.md) を参照してください。
 
 ## MFA セッションキャッシュ
-<!-- en: c61f2d6755d8 -->
+<!-- en: 20c3f2b08bbc -->
 
 macOS では、kurama は `GetSessionToken` で得た認証情報をログインキーチェーンのサービス `kurama-session` に、MFA デバイスの ARN をキーにして保存します。同じデバイスを使うプロファイルはどれも、`AssumeRole` を呼ぶときにこのセッションを使い回すので、TOTP を改めて取得することはありません。セッションの有効期間は既定で 12 時間で、残りが 1 分以下になると更新します。JSON 出力やシェルの export スクリプトに出てくるのは、最終的なロールの認証情報だけです。
 
@@ -1225,7 +1227,7 @@ kurama logout --all
 
 毎回 MFA 付きで直接 AssumeRole を呼ぶには、`[aws.session_cache] enabled = false` を設定します。この場合、保存先がないので `kurama login` はエラーになります。エントリがない場合やキーチェーンのエラーが起きた場合は新しい MFA セッションを取得し、キャッシュへの書き込みに失敗してもロールの引き受けは止まりません。Linux でセッションがキャッシュされるのは、[動作環境](#動作環境)の `KURAMA_SESSION_STORE` を設定した場合だけです。
 
-キャッシュしたセッションを STS が無効とした場合は、一度だけ更新します。そのセッションでのロールの引き受けを AWS が拒否した場合も、新しいセッションで一度だけ試します（最近の MFA を求めるロールがあるためです）。それまでのセッションは、新しいものに置き換わるまでほかのロールのために残り、コードがなければ拒否の内容をそのままエラーとして返します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。入力したコードが拒否された場合は、AWS が受け付けなかったことを質問に添えて、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
+キャッシュしたセッションを STS が無効とした場合は、一度だけ更新します。そのセッションでのロールの引き受けを AWS が拒否した場合も、新しいセッションで一度だけ試します（最近の MFA を求めるロールがあるためです）。それまでのセッションは、新しいものに置き換わるまでほかのロールのために残り、コードがなければ拒否の内容をそのままエラーとして返します。どちらの経路でも STS が 1Password のコードを拒否した場合、kurama は次の 30 秒の区切り（に 1 秒の余裕を足した時点）まで待ち、新しいコードを取得して一度だけリトライします。同時に始めたコマンドは同じコードを読み、AWS はそれを一度しか受け付けません。残りのコマンドは待った後にキャッシュを読み直し、最初のコマンドが保存したセッションを使います（`kurama login --force` は使いません）。入力したコードが拒否された場合は、AWS が受け付けなかったことを質問に添えて、待たずに尋ね直します（全部で 3 回まで）。AWS は同じコードを一度しか受け付けないので、まだ使っていないコードを入力してください。キャッシュヒットや待機のメッセージは stderr に出るので、stdout の JSON は汚れません。
 
 キャッシュされる認証情報は、MFA 認証済みの IAM ユーザーの認証情報です。そのため、そのユーザーが引き受けられるロールならどれでも引き受けられます。有効期間はロールのセッション期間とは別です。キーチェーンのエントリを消しても消えるのはローカルのコピーだけで、AWS が発行済みのセッションは失効しません。
 

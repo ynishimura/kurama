@@ -272,6 +272,8 @@ enum Sts {
 #[serde(rename_all = "kebab-case")]
 enum StsPlain {
     Success,
+    /// AssumeRole gets no answer for as long as a run may take.
+    Silent,
 }
 
 #[derive(Deserialize)]
@@ -291,6 +293,7 @@ enum Op {
     Hangs,
     VersionHangs,
     OtpFails,
+    NoOtp,
     SlowItem,
     NoItem,
     CliMissing,
@@ -1198,6 +1201,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
     }
     scenario = scenario.sts(match &fakes.sts {
         Sts::Success | Sts::Plain(StsPlain::Success) => StsFake::Success,
+        Sts::Plain(StsPlain::Silent) => StsFake::Slow(600),
         Sts::Error { error } => StsFake::Error {
             code: leak(error.code.clone()),
             message: leak(error.message.clone()),
@@ -1210,6 +1214,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
         Op::Hangs => OnePassword::Hangs,
         Op::VersionHangs => OnePassword::VersionHangs,
         Op::OtpFails => OnePassword::OtpFails,
+        Op::NoOtp => OnePassword::NoOtp,
         Op::SlowItem => OnePassword::SlowItem,
         Op::NoItem => OnePassword::NoItem,
         Op::CliMissing => OnePassword::CliMissing,

@@ -5,7 +5,7 @@
 //! a `Schema` reduced to what the CLI and the explorer show: the type, the
 //! enum, an example and the properties a request body skeleton needs.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// The kind of document an API description is, named by the `[api.*]` key
 /// that configures it; each is normalized into the same `ApiSpec`.
@@ -65,7 +65,8 @@ pub struct Operation {
     /// OAuth scopes the operation's security requirements name; the
     /// document's top-level requirements when the operation has none.
     pub scopes: Vec<String>,
-    /// Path, query and header parameters, path-level ones included.
+    /// Path, query and header parameters, path-level ones included; those of
+    /// the path come first.
     pub parameters: Vec<Parameter>,
     pub request_body: Option<RequestBody>,
     /// The selected success response, when its body has a schema.
@@ -102,27 +103,41 @@ impl Operation {
         format!("{} {}", self.method, self.path)
     }
 
-    pub fn parameter(&self, name: &str) -> Option<&Parameter> {
-        self.parameters.iter().find(|p| p.name == name).or_else(|| {
-            self.parameters.iter().find(|p| {
-                p.location == ParameterLocation::Header && p.name.eq_ignore_ascii_case(name)
-            })
-        })
+    /// The parameter each `-P` is for, given their names in order, as its
+    /// place in `parameters`: OpenAPI tells parameters apart by name and
+    /// location, so a name goes to the next one that has it, a required one
+    /// first. When all have a value it is the query one, which repeats.
+    pub fn place_names<'n>(&self, names: impl IntoIterator<Item = &'n str>) -> Vec<Option<usize>> {
+        let mut places: Vec<Option<usize>> = Vec::new();
+        for name in names {
+            let mut named = self.parameters_named(name);
+            named.sort_by_key(|index| !self.parameters[*index].required);
+            let is_query =
+                |index: &&usize| self.parameters[**index].location == ParameterLocation::Query;
+            let place = named
+                .iter()
+                .find(|index| !places.contains(&Some(**index)))
+                .or_else(|| named.iter().find(is_query))
+                .or(named.first())
+                .copied();
+            places.push(place);
+        }
+        places
     }
 
-    /// The names of the required parameters and `body` when the request
-    /// body is required.
-    pub fn required_inputs(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .parameters
-            .iter()
-            .filter(|p| p.required)
-            .map(|p| p.name.clone())
-            .collect();
-        if self.request_body.as_ref().is_some_and(|b| b.required) {
-            names.push("body".to_string());
+    /// The places in `parameters` of the ones of that name, else of the
+    /// headers that differ from it in case only.
+    pub fn parameters_named(&self, name: &str) -> Vec<usize> {
+        let places = |is_named: &dyn Fn(&Parameter) -> bool| -> Vec<usize> {
+            (0..self.parameters.len())
+                .filter(|index| is_named(&self.parameters[*index]))
+                .collect()
+        };
+        let exact = places(&|p| p.name == name);
+        if !exact.is_empty() {
+            return exact;
         }
-        names
+        places(&|p| p.location == ParameterLocation::Header && p.name.eq_ignore_ascii_case(name))
     }
 }
 
@@ -150,7 +165,27 @@ pub struct Parameter {
     pub location: ParameterLocation,
     pub required: bool,
     pub schema: Schema,
+    /// `None` for a value that is sent as it is typed: the description gives
+    /// the text by `content`.
+    pub style: Option<ValueStyle>,
     pub description: Option<String>,
+}
+
+/// How an object or a list is written: the `style` and `explode` of its
+/// parameter. The examples are `created` with `{"gte": 1, "lt": 5}` and
+/// `tags` with `["a", "b"]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueStyle {
+    /// `form`: `gte=1&lt=5`, `tags=a&tags=b`.
+    Exploded,
+    /// `deepObject`: `created[gte]=1&created[lt]=5`. OpenAPI has no form for
+    /// a list, which is `tags[]=a&tags[]=b`, as the servers of this style
+    /// read it.
+    Brackets,
+    /// `form` without `explode`: `created=gte,1,lt,5`, `tags=a,b`. The
+    /// delimiter is the one of the style, as a query has it. A path and a
+    /// header have it too (`simple`).
+    Joined(&'static str),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -189,11 +224,20 @@ pub struct Schema {
     pub default: Option<Value>,
     pub example: Option<Value>,
     pub items: Option<Box<Schema>>,
+    /// The properties the document names, also those it only requires.
     pub properties: Vec<Property>,
+    /// The values of a map: `additionalProperties` that is a schema.
+    pub additional_properties: Option<Box<Schema>>,
+    /// The other keywords that limit a value (`pattern`, `maximum`), as the
+    /// document writes them. Shown, never checked.
+    pub constraints: Map<String, Value>,
     pub unresolved_ref: Option<String>,
     /// What the reduction of this schema object left out.
     pub limitations: Vec<SchemaLimitation>,
 }
+
+/// The type of a schema that names none, where a list of types is written.
+pub const ANY_TYPE: &str = "any";
 
 /// Something the reduction of one schema object left out, so a contract
 /// can say so instead of presenting the reduced schema as the whole.
@@ -203,6 +247,8 @@ pub enum SchemaLimitation {
     FirstAlternativeOnly {
         keyword: &'static str,
         alternatives: usize,
+        /// The types the ones left out name, [`ANY_TYPE`] where one names none.
+        types: Vec<String>,
     },
     /// A `$ref` back to one already being followed ends in a bare object.
     Cycle { reference: String },
@@ -210,6 +256,11 @@ pub enum SchemaLimitation {
     DepthBound,
     /// A 3.1 `type` array: the entries other than the type kept.
     OtherTypes { types: Vec<String> },
+    /// A `$ref` that does not resolve is one of the parts of this schema.
+    UnresolvedPart { reference: String },
+    /// A keyword whose rule is not in the schema: it points into the document
+    /// by a `$ref`, or two parts have it with values no one value says.
+    KeywordNotRead { keyword: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -220,6 +271,91 @@ pub struct Property {
 }
 
 impl Schema {
+    /// The schema `false`, which no value fits: `not` anything.
+    pub fn never() -> Self {
+        let mut schema = Self::default();
+        schema
+            .constraints
+            .insert("not".into(), Value::Object(Map::new()));
+        schema
+    }
+
+    pub fn is_never(&self) -> bool {
+        *self == Self::never()
+    }
+
+    /// The types this schema names: the one kept, then the others of its type
+    /// array. None is any.
+    pub fn own_types(&self) -> Vec<String> {
+        let kept = Some(&self.type_name).filter(|name| !name.is_empty());
+        let others = self
+            .limitations
+            .iter()
+            .find_map(|limitation| match limitation {
+                SchemaLimitation::OtherTypes { types } => Some(types.as_slice()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        kept.into_iter().chain(others).cloned().collect()
+    }
+
+    /// Name these types: the first that is not `null` is kept as the type,
+    /// the others as a limitation.
+    pub fn set_types(&mut self, mut types: Vec<String>) {
+        self.limitations
+            .retain(|limitation| !matches!(limitation, SchemaLimitation::OtherTypes { .. }));
+        self.type_name.clear();
+        if types.is_empty() {
+            return;
+        }
+        let kept = types.iter().position(|name| name != "null").unwrap_or(0);
+        self.type_name = types.remove(kept);
+        if !types.is_empty() {
+            self.limitations
+                .insert(0, SchemaLimitation::OtherTypes { types });
+        }
+    }
+
+    /// Whether the type and the enum are those of one alternative among
+    /// several, so that a value which does not fit them may be right.
+    pub fn is_one_of_several(&self) -> bool {
+        self.limitations.iter().any(|limitation| match limitation {
+            SchemaLimitation::FirstAlternativeOnly { .. } => true,
+            SchemaLimitation::OtherTypes { types } => {
+                self.enum_values.is_empty() && types.iter().any(|name| name != "null")
+            }
+            SchemaLimitation::Cycle { .. }
+            | SchemaLimitation::DepthBound
+            | SchemaLimitation::UnresolvedPart { .. }
+            | SchemaLimitation::KeywordNotRead { .. } => false,
+        })
+    }
+
+    /// Whether this schema or one of the alternatives left out names the type,
+    /// [`ANY_TYPE`] where it names none.
+    pub fn takes(&self, type_name: &str) -> bool {
+        let own = self.own_types();
+        let is_named = |types: &[String]| types.iter().any(|name| name == type_name);
+        (own.is_empty() && type_name == ANY_TYPE)
+            || is_named(&own)
+            || self.limitations.iter().any(|limitation| {
+                matches!(limitation, SchemaLimitation::FirstAlternativeOnly { types, .. } if is_named(types))
+            })
+    }
+
+    /// The enum, where it has all the values this schema takes: that of one
+    /// alternative among several has not.
+    pub fn known_values(&self) -> &[Value] {
+        let is_first_only = self
+            .limitations
+            .iter()
+            .any(|limitation| matches!(limitation, SchemaLimitation::FirstAlternativeOnly { .. }));
+        match is_first_only {
+            true => &[],
+            false => &self.enum_values,
+        }
+    }
+
     /// The complete response shape, including optional properties. Scalar
     /// leaves name their type; example/default values are not response types.
     pub fn shape(&self) -> Value {
@@ -234,6 +370,8 @@ impl Schema {
             example: _,
             items,
             properties,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
@@ -259,20 +397,19 @@ impl Schema {
     pub fn display_type(&self) -> String {
         let Schema {
             type_name,
-            enum_values,
+            enum_values: _,
             default: _,
             example: _,
             items,
             properties: _,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
-        if !enum_values.is_empty() {
-            return enum_values
-                .iter()
-                .map(scalar_text)
-                .collect::<Vec<_>>()
-                .join("|");
+        let values = self.known_values();
+        if !values.is_empty() {
+            return values.iter().map(scalar_text).collect::<Vec<_>>().join("|");
         }
         if let Some(reference) = unresolved_ref {
             return format!("$ref {reference}");
@@ -302,6 +439,8 @@ impl Schema {
             example,
             items,
             properties,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
@@ -350,6 +489,8 @@ impl Schema {
             example,
             items,
             properties,
+            additional_properties: _,
+            constraints: _,
             unresolved_ref,
             limitations: _,
         } = self;
@@ -602,49 +743,85 @@ mod tests {
         );
     }
 
-    #[test]
-    fn required_inputs_include_the_body_when_it_is_required() {
-        let operation = Operation {
-            id: "issues/create".into(),
+    fn parameter(name: &str, location: ParameterLocation) -> Parameter {
+        Parameter {
+            name: name.into(),
+            location,
+            required: false,
+            schema: Schema::default(),
+            style: None,
+            description: None,
+        }
+    }
+
+    fn operation() -> Operation {
+        Operation {
+            id: "issues/list".into(),
             has_operation_id: true,
-            method: "POST".into(),
-            path: "/repos/{owner}/{repo}/issues".into(),
+            method: "GET".into(),
+            path: "/repos/{owner}/issues".into(),
             summary: None,
             description: None,
             tags: vec![],
             scopes: vec![],
             parameters: vec![
-                Parameter {
-                    name: "owner".into(),
-                    location: ParameterLocation::Path,
-                    required: true,
-                    schema: string(),
-                    description: None,
-                },
-                Parameter {
-                    name: "page".into(),
-                    location: ParameterLocation::Query,
-                    required: false,
-                    schema: string(),
-                    description: None,
-                },
+                parameter("owner", ParameterLocation::Path),
+                parameter("owner", ParameterLocation::Query),
+                parameter("Owner", ParameterLocation::Header),
+                parameter("X-Trace", ParameterLocation::Header),
             ],
             response: None,
-            request_body: Some(RequestBody {
-                content_type: "application/json".into(),
-                other_content_types: vec![],
-                required: true,
-                schema: string(),
-                description: None,
-            }),
+            request_body: None,
             deprecated: false,
             external_docs: None,
             unsupported: vec![],
             graphql: None,
+        }
+    }
+
+    #[test]
+    fn a_header_is_named_in_any_case_where_no_parameter_has_the_name() {
+        let operation = operation();
+        assert_eq!(operation.label(), "GET /repos/{owner}/issues");
+        for (name, places) in [
+            ("owner", &[0, 1][..]),
+            ("Owner", &[2]),
+            ("OWNER", &[2]),
+            ("x-trace", &[3]),
+            ("repo", &[]),
+        ] {
+            assert_eq!(operation.parameters_named(name), places, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_name_goes_to_the_next_parameter_that_has_it() {
+        let mut operation = Operation {
+            parameters: vec![
+                parameter("id", ParameterLocation::Path),
+                parameter("id", ParameterLocation::Query),
+                parameter("id", ParameterLocation::Header),
+                parameter("q", ParameterLocation::Header),
+            ],
+            ..operation()
         };
-        assert_eq!(operation.required_inputs(), ["owner", "body"]);
-        assert_eq!(operation.label(), "POST /repos/{owner}/{repo}/issues");
-        assert!(operation.parameter("page").is_some());
-        assert!(operation.parameter("repo").is_none());
+        for (names, places) in [
+            (&["id"][..], &[Some(0)][..]),
+            (&["id", "q", "id"], &[Some(0), Some(3), Some(1)]),
+            (
+                &["id", "id", "id", "id"],
+                &[Some(0), Some(1), Some(2), Some(1)],
+            ),
+            (&["q", "q"], &[Some(3), Some(3)]),
+            (&["none", "id"], &[None, Some(0)]),
+        ] {
+            assert_eq!(operation.place_names(names.to_vec()), places, "{names:?}");
+        }
+        operation.parameters[2].required = true;
+        assert_eq!(
+            operation.place_names(["id"]),
+            [Some(2)],
+            "the one that has to have a value comes first"
+        );
     }
 }

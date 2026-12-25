@@ -1,19 +1,25 @@
 //! The reduced `Schema` of a JSON Schema object inside an OpenAPI document:
 //! local `$ref`s and their chains followed to a bounded depth, a cycle
-//! ended in a bare object, `allOf` merged and the first `oneOf` / `anyOf`
-//! alternative kept. Every reference that does not resolve leaves one
-//! warning line, and every other reduction a `SchemaLimitation` on the
-//! schema it reduced.
+//! ended in a bare object, `allOf` merged (`schema_merge`) and `oneOf` /
+//! `anyOf` made one schema (`schema_alternatives`). Every reference that does
+//! not resolve leaves one warning line, and every other reduction a
+//! `SchemaLimitation` on the schema it reduced.
 
 use serde_json::{Map, Value};
 
 use super::openapi::{MAX_SCHEMA_DEPTH, sanitize_text, sanitize_value};
+use super::schema_alternatives::COMBINATORS;
+use super::schema_keywords::{implied_type, read_rules, required_names, type_names};
+use super::schema_merge::merge_schemas;
 use crate::domain::types::api_spec::{Property, Schema, SchemaLimitation};
 
 /// The document references resolve in, and the warnings reading it left.
 pub(super) struct Document<'d> {
     value: &'d Value,
     pub(super) warnings: Vec<String>,
+    /// How many references were followed: the work of a test.
+    #[cfg(test)]
+    pub(super) lookups: std::cell::Cell<usize>,
 }
 
 impl<'d> Document<'d> {
@@ -21,6 +27,8 @@ impl<'d> Document<'d> {
         Self {
             value,
             warnings: Vec::new(),
+            #[cfg(test)]
+            lookups: Default::default(),
         }
     }
 
@@ -37,6 +45,8 @@ impl<'d> Document<'d> {
 
     /// The value a local `#/...` reference points at.
     fn lookup(&self, reference: &str) -> Option<&'d Value> {
+        #[cfg(test)]
+        self.lookups.set(self.lookups.get() + 1);
         let pointer = reference.strip_prefix('#')?;
         self.value.pointer(pointer)
     }
@@ -62,7 +72,20 @@ impl<'d> Document<'d> {
 
     /// The reduced schema of a schema object at the top of an operation.
     pub(super) fn root_schema(&mut self, value: &'d Value) -> Schema {
-        self.schema(value, 0, &mut Vec::new())
+        let mut schema = self.schema(value, 0, &mut Vec::new());
+        name_implied_types(&mut schema);
+        schema
+    }
+
+    /// The same of an object that is a schema and more: a Swagger 2.0
+    /// parameter keeps its type and rules beside its name and place.
+    pub(super) fn root_fields(&mut self, object: &'d Map<String, Value>) -> Schema {
+        let mut schema = self.schema_fields(object, 0, &mut Vec::new());
+        for field in PARAMETER_FIELDS {
+            schema.constraints.remove(field);
+        }
+        name_implied_types(&mut schema);
+        schema
     }
 
     /// The reduced schema of `value`, `$ref`s followed; `stack` holds the
@@ -78,13 +101,17 @@ impl<'d> Document<'d> {
     ) -> Schema {
         let outer = stack.len();
         let mut current = value;
-        let schema = loop {
-            let Some(reference) = current.get("$ref").and_then(Value::as_str) else {
-                break match current.as_object() {
-                    Some(object) => self.schema_fields(object, depth, stack),
-                    None => Schema::default(),
-                };
+        let mut beside = Vec::new();
+        let mut schema = loop {
+            let object = match current {
+                Value::Object(object) => object,
+                Value::Bool(false) => break Schema::never(),
+                _ => break Schema::default(),
             };
+            let Some(reference) = object.get("$ref").and_then(Value::as_str) else {
+                break self.schema_fields(object, depth, stack);
+            };
+            beside.push(object);
             if stack.iter().any(|seen| seen == reference) {
                 break Schema {
                     type_name: "object".into(),
@@ -114,195 +141,173 @@ impl<'d> Document<'d> {
                 }
             }
         };
+        // What stands beside a `$ref` holds together with what it points at.
+        for object in beside.into_iter().rev().filter(|object| object.len() > 1) {
+            schema = merge_schemas(self.schema_fields(object, depth, stack), schema);
+            if is_nullable_without_type(object) {
+                allow_null(&mut schema);
+            }
+        }
         stack.truncate(outer);
         schema
     }
 
-    pub(super) fn schema_fields(
+    fn schema_fields(
         &mut self,
         object: &'d Map<String, Value>,
         depth: usize,
         stack: &mut Vec<String>,
     ) -> Schema {
         let mut schema = Schema::default();
-        // Past the bound nothing nested is read, a combinator's parts
-        // included: each part may be a `$ref` that adds no object level.
-        let bounded = depth >= MAX_SCHEMA_DEPTH;
-        if bounded {
-            if ["items", "properties", "allOf", "oneOf", "anyOf"]
-                .iter()
-                .any(|key| object.contains_key(*key))
-            {
-                schema.limitations.push(SchemaLimitation::DepthBound);
-            }
-        } else if let Some(parts) = object.get("allOf").and_then(Value::as_array) {
-            // `{"required": [...]}` alone tightens the other parts, in any
-            // order: the names are applied once every part is merged.
-            let mut names = Vec::new();
-            for part in parts {
-                let merged = self.schema(part, depth + 1, stack);
-                merge(&mut schema, merged);
-                if let Some(part) = part.as_object() {
-                    names.extend(required_names(part));
-                }
-            }
-            mark_required(&mut schema, &names);
-        } else if let Some((keyword, options)) =
-            ["oneOf", "anyOf"].into_iter().find_map(|keyword| {
-                object
-                    .get(keyword)
-                    .and_then(Value::as_array)
-                    .filter(|options| !options.is_empty())
-                    .map(|options| (keyword, options))
-            })
+        let mut types = type_names(object.get("type"));
+        // 3.0 says with `nullable` what 3.1 says with a `null` entry.
+        if object.get("nullable") == Some(&Value::Bool(true))
+            && !types.is_empty()
+            && !types.iter().any(|name| name == "null")
         {
-            schema = self.schema(&options[0], depth + 1, stack);
-            if options.len() > 1 {
-                schema
-                    .limitations
-                    .push(SchemaLimitation::FirstAlternativeOnly {
-                        keyword,
-                        alternatives: options.len(),
-                    });
-            }
+            types.push("null".into());
         }
-        if let Some((type_name, mut others)) = type_name(object.get("type")) {
-            schema.type_name = type_name;
-            // 3.0 says with `nullable` what 3.1 says with a `null` entry.
-            if object.get("nullable") == Some(&Value::Bool(true))
-                && !others.iter().any(|t| t == "null")
-            {
-                others.push("null".into());
-            }
-            if !others.is_empty() {
-                schema
-                    .limitations
-                    .push(SchemaLimitation::OtherTypes { types: others });
-            }
-        }
+        schema.set_types(types);
         if let Some(values) = object.get("enum").and_then(Value::as_array) {
             schema.enum_values = values.iter().map(sanitize_value).collect();
         }
-        if let Some(default) = object.get("default") {
-            schema.default = Some(sanitize_value(default));
+        read_rules(&mut schema, object);
+        schema.default = object.get("default").map(sanitize_value);
+        schema.example = object
+            .get("example")
+            .or_else(|| object.get("examples")?.as_array()?.first())
+            .map(sanitize_value);
+        if let Some(value) = object.get("const") {
+            let fixed = Schema {
+                enum_values: vec![sanitize_value(value)],
+                ..Schema::default()
+            };
+            schema = merge_schemas(schema, fixed);
         }
-        if let Some(example) = object.get("example").or_else(|| {
+        let parts = |keyword: &str| -> &'d [Value] {
             object
-                .get("examples")
+                .get(keyword)
                 .and_then(Value::as_array)
-                .and_then(|examples| examples.first())
-        }) {
-            schema.example = Some(sanitize_value(example));
-        }
-        if bounded {
+                .map_or(&[], Vec::as_slice)
+        };
+        // Past the bound nothing nested is read, a combinator's parts
+        // included: each part may be a `$ref` that adds no object level.
+        if depth >= MAX_SCHEMA_DEPTH {
+            let is_nested = ["items", "additionalProperties", "properties"]
+                .iter()
+                .filter_map(|keyword| object.get(*keyword))
+                .any(|value| value.is_object() || value == &Value::Bool(false));
+            if is_nested || COMBINATORS.iter().any(|keyword| !parts(keyword).is_empty()) {
+                schema.limitations.push(SchemaLimitation::DepthBound);
+            }
             return schema;
         }
-        if let Some(items) = object.get("items") {
-            schema.items = Some(Box::new(self.schema(items, depth + 1, stack)));
-            if schema.type_name.is_empty() {
-                schema.type_name = "array".into();
+        let mut nested = |keyword: &str| {
+            let value = object.get(keyword).filter(|value| !value.is_array())?;
+            Some(Box::new(self.schema(value, depth + 1, stack)))
+        };
+        schema.items = nested("items");
+        schema.additional_properties = nested("additionalProperties");
+        for (name, value) in object
+            .get("properties")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            schema.properties.push(Property {
+                name: sanitize_text(name),
+                required: false,
+                schema: self.schema(value, depth + 1, stack),
+            });
+        }
+        let mut unlisted = Schema::default();
+        for name in required_names(object) {
+            match schema.properties.iter_mut().find(|p| p.name == name) {
+                Some(property) => property.required = true,
+                None => unlisted.properties.push(Property {
+                    name,
+                    required: true,
+                    schema: Schema::default(),
+                }),
             }
         }
-        let required = required_names(object);
-        if let Some(properties) = object.get("properties").and_then(Value::as_object) {
-            for (name, property) in properties {
-                let name = sanitize_text(name);
-                let property = Property {
-                    name: name.clone(),
-                    required: required.contains(&name),
-                    schema: self.schema(property, depth + 1, stack),
-                };
-                match schema.properties.iter().position(|p| p.name == name) {
-                    Some(index) => schema.properties[index] = property,
-                    None => schema.properties.push(property),
-                }
-            }
-            if schema.type_name.is_empty() {
-                schema.type_name = "object".into();
+        // Without a property of its own its value is an additional one.
+        schema = merge_schemas(schema, unlisted);
+        for part in parts("allOf") {
+            schema = merge_schemas(schema, self.schema(part, depth + 1, stack));
+        }
+        for keyword in ["oneOf", "anyOf"] {
+            if !parts(keyword).is_empty() {
+                let part = self.alternatives(keyword, parts(keyword), depth + 1, stack);
+                schema = merge_schemas(schema, part);
             }
         }
-        mark_required(&mut schema, &required);
+        if is_nullable_without_type(object) {
+            allow_null(&mut schema);
+        }
         schema
     }
 }
 
-/// The `required` list of a schema object.
-fn required_names(object: &Map<String, Value>) -> Vec<String> {
-    object
-        .get("required")
-        .and_then(Value::as_array)
-        .map(|names| {
-            names
-                .iter()
-                .filter_map(Value::as_str)
-                .map(sanitize_text)
-                .collect()
+/// The fields of a parameter that say nothing of its value.
+const PARAMETER_FIELDS: [&str; 7] = [
+    "name",
+    "in",
+    "style",
+    "explode",
+    "allowReserved",
+    "allowEmptyValue",
+    "collectionFormat",
+];
+
+pub(super) fn add_names(names: &mut Vec<String>, more: &[String]) {
+    for name in more {
+        if !names.contains(name) {
+            names.push(name.clone());
+        }
+    }
+}
+
+/// `nullable` beside a `$ref` or a combinator, which have the type.
+fn is_nullable_without_type(object: &Map<String, Value>) -> bool {
+    object.get("nullable") == Some(&Value::Bool(true)) && !object.contains_key("type")
+}
+
+/// Put `null` beside the values `schema` takes.
+pub(super) fn allow_null(schema: &mut Schema) {
+    imply_type(schema);
+    let mut types = schema.own_types();
+    if !types.is_empty() {
+        add_names(&mut types, &["null".into()]);
+        schema.set_types(types);
+    }
+    if !schema.enum_values.is_empty() && !schema.enum_values.contains(&Value::Null) {
+        schema.enum_values.push(Value::Null);
+    }
+}
+
+fn imply_type(schema: &mut Schema) {
+    if schema.type_name.is_empty()
+        && let Some(name) = implied_type(|keyword| match keyword {
+            "items" => schema.items.is_some(),
+            "additionalProperties" => schema.additional_properties.is_some(),
+            _ => !schema.properties.is_empty(),
         })
-        .unwrap_or_default()
+    {
+        schema.type_name = name;
+    }
 }
 
-/// Mark the properties `names` as required (a `required` list may come
-/// from an `allOf` part that declares no property of its own).
-fn mark_required(schema: &mut Schema, names: &[String]) {
+/// Name the type of every schema that leaves it to its keywords. It is no
+/// rule of the document, so it waits until all parts are merged.
+fn name_implied_types(schema: &mut Schema) {
+    imply_type(schema);
+    let nested = [&mut schema.items, &mut schema.additional_properties];
+    for schema in nested.into_iter().flatten() {
+        name_implied_types(schema);
+    }
     for property in &mut schema.properties {
-        if names.contains(&property.name) {
-            property.required = true;
-        }
-    }
-}
-
-/// `type` as a string, or the first non-null entry of a 3.1 type array
-/// with the entries it leaves out.
-fn type_name(value: Option<&Value>) -> Option<(String, Vec<String>)> {
-    match value? {
-        Value::String(name) => Some((sanitize_text(name), Vec::new())),
-        Value::Array(names) => {
-            let names: Vec<String> = names
-                .iter()
-                .filter_map(Value::as_str)
-                .map(sanitize_text)
-                .collect();
-            let kept = names.iter().position(|name| name != "null")?;
-            let mut others = names;
-            let kept = others.remove(kept);
-            Some((kept, others))
-        }
-        _ => None,
-    }
-}
-
-/// `allOf`: properties, required flags and scalar facets of `part` added
-/// to `schema`.
-fn merge(schema: &mut Schema, part: Schema) {
-    if schema.type_name.is_empty() {
-        schema.type_name = part.type_name;
-    }
-    if schema.enum_values.is_empty() {
-        schema.enum_values = part.enum_values;
-    }
-    if schema.default.is_none() {
-        schema.default = part.default;
-    }
-    if schema.example.is_none() {
-        schema.example = part.example;
-    }
-    if schema.items.is_none() {
-        schema.items = part.items;
-    }
-    schema.limitations.extend(part.limitations);
-    for mut property in part.properties {
-        match schema
-            .properties
-            .iter()
-            .position(|existing| existing.name == property.name)
-        {
-            // A part that declares a property again keeps it required.
-            Some(index) => {
-                property.required |= schema.properties[index].required;
-                schema.properties[index] = property;
-            }
-            None => schema.properties.push(property),
-        }
+        name_implied_types(&mut property.schema);
     }
 }
 
@@ -432,5 +437,76 @@ mod tests {
         let deepest = innermost(&schema);
         assert!(deepest.properties.is_empty(), "{schema:?}");
         assert_eq!(deepest.type_name, "array");
+    }
+
+    /// Subtypes that name their base, which lists them, and alternatives that
+    /// refer to each other: the usual polymorphic forms.
+    #[test]
+    fn each_reference_is_followed_once_for_the_types_of_the_alternatives() {
+        let count = 8;
+        let reference = |name: String| json!({"$ref": format!("#/components/schemas/{name}")});
+        let mut subtypes = Map::new();
+        let listed: Vec<Value> = (0..count).map(|n| reference(format!("s{n}"))).collect();
+        subtypes.insert("base".into(), json!({"oneOf": listed}));
+        let mut mutual = Map::new();
+        for n in 0..count {
+            subtypes.insert(
+                format!("s{n}"),
+                json!({"allOf": [reference("base".into()), {"properties": {"a": {}}}]}),
+            );
+            let others: Vec<Value> = (0..count)
+                .filter(|other| *other != n)
+                .map(|other| reference(format!("s{other}")))
+                .collect();
+            mutual.insert(format!("s{n}"), json!({"oneOf": others}));
+        }
+        mutual.insert("base".into(), json!({"oneOf": listed}));
+        for schemas in [subtypes, mutual] {
+            let value = json!({"components": {"schemas": schemas}});
+            let mut document = Document::new(&value);
+            document.root_schema(&value["components"]["schemas"]["base"]);
+            let levels = MAX_SCHEMA_DEPTH + 1;
+            assert!(
+                document.lookups.get() <= levels * (count + 2),
+                "{} references followed",
+                document.lookups.get()
+            );
+        }
+    }
+
+    /// `{"required": [...]}` alone tightens the other parts of an `allOf`, in
+    /// any order, and a part that names a property again says no less of it.
+    #[test]
+    fn the_parts_of_an_all_of_add_up() {
+        let base = json!({"type": "object", "properties": {
+            "id": {"type": "integer"}, "name": {"type": "string"}
+        }});
+        let tightened = json!({"required": ["id"], "properties": {"id": {}}});
+        for parts in [
+            json!([base, tightened]),
+            json!([tightened, base]),
+            json!([base, {"required": ["id"]}]),
+            json!([{"required": ["id"]}, base]),
+        ] {
+            let schema = reduced(&json!({"allOf": parts}));
+            let properties: Vec<_> = schema
+                .properties
+                .iter()
+                .map(|p| (p.name.as_str(), p.schema.type_name.as_str(), p.required))
+                .collect();
+            assert_eq!(
+                properties,
+                [("id", "integer", true), ("name", "string", false)],
+                "{parts}"
+            );
+        }
+        let schema = reduced(&json!({
+            "allOf": [{"type": "string", "maxLength": 9, "pattern": "^a"}, {"maxLength": 5}],
+            "minLength": 1
+        }));
+        assert_eq!(
+            Value::Object(schema.constraints),
+            json!({"maxLength": 5, "pattern": "^a", "minLength": 1})
+        );
     }
 }

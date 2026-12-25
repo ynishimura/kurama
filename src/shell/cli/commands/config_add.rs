@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use crate::adapters::config::edit::Change;
 use crate::adapters::config::input::InputError;
+use crate::adapters::config::saved::Saved;
 use crate::adapters::config::writer::ConfigFile;
 use crate::console::progress;
 use crate::shell::cli::client::{RequestReadFailure, read_request_text};
@@ -98,7 +99,9 @@ pub async fn run(input: &str, dry_run: bool, json: bool) -> Result<()> {
         return Ok(());
     }
     if dry_run {
-        for line in appended.added.lines() {
+        let mut shown = Saved::parse(&appended.added).expect("the whole file was read");
+        shown.redact();
+        for line in shown.text().lines() {
             println!("+{line}");
         }
     }

@@ -1,7 +1,8 @@
 # What the schema says a call needs is checked before anything is sent: a
 # non-null argument without a value is API_PARAMETER_MISSING (exit 2)
-# naming it, a -P the field does not take and a value that is not of its
-# type are API_ARGUMENT_INVALID, and so is a return type with no scalar
+# naming it, a -P the field does not take, a value that is not of its type
+# and a second value of one argument are API_ARGUMENT_INVALID, and so is a
+# return type with no scalar
 # field to select by default without --select, or --select on a target
 # that is not a GraphQL operation.
 id = "api_graphql_call_missing_argument_exits_2_before_sending"
@@ -19,6 +20,7 @@ then_run = [
   ["api", "linear", "query.issue", "-P", "id=x", "-P", "nope=1"],
   ["api", "linear", "query.issues", "-P", "first=three", "--select", "nodes { id }"],
   ["api", "linear", "query.issues"],
+  ["api", "linear", "query.issues", "-P", "first=1", "-P", "first=2", "--select", "nodes { id }"],
   ["api", "linear", "/graphql", "--select", "id"],
 ]
 config = """
@@ -62,3 +64,8 @@ stderr_contains = ["parameter first: \"three\" is not an integer"]
 run = 3
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
 stderr_contains = ["operation query.issues returns no scalar field to select by default; name what to select with --select (its fields: nodes)"]
+
+[[expect.runs]]
+run = 4
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter first: the argument takes one value, and -P gives it another"]

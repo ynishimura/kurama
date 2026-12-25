@@ -1,6 +1,5 @@
 //! CLI database arguments and JSON requests, converted to the same typed
 //! operation.
-use crate::domain::functions::found_file::has_sqlite_extension;
 use crate::domain::types::database::{
     DbArgs, DbError, DbExecute, DbLimits, DbRequest, DbStatement, InvalidDb, split_table_target,
 };
@@ -399,12 +398,6 @@ fn request_file_error(path: &str, source: std::io::Error) -> DbError {
             source,
         }
     }
-}
-
-/// Whether the positional argument is a SQLite file rather than a `[db.*]`
-/// name. The same judgement `data` makes about its positional input.
-pub fn is_sqlite_file(value: &str) -> bool {
-    value.contains('/') || has_sqlite_extension(value)
 }
 
 #[cfg(test)]

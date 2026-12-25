@@ -181,11 +181,18 @@ fn parameters(method: &Map<String, Value>) -> Vec<Value> {
     ordered
         .map(|(name, parameter)| {
             let mut schema = Map::new();
-            for key in ["type", "format", "enum", "default", "pattern"] {
+            for key in [
+                "type", "format", "enum", "default", "pattern", "minimum", "maximum",
+            ] {
                 if let Some(value) = parameter.get(key) {
                     schema.insert(key.to_string(), value.clone());
                 }
             }
+            // The parameter is given once for each value.
+            let schema = match parameter.get("repeated") {
+                Some(Value::Bool(true)) => json!({"type": "array", "items": schema}),
+                _ => Value::Object(schema),
+            };
             let mut object = json!({
                 "name": name,
                 "in": parameter.get("location").cloned().unwrap_or(Value::Null),
@@ -224,7 +231,7 @@ fn rewrite_refs(value: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::api_spec::ParameterLocation;
+    use crate::domain::types::api_spec::{ParameterLocation, ValueStyle};
 
     fn sheets() -> ApiSpec {
         let document: Value = serde_json::from_str(include_str!(
@@ -293,6 +300,13 @@ mod tests {
             ],
             "parameterOrder first"
         );
+        let ranges = &get.parameters[1];
+        assert_eq!(
+            ranges.schema.display_type(),
+            "array<string>",
+            "a `repeated` parameter is a list"
+        );
+        assert_eq!(ranges.style, Some(ValueStyle::Exploded));
         assert!(
             get.parameters.iter().all(|p| p.name != "fields"),
             "document-level parameters are not copied into each method"
@@ -328,6 +342,23 @@ mod tests {
         assert_eq!(spec.operations[0].id, "people.people.get");
         assert_eq!(spec.operations[0].path, "/v1/{+resourceName}");
         assert_eq!(spec.operations[0].parameters[0].name, "resourceName");
+    }
+
+    /// A Discovery Document writes a range as strings, and it is carried so.
+    #[test]
+    fn a_parameter_keeps_the_rules_of_its_value() {
+        let rules = json!({"format": "int32", "pattern": "^1", "minimum": "1", "maximum": "500"});
+        let mut parameter = json!({"type": "integer", "location": "query"});
+        parameter
+            .as_object_mut()
+            .unwrap()
+            .extend(rules.as_object().unwrap().clone());
+        let document = json!({"kind": KIND, "methods": {"a": {
+            "id": "x.a", "path": "v1/x", "httpMethod": "GET", "parameters": {"pageSize": parameter}
+        }}});
+        let spec = normalize_discovery(&document).unwrap();
+        let schema = &spec.operations[0].parameters[0].schema;
+        assert_eq!(Value::Object(schema.constraints.clone()), rules);
     }
 
     #[test]

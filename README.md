@@ -333,14 +333,17 @@ fixes this; `kurama login <source>` asks for it.
 ### Uninstalling
 
 ```bash
-kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
 kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
 Log out before you remove the binary: nothing else removes what is in the
-keychain. `logout --all` names the pasted keys that config.toml uses. One whose
-section is gone is under the service `kurama-secret` in Keychain Access.
+keychain. `logout --all` takes the MFA devices from `~/.aws/config` and the sources
+from config.toml. What is left of a source
+whose section is gone goes with `kurama logout <source>` too; Keychain Access has
+the pasted keys under the service `kurama-secret` and the tokens under
+`kurama-token`.
 
 Then remove the `eval "$(kurama init zsh)"` line from `~/.zshrc`. Your
 configuration stays in `~/.config/kurama/`.
@@ -374,7 +377,7 @@ kurama preset setup github --dry-run  # its TOML, checked with the file; nothing
 kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
 kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
-kurama logout --all          # remove every cached MFA session and stored token
+kurama logout --all          # remove the MFA session of every profile and the token of every source
 
 kurama login github          # OAuth source: run the grant and store the token (no-op while valid)
 kurama login github --no-browser   # print the authorization URL instead of opening the browser
@@ -454,7 +457,9 @@ itself with that command. The exit code and signals are the command's own.
 `kurama console` hands the sign-in URL to the browser and prints it nowhere:
 for 15 minutes, whoever opens that URL is signed in with the role. When the
 browser does not open, or it is on another machine, `--no-browser` prints the
-URL on stdout instead; an agent's run is refused it.
+URL on stdout instead; an agent's run is refused it. The console stays signed in
+as long as the role credentials last, an hour by default; `duration_seconds` of the
+profile in `~/.aws/config` makes them last longer, up to what the role allows.
 
 ### Exit codes and error output
 
@@ -723,7 +728,7 @@ permissions that the provider refuses the read with HTTP 401.
 
 ```toml
 [core]
-log_level = "info"             # logs of kurama on stderr, none without it; RUST_LOG wins
+log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
 # Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
@@ -993,7 +998,9 @@ A path is held to the rules as it is sent and as a server may read it, decoded
 and without `//` and `;x`: `deny_paths` refuses either reading, and
 `allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
 prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
-what you deny.
+what you deny. The method a header names in place of the request's
+(`X-HTTP-Method-Override` and its like) is held to `allow_methods` too; one that a
+query or a body names (`_method=DELETE`) is not seen.
 
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
@@ -1347,7 +1354,14 @@ The question says which hosts get the secret, or which `issuer` names them.
 A stored token is reused while it is valid, and refreshed when a refresh
 token came with it, so `login` usually has nothing to do. Without a
 terminal, a grant that needs a person stops with exit code 3 and
-`hint: run \`kurama login <source>\` in a terminal`.
+`hint: run \`kurama login <source>\` in a terminal`. A refresh asks for a new
+login only when the server says that it refreshes this token no more;
+`client_credentials` gets a new token by itself after any answer without one.
+After any other answer the run stops and the stored token stays: with
+`OAUTH_REJECTED` (exit code 4) and a hint when the server is busy (try again
+later), does not accept the client secret, or refuses for another reason
+(`kurama login <source> --force` gets a new token), and with `OAUTH_FAILED` (exit
+code 1) when it does not answer as an authorization server does.
 
 A stored token belongs to the configuration that got it: the `issuer` (or
 `token_url`), `client_id`, `grant_type` and `scopes` of its `[auth.*]`
@@ -1451,7 +1465,8 @@ Use HTTPS with a trusted certificate for APIs with `auth` (including an
 implicit same-name source), `aws_profile` or a recognized credential header.
 The same rule covers authenticated descriptions and every page. Plain HTTP
 is allowed for these calls only on loopback, including `localhost`.
-`-k` / `--insecure` is for anonymous calls only. Anonymous endpoints may
+`-k` / `--insecure` is for anonymous calls only, and a description that such a
+run fetches is not kept. Anonymous endpoints may
 still use HTTP. `-v` also prints one line each time a secret is
 read from its store, never the value, for example
 `< secret read: ssm:GetParameter <id> (<region>)`,
@@ -1577,11 +1592,19 @@ the description's path template, is an operation call:
 
 - `-P name=value` fills the path, query and header parameters wherever the
   description puts them.
-- Values are checked against the parameter's type and enum.
+- Values are checked against the parameter's type and enum, unless it takes one of
+  several types.
+- A JSON object or list for a query parameter is written in the style the
+  description names: `-P 'created={"gte":1}'` as `created[gte]=1` or `gte=1`,
+  `-P 'tags=["a","b"]'` as `tags=a&tags=b`, the same as two `-P`. `--describe`
+  shows the JSON to type.
+- A name that is both in the path and in the query takes two `-P`, the one of
+  the path first.
 - A missing required parameter or body stops the call before anything is
   sent (exit code 2), and the missing names are listed.
 - An unknown operation is reported with up to three candidates.
-- The body (`-d`) is sent with the operation's media type.
+- The body (`-d`) is sent with the operation's media type. A multipart body
+  needs its boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`.
 
 A `METHOD /path` the description does not know is still sent as a plain
 request, as long as no `-P` is given.
@@ -1589,8 +1612,9 @@ request, as long as no `-P` is given.
 `--schema [OP]` prints one versioned JSON document for agents. It holds the
 API's identity and description source, every option of `kurama api`, and
 each operation with the full JSON Schemas of its parameters, request body
-and response. It also lists `limitations`: a JSON pointer and a kind for
-every construct the normalizer simplified, instead of dropping it silently.
+and response, patterns, ranges and lengths included. It also lists
+`limitations`: a JSON pointer and a kind for every construct the normalizer
+simplified, instead of dropping it silently.
 Examples are a `oneOf` cut to its first branch, a cycle, an external
 `$ref`, a media type whose schema is not read, and a `formData` parameter.
 `--schema` loads the description like `--ops` and calls no operation.
@@ -1618,7 +1642,8 @@ any other 2xx, then `default`. Its media type is `application/json`, or
 else the first one listed. A response without a schema has no shape.
 
 Local references are followed up to six levels deep, a cycle ends as an
-empty object, and `oneOf` / `anyOf` show their first branch only.
+empty object, and `oneOf` / `anyOf` show their first branch only, or every
+value where the branches only name values.
 `formData` and `cookie` parameters, and `$ref`s that do not resolve, are not
 supported: the operation says so, and a call to it is refused.
 
@@ -2057,10 +2082,12 @@ it, a new session is tried once too, as a role may ask for a recent one; the
 cached one stays for other roles until a new one replaces it, and without a
 code the error is the denial. If STS rejects a code from 1Password on either path, kurama
 waits for the next 30-second window (plus one second of slack), fetches a new
-code and retries once. A code you typed is asked for again at once, and the
-question says that AWS did not accept it, up to three codes in all; AWS takes
-each code only once, so wait for one you have not used. Cache-hit and wait
-messages go to stderr, so JSON on stdout stays clean.
+code and retries once. Commands started together read the same code, which AWS
+takes once: the others read the cache again after the wait and use the session
+the first one stored (`kurama login --force` does not). A code you typed is
+asked for again at once, and the question says that AWS did not accept it, up to
+three codes in all; AWS takes each code only once, so wait for one you have not
+used. Cache-hit and wait messages go to stderr, so JSON on stdout stays clean.
 
 Cached credentials are MFA-authenticated IAM user credentials, so they can
 assume any role that user can. Their lifetime is separate from the role

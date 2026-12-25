@@ -4,6 +4,7 @@
 //! reads and appends the file through `adapters::request_history`.
 
 use super::model::{FormModel, new_form};
+use crate::domain::functions::operation_request::name_values;
 use crate::domain::types::api_spec::{ApiSpec, Operation, Parameter, ParameterLocation};
 use crate::domain::types::http::is_secret_header;
 pub use crate::domain::types::request_history::HistoryEntry;
@@ -41,23 +42,19 @@ pub fn is_secret_parameter(parameter: &Parameter) -> bool {
         || SECRET_NAME_PARTS.iter().any(|part| compact.contains(part))
 }
 
-/// The history line of a request: `params` without the secret ones.
-pub fn entry_for(operation: &Operation, params: &[(String, String)]) -> HistoryEntry {
-    let secret = |name: &str| {
-        operation
-            .parameters
-            .iter()
-            .any(|parameter| parameter.name == name && is_secret_parameter(parameter))
-    };
-    HistoryEntry {
+/// The history line of a request: `values` without the secret ones. `None`
+/// where their names would fill other fields again.
+pub fn entry_for(operation: &Operation, values: &[(usize, String)]) -> Option<HistoryEntry> {
+    let shown: Vec<(usize, String)> = values
+        .iter()
+        .filter(|(index, _)| !is_secret_parameter(&operation.parameters[*index]))
+        .cloned()
+        .collect();
+    Some(HistoryEntry {
         operation: operation.id.clone(),
-        params: params
-            .iter()
-            .filter(|(name, _)| !secret(name))
-            .cloned()
-            .collect(),
+        params: name_values(operation, &shown).ok()?,
         name: None,
-    }
+    })
 }
 
 /// What the modal lists, from the file's lines (oldest first): favorites
@@ -96,13 +93,11 @@ pub fn form_from(spec: &ApiSpec, entry: &HistoryEntry) -> Option<FormModel> {
         .position(|operation| operation.id == entry.operation)?;
     let operation = &spec.operations[index];
     let mut form = new_form(index, operation);
-    for (parameter, value) in operation.parameters.iter().zip(&mut form.values) {
-        if let Some((_, saved)) = entry
-            .params
-            .iter()
-            .find(|(name, _)| *name == parameter.name)
-        {
-            *value = LineInput::from(saved.as_str());
+    let places = operation.place_names(entry.params.iter().map(|(name, _)| name.as_str()));
+    for ((_, value), place) in std::iter::zip(&entry.params, places) {
+        // The description may have lost a parameter since.
+        if let Some(index) = place {
+            form.values[index] = LineInput::from(value.as_str());
         }
     }
     Some(form)
@@ -210,6 +205,7 @@ mod tests {
             location,
             required: false,
             schema: Default::default(),
+            style: None,
             description: None,
         }
     }
@@ -245,19 +241,11 @@ mod tests {
         operation
             .parameters
             .push(parameter("X-Api-Key", ParameterLocation::Header));
-        let params = [
-            ("X-Trace".to_string(), "t1".to_string()),
-            ("petId".to_string(), "p1".to_string()),
-            ("X-Api-Key".to_string(), "sekret".to_string()),
-        ];
-        let saved = entry_for(&operation, &params);
+        let values = [(0, "p1".into()), (1, "t1".into()), (2, "sekret".into())];
+        let saved = entry_for(&operation, &values).unwrap();
         assert_eq!(
             saved,
-            HistoryEntry {
-                operation: "pets/get".into(),
-                params: params[..2].to_vec(),
-                name: None,
-            }
+            entry("pets/get", &[("petId", "p1"), ("X-Trace", "t1")], None)
         );
         let line = serde_json::to_string(&saved).unwrap();
         assert!(!line.contains("sekret"), "{line}");
@@ -299,6 +287,19 @@ mod tests {
         assert_eq!(spec.operations[form.operation].id, "pets/get");
         let values: Vec<&str> = form.values.iter().map(LineInput::as_str).collect();
         assert_eq!(values, ["p 1", "t1"]);
+
+        let mut twice = (*spec).clone();
+        twice.operations[form.operation]
+            .parameters
+            .push(parameter("petId", ParameterLocation::Query));
+        let saved = [("petId", "in the path"), ("petId", "in the query")];
+        let form = form_from(&twice, &entry("pets/get", &saved, None)).unwrap();
+        let values: Vec<&str> = form.values.iter().map(LineInput::as_str).collect();
+        assert_eq!(
+            values,
+            ["in the path", "", "in the query"],
+            "a name in two places has two values"
+        );
 
         let form = form_from(&spec, &entry("pets/create", &[], None)).unwrap();
         assert_eq!(

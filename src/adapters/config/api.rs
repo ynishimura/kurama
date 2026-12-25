@@ -41,7 +41,9 @@ use crate::domain::functions::operation_command::ApiArgument;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::api_spec::{GraphQlEndpoint, SpecFormat};
 use crate::domain::types::base_url::{BaseUrl, check_base_url};
-use crate::domain::types::oauth_client::{check_credential_url, check_http_url};
+use crate::domain::types::oauth_client::{
+    check_credential_url, check_http_url, check_no_user_info,
+};
 use crate::domain::types::{ApiHeaders, AuthKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,6 +200,10 @@ impl SpecSource {
         let text = text.trim();
         if text.starts_with("http://") || text.starts_with("https://") {
             check_http_url(key, text)?;
+            check_no_user_info(
+                key,
+                &url::Url::parse(text).expect("check_http_url parsed it"),
+            )?;
             return Ok(Self::Url(text.to_string()));
         }
         // A relative path would depend on where kurama is run.
@@ -216,6 +222,18 @@ impl std::fmt::Display for SpecSource {
             Self::Url(url) => f.write_str(url),
             Self::File(path) => f.write_str(path),
         }
+    }
+}
+
+/// Without the value, which can be a key pasted in place of the name.
+fn names_no_source(sources: &BTreeMap<String, AuthToml>) -> String {
+    let known: Vec<&str> = sources.keys().map(String::as_str).collect();
+    match known.is_empty() {
+        true => "auth names no [auth.*] section, and the file has none".to_owned(),
+        false => format!(
+            "auth names no [auth.*] section; there is {}",
+            known.join(", ")
+        ),
     }
 }
 
@@ -284,7 +302,7 @@ impl ApiToml {
         name: &str,
         sources: &BTreeMap<String, AuthToml>,
     ) -> Result<ApiProfile, String> {
-        check_http_url("base_url", &self.base_url)?;
+        check_base_url("base_url", &self.base_url)?;
         if let Some(agent) = &self.agent {
             agent.validate()?;
         }
@@ -296,18 +314,14 @@ impl ApiToml {
                 return Err("auth and aws_profile are exclusive: keep one of them".to_string());
             }
             (Some(reference), None) if sources.contains_key(reference) => Some(reference.clone()),
-            (Some(reference), None) => {
-                return Err(format!(
-                    "auth = \"{reference}\" names no [auth.{reference}] section"
-                ));
+            (Some(_), None) => {
+                return Err(names_no_source(sources));
             }
             (None, Some(_)) => None,
             (None, None) => sources.contains_key(name).then(|| name.to_string()),
         };
         if auth.is_some() || self.aws_profile.is_some() {
-            check_credential_url("base_url", &self.base_url).map_err(|_| {
-                "base_url must be an https URL (http is allowed only for localhost or a loopback address)".to_string()
-            })?;
+            check_credential_url("base_url", &self.base_url)?;
         }
         // Its values go to the environment of a command; no request carries
         // them, so an API that named it would be sent without a credential.
@@ -433,7 +447,7 @@ mod tests {
             dangling
                 .typed("x", &sources)
                 .unwrap_err()
-                .contains("[auth.nope]")
+                .starts_with("auth names no [auth.*] section; there is ")
         );
         let bad_url: ApiToml = toml::from_str("base_url = \"api.github.com\"\n").unwrap();
         assert!(
@@ -477,6 +491,15 @@ mod tests {
                 .unwrap_err()
                 .contains("base_url is not a URL")
         );
+        for (url, reason) in [
+            ("https://me:hunter2@example.com", "no user name or password"),
+            ("https://example.com/v1?key=hunter2", "no query or fragment"),
+            ("https://example.com/v1#hunter2", "no query or fragment"),
+        ] {
+            let api: ApiToml = toml::from_str(&format!("base_url = '{url}'")).unwrap();
+            let message = api.typed("x", &BTreeMap::new()).unwrap_err();
+            assert_eq!(message, format!("base_url must hold {reason}"));
+        }
         let public: ApiToml = toml::from_str("base_url = 'http://example.com'").unwrap();
         assert!(public.typed("public", &sources).is_ok());
     }
