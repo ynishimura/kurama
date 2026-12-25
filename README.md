@@ -1453,7 +1453,8 @@ Use HTTPS with a trusted certificate for APIs with `auth` (including an
 implicit same-name source), `aws_profile` or a recognized credential header.
 The same rule covers authenticated descriptions and every page. Plain HTTP
 is allowed for these calls only on loopback, including `localhost`.
-`-k` / `--insecure` is for anonymous calls only. Anonymous endpoints may
+`-k` / `--insecure` is for anonymous calls only, and a description that such a
+run fetches is not kept. Anonymous endpoints may
 still use HTTP. `-v` also prints one line each time a secret is
 read from its store, never the value, for example
 `< secret read: ssm:GetParameter <id> (<region>)`,
