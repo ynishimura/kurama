@@ -1,5 +1,5 @@
 //! What the workflows share: the log level of a `Log` effect, what follows an
-//! MFA code AWS rejects, and why a workflow stopped.
+//! MFA code AWS rejects or an empty session cache, and why a workflow stopped.
 use crate::domain::functions::error_mapping::StsErrorKind;
 
 #[derive(Debug, Clone, Copy)]
@@ -46,6 +46,15 @@ impl SentCode {
             MfaCodeSource::Provider | MfaCodeSource::Person => None,
         }
     }
+}
+
+/// What a run does where the session cache has nothing for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WithoutSession {
+    /// Ask for a code. AWS rejected this many before it.
+    AskForCode { rejected: u8 },
+    /// End with what AWS said of the last code.
+    Fail { error: String },
 }
 
 /// Why the workflow stopped; the shell maps this to an error code.

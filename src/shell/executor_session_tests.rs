@@ -203,41 +203,77 @@ async fn invalid_totp_waits_before_fetching_one_new_code(#[case] cache_enabled: 
     );
 }
 
-/// Runs that start together read the same code, which AWS takes once: the one
-/// it took it from has stored a session by the time the next code comes.
-#[tokio::test(start_paused = true)]
-async fn a_rejected_code_gives_way_to_the_session_another_run_stored() {
+/// A cache that answers each of `sessions` once, in order.
+fn cache_of(sessions: impl IntoIterator<Item = Option<CachedSession>>) -> MockSessionCache {
     let mut cache = MockSessionCache::new();
     let mut sequence = Sequence::new();
-    for stored in [None, Some(session(3600))] {
+    for session in sessions {
         cache
             .expect_load()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(move |_| Ok(stored.clone()));
+            .returning(move |_| Ok(session.clone()));
     }
+    cache
+}
+
+/// Runs that start together read the same code, which AWS takes once: the one
+/// it took it from has stored a session by the time the next code comes. That
+/// code can be used up as well, the first by another tool.
+#[rstest::rstest]
+#[case::the_first(&["111111"])]
+#[case::the_last(&["111111", "222222"])]
+#[tokio::test(start_paused = true)]
+async fn a_rejected_code_gives_way_to_the_session_another_run_stored(
+    #[case] rejected: &'static [&'static str],
+) {
+    let empty = rejected.iter().map(|_| None);
+    let cache = cache_of(empty.chain([Some(session(3600))]));
     let mut sts = MockStsOperations::new();
     sts.expect_get_session_token()
-        .times(1)
+        .times(rejected.len())
         .returning(|_| Err(StsError::InvalidMfaToken));
     role_succeeds(&mut sts);
-    let out = execute_assume_role(&runtime(sts, codes(&["111111"]), cache), input(true))
+    let out = execute_assume_role(&runtime(sts, codes(rejected), cache), input(true))
         .await
         .unwrap();
     assert_eq!(out.credentials.access_key_id(), "role-key");
 }
 
-/// The session AWS did not accept is still in the cache: to load it again
+#[tokio::test(start_paused = true)]
+async fn a_session_aws_denied_gives_way_to_the_one_another_run_stored() {
+    let mut denied = session(3600);
+    denied.access_key_id = "denied-key".into();
+    let cache = cache_of([Some(denied.clone()), Some(denied), Some(session(3600))]);
+    let mut sts = MockStsOperations::new();
+    sts.expect_assume_role()
+        .times(1)
+        .returning(|_| Err(StsError::AccessDenied("age condition".into())));
+    sts.expect_get_session_token()
+        .times(2)
+        .returning(|_| Err(StsError::InvalidMfaToken));
+    role_succeeds(&mut sts);
+    let mfa = codes(&["111111", "222222"]);
+    let out = execute_assume_role(&runtime(sts, mfa, cache), input(true))
+        .await
+        .unwrap();
+    assert_eq!(out.credentials.access_key_id(), "role-key");
+}
+
+/// The session AWS did not accept is still in the cache: to use it again
 /// would lead to the same answer and to the next code, without an end.
 #[rstest::rstest]
-#[case(StsError::AccessDenied("age condition".into()))]
-#[case(StsError::InvalidCredentials)]
+#[case(StsError::AccessDenied("age condition".into()), 3)]
+#[case(StsError::InvalidCredentials, 1)]
 #[tokio::test(start_paused = true)]
-async fn a_cached_session_aws_did_not_accept_is_not_loaded_again(#[case] error: StsError) {
+async fn a_cached_session_aws_did_not_accept_is_not_used_again(
+    #[case] error: StsError,
+    #[case] looks: usize,
+) {
     let mut cache = MockSessionCache::new();
     cache
         .expect_load()
-        .times(1)
+        .times(looks)
         .returning(|_| Ok(Some(session(3600))));
     cache
         .expect_remove()

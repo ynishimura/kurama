@@ -86,7 +86,7 @@ fn start_routes_by_mfa_and_cache(#[case] mfa: bool, #[case] cache: bool, #[case]
     );
     assert!(format!("{state:?}").starts_with(expected));
     if mfa && cache {
-        assert!(effects.iter().any(|e| matches!(e, AssumeRoleEffect::LoadSession { mfa_serial } if mfa_serial.ends_with("mfa/user"))));
+        assert!(effects.iter().any(|e| matches!(e, AssumeRoleEffect::LoadSession { mfa_serial, except: None } if mfa_serial.ends_with("mfa/user"))));
         assert!(
             !effects
                 .iter()
@@ -112,7 +112,8 @@ fn cache_hit_assumes_with_redacted_session_and_no_totp() {
     let (state, effects) = step(
         AssumeRoleState::LoadingSession {
             input: input(true, true),
-            rejected: 0,
+            cache: CacheAnswer::Empty,
+            otherwise: WithoutSession::AskForCode { rejected: 0 },
         },
         AssumeRoleEvent::SessionLoaded {
             session: Some(session()),
@@ -141,7 +142,8 @@ fn cache_miss_requests_mfa() {
     let (state, effects) = step(
         AssumeRoleState::LoadingSession {
             input: input(true, true),
-            rejected: 0,
+            cache: CacheAnswer::Empty,
+            otherwise: WithoutSession::AskForCode { rejected: 0 },
         },
         AssumeRoleEvent::SessionLoaded { session: None },
     );
@@ -329,6 +331,77 @@ fn a_rejected_code_after_an_empty_cache_looks_there_again() {
     ));
 }
 
+/// The last code goes to a run beside this one too, which has a session then.
+#[rstest]
+#[case(SECOND)]
+#[case(LAST_TYPED)]
+fn the_last_rejected_code_is_an_error_only_where_no_session_came(#[case] code: SentCode) {
+    let (looking, effects) = step(
+        AssumeRoleState::GettingSessionToken {
+            input: input(true, true),
+            code,
+            cache: CacheAnswer::Empty,
+        },
+        AssumeRoleEvent::SessionTokenFailed {
+            error: "STS failure".into(),
+            kind: StsErrorKind::InvalidMfaToken,
+        },
+    );
+    assert!(matches!(
+        effects.as_slice(),
+        [
+            AssumeRoleEffect::WaitForAnotherRun,
+            AssumeRoleEffect::LoadSession { except: None, .. }
+        ]
+    ));
+    let (state, _) = step(
+        looking.clone(),
+        AssumeRoleEvent::SessionLoaded { session: None },
+    );
+    assert!(matches!(
+        state,
+        AssumeRoleState::Failed { error, kind: FailureKind::Sts(StsErrorKind::InvalidMfaToken) }
+            if error == "STS failure"
+    ));
+    let (state, _) = step(
+        looking,
+        AssumeRoleEvent::SessionLoaded {
+            session: Some(session()),
+        },
+    );
+    // A refusal of this one is final: it leads to no other code.
+    assert!(matches!(
+        state,
+        AssumeRoleState::Assuming {
+            source: CredentialSource::Session { fresh: true, .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_session_aws_denied_is_not_loaded_again() {
+    let (_, effects) = step(
+        AssumeRoleState::GettingSessionToken {
+            input: input(true, true),
+            code: FIRST,
+            cache: CacheAnswer::Denied {
+                access_key_id: "ASIADENIED".into(),
+                message: "too old".into(),
+            },
+        },
+        AssumeRoleEvent::SessionTokenFailed {
+            error: "STS failure".into(),
+            kind: StsErrorKind::InvalidMfaToken,
+        },
+    );
+    assert!(matches!(
+        effects.as_slice(),
+        [AssumeRoleEffect::WaitForNextTotpWindow, AssumeRoleEffect::LoadSession { except: Some(key), .. }]
+            if key == "ASIADENIED"
+    ));
+}
+
 fn session_source(fresh: bool) -> CredentialSource {
     CredentialSource::Session {
         session: session(),
@@ -377,7 +450,8 @@ fn assume_failure_is_bounded(
         "second look" => {
             assert!(matches!(
                 state,
-                AssumeRoleState::WaitingForMfa { rejected: 0, cache: CacheAnswer::Denied(error), .. } if error == "last STS error"
+                AssumeRoleState::WaitingForMfa { rejected: 0, cache: CacheAnswer::Denied { message, access_key_id }, .. }
+                    if message == "last STS error" && access_key_id == "ASIASESSION123"
             ));
             assert!(matches!(
                 effects.as_slice(),
@@ -569,7 +643,8 @@ fn an_iam_user_with_a_cached_session_uses_it_without_any_call() {
     let (state, effects) = step(
         AssumeRoleState::LoadingSession {
             input: iam_user(true, true),
-            rejected: 0,
+            cache: CacheAnswer::Empty,
+            otherwise: WithoutSession::AskForCode { rejected: 0 },
         },
         AssumeRoleEvent::SessionLoaded {
             session: Some(session()),

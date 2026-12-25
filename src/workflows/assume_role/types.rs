@@ -3,7 +3,7 @@ use crate::domain::functions::{SessionNameConfig, error_mapping::StsErrorKind};
 use crate::domain::types::CachedSession;
 use crate::domain::{Credentials, Profile};
 use crate::ports::AssumeRoleRequest;
-use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode};
+use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode, WithoutSession};
 
 #[derive(Debug, Clone)]
 pub struct SessionCacheSettings {
@@ -60,9 +60,12 @@ pub enum CacheAnswer {
     Empty,
     /// It was not asked, or AWS did not accept the session it holds.
     Unusable,
-    /// AWS denied the role to its session, and this is why: the answer of a
-    /// run that gets no code to try again with.
-    Denied(String),
+    /// AWS denied the role to its session.
+    Denied {
+        access_key_id: String,
+        /// Why: the answer of a run that gets no code to try again with.
+        message: String,
+    },
 }
 
 #[derive(Clone)]
@@ -72,6 +75,8 @@ pub enum AssumeRoleEffect {
     },
     LoadSession {
         mfa_serial: String,
+        /// The key of the session that is of no use to this run.
+        except: Option<String>,
     },
     GetSessionToken {
         mfa_serial: String,
@@ -86,6 +91,9 @@ pub enum AssumeRoleEffect {
         mfa_serial: String,
     },
     WaitForNextTotpWindow,
+    /// The run whose code AWS took stores its session a moment after AWS
+    /// rejected the same code of this one.
+    WaitForAnotherRun,
     AssumeRole {
         request: AssumeRoleRequest,
     },
@@ -106,9 +114,10 @@ impl std::fmt::Debug for AssumeRoleEffect {
                 .debug_struct("GetMfaToken")
                 .field("mfa_serial", mfa_serial)
                 .finish(),
-            Self::LoadSession { mfa_serial } => f
+            Self::LoadSession { mfa_serial, except } => f
                 .debug_struct("LoadSession")
                 .field("mfa_serial", mfa_serial)
+                .field("except", except)
                 .finish(),
             Self::GetSessionToken {
                 mfa_serial,
@@ -133,6 +142,7 @@ impl std::fmt::Debug for AssumeRoleEffect {
                 .field("mfa_serial", mfa_serial)
                 .finish(),
             Self::WaitForNextTotpWindow => f.write_str("WaitForNextTotpWindow"),
+            Self::WaitForAnotherRun => f.write_str("WaitForAnotherRun"),
             Self::ReadProfileKeys => f.write_str("ReadProfileKeys"),
             Self::AssumeRole { request } => f
                 .debug_struct("AssumeRole")
@@ -241,8 +251,9 @@ pub enum AssumeRoleState {
     Initial,
     LoadingSession {
         input: AssumeRoleInput,
-        /// How many codes AWS rejected so far.
-        rejected: u8,
+        /// What it answered before.
+        cache: CacheAnswer,
+        otherwise: WithoutSession,
     },
     WaitingForMfa {
         input: AssumeRoleInput,

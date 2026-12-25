@@ -9,7 +9,7 @@ use anyhow::Result;
 
 use super::executor::{
     ExecutorError, emit_log, get_mfa_code, load_usable_session, request_session_token,
-    wait_for_next_totp_window,
+    wait_for_another_run, wait_for_next_totp_window,
 };
 use super::runtime::Runtime;
 use crate::ports::mfa::MfaError;
@@ -80,6 +80,7 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                     stored => stored?,
                 },
                 LoginEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
+                LoginEffect::WaitForAnotherRun => wait_for_another_run().await,
             }
         }
 

@@ -194,9 +194,11 @@ pub async fn execute_assume_role(
                 AssumeRoleEffect::GetMfaToken { .. } => {
                     // Fetch after all effects, including any rollover wait, have run.
                 }
-                AssumeRoleEffect::LoadSession { mfa_serial } => {
+                AssumeRoleEffect::LoadSession { mfa_serial, except } => {
                     let now = crate::adapters::clock::now();
-                    let session = load_usable_session(runtime, &mfa_serial, now).await;
+                    let session = load_usable_session(runtime, &mfa_serial, now)
+                        .await
+                        .filter(|session| except.as_ref() != Some(&session.access_key_id));
                     if let Some(session) = &session {
                         progress!(
                             "# Using cached MFA session (expires in {}h)",
@@ -237,6 +239,7 @@ pub async fn execute_assume_role(
                     }
                 }
                 AssumeRoleEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
+                AssumeRoleEffect::WaitForAnotherRun => wait_for_another_run().await,
                 AssumeRoleEffect::ReadProfileKeys => {
                     effect_event = Some(match runtime.sts.read_signing_keys().await {
                         Ok(credentials) => AssumeRoleEvent::ProfileKeysRead { credentials },
@@ -285,7 +288,7 @@ pub async fn execute_assume_role(
                     Ok(None) => {
                         let serial = mfa_serial.to_string();
                         return Err(match cache.clone() {
-                            CacheAnswer::Denied(message) => {
+                            CacheAnswer::Denied { message, .. } => {
                                 ExecutorError::SessionDenied { serial, message }
                             }
                             CacheAnswer::Empty | CacheAnswer::Unusable => {
@@ -359,6 +362,11 @@ pub(crate) async fn wait_for_next_totp_window() {
     );
     progress!("# AWS rejected the MFA code, waiting {seconds}s for the next one");
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
+}
+
+/// Long enough for the answer of AWS that is on its way and for the keychain.
+pub(crate) async fn wait_for_another_run() {
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 }
 
 pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
