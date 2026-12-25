@@ -4116,7 +4116,8 @@ impl Respond for TokenEndpoint {
 struct ApiEndpoint {
     fake: ApiFake,
     /// Not in a scenario of `mcp`, whose answers hold no credential: one there
-    /// is a leak of kurama and not this echo.
+    /// is a leak of kurama and not this echo. Nor after a slow refresh, whose
+    /// run is stopped: on a slow machine the answer is drawn before that.
     echoes_authorization: bool,
     calls: AtomicUsize,
     /// When `OnlyRefreshedToken` answers the tokens it refuses.
@@ -4545,7 +4546,8 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
     Mock::given(path_regex("^/api/.*"))
         .respond_with(ApiEndpoint {
             fake: scenario.api,
-            echoes_authorization: (scenario.runs.iter()).all(|args| args.first() != Some(&"mcp")),
+            echoes_authorization: (scenario.runs.iter()).all(|args| args.first() != Some(&"mcp"))
+                && scenario.oauth != OAuthFake::SlowRefresh,
             calls: AtomicUsize::new(0),
             refusals_due: OnceLock::new(),
         })
