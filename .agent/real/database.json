@@ -3,9 +3,9 @@
   "feature": "database",
   "status": "verified",
   "reason": null,
-  "commit": "8eff74017571e5a2523144f2e826cd25521074ab",
-  "feature_hash": "141ac524ef2d7f8e",
-  "diff_hash": "74e6d63e7986c3e6",
+  "commit": "0093919da6e232bfcca4922d2e0fc43d50147233",
+  "feature_hash": "ee114bb92c067059",
+  "diff_hash": "49c14097f8978ce1",
   "environment": "local-docker",
   "access": "throwaway",
   "command": [
@@ -19,7 +19,7 @@
     "--",
     "--show-output"
   ],
-  "generated_at": "2026-12-25T03:16:53.788672+00:00",
+  "generated_at": "2026-12-25T15:16:55.702263+00:00",
   "observed": [
     {
       "test": "db_real_reads_every_value_as_the_server_stored_it",
@@ -67,11 +67,55 @@
       "mock": []
     },
     {
+      "test": "db_real_a_wrong_number_of_parameters_changes_and_locks_nothing",
+      "result": "passed",
+      "mock": [
+        "db_sqlite_a_missing_param_changes_nothing"
+      ]
+    },
+    {
+      "test": "db_real_mysql_reads_a_statement_as_the_server_is_set_up",
+      "result": "passed",
+      "mock": []
+    },
+    {
+      "test": "db_real_mysql_text_is_text_whatever_its_collation_and_size",
+      "result": "passed",
+      "mock": []
+    },
+    {
+      "test": "db_real_mysql_a_tinyint_of_width_one_keeps_its_value",
+      "result": "passed",
+      "mock": []
+    },
+    {
+      "test": "db_real_mysql_prints_a_date_and_a_time_whole",
+      "result": "passed",
+      "mock": []
+    },
+    {
+      "test": "db_real_mysql_answers_what_it_names_the_columns_of_late",
+      "result": "passed",
+      "mock": []
+    },
+    {
       "test": "db_real_catalog_lists_what_the_database_has",
       "result": "passed",
       "mock": [
         "db_listing_pages_continue_only_their_own_listing"
       ]
+    },
+    {
+      "test": "db_real_describe_names_every_key_to_a_user_who_may_only_read",
+      "result": "passed",
+      "mock": [
+        "db_sqlite_structure_preview_and_query_use_the_cli_contract"
+      ]
+    },
+    {
+      "test": "db_real_postgres_describes_what_a_preview_reads",
+      "result": "passed",
+      "mock": []
     },
     {
       "test": "db_real_stops_at_the_bounds_and_says_which_one",
@@ -94,6 +138,23 @@
         "db_execute_reports_its_statements_and_a_cut_returning_is_partial",
         "db_execute_is_refused_unless_the_database_and_the_call_both_allow_it"
       ]
+    },
+    {
+      "test": "db_real_postgres_holds_the_bound_against_every_row_a_statement_changes",
+      "result": "passed",
+      "mock": [
+        "db_a_bound_refuses_a_change_nobody_counts"
+      ]
+    },
+    {
+      "test": "db_real_a_statement_said_twice_sees_the_table_as_it_is_now",
+      "result": "passed",
+      "mock": []
+    },
+    {
+      "test": "db_real_postgres_holds_the_bound_against_a_deferred_trigger",
+      "result": "passed",
+      "mock": []
     },
     {
       "test": "db_real_a_commit_postgres_stopped_keeps_nothing",
@@ -143,7 +204,7 @@
     }
   ],
   "fixtures": {
-    "tests/db/mysql.sql": "da4c6a05cb0f3ed1",
-    "tests/db/postgres.sql": "4adcf357427a2901"
+    "tests/db/mysql.sql": "b792335969eb8621",
+    "tests/db/postgres.sql": "c8ef6c84d226a77d"
   }
 }

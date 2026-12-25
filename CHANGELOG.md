@@ -14,6 +14,8 @@ skips it.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-26
+
 In short:
 
 - **Upgrade if you use `kurama db --execute --rollback`**: it could keep the change
@@ -23,6 +25,9 @@ In short:
   provider. A pasted API key is kept in the login keychain.
 - What an agent types first works more often, or is answered with the right form.
   Numbers are numbers, and `kurama agent` prints one short page.
+- A login stays when its server fails for a moment, and commands started together share
+  one token refresh and one MFA code.
+- `kurama db` ends every run, and says whether a change was kept.
 
 Before you upgrade:
 
@@ -36,7 +41,12 @@ Before you upgrade:
   with a plain path: `kurama api NAME '/path?filter=...'`.
 - A `kind = "token"` source with a `header` of its own sends the key alone. Where the
   service wants `Bearer`, say so with `format`.
-- A `client_secret` written out in `config.toml` is refused.
+- A `client_secret` written out in `config.toml` is refused, and so is a URL with a user
+  name or a password. A `Host` header beside a credential goes into `headers` of the
+  `[api.<name>]`, not into `-H`. `kurama config check` names each line to change.
+- `kurama mcp` refuses an argument that its tool does not have.
+- On MySQL `||` is OR again and `NOW()` is in the time zone of the server, unless the
+  server says otherwise.
 - `kurama agent --kind NAME --json` is `kurama agent NAME --json`.
 - The proxy in front of `kurama mcp --listen` has to send the upstream Host.
 
