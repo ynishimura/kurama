@@ -309,7 +309,7 @@ fn with_query(target: String, query: Option<&Value>) -> Result<String, String> {
     let is_path = |part: &str| part.starts_with('/') || part.contains("://");
     if !target.split_whitespace().any(is_path) {
         return Err(format!(
-            "call_api: `query` goes with a path; give the parameters of operation {target} in `params`"
+            "call_api: `query` goes with a path, which starts with `/`; give the parameters of operation {target} in `params`"
         ));
     }
     let joiner = if target.contains('?') { '&' } else { '?' };

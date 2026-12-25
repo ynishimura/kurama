@@ -122,14 +122,12 @@ pub fn build_operation_request(
         given.push(parameter.name.as_str());
         match parameter.location {
             ParameterLocation::Path => {
-                let filled = fill_path_parameter(&path, &parameter.name, value);
-                check_path_value(&path, value, &filled).map_err(|message| {
+                path = place_path_value(&path, &parameter.name, value).map_err(|message| {
                     OperationRequestError::InvalidValue {
                         name: parameter.name.clone(),
                         message: message.to_string(),
                     }
                 })?;
-                path = filled;
             }
             ParameterLocation::Query => query.push((parameter.name.clone(), value.clone())),
             ParameterLocation::Header => headers.push((parameter.name.clone(), value.clone())),
@@ -180,22 +178,25 @@ pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
         .replace(&format!("{{+{name}}}"), &encode_path_segment(value, true))
 }
 
-/// Whether `filled` still is the path of the operation, which `path` was
-/// before `value` went in: nothing in it is left empty, as with an unset shell
-/// variable, and no part reads as `.` or `..`, which a server resolves.
-fn check_path_value(path: &str, value: &str, filled: &str) -> Result<(), &'static str> {
+/// [`fill_path_parameter`] for a value that leaves the path that of the
+/// operation: nothing in it is empty, as with an unset shell variable, and no
+/// part reads as `.` or `..`, which a server resolves.
+fn place_path_value(path: &str, name: &str, value: &str) -> Result<String, &'static str> {
+    let filled = fill_path_parameter(path, name, value);
     let empty_parts = |path: &str| path.split('/').filter(|part| part.is_empty()).count();
-    // The slash at the end of a `{+name}` before a `:verb` ends no part.
-    let ends_empty = filled.contains("/:") && !path.contains("/:");
-    if value.is_empty() || ends_empty || empty_parts(filled) > empty_parts(path) {
+    let before_a_verb = path.contains(&format!("{{+{name}}}:"));
+    if value.is_empty()
+        || (before_a_verb && value.ends_with('/'))
+        || empty_parts(&filled) > empty_parts(path)
+    {
         return Err(
             "the value leaves a part of the path empty; if that is meant, write the path itself as TARGET",
         );
     }
-    if has_dot_segment(filled) {
+    if has_dot_segment(&filled) {
         return Err("the value makes a `.` or `..` segment of the path");
     }
-    Ok(())
+    Ok(filled)
 }
 
 /// Whether `value` (as typed on the command line) fits the parameter's
@@ -425,6 +426,10 @@ mod tests {
                 "{path}: {refused}"
             );
         }
+        assert_eq!(
+            session("/v1/{+id}/{sid}", "a/:b", "x").unwrap(),
+            "https://api.example.com/v1/a/:b/x"
+        );
         for (id, sid, sent) in [
             ("..1", "a.b..", "..1/sessions/a.b.."),
             ("a/b", "dir/", "a%2Fb/sessions/dir%2F"),

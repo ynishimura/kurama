@@ -287,7 +287,7 @@ fn query_is_percent_encoded_onto_the_target() {
     let operation = json!({"api": "a", "target": "issues/list", "query": {"q": 1, "n": null}});
     assert_eq!(
         tool_run("call_api", &operation, &Access::open()),
-        Err("call_api: `query` goes with a path; give the parameters of operation issues/list in `params`".into())
+        Err("call_api: `query` goes with a path, which starts with `/`; give the parameters of operation issues/list in `params`".into())
     );
 }
 
