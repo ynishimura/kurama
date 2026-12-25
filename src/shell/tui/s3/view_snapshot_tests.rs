@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::shell::tui::s3::model::End;
 use crate::shell::tui::s3::testing::{check_contract, fixtures, render_buffer};
 use crate::shell::tui::testing::{
     SIZES, buffer_lines, buffer_text, column_of, snapshot_dir, snapshot_mismatch,
@@ -65,6 +66,17 @@ fn s3_explorer_tells_the_filter_the_key_search_and_the_content_search_apart() {
     assert!(title(fixtures::filtering()).contains("List 1/5+  filter /csv"));
     assert!(title(fixtures::stopped()).contains("Key search \"invoice\" (2)"));
     assert!(title(fixtures::content_search()).contains("Content search \"request-id-123\" (2)"));
+}
+
+/// Only a search that read all of the prefix knows that it holds nothing.
+#[test]
+fn s3_explorer_says_that_an_empty_search_which_was_cut_is_not_complete() {
+    let mut model = fixtures::key_search_cut();
+    let cut = buffer_text(&render_buffer(&model, 120, 40));
+    assert!(cut.contains("No key read so far"), "{cut}");
+    model.listing.end = Some(End::Complete);
+    let whole = buffer_text(&render_buffer(&model, 120, 40));
+    assert!(whole.contains("No key under the prefix"), "{whole}");
 }
 
 /// Object text is untrusted: a control character is drawn escaped.

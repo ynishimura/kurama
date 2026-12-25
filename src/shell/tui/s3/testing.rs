@@ -283,6 +283,32 @@ pub mod fixtures {
         model
     }
 
+    /// A key search that ended at its bound before it found a key.
+    pub fn key_search_cut() -> S3Model {
+        let mut model = loaded();
+        send(&mut model, key(KeyCode::Char('s')));
+        typed(&mut model, "invoice");
+        send(&mut model, key(KeyCode::Enter));
+        send(
+            &mut model,
+            S3Message::Found(Found {
+                objects: vec![],
+                matches: vec![],
+                scanned: 1000,
+                read: 0,
+            }),
+        );
+        answer(
+            &mut model,
+            Ok(Answered::Searched {
+                complete: false,
+                stop_reason: Some(S3StopReason::MaxObjects),
+                skipped: 0,
+            }),
+        );
+        model
+    }
+
     /// `Esc` stopped the key search: the rows found stay.
     pub fn stopped() -> S3Model {
         let mut model = key_search_running();
@@ -514,6 +540,7 @@ pub mod fixtures {
             ("location_form", location_form()),
             ("buckets_denied", buckets_denied()),
             ("key_search_running", key_search_running()),
+            ("key_search_cut", key_search_cut()),
             ("stopped", stopped()),
             ("content_search", content_search()),
             ("preview", preview()),

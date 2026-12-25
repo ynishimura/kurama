@@ -743,6 +743,8 @@ Before you upgrade:
 - Adding a provider waits for a console that is opening, as every other step does.
 - A `q` in a text pasted as the MFA code no longer ends kurama. Esc leaves the
   question.
+- A search in the S3 explorer that ended at its limit without a match says that more
+  may exist, where it said that no key contains the text.
 
 ### Security
 

@@ -172,12 +172,21 @@ fn render_list(frame: &mut Frame, area: Rect, model: &S3Model) -> ListRows {
                 safe_text(model.filter.as_str())
             )
         } else {
+            let whole = matches!(model.listing.end, Some(End::Complete | End::More));
             match &model.listing.view {
-                View::Buckets => "No bucket was listed. b goes to one by name.".to_owned(),
-                View::Level => "Nothing under this prefix.".to_owned(),
-                View::KeySearch(_) => "No key under the prefix contains the text.".to_owned(),
-                View::ContentSearch(_) => "No line read contains the text.".to_owned(),
+                View::Buckets => "No bucket was listed. b goes to one by name.",
+                View::Level if whole => "Nothing under this prefix.",
+                View::Level => "The prefix was not listed. ← goes up a level.",
+                View::KeySearch(_) if whole => "No key under the prefix contains the text.",
+                View::KeySearch(_) => {
+                    "No key read so far contains the text; more may exist. s searches again."
+                }
+                View::ContentSearch(_) if whole => "No line read contains the text.",
+                View::ContentSearch(_) => {
+                    "No line read so far contains the text; more may exist. g searches again."
+                }
             }
+            .to_owned()
         };
         frame.render_widget(
             Paragraph::new(Span::styled(message, theme::hint())).wrap(Wrap { trim: true }),
