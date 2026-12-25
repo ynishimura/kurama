@@ -1371,6 +1371,89 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
 /// A deferred trigger runs inside the COMMIT, so the cancel stops the COMMIT
 /// itself. MySQL has no such thing: what its COMMIT waits for is a lock on the
 /// whole server, which would hold every other test.
+/// PostgreSQL's answer to a statement leaves out what a WITH, a reference, a
+/// trigger and a function change. The bound is held against what it counted.
+#[tokio::test]
+async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes() {
+    if !enabled("db_real_postgres_holds_the_bound_against_every_row_a_statement_changes") {
+        return;
+    }
+    let limits = DbLimits::default();
+    let statement = |sql: &str| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    };
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let mut writer = connect(server).await;
+        let tables = [
+            "DROP TABLE IF EXISTS reached_items, reached",
+            "CREATE TABLE reached (id integer PRIMARY KEY)",
+            "CREATE TABLE reached_items (id integer REFERENCES reached ON DELETE CASCADE)",
+            "INSERT INTO reached SELECT generate_series(1, 20)",
+            "INSERT INTO reached_items SELECT id FROM reached, generate_series(1, 4)",
+            "CREATE OR REPLACE FUNCTION reach() RETURNS integer LANGUAGE sql \
+             AS 'DELETE FROM reached_items WHERE id <= 5; SELECT 1'",
+        ];
+        let tables = tables.map(statement);
+        let made = writer.execute(&tables, &limits, true, None).await;
+        made.expect("the tables of this test");
+        writer.close().await;
+
+        let with = "WITH gone AS (DELETE FROM reached_items WHERE id <= 5 RETURNING id) \
+                    SELECT count(*) FROM gone";
+        for (sql, own, reached) in [
+            (with, 1, 20),
+            ("SELECT reach()", 1, 20),
+            ("DO 'BEGIN PERFORM reach(); END'", 0, 20),
+            (
+                "EXPLAIN ANALYZE DELETE FROM reached_items WHERE id <= 5",
+                0,
+                20,
+            ),
+            (
+                "CREATE TABLE reached_copy AS SELECT * FROM reached WHERE id <= 20",
+                20,
+                20,
+            ),
+            ("DELETE FROM reached WHERE id <= 4", 4, 20),
+            ("DELETE FROM reached_items WHERE id <= 5", 20, 20),
+        ] {
+            // The rows of an earlier statement are not those of this one.
+            let change = ["INSERT INTO reached VALUES (21), (22), (23)", sql].map(statement);
+            let mut writer = connect(server).await;
+            let refused = writer.execute(&change, &limits, true, Some(reached - 1));
+            let error = failure(refused.await, sql).to_string();
+            let expected = format!("statement 1 would change {reached} rows, more than");
+            assert!(
+                error.contains(&expected),
+                "{}: {sql}: {error}",
+                server.name()
+            );
+            assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
+            writer.close().await;
+
+            let mut writer = connect(server).await;
+            let done = writer.execute(&change, &limits, false, Some(reached)).await;
+            let done = done.unwrap_or_else(|error| panic!("{}: {sql}: {error}", server.name()));
+            // EXPLAIN returns its plan, and those lines are what it counts.
+            if !sql.starts_with("EXPLAIN") {
+                assert_eq!(done[1].rows_affected, own, "{}: {sql}", server.name());
+            }
+            writer.close().await;
+        }
+        let mut reader = connect(server).await;
+        let count = "SELECT (SELECT count(*) FROM reached), (SELECT count(*) FROM reached_items)";
+        let left = reader.query(count, &[], &limits).await.expect("the rows");
+        let left: Vec<_> = left.rows[0].iter().map(CellValue::as_str).collect();
+        assert_eq!(
+            left,
+            [Some("20"), Some("80")],
+            "a refused --commit kept something"
+        );
+        reader.close().await;
+    }
+}
+
 #[tokio::test]
 async fn db_real_a_commit_postgres_stopped_keeps_nothing() {
     if !enabled("db_real_a_commit_postgres_stopped_keeps_nothing") {

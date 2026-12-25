@@ -470,23 +470,20 @@ impl SqliteSession {
                 .map_err(driver_error)?;
             (rows::text_result(&[], vec![]), done.rows_affected())
         };
-        // SQLite's own count is the one of the last change, so it says nothing
-        // of a statement that made none.
-        let rows_affected = if self.changes_so_far().await? == before {
-            0
-        } else {
-            rows_affected
-        };
+        let reached = self.changes_so_far().await?.saturating_sub(before);
         if let Some(max) = max_affected_rows
-            && rows_affected > max
+            && reached > max
         {
             return Err(DbFailure::AffectedRowsLimit {
                 index,
-                rows_affected,
+                rows_affected: reached,
                 max,
             }
             .into());
         }
+        // SQLite's own count is the one of the last change, so it says nothing
+        // of a statement that made none.
+        let rows_affected = if reached == 0 { 0 } else { rows_affected };
         Ok(DbStatementResult {
             index,
             rows_affected,
@@ -496,11 +493,12 @@ impl SqliteSession {
 
     /// The rows this connection changed, with those a trigger or a reference
     /// reached.
-    async fn changes_so_far(&mut self) -> Result<i64, DbError> {
-        sqlx::query_scalar("SELECT total_changes()")
+    async fn changes_so_far(&mut self) -> Result<u64, DbError> {
+        let changes: i64 = sqlx::query_scalar("SELECT total_changes()")
             .fetch_one(&mut self.connection)
             .await
-            .map_err(driver_error)
+            .map_err(driver_error)?;
+        Ok(changes.unsigned_abs())
     }
 
     /// One statement kurama wrote itself, with nothing to return.

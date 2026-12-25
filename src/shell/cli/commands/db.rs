@@ -58,8 +58,9 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         // has to be one.
         if let Some(write) = request.execute() {
             let is_mysql = connection.engine() == DbEngine::Mysql;
-            check_change(&write.statements, command.commit == Some(true), is_mysql)
-                .map_err(DbError::from)?;
+            let commit = command.commit == Some(true);
+            let is_bounded = limits.max_affected_rows.is_some();
+            check_change(&write.statements, commit, is_mysql, is_bounded).map_err(DbError::from)?;
         }
         // `allow_write` is the database's permission; keeping an agent's
         // change also needs a person's.

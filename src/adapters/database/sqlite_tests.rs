@@ -664,6 +664,41 @@ async fn db_sqlite_cancellation_ends_a_long_read_and_the_file_stays_readable() {
     session.close().await;
 }
 
+/// The bound holds every row the statement reaches; the count it reports is
+/// still its own.
+#[tokio::test]
+async fn db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change() {
+    let (_directory, path) = fixture(&[
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE items (id INTEGER REFERENCES orders ON DELETE CASCADE)",
+        "CREATE TABLE log (note TEXT)",
+        "CREATE TRIGGER kept AFTER DELETE ON orders BEGIN \
+         INSERT INTO log VALUES ('gone'), ('again'); END",
+        "INSERT INTO orders VALUES (1), (2)",
+        "INSERT INTO items VALUES (1), (1), (2)",
+    ])
+    .await;
+    let limits = DbLimits::default();
+    let change = [DbStatement {
+        sql: "DELETE FROM orders WHERE id = 1".to_owned(),
+        params: vec![],
+    }];
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let error = failure(writer.execute(&change, &limits, true, Some(4)).await);
+    let expected = DbFailure::AffectedRowsLimit {
+        index: 0,
+        rows_affected: 5,
+        max: 4,
+    };
+    assert_eq!(error.to_string(), DbError::from(expected).to_string());
+    assert_eq!(count_orders(&path).await, "2");
+
+    let done = writer.execute(&change, &limits, true, Some(5)).await;
+    assert_eq!(done.expect("within the bound")[0].rows_affected, 1);
+    writer.close().await;
+    assert_eq!(count_orders(&path).await, "1");
+}
+
 /// SQLite keeps the number of the last change, whatever ran after it.
 #[tokio::test]
 async fn db_sqlite_a_statement_that_changes_no_row_says_zero() {

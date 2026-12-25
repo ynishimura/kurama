@@ -462,6 +462,10 @@ impl ServerSession {
         // A write that returns nothing is the ordinary case, so no column is
         // not a refusal here.
         let returns_rows = !columns.is_empty() || self.names_columns_late(&statement.sql);
+        let before = match max_affected_rows {
+            Some(_) => self.changes_so_far().await?,
+            None => 0,
+        };
         let sql = statement.sql.clone();
         let (result, rows_affected) = if returns_rows {
             let (result, returned) = self
@@ -479,21 +483,41 @@ impl ServerSession {
                 (None, done.rows_affected())
             })
         };
-        if let Some(max) = max_affected_rows
-            && rows_affected > max
-        {
-            return Err(DbFailure::AffectedRowsLimit {
-                index,
-                rows_affected,
-                max,
+        if let Some(max) = max_affected_rows {
+            // A table that is dropped takes its count with it.
+            let counted = self.changes_so_far().await?.saturating_sub(before);
+            let reached = rows_affected.max(counted);
+            if reached > max {
+                return Err(DbFailure::AffectedRowsLimit {
+                    index,
+                    rows_affected: reached,
+                    max,
+                }
+                .into());
             }
-            .into());
         }
         Ok(DbStatementResult {
             index,
             rows_affected,
             result,
         })
+    }
+
+    /// The rows this connection changed, whatever changed them. The answer to a
+    /// statement leaves out those of a WITH, a reference, a trigger or a
+    /// function. Always 0 where the server keeps no such count.
+    async fn changes_so_far(&mut self) -> Result<u64, DbError> {
+        let Wire::Postgres(connection) = &mut self.wire else {
+            return Ok(0);
+        };
+        let Some(count) = postgres_changes_so_far(self.access.database.aurora_dsql) else {
+            return Ok(0);
+        };
+        let changes: i64 = sqlx::query_scalar(count)
+            .fetch_one(&mut **connection)
+            .await
+            .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
+        Ok(changes.unsigned_abs())
     }
 
     /// One statement kurama wrote itself, with nothing to return.
@@ -620,6 +644,16 @@ fn read_isolation(engine: DbEngine, aurora_dsql: bool) -> &'static str {
 /// deadline is what ends a statement, and a cancel is what stops it.
 fn server_limit_millis(timeout_secs: u64) -> u64 {
     timeout_secs.saturating_add(1).saturating_mul(1000)
+}
+
+/// The rows of user tables this connection changed. It grows with the session,
+/// and nothing resets it in a transaction. Whether Aurora DSQL has the view is
+/// not known, and a statement it refuses would fail every change under a bound.
+fn postgres_changes_so_far(aurora_dsql: bool) -> Option<&'static str> {
+    (!aurora_dsql).then_some(
+        "SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint \
+         FROM pg_catalog.pg_stat_xact_user_tables",
+    )
 }
 
 /// The server-side deadline of one PostgreSQL transaction. Aurora DSQL refuses
@@ -766,6 +800,8 @@ mod tests {
             postgres_statement_timeout(false, 2000).as_deref(),
             Some("SET LOCAL statement_timeout = 2000")
         );
+        assert_eq!(postgres_changes_so_far(true), None);
+        assert!(postgres_changes_so_far(false).is_some());
         assert!(!reads_backend_pid(true));
         assert!(reads_backend_pid(false));
         // The one level DSQL has, and what the envelope says of the others.

@@ -273,6 +273,9 @@ Before you upgrade:
   texts, so `DELETE ... WHERE status = 2 || status = 0` deleted every row. Use `CONCAT`
   to join. `NOW()` and a `TIMESTAMP` are in the time zone of the server and no longer in
   UTC.
+- **Breaking:** `kurama db --execute` refuses `TRUNCATE`, and `CALL` on MySQL, under
+  `max_affected_rows`, because nobody counts the rows they change. Use `DELETE` without
+  `WHERE`, or the statements of the procedure.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as
@@ -778,6 +781,9 @@ Before you upgrade:
   It joined the columns of the tables of that name in every schema. A column in two
   foreign keys is one row that names both, on every engine.
 - `kurama db --describe` on SQLite lists generated columns.
+- `max_affected_rows` of `kurama db` counts every row a statement changes on PostgreSQL
+  and SQLite, also through a `WITH`, a foreign key, a trigger or a function. It was held
+  against the number the statement itself reports.
 
 ### Security
 

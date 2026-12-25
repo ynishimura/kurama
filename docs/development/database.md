@@ -310,6 +310,9 @@ names before it was listed.
 | A MySQL statement means what it means to any other client | `db_real_mysql_reads_a_statement_as_the_server_is_set_up` |
 | `--describe` shows the keys to a user who may only read | `db_real_describe_names_every_key_to_a_user_who_may_only_read` |
 | A `KILL` or a `SET` does not run as a read | `db_real_mysql_answers_what_it_names_the_columns_of_late` |
+| `max_affected_rows` holds what a statement changes through others, on PostgreSQL | `db_real_postgres_holds_the_bound_against_every_row_a_statement_changes` |
+| And on SQLite | `db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change` |
+| A statement whose rows nobody counts does not run under a bound | `db_a_bound_refuses_a_change_nobody_counts` |
 | A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
@@ -411,7 +414,26 @@ rollback happens before the commit is even considered. It is a limit like the
 display bounds: the section that granted `allow_write` sets it for every write it
 allows, and a call may only be stricter (`DbLimits` resolves both in one place
 and takes the smaller). A read reports no such bound, because none of them
-applies to it. A commit whose answer never arrives is `DbFailure::CommitUnknown` and
+applies to it.
+
+The answer to a statement is not always the number of rows it changed: PostgreSQL
+says 1 of a `WITH` that deletes a table and counts it. So under a bound each engine is
+asked for its own count before and after the statement, and the larger of the answer
+and the difference is held. Without a bound nothing more is sent.
+
+| Engine | Count | What is not in it |
+| --- | --- | --- |
+| PostgreSQL | `pg_stat_xact_user_tables`, which has what a `WITH`, a foreign key, a trigger, a function, `EXPLAIN ANALYZE` and `CREATE TABLE AS` change | DDL, and a deferred constraint trigger, which runs at the COMMIT. A table that the same statement drops or truncates takes its count with it |
+| SQLite | `total_changes()`, with foreign keys and triggers | DDL, except the rows of a table that others refer to |
+| MySQL, Aurora DSQL | none: the answer to the statement | foreign keys, triggers, functions, DDL |
+
+PostgreSQL counts the work and not the outcome: a row that moves to another partition
+is two, a refreshed materialized view is all its rows, and a change that a function
+undoes in an `EXCEPTION` block still counts. Such a statement needs a higher bound.
+`TRUNCATE`, and `CALL` on MySQL, have no count at all and are refused under a bound by
+`functions/db_change.rs`.
+
+A commit whose answer never arrives is `DbFailure::CommitUnknown` and
 `meta.transaction.outcome: "unknown"`: the only honest thing left to say.
 
 ## Bounds and completion

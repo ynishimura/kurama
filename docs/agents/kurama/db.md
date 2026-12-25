@@ -81,7 +81,14 @@ one fails.
 `max_affected_rows` rolls back and fails when a statement reaches further than
 that, so a forgotten `WHERE` is caught before the commit rather than after it.
 The `[db.*]` section sets it for every write it allows, and the call may only
-be stricter; left out in both, a write is unbounded.
+be stricter; left out in both, a write is unbounded. It holds every row the
+statement changes on PostgreSQL and SQLite: also those a `WITH`, a foreign key, a
+trigger or a function changes, and the error names their number, while
+`rows_affected` of a statement that passed is its own. On MySQL, and on Aurora
+DSQL, it holds only that own number, without a foreign key or a trigger. On no
+engine it holds DDL such as `DROP TABLE`. What nobody counts is `DB_INVALID` under a
+bound, before a connection is opened: `TRUNCATE` (use `DELETE` without `WHERE`), and
+`CALL` on MySQL.
 `statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or
 `SELECT` produced; the SQL and its parameters are never reported, and the
 index is how to refer to them. `rows_affected` is 0 for a statement that changes

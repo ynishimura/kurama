@@ -32,11 +32,13 @@ const MYSQL_ROLLS_BACK: [&str; 8] = [
 ];
 
 /// Refuse the first statement that would keep something whatever the call
-/// decided, or change a file nobody configured.
+/// decided, change a file nobody configured, or change rows nobody counts
+/// under a bound on them.
 pub fn check_change(
     statements: &[DbStatement],
     commit: bool,
     is_mysql: bool,
+    is_bounded: bool,
 ) -> Result<(), InvalidDb> {
     for (index, statement) in statements.iter().enumerate() {
         let word = first_word(&statement.sql)
@@ -51,6 +53,10 @@ pub fn check_change(
         }
         if word == "ATTACH" {
             return Err(InvalidDb::OtherFile { index });
+        }
+        // PostgreSQL counts what a CALL changes, and a TRUNCATE nobody.
+        if is_bounded && (word == "TRUNCATE" || is_mysql && word == "CALL") {
+            return Err(InvalidDb::Uncounted { index });
         }
         if is_mysql && !commit && !MYSQL_ROLLS_BACK.contains(&word.as_str()) {
             return Err(InvalidDb::CannotRollBack { index });
@@ -89,7 +95,29 @@ mod tests {
                 params: vec![],
             })
             .collect();
-        check_change(&statements, commit, is_mysql).map_err(|error| error.to_string())
+        check_change(&statements, commit, is_mysql, false).map_err(|error| error.to_string())
+    }
+
+    #[rstest::rstest]
+    #[case("truncate a", true, true)]
+    #[case("-- all of it\nTRUNCATE TABLE a", false, true)]
+    #[case("CALL purge()", true, true)]
+    // PostgreSQL counts what a procedure changes, and SQLite has none.
+    #[case("CALL purge()", false, false)]
+    #[case("DELETE FROM a", true, false)]
+    fn a_bound_takes_no_statement_whose_rows_nobody_counts(
+        #[case] sql: &str,
+        #[case] is_mysql: bool,
+        #[case] is_refused: bool,
+    ) {
+        let statements = [DbStatement {
+            sql: sql.to_owned(),
+            params: vec![],
+        }];
+        let bounded = check_change(&statements, true, is_mysql, true);
+        let refused = matches!(bounded, Err(InvalidDb::Uncounted { index: 0 }));
+        assert_eq!((refused, bounded.is_err()), (is_refused, is_refused));
+        assert!(check_change(&statements, true, is_mysql, false).is_ok());
     }
 
     #[test]
