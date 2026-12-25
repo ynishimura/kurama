@@ -22,7 +22,7 @@ use crate::layers::{
 };
 use crate::support::*;
 use crate::test_index::{TestDefinition, resolve_claim, test_definitions};
-use crate::tui_layers::{SCREEN_FILES_WITH_IO, is_impure};
+use crate::tui_layers::{ADAPTER_DATA_ON_SCREENS, SCREEN_FILES_WITH_IO, is_impure, pure_screens};
 use crate::xtask::{XTASK_GH_FILES, starts_gh};
 
 /// What is wrong with a file allowlist, given what each path holds (`None`
@@ -123,12 +123,22 @@ fn every_reviewed_entry_point_is_listed_once_and_still_used() {
     let bridge = read("src/adapters/duckdb/type_bridge.cpp").expect("the type bridge exists");
     let sqlite =
         read("src/adapters/database/sqlite_statements.rs").expect("the SQLite statement file");
+    let named_on_screens: String = pure_screens()
+        .iter()
+        .flat_map(|(_, source)| crate::syntax::read_source(source).paths)
+        .map(|named| named.text() + "\n")
+        .collect();
     let problems: Vec<String> = [
         ("RUST_ENTRY_POINTS", RUST_ENTRY_POINTS, &duckdb),
         ("RAW_TYPES_AND_CONSTANTS", RAW_TYPES_AND_CONSTANTS, &duckdb),
         ("BRIDGE_ENTRY_POINTS", BRIDGE_ENTRY_POINTS, &bridge),
         ("BRIDGE_EXPORTS", BRIDGE_EXPORTS, &bridge),
         ("SQLITE_ENTRY_POINTS", SQLITE_ENTRY_POINTS, &sqlite),
+        (
+            "ADAPTER_DATA_ON_SCREENS",
+            &ADAPTER_DATA_ON_SCREENS,
+            &named_on_screens,
+        ),
     ]
     .iter()
     .flat_map(|(name, entries, used_in)| entry_point_problems(name, entries, used_in))

@@ -9,13 +9,17 @@ const SCREENS: &str = "src/shell/tui";
 
 /// What a pure file of the screens may not touch: everything the domain may
 /// not, except the terminal crates they draw with and their sibling modules.
-const FORBIDDEN_IN_PURE_SCREENS: [&str; 14] = [
+const FORBIDDEN_IN_PURE_SCREENS: [&str; 17] = [
     "crate::adapters",
+    // `progress!` and what else writes to the terminal beside the screen.
+    "crate::console",
     "tokio::",
     "std::fs",
     "std::env",
     "std::process",
     "std::net",
+    "std::io",
+    "std::thread",
     "reqwest",
     "aws_config",
     "aws_sdk",
@@ -26,7 +30,15 @@ const FORBIDDEN_IN_PURE_SCREENS: [&str; 14] = [
     "Instant::now",
 ];
 
-pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 22] = [
+/// The plain data of adapters that a pure file may name all the same: an API of
+/// the configuration and a file found here, as the rows show them.
+pub(crate) const ADAPTER_DATA_ON_SCREENS: [&str; 3] = [
+    "crate::adapters::config::ApiProfile",
+    "crate::adapters::config::SpecSource",
+    "crate::adapters::working_directory::FoundFile",
+];
+
+pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 20] = [
     (
         "src/shell/tui/mod.rs",
         "opens the home screen and runs the command it hands off to",
@@ -88,11 +100,6 @@ pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 22] = [
         "tui_db_esc_stops_a_running_statement_and_the_next_one_still_runs",
     ),
     (
-        "src/shell/tui/explorer/mod.rs",
-        "takes the API of the configuration the explorer opens",
-        "tui_explorer_opens_a_description_found_here_and_sends_a_request",
-    ),
-    (
         "src/shell/tui/explorer/runtime.rs",
         "loads the description, sends the requests, and runs jq, the editor, the browser and the clipboard",
         "tui_explorer_edits_the_body_in_the_editor_and_copies_the_command",
@@ -111,11 +118,6 @@ pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 22] = [
         "src/shell/tui/tea/runtime.rs",
         "runs the effects of the home screen",
         "tui_enter_assumes_the_role_and_hands_credentials_to_the_wrapper",
-    ),
-    (
-        "src/shell/tui/tea/rows.rs",
-        "does none: names the plain data two adapters give it, an API of the configuration and a file found here",
-        "tui_explorer_opens_a_description_found_here_and_sends_a_request",
     ),
     (
         "src/shell/tui/tea/row_loader.rs",
@@ -139,18 +141,45 @@ pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 22] = [
     ),
 ];
 
-/// Whether a source touches what a pure file of the screens may not.
+/// `(line, path)` for what a source names and a pure file of the screens may not.
+fn impurities(source: &str) -> Vec<(usize, String)> {
+    violations_in(source, &FORBIDDEN_IN_PURE_SCREENS)
+        .into_iter()
+        .map(|(line, named, _)| (line, named))
+        .filter(|(_, named)| {
+            !ADAPTER_DATA_ON_SCREENS
+                .iter()
+                .any(|data| contains_word(named, data))
+        })
+        .collect()
+}
+
 pub(crate) fn is_impure(source: &str) -> bool {
-    !violations_in(source, &FORBIDDEN_IN_PURE_SCREENS).is_empty()
+    !impurities(source).is_empty()
+}
+
+/// Every file of the screens but the named ones, with its source.
+pub(crate) fn pure_screens() -> Vec<(String, String)> {
+    rust_files(&root().join(SCREENS))
+        .into_iter()
+        .filter(|path| production_code(path).is_some())
+        .map(|path| {
+            let file = path.strip_prefix(root()).unwrap().display().to_string();
+            (file, std::fs::read_to_string(&path).unwrap())
+        })
+        .filter(|(file, _)| !allows(&SCREEN_FILES_WITH_IO, file))
+        .collect()
 }
 
 #[test]
 fn every_file_of_the_screens_is_pure_but_the_named_ones() {
-    let found: Vec<String> = rust_files(&root().join(SCREENS))
+    let found: Vec<String> = pure_screens()
         .iter()
-        .map(|path| path.strip_prefix(root()).unwrap().display().to_string())
-        .filter(|file| !allows(&SCREEN_FILES_WITH_IO, file))
-        .flat_map(|file| violations(&file, &FORBIDDEN_IN_PURE_SCREENS))
+        .flat_map(|(file, source)| {
+            impurities(source)
+                .into_iter()
+                .map(move |(line, named)| format!("{file}:{line}: `{named}`"))
+        })
         .collect();
     assert!(
         found.is_empty(),
@@ -166,6 +195,10 @@ fn io_a_clock_or_an_adapter_in_a_screen_is_found() {
         "use crate::adapters::config::Config;",
         "fn f() { let _ = std::fs::read(\"x\"); }",
         "fn f() { let _ = std::time::Instant::now(); }",
+        "fn f() { let _ = std::io::stdout(); }",
+        "fn f() { std::thread::sleep(PAUSE); }",
+        "use crate::console::progress;\nfn f() { progress!(\"# drawn\"); }",
+        "use crate::adapters::working_directory::{FoundFile, find_files};",
     ] {
         assert_detected("ARCH-024", is_impure(source), source);
     }
@@ -175,6 +208,7 @@ fn io_a_clock_or_an_adapter_in_a_screen_is_found() {
 fn drawing_and_test_code_in_a_screen_are_not_io() {
     for source in [
         "use ratatui::buffer::Buffer;\nuse super::model::Model;",
+        "use crate::adapters::working_directory::FoundFile;",
         "#[cfg(test)]\nmod tests {\n    use crate::adapters::config::Config;\n}",
     ] {
         assert_allowed("ARCH-024", !is_impure(source), source);
