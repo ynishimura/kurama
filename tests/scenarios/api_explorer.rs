@@ -1006,7 +1006,6 @@ fn completion_jq_declines_missing_or_unknown_schemas() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_jq_continues_paths_and_preserves_quoted_pipelines() {
     let id = "completion_zsh_jq_continues_paths_and_preserves_quoted_pipelines";
     let config = COMPLETION_CONFIG.replace("petstore.json", "jq-completion.json");
@@ -1067,7 +1066,6 @@ fn completion_zsh_jq_continues_paths_and_preserves_quoted_pipelines() {
     v.finish();
 }
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "real zsh on macOS")]
 fn completion_zsh_jq_keeps_an_unfinished_expression_open() {
     let id = "completion_zsh_jq_keeps_an_unfinished_expression_open";
     let config = COMPLETION_CONFIG.replace("petstore.json", "responses.json");

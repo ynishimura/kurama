@@ -57,7 +57,7 @@ pub struct LockedConfig<'a>(LockedFile<'a>);
 #[derive(Debug)]
 pub struct Validated {
     text: String,
-    /// What could not be checked (`aws_profile` without an AWS config).
+    /// What could not be checked (the AWS profiles without an AWS config).
     pub warnings: Vec<String>,
 }
 
@@ -243,23 +243,25 @@ impl LockedConfig<'_> {
 
 /// Every problem of `config`, in the order `kurama config check` finds
 /// them: the rules `Config::parse` applies, then an `[auth.*]` named like an
-/// AWS profile and an `aws_profile` naming none; and the warnings. Without an
-/// AWS config the second check is a warning, as in `kurama config check`.
+/// AWS profile and a key that names none; and the warnings. Without an AWS
+/// config the second check is a warning, as in `kurama config check`.
 async fn problems(config: &Config) -> Result<(Vec<(String, CoreError)>, Vec<String>)> {
     let mut found = config.problems();
     let aws = check_aws(config).await?;
     found.extend(aws.collisions);
     let mut warnings = Vec::new();
     match aws.unknown {
-        Some(unknown) => found.extend(unknown.into_iter().map(|(section, profile)| {
+        Some(unknown) => found.extend(unknown.into_iter().map(|reference| {
             let error = CoreError::config(format!(
-                "[{section}] aws_profile = \"{profile}\" names no profile in {}",
+                "{} names the AWS profile \"{}\", which is not in {}",
+                reference.place(),
+                reference.profile,
                 aws.aws_config.display()
             ));
-            (section, error)
+            (reference.section, error)
         })),
         None if !aws_references(config).is_empty() => warnings.push(format!(
-            "{} does not exist: aws_profile references are not checked",
+            "{} does not exist: the AWS profiles that config.toml names are not checked",
             aws.aws_config.display()
         )),
         None => {}

@@ -293,8 +293,8 @@ Before you upgrade:
   `--skill` show the JSON to type, `--describe --json` and `--schema` as
   `example_value`.
 - **Breaking:** each value of a list for `kurama api -P` is held to the enum of the items
-  before anything is sent: `-P status=new,old` is one item, so write
-  `-P status=new -P status=old`.
+  before anything is sent. `-P status=new,old` is one item unless the description joins
+  them with commas (`explode: false`), so write `-P 'status=["new","old"]'`.
 - **Breaking:** a JSON list or object for a path or header parameter of `kurama api` that
   is one is refused: it went out as JSON text. Write `-P ids=1,2`.
 - **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
@@ -592,6 +592,12 @@ Before you upgrade:
   Request logs use fixed labels.
 - Updated `aws-smithy-http` to 0.64.3 and `aws-smithy-runtime` to 1.17.1.
   The AWS SDK dependency tree no longer includes `pin-utils`.
+- **Breaking:** `[core] log_level` is one of `off`, `error`, `warn`, `info`, `debug` and
+  `trace` in lower case; anything else is `CONFIG_INVALID` with its line. A misspelled
+  level was saved, called valid and ignored; `Debug` and `3` worked. `RUST_LOG` names the targets, as before.
+- **Breaking:** a `[db.*]` or `[data.*]` that is called like a file, as `[db."app.db"]`
+  or `[data."t.csv"]`, is `CONFIG_INVALID`. `kurama db app.db` is the file of that name,
+  so nothing ever read the section. An `[api.*]` keeps such a name.
 
 ### Fixed
 
@@ -803,6 +809,19 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- `kurama config unset` keeps a comment that is not the key's: only the lines right
+  above the key go with it, and those right below the last key of a table that is
+  removed whole. It deleted what is above a blank line too, the opening
+  comment of the file included, which `config remove` kept.
+- `kurama config check` and every command that saves a section follow the AWS profile
+  inside an `aws-secrets://` or `aws-ssm://` reference, as they do an `aws_profile`,
+  and name the key that has it. `config check` called such a file valid, and the run
+  ended with `PROFILE_NOT_FOUND`.
+- A source of a `[data.*]` with an `https://` path is refused because only local files
+  and S3 are read. The message asked for a `root_dir`, which does not help.
+- `kurama config set` of a key in no section names every section there is; it left out
+  `[agent]`, `[audit]`, `[mcp]`, `[obsidian]` and `[tui]`, which it can set. `kurama
+  inventory` and the hint for a key in the wrong section know `[mcp.clients.*]`.
 
 ### Security
 

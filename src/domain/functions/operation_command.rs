@@ -71,13 +71,30 @@ pub fn cli_command<'a>(
 }
 
 /// What to type for a parameter that is an object or a list: the skeleton of
-/// its schema with a place to fill for each text. An object that requires no
-/// property has its first, as the query has no form for an empty one. `None`
-/// where JSON is not what the parameter takes, or has no form in the request.
+/// its schema with a place to fill for each text. Where the example of the
+/// document cannot be sent, it is that of the types. `None` where JSON is not
+/// what the parameter takes, or has no form in the request.
 pub fn example_value(parameter: &Parameter) -> Option<Value> {
+    let schema = &parameter.schema;
+    fill_places(parameter, schema.skeleton()).or_else(|| {
+        // One that takes a text or a number as well has that for an example.
+        if schema.is_one_of_several() {
+            return None;
+        }
+        let types = Schema {
+            example: None,
+            default: None,
+            ..schema.clone()
+        };
+        fill_places(parameter, types.skeleton())
+    })
+}
+
+/// The skeleton as JSON that can be sent: a list has an item, and an object
+/// that requires no property the first one the request has a form for.
+fn fill_places(parameter: &Parameter, mut skeleton: Value) -> Option<Value> {
     let Parameter { name, schema, .. } = parameter;
-    let mut example = schema.skeleton();
-    match &mut example {
+    match &mut skeleton {
         Value::Array(items) => {
             if items.is_empty() {
                 items.push(Value::Null);
@@ -86,29 +103,38 @@ pub fn example_value(parameter: &Parameter) -> Option<Value> {
                 name_place(item, name);
             }
         }
+        Value::Object(properties) if properties.is_empty() => {
+            let map = schema.additional_properties.as_deref();
+            let any = ("key", map.map_or(Value::Null, Schema::skeleton));
+            let known = schema.properties.iter();
+            return known
+                .map(|property| (property.name.as_str(), property.schema.skeleton()))
+                .chain(schema.properties.is_empty().then_some(any))
+                .map(|(key, mut value)| {
+                    name_place(&mut value, key);
+                    json!({ key: value })
+                })
+                .find(|example| is_sent(parameter, example));
+        }
         Value::Object(properties) => {
-            if properties.is_empty() {
-                let map = schema.additional_properties.as_deref();
-                let (key, value) = match schema.properties.first() {
-                    Some(property) => (property.name.as_str(), property.schema.skeleton()),
-                    None => ("key", map.map_or(Value::Null, Schema::skeleton)),
-                };
-                properties.insert(key.into(), value);
-            }
             for (key, value) in properties {
                 name_place(value, key);
             }
         }
         _ => return None,
     }
-    let text = example.to_string();
-    let is_sent = match parameter.location {
+    is_sent(parameter, &skeleton).then_some(skeleton)
+}
+
+/// Whether the request has a form for this JSON.
+fn is_sent(parameter: &Parameter, json: &Value) -> bool {
+    let text = json.to_string();
+    match parameter.location {
         ParameterLocation::Query => write_query_pairs(parameter, &[&text]).is_ok(),
         ParameterLocation::Path | ParameterLocation::Header => {
             read_plain_value(parameter, &[&text]).is_ok()
         }
-    };
-    is_sent.then_some(example)
+    }
 }
 
 /// `<name>` for a text to fill in.
@@ -358,6 +384,26 @@ mod tests {
                 Some(json!([0])),
             ),
             (json!({"schema": {"items": {"type": "object"}}}), None),
+            // The example of the document cannot be sent as it is.
+            (
+                json!({"schema": {"type": "array", "example": "x,y"}}),
+                Some(json!(["<p>"])),
+            ),
+            (
+                json!({"schema": {
+                    "type": "object",
+                    "example": {"page": 0, "sort": ["name,asc"]},
+                    "properties": {"sort": {"type": "array"}, "page": {"type": "integer"}}
+                }}),
+                Some(json!({"page": 0})),
+            ),
+            (
+                json!({"schema": {
+                    "example": "5",
+                    "anyOf": [{"type": "object", "properties": {"n": {}}}, {"type": "integer"}]
+                }}),
+                None,
+            ),
             (json!({"schema": {"type": "string"}}), None),
             (json!({"schema": {}}), None),
             (json!({"in": "header", "schema": {"type": "object"}}), None),

@@ -131,7 +131,7 @@ fn scratch(name: &str, up_status: &str) -> Scratch {
     scratch.executable(
         "bin/kurama",
         &format!(
-            "#!/bin/sh\n[ \"$1\" = exec ] || {{ echo \"fake kurama: $*\" >&2; exit 1; }}\necho \"exec $2\" >> {log}\necho \"cache $KURAMA_TEST_SESSION_CACHE_FILE\" >> {log}\nshift 3\nexec \"$@\"\n",
+            "#!/bin/sh\n[ \"$1\" = exec ] || {{ echo \"fake kurama: $*\" >&2; exit 1; }}\necho \"exec $2\" >> {log}\necho \"cache $KURAMA_TEST_SESSION_CACHE_FILE\" >> {log}\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
             log = log.display()
         ),
     );
@@ -629,7 +629,7 @@ fn scratch_with_dsql_and_s3(name: &str) -> Scratch {
     scratch.executable(
         "bin/kurama",
         &format!(
-            "#!/bin/sh\n[ \"$1\" = exec ] || {{ echo \"fake kurama: $*\" >&2; exit 1; }}\necho \"exec $2\" >> {log}\nshift 3\nexec \"$@\"\n",
+            "#!/bin/sh\n[ \"$1\" = exec ] || {{ echo \"fake kurama: $*\" >&2; exit 1; }}\necho \"exec $2\" >> {log}\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
             log = log.display()
         ),
     );

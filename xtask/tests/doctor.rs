@@ -87,6 +87,7 @@ fn scratch(name: &str, fixture: &Fixture) -> Scratch {
             workspace = fixture.workspace_tests,
         ),
     );
+    executable(&bin.join("zsh"), "#!/bin/sh\nexit 0\n");
     Scratch(dir)
 }
 

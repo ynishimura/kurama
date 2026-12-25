@@ -347,7 +347,8 @@ sso_role_name = Reader
     .type_text("eu-west-1")
     .key(NEXT)
     .wait_for("CONFIG_WRITE_FAILED")
-    .expect_text("it has [sso-session corp]")
+    // One word: where the line breaks depends on the path of the home.
+    .expect_text("twice")
     .expect_text("hint: correct that file, then try again")
     .snapshot("twice");
     let kept = t.home_file(".aws/config");
