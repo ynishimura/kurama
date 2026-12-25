@@ -788,8 +788,7 @@ scopes = ["openid", "email"]
 [auth.elevenlabs]              # an API key issued elsewhere: no grant, nothing cached
 kind = "token"
 token = "keychain://elevenlabs"   # the key you paste at `kurama login elevenlabs`; or op://, aws-secrets://, aws-ssm://. A literal is refused
-header = "xi-api-key"          # default Authorization
-format = "{token}"             # default "Bearer {token}"; {token} is the only placeholder
+header = "xi-api-key"          # holds the key alone; default Authorization, which holds "Bearer {token}"; `format` says otherwise
 env_var = "ELEVENLABS_API_KEY" # kurama env / exec put the credential here; default KURAMA_TOKEN
 
 [auth.jira]

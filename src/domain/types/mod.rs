@@ -67,7 +67,7 @@ pub use session_duration::SessionDuration;
 pub use signing_keys::{KeysLack, Remedy, SigningKeys, SsoLogin, SsoPortal};
 pub use timestamp::{TimeDelta, Timestamp};
 pub use token_source::{
-    DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER, TokenPlacement, TokenSourceConfig,
+    DEFAULT_TOKEN_HEADER, TokenPlacement, TokenSourceConfig, default_token_format,
 };
 
 pub mod cached_session;

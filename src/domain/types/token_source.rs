@@ -14,8 +14,16 @@ pub const TOKEN_PLACEHOLDER: &str = "{token}";
 /// Header a source presents its credential in when it names none.
 pub const DEFAULT_TOKEN_HEADER: &str = "Authorization";
 
-/// Value the header carries when the source names no `format`.
-pub const DEFAULT_TOKEN_FORMAT: &str = "Bearer {token}";
+/// What `header` carries when the source names no `format`. `Authorization`
+/// takes a scheme before the credential; a header of the provider's own, such
+/// as `X-Api-Key`, takes the credential alone.
+pub fn default_token_format(header: &str) -> &'static str {
+    if header.eq_ignore_ascii_case(DEFAULT_TOKEN_HEADER) {
+        "Bearer {token}"
+    } else {
+        TOKEN_PLACEHOLDER
+    }
+}
 
 /// A validated `[auth.<name>]` entry of kind `token`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,7 +206,7 @@ mod tests {
 
     #[test]
     fn the_default_shape_is_a_bearer_authorization_header() {
-        let config = source(reference(), DEFAULT_TOKEN_HEADER, DEFAULT_TOKEN_FORMAT);
+        let config = source(reference(), DEFAULT_TOKEN_HEADER, "Bearer {token}");
         assert!(config.validate().is_ok());
         assert_eq!(header_value(&config, "abc123"), "Bearer abc123");
     }

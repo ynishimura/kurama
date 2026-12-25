@@ -18,8 +18,8 @@ use super::operation_command::shell_quote;
 use super::preset_inputs::check_inputs;
 use crate::domain::types::preset::{AuthPresetKind, Preset, PresetEndpoints, PresetPlacement};
 use crate::domain::types::{
-    AuthSource, DEFAULT_TOKEN_FORMAT, DEFAULT_TOKEN_HEADER, EndpointSource, SecretRef,
-    TokenPlacement,
+    AuthSource, DEFAULT_TOKEN_HEADER, EndpointSource, SecretRef, TokenPlacement,
+    default_token_format,
 };
 
 /// Stands for the vault's name where the configuration has none.
@@ -299,10 +299,8 @@ fn placement_difference(
             PresetPlacement::Header { header, format },
             TokenPlacement::Header { name, format: held },
         ) => {
-            let (header, format) = (
-                header.unwrap_or(DEFAULT_TOKEN_HEADER),
-                format.unwrap_or(DEFAULT_TOKEN_FORMAT),
-            );
+            let header = header.unwrap_or(DEFAULT_TOKEN_HEADER);
+            let format = format.unwrap_or(default_token_format(header));
             (name != header || held != format).then(|| {
                 format!("it sends the token as {name}: {held}, the preset as {header}: {format}")
             })

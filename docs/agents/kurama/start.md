@@ -26,7 +26,7 @@ kurama status --ready --json               # which of them work now, and what a 
 ## Call an API
 
 ```sh
-kurama api pets --ops                      # its operations; `--ops dog` finds some of them
+kurama api pets --ops                      # its operations; `--ops add` finds the ones that match
 kurama api pets --describe getPet          # what one takes and answers, with an example
 kurama api pets getPet -P petId=7 --jq .name
 kurama api pets '/pets?status=sold' --jq '.[] | [.id, .name] | @tsv'
@@ -43,7 +43,7 @@ and others): `kurama preset setup <ID>`. For any other one, write the sections t
 [auth.pets]
 kind = "token"
 token = "op://Agent/pets/credential"       # where the key is; also aws-ssm://, aws-secrets://
-header = "X-Api-Key"                       # leave out for `Authorization: Bearer <key>`
+header = "X-Api-Key"                       # holds the key; left out, `Authorization: Bearer <key>`
 
 [api.pets]
 base_url = "https://pets.example.com/v1"
@@ -94,7 +94,7 @@ kurama config check                        # after an edit by hand: every proble
 ## See what failed
 
 ```sh
-kurama audit --since 1h --jq '.entries[] | select(.exit_code != 0) | [.command, .target, .error_code] | @tsv'
+kurama audit --since 1h --jq '.entries[] | select(.error_code) | [.command, .target, .error_code] | @tsv'
 ```
 
 ## More about one of them

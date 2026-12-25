@@ -268,6 +268,9 @@ skips it.
   a caller kept the first part. `kurama agent <TOPIC>` prints one chapter, the name of a
   command finds its own (`kurama agent exec`), and `kurama agent all` prints every page.
   - `kurama agent data --json`, `db` and `s3` replace `kurama agent --kind data --json`.
+- **Breaking:** `header` of a `kind = "token"` source holds the key alone unless it is
+  `Authorization`, which still holds `Bearer {token}`. `header = "X-Api-Key"` without a
+  `format` sent `Bearer <key>` there, which a service refuses as a wrong key.
 - A bad argument of `agent` and `audit` under `--json` is the JSON error document. Where
   an argument takes one of a few values, the document lists them, and it names an
   argument that is missing.

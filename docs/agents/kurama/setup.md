@@ -57,7 +57,7 @@ below).
    kind = "token"                       # an API key issued elsewhere: no grant, nothing cached
    token = "aws-secrets://<aws-profile>/<secret-id>"   # or op:// / aws-ssm:// / keychain://example; a literal is CONFIG_INVALID
    header = "X-API-Key"                 # default Authorization
-   format = "{token}"                   # default "Bearer {token}"; {token} is the only placeholder
+   # format = "Token {token}"           # what the header holds; default the credential alone, in Authorization "Bearer {token}"
    # username = "me@example.com"        # instead of header/format: HTTP Basic, the credential as the password
    # query = "apiKey"                   # instead of header/format/username: the credential in this query parameter
    env_var = "EXAMPLE_TOKEN"            # kurama env / exec put the credential here; default KURAMA_TOKEN
@@ -335,7 +335,6 @@ several sections that name each other in one run. With `new.toml` holding
 kind = "token"
 token = "op://Agent/example/credential"
 header = "X-API-Key"
-format = "{token}"
 
 [api.example]
 base_url = "https://api.example.com"

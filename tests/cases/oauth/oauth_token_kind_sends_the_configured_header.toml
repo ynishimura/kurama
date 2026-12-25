@@ -1,5 +1,6 @@
 # A `[auth.*]` of kind `token`: the credential is an API key kept in
-# Parameter Store, sent in the header the source names. The fake answers the
+# Parameter Store, sent in the header the source names, as it is: only
+# `Authorization` gets a `Bearer ` before it by default. The fake answers the
 # parameter name it was asked for, so the header value says which reference
 # the value came from. Nothing is granted and nothing is cached, whatever the
 # run does; one read per run, by the role of the AWS profile the reference names.
@@ -26,7 +27,6 @@ config = """
 kind = "token"
 token = "aws-ssm://dev/kurama/api-key"
 header = "xi-api-key"
-format = "{token}"
 env_var = "EXAMPLE_TOKEN"
 
 [api.example]
