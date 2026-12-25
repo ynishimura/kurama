@@ -881,3 +881,34 @@ fn text_of_an_answer_keeps_what_a_terminal_shows() {
         "W[31mXY-Z \u{e9}"
     );
 }
+
+/// OpenAPI: a header parameter named `Accept`, `Content-Type` or
+/// `Authorization` shall be ignored. What an API would get in them is the
+/// credential of its section, the media type of the body, or `-H`.
+#[test]
+fn a_header_parameter_that_openapi_ignores_is_none() {
+    for version in [json!({"openapi": "3.0.3"}), json!({"swagger": "2.0"})] {
+        let mut document = version;
+        document["paths"] = json!({"/me": {"get": {"parameters": [
+            {"name": "Authorization", "in": "header", "required": true, "type": "string"},
+            {"name": "accept", "in": "header", "required": true, "type": "string"},
+            {"name": "Content-Type", "in": "header", "required": true, "type": "string"},
+            {"name": "X-Trace", "in": "header", "type": "string"},
+            {"name": "accept", "in": "query", "type": "string"}
+        ]}}});
+        let spec = normalize_spec(&document).unwrap();
+        let kept: Vec<_> = spec.operations[0]
+            .parameters
+            .iter()
+            .map(|p| (p.name.as_str(), p.location))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("X-Trace", ParameterLocation::Header),
+                ("accept", ParameterLocation::Query)
+            ]
+        );
+        assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
+    }
+}

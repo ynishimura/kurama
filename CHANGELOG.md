@@ -262,6 +262,10 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** a header parameter named `Authorization`, `Accept` or `Content-Type` in
+  an API description is no `-P` of the operation, as OpenAPI says. `kurama api` asked
+  for a required one, with exit 2, although the section has the credential. `-H` sets
+  the other two.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as

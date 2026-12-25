@@ -112,6 +112,8 @@ either JSON document. `--refresh-spec` fetches the description again
 A `-P` value is checked against the type and the enum of its parameter, but not
 where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
 `-P workflow_id=ci.yml` is sent though the first alternative is an integer.
+A header parameter named `Authorization`, `Accept` or `Content-Type` is not one, as
+OpenAPI says: the credential, `-H` and the body set these.
 
 `--schema [OP]` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It

@@ -338,6 +338,9 @@ impl<'d> Normalizer<'d> {
             _ => return None,
         };
         let name = sanitize_text(raw.get("name").and_then(Value::as_str).unwrap_or_default());
+        if location == ParameterLocation::Header && is_ignored_header(&name) {
+            return None;
+        }
         Some(Parameter {
             name,
             location,
@@ -520,6 +523,14 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
             });
         }
     }
+}
+
+/// The header names whose definition as a parameter OpenAPI says to ignore:
+/// the credential, the media type of the body and `-H` fill them.
+fn is_ignored_header(name: &str) -> bool {
+    ["Authorization", "Accept", "Content-Type"]
+        .iter()
+        .any(|ignored| ignored.eq_ignore_ascii_case(name))
 }
 
 /// The scopes named by a `security` requirement list, sorted and unique.
