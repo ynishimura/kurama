@@ -71,8 +71,7 @@ else
   count="psql -U postgres -h 127.0.0.1 -tAc 'SELECT count(*) FROM orders'"
 fi
 # It answers before the seed of bastion.yaml has written its rows.
-rows=4
-ask="systemctl is-active --quiet $service && [ \"\$($count)\" = $rows ]"
+ask="systemctl is-active --quiet $service && rows=\$($count) && [ \"\$rows\" = 4 ]"
 parameters=$(mktemp)
 trap 'rm -f "$parameters"' EXIT
 python3 - "$ask" "$database_deadline" "$parameters" <<'BUILD'
@@ -88,6 +87,7 @@ until {ask}; do
   fi
   sleep 5
 done
+echo "$rows"
 """
 json.dump({"commands": [wait]}, open(parameters, "w"))
 BUILD
@@ -112,12 +112,13 @@ while :; do
   [ "$(date +%s)" -lt "$give_up" ] || break
   sleep 5
 done
+output=$(invocation StandardOutputContent)
 if [ "$status" != Success ]; then
   say "the database did not come up ($status):"
-  invocation StandardOutputContent
+  printf '%s\n' "$output"
   exit 1
 fi
-say "the database answers with the $rows rows of the seed"
+say "the database answers: $output rows in orders"
 
 cat <<EOF
 

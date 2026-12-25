@@ -97,7 +97,7 @@ fn bastion_up_waits_for_a_database_that_is_still_being_installed() {
         assert!(output.status.success(), "{engine}: {output:?}");
         let said = String::from_utf8_lossy(&output.stdout);
         assert!(
-            said.contains("the database answers with the 4 rows of the seed"),
+            said.contains("the database answers: 4 rows in orders"),
             "{engine}: {said}"
         );
     }
