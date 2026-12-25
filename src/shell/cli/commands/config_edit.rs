@@ -80,7 +80,7 @@ pub fn set_command() -> Command {
                 .required_unless_present("file")
                 .allow_hyphen_values(true)
                 .value_hint(ValueHint::Other)
-                .help("debug, 3600, true, 'a sentence', '[\"a\", \"b\"]'"),
+                .help("debug, 3600, true, 'a sentence', '[\"a\", \"b\"]'; a string that is a number or a date in TOML is in quotes: '\"1.10\"'"),
         )
         .arg(
             Arg::new("file")
@@ -133,18 +133,11 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         EditRequest::Unset { keys } => edit.unset(keys)?,
         EditRequest::Remove { sections } => edit.remove(sections)?,
     }
-    let mut validated = file.validate_edit(&edit).await;
-    if let (Err(refused), EditRequest::Set { path, value }) = (&validated, request) {
-        // `1.10` and `2026-12-25` are no strings in TOML.
-        let takes_text = refused.to_string().contains("expected a string");
-        let mut as_text = file.edit()?;
-        if takes_text && as_text.set_as_text(path, value)? {
-            validated = file.validate_edit(&as_text).await;
-            edit = as_text;
-        }
-        validated = validated.with_context(|| format!("with {path} set"));
-    }
-    let validated = validated?;
+    let validated = file.validate_edit(&edit).await;
+    let validated = match request {
+        EditRequest::Set { path, .. } => validated.with_context(|| format!("with {path} set"))?,
+        _ => validated?,
+    };
     let mut warnings = validated.warnings.clone();
     warnings.extend(name_keys_left(file.content(), &validated.config()?));
     let changed = edit.changed();

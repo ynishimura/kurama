@@ -240,8 +240,7 @@ skips it.
 ### Changed
 
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
-  auth.pets.env_var PET_KEY`, and `1.10` too for a key that takes a string. An error
-  names the key.
+  auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --pages` says `no_next` where the first page names no next
   one: it is the whole listing, or the API pages in another way. It said `unsupported`,
   which read like a failure.

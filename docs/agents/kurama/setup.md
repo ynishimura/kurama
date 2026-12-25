@@ -395,8 +395,9 @@ kurama config remove api.example auth.example --dry-run
 
 - `set PATH VALUE` writes one dotted key inside a section the file has;
   `VALUE` is TOML, and an array is replaced whole. What is no TOML is a
-  string, so a word, a URL or a reference needs no quotes, and neither does
-  `1.10` for a key that takes a string; a string inside an array does.
+  string, so a word, a URL or a reference needs no quotes; a string that is a
+  number, a boolean or a date in TOML does (`'"1.10"'`), and so does one
+  inside an array.
   A fixed table the file omits is created; a new named entry is
   `kurama config add`'s, and `set` refuses it (`CONFIG_INVALID`).
 - `set --file FILE` (`-` reads stdin) takes TOML with its own section

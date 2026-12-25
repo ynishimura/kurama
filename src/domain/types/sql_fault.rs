@@ -93,7 +93,7 @@ fn listed(kind: &SqlFaultKind, known: &Option<NameList>) -> String {
     let what = match kind {
         SqlFaultKind::UnknownTable { .. } | SqlFaultKind::Syntax => "tables are",
         // A CTE, a subquery or an alias can have others where the fault is.
-        _ => "sources have",
+        _ => "tables read have",
     };
     let listed = |names: &NameList| format!("; the {what} {names}");
     known.as_ref().map(listed).unwrap_or_default()
@@ -126,7 +126,7 @@ impl SqlFault {
         }
     }
 
-    /// The correction to make, when the sources have a name for it.
+    /// The correction to make, when the tables read have a name for it.
     pub fn next_action(&self) -> Option<String> {
         match &self.kind {
             SqlFaultKind::UnknownColumn { closest, .. } => closest
@@ -167,7 +167,7 @@ mod tests {
         );
         assert_eq!(
             table.to_string(),
-            "no table \"main.ordrs\" in the sources (line 1, column 6); \
+            "no table \"main\".\"ordrs\" in the sources (line 1, column 6); \
              the tables are \"data\", \"orders\"; did you mean \"orders\"?"
         );
         let column = SqlFault {
@@ -175,7 +175,11 @@ mod tests {
             at: None,
             known: NameList::of([PlainName::of(&["id"])]),
         };
-        assert!(column.to_string().ends_with("; the sources have \"id\""));
+        assert!(
+            column
+                .to_string()
+                .ends_with("; the tables read have \"id\"")
+        );
     }
 
     #[test]

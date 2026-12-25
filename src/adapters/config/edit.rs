@@ -179,18 +179,6 @@ impl Edit {
         Ok(())
     }
 
-    /// Set `key` to the text of `value`, a number, a boolean or a date in TOML.
-    /// `false` for any other one, which is no text a person wrote without quotes.
-    pub fn set_as_text(&mut self, key: &str, value: &str) -> Result<bool, InputError> {
-        let is_scalar = value.parse().is_ok_and(|value: Value| {
-            !(value.is_str() || value.is_array() || value.is_inline_table())
-        });
-        if is_scalar {
-            self.set(key, &Value::from(value).to_string())?;
-        }
-        Ok(is_scalar)
-    }
-
     /// Put strings behind the ones in the array at `key`, which is set when
     /// there is none: what is in it stays, comments included.
     pub fn extend(&mut self, key: &str, strings: &[&str]) -> Result<(), InputError> {

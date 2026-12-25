@@ -177,7 +177,7 @@ as it was typed) when DuckDB knows the place. `adapters/duckdb/refusal.rs` rebui
 the reason from the type, subtype, position, name and candidates of DuckDB's
 structured error (`errors_as_json`) and from the parsed tree; its text is never
 passed on, as it can quote a cell, a path or a literal. A name is repeated only when
-it is letters, digits, `_`, `-` and spaces (`PlainName`): any other one can be a
+it is letters, digits, `_`, `-`, `.` and spaces (`PlainName`): any other one can be a
 signed URL. The names are the ones `--describe` lists, so for a CSV without a header
 they are the values of its first row. The tables there are, or the columns of the
 tables the statement reads, are listed after the place, at most ten (`NameList`);

@@ -62,7 +62,7 @@ fn data_refusal_names_the_unknown_column_and_the_closest_one() {
         (
             "SELECT ^idd FROM orders, customers",
             "idd",
-            Some("customers.id"),
+            Some("customers\".\"id"),
         ),
     ] {
         let guess = closest.map_or(String::new(), |name| format!("; did you mean \"{name}\"?"));
@@ -87,8 +87,8 @@ fn data_refusal_lists_the_columns_of_the_tables_that_are_read() {
         }
     };
     let orders = "\"id\", \"amount\", \"note\" and more";
-    let both = "\"orders.id\", \"orders.amount\", \"orders.note\", \"customers.id\", \
-                \"customers.region\" and more";
+    let both = "\"orders\".\"id\", \"orders\".\"amount\", \"orders\".\"note\", \"customers\".\"id\", \
+                \"customers\".\"region\" and more";
     for (sql, read, expected) in [
         ("SELECT x FROM orders", &["orders"][..], Some(orders)),
         ("SELECT o.x FROM orders o", &["orders"], Some(orders)),
@@ -112,7 +112,7 @@ fn data_refusal_names_the_column_a_preview_does_not_find() {
     };
     assert_eq!(
         missing(&["ID", "amout", "x"]).unwrap(),
-        "no column \"amout\" here; the sources have \"id\", \"amount\", \"note\" and more; \
+        "no column \"amout\" here; the tables read have \"id\", \"amount\", \"note\" and more; \
          did you mean \"amount\"?"
     );
     assert_eq!(missing(&["ID", "lat,lng"]), None);
@@ -123,12 +123,15 @@ fn data_refusal_names_the_column_a_preview_does_not_find() {
 fn data_refusal_names_a_column_the_engine_refuses_where_it_stands() {
     let shop = shop();
     for (sql, name) in [
-        ("SELECT '日本語', ^o.AMOUT FROM orders o", "o.AMOUT"),
-        ("WITH t AS (FROM orders) SELECT max(^t.idd) FROM t", "t.idd"),
+        ("SELECT '日本語', ^o.AMOUT FROM orders o", "o\".\"AMOUT"),
+        (
+            "WITH t AS (FROM orders) SELECT max(^t.idd) FROM t",
+            "t\".\"idd",
+        ),
         ("SELECT ^id FROM orders, customers", "id"),
         (
             "SELECT ^o.note, count(*) FROM orders o GROUP BY o.id",
-            "o.note",
+            "o\".\"note",
         ),
     ] {
         let expected =
@@ -148,7 +151,7 @@ fn data_refusal_names_the_unknown_table_and_the_closest_one() {
         ),
         (
             "main.Ordrs",
-            "table \"main.Ordrs\" in the sources; did you mean \"orders\"?",
+            "table \"main\".\"Ordrs\" in the sources; did you mean \"orders\"?",
         ),
         // The engine folds the case of ASCII letters only.
         (
@@ -241,7 +244,7 @@ fn data_refusal_takes_no_place_from_a_source_that_changed() {
     let unknown = select(&connection, "SELECT x FROM orders", &["orders"]).unwrap_err();
     std::fs::write(&file, b"\xff\xfe\x00zz\n\x80,,,\"\n").unwrap();
     let error = refusal::list_columns(&connection, &read, unknown).to_string();
-    assert!(error.ends_with("; the sources have \"id\""), "{error}");
+    assert!(error.ends_with("; the tables read have \"id\""), "{error}");
     let sql = "SELECT id FROM orders /* as long as the CREATE VIEW, or longer */";
     assert_eq!(refuse(&connection, sql), GENERAL);
     drop(file);

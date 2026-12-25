@@ -35,7 +35,7 @@ op_calls = 0
 no_files_written = true
 
 [expect.stderr_json]
-"/error/message" = "no column \"total\" here; the sources have \"customer_id\", \"amount\", \"note\""
+"/error/message" = "no column \"total\" here; the tables read have \"customer_id\", \"amount\", \"note\""
 
 [[expect.runs]]
 run = 0
@@ -85,4 +85,4 @@ error = { code = "DATA_INVALID", exit = 2, message = "no table \"order_lines\" i
 
 [[expect.runs]]
 run = 9
-error = { code = "DATA_INVALID", exit = 2, message = "no column \"total\" here (line 1, column 8); the sources have \"customer_id\", \"amount\", \"note\"" }
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"total\" here (line 1, column 8); the tables read have \"customer_id\", \"amount\", \"note\"" }
