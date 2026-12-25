@@ -57,8 +57,10 @@ A Google API describes itself with a Discovery Document instead:
 an operation named by its Discovery id (`sheets.spreadsheets.get`), its path
 is relative to `rootUrl + servicePath` -- the `base_url` to set
 (`https://sheets.googleapis.com`) -- and a `{+name}` parameter is sent with
-its `/` and `!` as they are. The document-level parameters (`fields`,
-`alt`) are not an operation's `-P`: put them in the query of a plain path
+its `/` and `!` as they are. Several methods can have one path template
+(`GET /v2/{+name}` in the newer APIs): name the one you want by its id. The
+document-level parameters (`fields`, `alt`) are not an operation's `-P`: put
+them in the query of a plain path
 (`kurama api sheets '/v4/spreadsheets/<id>?fields=properties.title'`).
 A GraphQL API names its endpoint instead: `graphql = "/graphql"` (the path
 under `base_url`; exclusive with `openapi` and `discovery`). Its schema is
@@ -76,14 +78,15 @@ and POSTs `{"query", "variables"}` to the endpoint. `-d` is the variables
 object and each `-P name=value` one variable over it, typed by the
 argument's GraphQL type (`-P first=3` is the number 3, `-P input='{...}'`
 the object), and a second one for a list more of its items, for any other argument
-`API_ARGUMENT_INVALID`; a non-null argument without a value is
-`error[API_PARAMETER_MISSING]` before anything is sent. `--select 'nodes {
-id title }'` is the selection set; without it the return type's scalar and
-enum fields are selected, and a type with none is `API_ARGUMENT_INVALID`
-naming its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]`
-(exit 4), whatever the status;
-with `--json` the answer, `data` included, is printed first. `--dry-run`
-prints the document and variables it would send. A mutation is sent only
+`API_ARGUMENT_INVALID`. A number is sent with the digits it is written with. A
+non-null argument without a value is `error[API_PARAMETER_MISSING]` before
+anything is sent. `--select 'nodes { id title }'` is the selection set; without
+it the scalar and enum fields of the return type are selected, except the ones
+with a required argument, and a type with none is `API_ARGUMENT_INVALID` naming
+its fields with the arguments they need (`--select 'price(currency: "EUR")'`). An answer with `errors` is `error[API_GRAPHQL_ERROR]` (exit 4),
+whatever the status; with `--json` the answer, `data` included, is printed first. `--dry-run`
+prints how long the body is (`> body (73 bytes)`), but not the document or the
+variables in it. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy
 every GraphQL call is a POST to the endpoint. `kurama api <name> POST
 /graphql -d '{"query":"..."}'` (or `/graphql -d ...`) still sends a body as
@@ -107,7 +110,8 @@ selected response has no schema; otherwise it contains `status`,
 `content_type`, `description` and `shape` (all properties, including optional
 ones, with scalar types at the leaves). Selection is `200`, `201`, the first
 other 2xx, then `default`; `application/json` wins over other media types.
-References stop at depth six and cycles become `{}`; `oneOf` / `anyOf`
+References stop at depth six, or at the first level above it where a schema has
+no more than 5000 parts, and cycles become `{}`; `oneOf` / `anyOf`
 keep only the first branch, except that branches which only name values
 (`const`, `enum`) are one enum of them all. `--jq` applies to
 either JSON document. `--refresh-spec` fetches the description again

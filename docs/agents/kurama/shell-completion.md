@@ -18,7 +18,8 @@ quoted filters such as `'.content[] | select(.na'`. It resolves operationId,
 `METHOD /path`, or a plain path (GET by default, POST with `-d`); `-X` wins.
 With `--include`, response fields are below `.body` in the envelope. jq candidates add no space or closing quote, allowing the expression to continue. An absent description, unknown operation, empty
 schema or dictionary-only schema yields no candidates. Normalization stops at
-depth 6 and chooses the first `oneOf` / `anyOf` branch. Examples/defaults do not
-invent fields, schemas may differ from live bodies, and completion does not
-infer shapes produced by transformations such as `map({a: .x}) | .[0].`.
+depth 6, less for a schema of more than 5000 parts, and chooses the first
+`oneOf` / `anyOf` branch. Examples/defaults do not invent fields, schemas may
+differ from live bodies, and completion does not infer shapes produced by
+transformations such as `map({a: .x}) | .[0].`.
 

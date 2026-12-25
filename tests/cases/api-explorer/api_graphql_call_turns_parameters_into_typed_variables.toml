@@ -2,7 +2,7 @@
 # (first: Int is the number 3, includeArchived: Boolean the boolean true),
 # declared in the document in the schema's order; --select is the
 # selection set. -d is the variables object, and a -P replaces the variable
-# of its name.
+# of its name. A number in either keeps every digit it is written with.
 id = "api_graphql_call_turns_parameters_into_typed_variables"
 feature = "api-explorer"
 
@@ -15,6 +15,7 @@ source = "token"
 [input]
 args = ["api", "linear", "query.issues", "-P", "includeArchived=true", "-P", "first=3", "--select", "nodes { id title }", "--jq", ".data"]
 then_run = [
+  ["api", "linear", "mutation.issueCreate", "-d", "{\"input\":{\"teamId\":\"t\",\"estimate\":1234567890.1234567890123,\"sortOrder\":123456789012345678901234567890}}", "--jq", ".data.query"],
   ["api", "linear", "mutation.issueCreate", "-d", "{\"input\":{\"teamId\":\"from-d\"}}", "-P", "input={\"teamId\":\"from-P\"}", "--jq", ".data.variables.input.teamId"],
 ]
 config = """
@@ -41,8 +42,13 @@ api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ meth
 [[expect.runs]]
 run = 0
 exit_code = 0
-api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"query($first: Int, $includeArchived: Boolean) { issues(first: $first, includeArchived: $includeArchived) { nodes { id title } } }\",\"variables\":{\"includeArchived\":true,\"first\":3}}" }] }
+api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"query($first: Int, $includeArchived: Boolean) { issues(first: $first, includeArchived: $includeArchived) { nodes { id title } } }\",\"variables\":{\"first\":3,\"includeArchived\":true}}" }] }
 stdout_json = { "/variables" = { first = 3, includeArchived = true }, "/query" = "query($first: Int, $includeArchived: Boolean) { issues(first: $first, includeArchived: $includeArchived) { nodes { id title } } }" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"mutation($input: IssueCreateInput!) { issueCreate(input: $input) { lastSyncId success } }\",\"variables\":{\"input\":{\"teamId\":\"t\",\"estimate\":1234567890.1234567890123,\"sortOrder\":123456789012345678901234567890}}}" }] }
 
 # The real layer reads the schema from the trimmed fixture: Linear's own
 # introspection result, cached in the sandbox HOME, holds "Bearer " in its

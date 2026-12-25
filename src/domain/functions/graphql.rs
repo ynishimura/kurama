@@ -16,7 +16,8 @@ use serde_json::{Map, Value, json};
 
 use super::openapi::sanitize_text;
 use crate::domain::types::api_spec::{
-    ApiSpec, GraphQlField, Operation, Property, RequestBody, Response, Schema, SchemaLimitation,
+    ApiSpec, DefaultSelection, GraphQlField, Operation, Property, RequestBody, Response, Schema,
+    SchemaLimitation,
 };
 use crate::domain::types::limits::GRAPHQL;
 
@@ -223,32 +224,75 @@ impl Types<'_> {
                         )
                     })
                     .collect(),
-                leaf_fields: self.leaf_fields(&return_type),
+                default_selection: self.default_selection(&return_type),
             }),
         }
     }
 
-    /// The fields of the type `reference` names whose own type is a scalar
-    /// or an enum; `None` when that type is a scalar or an enum itself.
-    fn leaf_fields(&self, reference: &Value) -> Option<Vec<String>> {
-        let kind = self.types.get(named_type(reference))?;
-        if is_leaf(kind) {
-            return None;
+    /// What is selected of the type `reference` names. One the schema does not
+    /// have takes no selection that kurama knows of.
+    fn default_selection(&self, reference: &Value) -> DefaultSelection {
+        let kind = self.types.get(named_type(reference));
+        let Some(kind) = kind.filter(|kind| !is_leaf(kind)) else {
+            return DefaultSelection::Scalar;
+        };
+        let (leaves, others): (Vec<_>, Vec<_>) =
+            fields(kind, "fields").partition(|field| self.has_leaf_type(field));
+        let selected: Vec<String> = leaves
+            .iter()
+            .filter(|field| required_arguments(field).next().is_none())
+            .filter_map(|field| text(field, "name"))
+            .collect();
+        if !selected.is_empty() {
+            return DefaultSelection::Fields(selected);
         }
-        Some(
-            fields(kind, "fields")
-                .filter(|field| {
-                    field
-                        .get("type")
-                        .and_then(|reference| self.types.get(named_type(reference)))
-                        .is_some_and(is_leaf)
-                })
-                .filter_map(|field| text(field, "name"))
+        // The type of a union has no fields, and those of its members have.
+        let members = || {
+            fields(kind, "possibleTypes")
+                .filter_map(|member| text(member, "name"))
+                .map(|name| format!("... on {name} {{ __typename }}"))
+        };
+        let example = leaves.iter().chain(&others).next();
+        DefaultSelection::Missing {
+            example: example
+                .map(|field| self.selected_field(field, value_place))
+                .or_else(|| members().next())
+                .unwrap_or_default(),
+            fields: fields(kind, "fields")
+                .map(|field| self.selected_field(field, str::to_string))
+                .chain(members())
                 .collect(),
-        )
+        }
     }
 
-    /// An argument or input field: required when non-null without a default.
+    fn has_leaf_type(&self, field: &Map<String, Value>) -> bool {
+        field
+            .get("type")
+            .and_then(|reference| self.types.get(named_type(reference)))
+            .is_some_and(is_leaf)
+    }
+
+    /// `price(currency: String!)`, `nodes { __typename }`: a field as a
+    /// selection has it, with what `value` makes of the type of each argument
+    /// it needs. Every type has the field `__typename`.
+    fn selected_field(&self, field: &Map<String, Value>, value: fn(&str) -> String) -> String {
+        let mut written = text(field, "name").unwrap_or_default();
+        let arguments: Vec<String> = required_arguments(field)
+            .map(|argument| {
+                let name = text(argument, "name").unwrap_or_default();
+                let kind = argument.get("type").map(type_text).unwrap_or_default();
+                format!("{name}: {}", value(&kind))
+            })
+            .collect();
+        if !arguments.is_empty() {
+            written.push_str(&format!("({})", arguments.join(", ")));
+        }
+        if !self.has_leaf_type(field) {
+            written.push_str(" { __typename }");
+        }
+        written
+    }
+
     fn input_property(
         &self,
         value: &Map<String, Value>,
@@ -256,12 +300,9 @@ impl Types<'_> {
         stack: &mut Vec<String>,
     ) -> Property {
         let reference = value.get("type").cloned().unwrap_or(Value::Null);
-        let has_default = value
-            .get("defaultValue")
-            .is_some_and(|value| !value.is_null());
         Property {
             name: text(value, "name").unwrap_or_default(),
-            required: is_non_null(&reference) && !has_default,
+            required: is_required(value),
             schema: self.schema(&reference, depth, stack, Direction::Input),
         }
     }
@@ -401,6 +442,27 @@ fn named_type(reference: &Value) -> &str {
     }
 }
 
+/// Whether an argument or an input field has to be given: it is non-null and
+/// has no default.
+fn is_required(value: &Map<String, Value>) -> bool {
+    value.get("type").is_some_and(is_non_null)
+        && value.get("defaultValue").is_none_or(Value::is_null)
+}
+
+fn required_arguments(field: &Map<String, Value>) -> impl Iterator<Item = &Map<String, Value>> {
+    let arguments = field.get("args").and_then(Value::as_array);
+    let arguments = arguments.into_iter().flatten().filter_map(Value::as_object);
+    arguments.filter(|argument| is_required(argument))
+}
+
+/// Where the value of an argument of a type goes: a text has quotes.
+fn value_place(kind: &str) -> String {
+    match kind {
+        "String!" | "ID!" => "\"...\"".into(),
+        _ => "...".into(),
+    }
+}
+
 fn is_non_null(reference: &Value) -> bool {
     reference.get("kind").and_then(Value::as_str) == Some("NON_NULL")
 }
@@ -418,200 +480,5 @@ fn scalar_type(name: &str) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn linear() -> ApiSpec {
-        let document: Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/openapi/graphql-linear.json"
-        ))
-        .unwrap();
-        normalize_graphql(&document, "/graphql").unwrap()
-    }
-
-    fn operation<'a>(spec: &'a ApiSpec, id: &str) -> &'a Operation {
-        spec.operations.iter().find(|op| op.id == id).unwrap()
-    }
-
-    #[test]
-    fn root_fields_of_query_and_mutation_are_operations_on_the_endpoint() {
-        let spec = linear();
-        let ids: Vec<&str> = spec.operations.iter().map(|op| op.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            [
-                "query.attachmentIssue",
-                "query.issue",
-                "query.viewer",
-                "query.issues",
-                "mutation.issueCreate"
-            ]
-        );
-        for op in &spec.operations {
-            assert_eq!((op.method.as_str(), op.path.as_str()), ("POST", "/graphql"));
-            assert!(op.unsupported.is_empty(), "{}", op.id);
-        }
-        assert!(operation(&spec, "query.attachmentIssue").deprecated);
-        assert!(!operation(&spec, "query.viewer").deprecated);
-        assert_eq!(operation(&spec, "mutation.issueCreate").tags, ["mutation"]);
-    }
-
-    #[test]
-    fn each_operation_names_its_field_the_argument_types_and_the_leaf_fields() {
-        let spec = linear();
-        let field = |id: &str| operation(&spec, id).graphql.clone().unwrap();
-        let issues = field("query.issues");
-        assert_eq!(
-            (issues.root.as_str(), issues.name.as_str()),
-            ("query", "issues")
-        );
-        assert_eq!(
-            issues.arguments,
-            [
-                ("first".to_string(), "Int".to_string()),
-                ("includeArchived".to_string(), "Boolean".to_string())
-            ]
-        );
-        // IssueConnection has `nodes` only, an object list: nothing to select
-        // by default.
-        assert_eq!(issues.leaf_fields, Some(vec![]));
-        assert_eq!(
-            field("query.viewer").leaf_fields,
-            Some(
-                ["id", "createdAt", "name", "email", "admin"]
-                    .map(String::from)
-                    .to_vec()
-            )
-        );
-        let create = field("mutation.issueCreate");
-        assert_eq!(create.root, "mutation");
-        assert_eq!(
-            create.arguments,
-            [("input".to_string(), "IssueCreateInput!".to_string())]
-        );
-        assert_eq!(
-            create.leaf_fields,
-            Some(["lastSyncId", "success"].map(String::from).to_vec())
-        );
-        let scalar = json!({"__schema": {"queryType": {"name": "Q"}, "types": [
-            {"kind": "OBJECT", "name": "Q", "fields": [{"name": "count", "args": [],
-                "type": {"kind": "NON_NULL", "ofType": {"kind": "SCALAR", "name": "Int"}}}]},
-            {"kind": "SCALAR", "name": "Int"}
-        ]}});
-        let spec = normalize_graphql(&scalar, "/g").unwrap();
-        assert_eq!(
-            spec.operations[0].graphql.as_ref().unwrap().leaf_fields,
-            None
-        );
-    }
-
-    #[test]
-    fn arguments_are_the_variables_and_an_input_object_names_its_required_fields() {
-        let spec = linear();
-        let create = operation(&spec, "mutation.issueCreate");
-        let body = create.request_body.as_ref().unwrap();
-        assert!(body.required);
-        assert_eq!(
-            body.description.as_deref(),
-            Some("GraphQL variables: input: IssueCreateInput!")
-        );
-        assert_eq!(body.schema.skeleton(), json!({"input": {"teamId": ""}}));
-        assert!(
-            body.schema
-                .optional_properties()
-                .contains(&"input.title".to_string())
-        );
-        assert!(operation(&spec, "query.viewer").request_body.is_none());
-        let issue = operation(&spec, "query.issue")
-            .request_body
-            .as_ref()
-            .unwrap();
-        assert_eq!(issue.schema.skeleton(), json!({"id": ""}));
-    }
-
-    #[test]
-    fn the_return_type_is_the_response_to_the_depth_bound() {
-        let spec = linear();
-        let viewer = operation(&spec, "query.viewer").response.as_ref().unwrap();
-        assert_eq!(viewer.description.as_deref(), Some("User!"));
-        assert_eq!(viewer.schema.shape()["name"], json!("string"));
-        assert_eq!(viewer.schema.shape()["admin"], json!("boolean"));
-        assert_eq!(viewer.schema.shape()["createdAt"], json!("any"));
-        let issue = operation(&spec, "query.issue").response.as_ref().unwrap();
-        // Issue (level 1) -> assignee: User (level 2) -> nothing deeper here;
-        // IssuePayload (1) -> issue: Issue (2) -> assignee: User is bare.
-        assert_eq!(issue.schema.shape()["assignee"]["name"], json!("string"));
-        assert_eq!(issue.schema.shape()["labelIds"], json!(["string"]));
-        let payload = operation(&spec, "mutation.issueCreate")
-            .response
-            .as_ref()
-            .unwrap();
-        let assignee = &payload.schema.properties[1].schema.properties[5];
-        assert_eq!(assignee.name, "assignee");
-        assert_eq!(assignee.schema.limitations, [SchemaLimitation::DepthBound]);
-        assert!(assignee.schema.properties.is_empty());
-    }
-
-    #[test]
-    fn a_type_already_expanded_ends_in_a_cycle() {
-        let types = json!({"__schema": {"queryType": {"name": "Query"}, "types": [
-            {"kind": "OBJECT", "name": "Query", "fields": [
-                {"name": "node", "args": [], "type": {"kind": "OBJECT", "name": "Node"}}]},
-            {"kind": "OBJECT", "name": "Node", "fields": [
-                {"name": "parent", "args": [], "type": {"kind": "OBJECT", "name": "Node"}}]}
-        ]}});
-        let spec = normalize_graphql(&types, "/gql").unwrap();
-        let node = &spec.operations[0].response.as_ref().unwrap().schema;
-        assert_eq!(
-            node.properties[0].schema.limitations,
-            [SchemaLimitation::Cycle {
-                reference: "Node".into()
-            }]
-        );
-    }
-
-    #[test]
-    fn an_answer_with_errors_only_is_a_refusal() {
-        let refused: Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/openapi/graphql-refused.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            introspection_refusal(&refused).as_deref(),
-            Some(
-                "GraphQL introspection is not allowed, but the query contained __schema or __type"
-            )
-        );
-        assert!(normalize_graphql(&refused, "/graphql").is_err());
-        let linear: Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/openapi/graphql-linear.json"
-        ))
-        .unwrap();
-        assert_eq!(introspection_refusal(&linear), None);
-        assert_eq!(introspection_refusal(&json!({"openapi": "3.0.0"})), None);
-        let error = normalize_graphql(&json!({"openapi": "3.0.0"}), "/graphql").unwrap_err();
-        assert!(error.contains("no `__schema`"), "{error}");
-    }
-
-    #[test]
-    fn the_schema_object_alone_is_accepted_and_strings_are_terminal_safe() {
-        let document = json!({"__schema": {"mutationType": {"name": "M"}, "types": [
-            {"kind": "OBJECT", "name": "M", "fields": [{
-                "name": "go\u{1b}[31m", "description": "Go\u{202e} on\nnow", "args": [],
-                "type": {"kind": "SCALAR", "name": "Boolean"}}]},
-            {"kind": "SCALAR", "name": "Boolean"}
-        ]}});
-        let spec = normalize_graphql(&document, "/g").unwrap();
-        let op = &spec.operations[0];
-        assert_eq!(op.id, "mutation.go[31m");
-        assert_eq!(op.summary.as_deref(), Some("Go on"));
-        assert_eq!(op.description.as_deref(), Some("Go on\nnow"));
-    }
-
-    #[test]
-    fn the_introspection_request_is_one_query() {
-        let body: Value = serde_json::from_slice(&introspection_request_body()).unwrap();
-        assert_eq!(body["query"], INTROSPECTION_QUERY);
-        assert!(INTROSPECTION_QUERY.starts_with("query IntrospectionQuery { __schema"));
-    }
-}
+#[path = "graphql_tests.rs"]
+mod tests;

@@ -1,0 +1,44 @@
+# Two methods of a Discovery Document with one HTTP method and one path
+# template (`GET v2/{+name}`, as the newer Google APIs write it) are two
+# operations: both are listed without a warning, and each is described and
+# called by its id with its own parameters and response.
+id = "api_discovery_methods_with_one_path_are_all_operations"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+spec = "discovery"
+openapi = "file"
+output = "ops"
+
+[input]
+args = ["api", "run", "--ops", "GET {+name}", "--jq", ".[].id"]
+then_run = [
+  ["api", "run", "--describe", "run.projects.locations.services.get", "--jq", ".response.shape"],
+  ["api", "run", "run.projects.locations.services.get", "-P", "name=projects/p/locations/l/services/s", "--jq", ".path"],
+]
+config = """
+[api.run]
+base_url = "{server}/api"
+discovery = "{fixtures}/discovery-run-v2.json"
+"""
+
+[expect]
+exit_code = 0
+stdout = { equals = "/api/v2/projects/p/locations/l/services/s\n" }
+stderr_empty = true
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/v2/projects/p/locations/l/services/s" }] }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "run.projects.locations.jobs.get\nrun.projects.locations.services.get\n" }
+stderr_empty = true
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/name" = "string", "/uri" = "string" }
+stderr_empty = true
+api_calls = { count = 0 }

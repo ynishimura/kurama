@@ -70,6 +70,13 @@ impl JsonShape {
         ])
     }
 
+    /// The shape of the answer to a GraphQL operation around the value of its
+    /// root field.
+    pub fn graphql_answer(field: &str, value: Self) -> Self {
+        let data = Self::Object(vec![(field.into(), value)]);
+        Self::Object(vec![("data".into(), data)])
+    }
+
     pub fn from_value(value: &Value) -> Self {
         Self::value_at_depth(value, 0)
     }

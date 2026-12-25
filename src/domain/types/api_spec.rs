@@ -91,10 +91,23 @@ pub struct GraphQlField {
     /// Every argument, in schema order, with its type as GraphQL writes it
     /// (`first`, `Int`; `input`, `IssueCreateInput!`).
     pub arguments: Vec<(String, String)>,
-    /// The scalar and enum fields of the return type, the selection sent
-    /// when none is given; `None` when the return type is a scalar or an
-    /// enum itself and takes no selection.
-    pub leaf_fields: Option<Vec<String>>,
+    pub default_selection: DefaultSelection,
+}
+
+/// What is selected on the value of a root field when nothing is named.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DefaultSelection {
+    /// The value is a scalar or an enum, which takes no selection.
+    Scalar,
+    /// The scalar and enum fields that need no argument.
+    Fields(Vec<String>),
+    /// There is no such field. `fields` are the ones there are, as a selection
+    /// has them, with the types of the arguments they need; `example` is one of them
+    /// with places for the values.
+    Missing {
+        example: String,
+        fields: Vec<String>,
+    },
 }
 
 impl Operation {

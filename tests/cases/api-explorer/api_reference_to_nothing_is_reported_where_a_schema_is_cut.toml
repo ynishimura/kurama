@@ -1,0 +1,18 @@
+# A `$ref` that does not resolve is one warning, wherever it stands: here on the
+# level that a large schema loses, and behind more schemas than are read.
+id = "api_reference_to_nothing_is_reported_where_a_schema_is_cut"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file"
+
+[input]
+args = ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--ops"]
+
+[expect]
+exit_code = 0
+stdout = { contains = ["wide", "tail"] }
+stderr_contains = ["# warning: $ref #/components/schemas/Missing is not resolved"]
+api_calls = { count = 0 }
+no_files_written = true

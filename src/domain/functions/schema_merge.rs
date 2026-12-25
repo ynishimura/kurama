@@ -7,10 +7,12 @@
 use serde_json::Value;
 
 use crate::domain::types::api_spec::{Property, Schema, SchemaLimitation};
+use crate::domain::types::limits::SHAPE;
 
 /// What `first` and `second` say together. `default` and `example`, which
-/// limit nothing, are those of `first`.
-pub(super) fn merge_schemas(mut first: Schema, mut second: Schema) -> Schema {
+/// limit nothing, are those of `first`. The schemas that are copied are added
+/// to `nodes`.
+pub(super) fn merge_schemas(mut first: Schema, mut second: Schema, nodes: &mut usize) -> Schema {
     if first == Schema::default() || second.is_never() {
         return second;
     }
@@ -55,8 +57,8 @@ pub(super) fn merge_schemas(mut first: Schema, mut second: Schema) -> Schema {
     let (listed, others) = (names(&first.properties), names(&second.properties));
     let first_rest = first.additional_properties.as_deref();
     let second_rest = second.additional_properties.as_deref();
-    if hold_rest(first_rest, &listed, &mut second.properties)
-        | hold_rest(second_rest, &others, &mut first.properties)
+    if hold_rest(first_rest, &listed, &mut second.properties, nodes)
+        | hold_rest(second_rest, &others, &mut first.properties, nodes)
     {
         unread.push("additionalProperties".into());
     }
@@ -68,7 +70,8 @@ pub(super) fn merge_schemas(mut first: Schema, mut second: Schema) -> Schema {
         {
             Some(known) => {
                 known.required |= property.required;
-                known.schema = merge_schemas(std::mem::take(&mut known.schema), property.schema);
+                let own = std::mem::take(&mut known.schema);
+                known.schema = merge_schemas(own, property.schema, nodes);
             }
             None => first.properties.push(property),
         }
@@ -76,8 +79,9 @@ pub(super) fn merge_schemas(mut first: Schema, mut second: Schema) -> Schema {
     merge_nested(
         &mut first.additional_properties,
         second.additional_properties,
+        nodes,
     );
-    merge_nested(&mut first.items, second.items);
+    merge_nested(&mut first.items, second.items, nodes);
 
     first.default = first.default.or(second.default);
     first.example = first.example.or(second.example);
@@ -104,6 +108,14 @@ pub(super) fn merge_schemas(mut first: Schema, mut second: Schema) -> Schema {
     first.set_types(types);
     leave_out_unread(&mut first);
     first
+}
+
+/// The schemas in `schema`, itself included.
+pub(super) fn count_nodes(schema: &Schema) -> usize {
+    let nested = [&schema.items, &schema.additional_properties];
+    let nested = nested.into_iter().flatten().map(Box::as_ref);
+    let properties = schema.properties.iter().map(|property| &property.schema);
+    1 + nested.chain(properties).map(count_nodes).sum::<usize>()
 }
 
 /// The types both name; an integer is a number.
@@ -155,8 +167,14 @@ fn tighter_value(keyword: &str, value: &Value, other: &Value) -> Option<Value> {
 
 /// What a schema says of the names it does not list (`rest`), held for those
 /// of the other schema. Whether it forbids one of them: then nothing could be
-/// written, which no author means, and the name stays.
-fn hold_rest(rest: Option<&Schema>, listed: &[String], others: &mut [Property]) -> bool {
+/// written, which no author means, and the name stays. Over the bound of nodes
+/// no copy is made: the schema will be dropped.
+fn hold_rest(
+    rest: Option<&Schema>,
+    listed: &[String],
+    others: &mut [Property],
+    nodes: &mut usize,
+) -> bool {
     let Some(rest) = rest else { return false };
     let mut apart = others
         .iter_mut()
@@ -165,16 +183,21 @@ fn hold_rest(rest: Option<&Schema>, listed: &[String], others: &mut [Property]) 
     if rest.is_never() {
         return apart.peek().is_some();
     }
+    let copied = count_nodes(rest);
     for property in apart {
+        *nodes += copied;
+        if *nodes > SHAPE.nodes {
+            break;
+        }
         let own = std::mem::take(&mut property.schema);
-        property.schema = merge_schemas(own, rest.clone());
+        property.schema = merge_schemas(own, rest.clone(), nodes);
     }
     false
 }
 
-fn merge_nested(first: &mut Option<Box<Schema>>, second: Option<Box<Schema>>) {
+fn merge_nested(first: &mut Option<Box<Schema>>, second: Option<Box<Schema>>, nodes: &mut usize) {
     *first = match (first.take(), second) {
-        (Some(one), Some(other)) => Some(Box::new(merge_schemas(*one, *other))),
+        (Some(one), Some(other)) => Some(Box::new(merge_schemas(*one, *other, nodes))),
         (one, other) => one.or(other),
     };
 }
@@ -207,6 +230,10 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn merged(first: Schema, second: Schema) -> Schema {
+        merge_schemas(first, second, &mut 0)
+    }
+
     fn limited(keyword: &str, value: Value) -> Schema {
         let mut schema = Schema::default();
         schema.constraints.insert(keyword.into(), value);
@@ -225,10 +252,10 @@ mod tests {
             ("readOnly", json!(false), json!(true)),
         ] {
             let (loose, tight) = (limited(keyword, looser), limited(keyword, tighter));
-            assert_eq!(merge_schemas(loose.clone(), tight.clone()), tight);
-            assert_eq!(merge_schemas(tight.clone(), loose), tight);
+            assert_eq!(merged(loose.clone(), tight.clone()), tight);
+            assert_eq!(merged(tight.clone(), loose), tight);
         }
-        let both = merge_schemas(
+        let both = merged(
             limited("format", json!("uuid")),
             limited("format", json!("date")),
         );
@@ -252,8 +279,32 @@ mod tests {
             (Schema::never(), rule.clone(), Schema::never()),
             (rule, Schema::never(), Schema::never()),
         ] {
-            assert_eq!(merge_schemas(first, second), both);
+            assert_eq!(merged(first, second), both);
         }
+    }
+
+    /// The rule for the names a part does not list is copied to each of them,
+    /// and no further once the bound is reached.
+    #[test]
+    fn no_copy_is_made_over_the_node_bound() {
+        let named = |n| Property {
+            name: format!("p{n}"),
+            required: false,
+            schema: Schema::default(),
+        };
+        let listed = Schema {
+            properties: (0..10).map(named).collect(),
+            ..Schema::default()
+        };
+        let rest = Schema {
+            additional_properties: Some(Box::new(limited("maxLength", json!(3)))),
+            ..Schema::default()
+        };
+        let mut nodes = SHAPE.nodes - 4;
+        let both = merge_schemas(listed, rest, &mut nodes);
+        let is_copy = |property: &&Property| property.schema != Schema::default();
+        assert_eq!(both.properties.iter().filter(is_copy).count(), 4);
+        assert_eq!(nodes, SHAPE.nodes + 1, "over the bound, so it is dropped");
     }
 
     #[test]
@@ -267,10 +318,7 @@ mod tests {
             (&["number", "null"][..], &["integer", "string"][..]),
             (&["integer", "string"], &["number", "null"]),
         ] {
-            assert_eq!(
-                merge_schemas(typed(first), typed(second)).own_types(),
-                ["integer"]
-            );
+            assert_eq!(merged(typed(first), typed(second)).own_types(), ["integer"]);
         }
     }
 }

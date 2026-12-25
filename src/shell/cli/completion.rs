@@ -13,6 +13,7 @@ use crate::domain::functions::jq_completion;
 use crate::domain::functions::operation_lookup::{
     OperationTarget, find_operation, parse_operation_target,
 };
+use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::domain::types::json_shape::JsonShape;
 
 /// The command line as a shell completes it.
@@ -155,34 +156,23 @@ pub fn jq(current: &OsStr) -> Vec<CompletionCandidate> {
     let (Some(current), Some(context)) = (current.to_str(), read_completion_context()) else {
         return Vec::new();
     };
-    let Some(target) = context.target else {
-        return Vec::new();
-    };
     let Some(spec) = completion::read_api_spec(&context.api) else {
         return Vec::new();
     };
-    let (method, path) = match parse_operation_target(&target) {
-        OperationTarget::MethodPath { method, path } => (method, path),
-        OperationTarget::Id(path) if path.starts_with('/') => {
-            (if context.has_body { "POST" } else { "GET" }.into(), path)
-        }
-        OperationTarget::Id(id) => {
-            let Some(operation) = find_operation(&spec, &id) else {
-                return Vec::new();
-            };
-            (operation.method.clone(), operation.path.clone())
-        }
+    let Some(operation) = called_operation(&spec, &context) else {
+        return Vec::new();
     };
-    let target = format!("{} {path}", context.method.as_deref().unwrap_or(&method));
-    let Some(response) =
-        find_operation(&spec, &target).and_then(|operation| operation.response.as_ref())
-    else {
+    let Some(response) = &operation.response else {
         return Vec::new();
     };
     let shape = JsonShape::from_schema(&response.schema);
     if shape == JsonShape::Unknown {
         return Vec::new();
     }
+    let shape = match &operation.graphql {
+        Some(field) => JsonShape::graphql_answer(&field.name, shape),
+        None => shape,
+    };
     let shape = if context.include {
         JsonShape::response_envelope(shape)
     } else {
@@ -200,6 +190,29 @@ pub fn jq(current: &OsStr) -> Vec<CompletionCandidate> {
                 .tag(Some(CONTINUE_WORD.into()))
         })
         .collect()
+}
+
+/// The operation the command line calls. An id names it, as another operation
+/// can have its method and path; with another method in `-X`, and for a path,
+/// the method and the path do.
+fn called_operation<'a>(spec: &'a ApiSpec, context: &ApiContext) -> Option<&'a Operation> {
+    let (method, path) = match parse_operation_target(context.target.as_deref()?) {
+        OperationTarget::MethodPath { method, path } => (method, path),
+        OperationTarget::Id(path) if path.starts_with('/') => {
+            (if context.has_body { "POST" } else { "GET" }.into(), path)
+        }
+        OperationTarget::Id(id) => {
+            let named = find_operation(spec, &id)?;
+            let is_method = |method: &String| method.eq_ignore_ascii_case(&named.method);
+            if context.method.as_ref().is_none_or(is_method) {
+                return Some(named);
+            }
+            (named.method.clone(), named.path.clone())
+        }
+    };
+    let method = context.method.as_ref().unwrap_or(&method);
+    // Every GraphQL operation is at one path, which answers any document.
+    find_operation(spec, &format!("{method} {path}")).filter(|found| found.graphql.is_none())
 }
 
 #[derive(Debug)]

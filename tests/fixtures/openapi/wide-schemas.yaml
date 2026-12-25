@@ -1,0 +1,111 @@
+# Seven schemas, six of them with five references to the next one: 19531
+# schemas when followed to the depth bound, over `SHAPE.nodes`.
+openapi: "3.0.3"
+info: {title: Wide API, version: "1"}
+paths:
+  /wide:
+    get:
+      operationId: wide
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Level0"}
+  # Over the bound too, with a reference to nothing on the level that is cut,
+  # behind all the others.
+  /tail:
+    get:
+      operationId: tail
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  a: {$ref: "#/components/schemas/Level0"}
+                  b: {$ref: "#/components/schemas/Level0"}
+                  tail: {$ref: "#/components/schemas/Tail1"}
+components:
+  schemas:
+    Level0:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level1"}
+        b: {$ref: "#/components/schemas/Level1"}
+        c: {$ref: "#/components/schemas/Level1"}
+        d: {$ref: "#/components/schemas/Level1"}
+        e: {$ref: "#/components/schemas/Level1"}
+    Level1:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level2"}
+        b: {$ref: "#/components/schemas/Level2"}
+        c: {$ref: "#/components/schemas/Level2"}
+        d: {$ref: "#/components/schemas/Level2"}
+        e: {$ref: "#/components/schemas/Level2"}
+    Level2:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level3"}
+        b: {$ref: "#/components/schemas/Level3"}
+        c: {$ref: "#/components/schemas/Level3"}
+        d: {$ref: "#/components/schemas/Level3"}
+        e: {$ref: "#/components/schemas/Level3"}
+    Level3:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level4"}
+        b: {$ref: "#/components/schemas/Level4"}
+        c: {$ref: "#/components/schemas/Level4"}
+        d: {$ref: "#/components/schemas/Level4"}
+        e: {$ref: "#/components/schemas/Level4"}
+        unit: {$ref: "#/components/schemas/Unit"}
+    Level4:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level5"}
+        b: {$ref: "#/components/schemas/Level5"}
+        c: {$ref: "#/components/schemas/Level5"}
+        d: {$ref: "#/components/schemas/Level5"}
+        e: {$ref: "#/components/schemas/Level5"}
+        tags: {type: object, required: [owner], additionalProperties: true}
+    Level5:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level6"}
+        b: {$ref: "#/components/schemas/Level6"}
+        c: {$ref: "#/components/schemas/Level6"}
+        d: {$ref: "#/components/schemas/Level6"}
+        e: {$ref: "#/components/schemas/Level6"}
+    Level6: {type: object, properties: {end: {type: string}}}
+    Tail1: {type: object, properties: {in: {$ref: "#/components/schemas/Tail2"}}}
+    Tail2: {type: object, properties: {in: {$ref: "#/components/schemas/Tail3"}}}
+    Tail3: {type: object, properties: {in: {$ref: "#/components/schemas/Tail4"}}}
+    Tail4: {type: object, properties: {in: {$ref: "#/components/schemas/Tail5"}}}
+    Tail5: {type: object, properties: {in: {$ref: "#/components/schemas/Missing"}}}
+    Unit:
+      type: string
+      oneOf:
+        - {const: kilogram, title: Kilogram}
+        - {const: gram, title: Gram}
+        - {const: tonne, title: Tonne}
+        - {const: pound, title: Pound}
+        - {const: ounce, title: Ounce}
+        - {const: stone, title: Stone}
+        - {const: litre, title: Litre}
+        - {const: millilitre, title: Millilitre}
+        - {const: gallon, title: Gallon}
+        - {const: pint, title: Pint}
+        - {const: metre, title: Metre}
+        - {const: centimetre, title: Centimetre}
+        - {const: millimetre, title: Millimetre}
+        - {const: kilometre, title: Kilometre}
+        - {const: inch, title: Inch}
+        - {const: foot, title: Foot}
+        - {const: yard, title: Yard}
+        - {const: mile, title: Mile}
+        - {const: second, title: Second}
+        - {const: minute, title: Minute}

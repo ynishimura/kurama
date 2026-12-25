@@ -12,12 +12,17 @@ pub struct ShapeLimits {
     /// levels become `{}` / `Unknown`, which also ends a `$ref` cycle; a chain
     /// of `$ref`s counts toward it on its own.
     pub depth: usize,
+    /// Schemas one parameter, body or response of an operation is made of. A
+    /// few that refer to each other are millions at `depth`, so one with more
+    /// is read again with a level less, until it fits.
+    pub nodes: usize,
     /// Characters of a scalar kept as its sample; the rest is never shown.
     pub sample_chars: usize,
 }
 
 pub const SHAPE: ShapeLimits = ShapeLimits {
     depth: 6,
+    nodes: 5000,
     sample_chars: 48,
 };
 
@@ -214,12 +219,15 @@ mod tests {
     fn every_bound_is_pinned_at_its_boundary() {
         let ShapeLimits {
             depth,
+            nodes,
             sample_chars,
         } = SHAPE;
 
         // `json_shape::tests` walks one level past `depth` and expects
         // `Unknown`; `openapi_tests` turns a cycle at `depth` into `{}`.
         assert_eq!(depth, 6, "changing this changes what --describe prints");
+        // `openapi_schema::tests` holds 19531 schemas to it with a level less.
+        assert_eq!(nodes, 5000, "changing this changes what --describe prints");
         // `json_shape::tests` pins the 48th and 49th character.
         assert_eq!(sample_chars, 48, "a candidate's sample is one line of it");
 

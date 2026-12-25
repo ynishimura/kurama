@@ -1,0 +1,49 @@
+# The selection that is sent without --select has the scalar fields that need
+# no argument: `isSponsoredBy(accountLogin: String!)` is left out, which the
+# server refuses the whole query for, and `avatarUrl(size: Int)` stays. A field
+# that is left out is selected with its argument by --select.
+id = "api_graphql_default_selection_leaves_out_fields_with_a_required_argument"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+spec = "graphql"
+openapi = "file"
+source = "token"
+
+[input]
+args = ["api", "gh", "query.viewer", "--jq", ".data.query"]
+then_run = [
+  ["api", "gh", "query.viewer", "--select", "isSponsoredBy(accountLogin: \"octocat\")", "--jq", ".data.query"],
+  ["api", "gh", "query.viewer", "--select", "login isSponsoredBy"],
+]
+config = """
+[auth.gh]
+kind = "token"
+token = "op://Agent/github/credential"
+format = "Bearer {token}"
+
+[api.gh]
+base_url = "{server}/api"
+graphql = "/graphql"
+graphql_schema = "{fixtures}/graphql-github.json"
+"""
+
+[fakes]
+api = "graphql"
+op = "enabled"
+
+[expect]
+error = { code = "API_GRAPHQL_ERROR", exit = 4 }
+stdout = "empty"
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "query { viewer { avatarUrl login name } }\n" }
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"query { viewer { avatarUrl login name } }\",\"variables\":{}}" }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "query { viewer { isSponsoredBy(accountLogin: \"octocat\") } }\n" }
