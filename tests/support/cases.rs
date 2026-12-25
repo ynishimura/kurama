@@ -23,7 +23,10 @@
 //! an `env` value its port and `{proxy}` in the config the fake proxy's
 //! `host:port`, which the harness fills in once they exist.
 //! `[expect]` speaks of the last run; `[[expect.runs]]` with `run = N` says
-//! the same things about run N; a case whose `[expect]`, a `[[runs]]` block or
+//! the same things about run N. A run that calls STS, `op`, an API, a server
+//! or the browser where its block has no key about that kind of call fails, so
+//! a call is written down where it is made; `op_calls_containing` counts some
+//! of the calls and is no such key. A case whose `[expect]`, a `[[runs]]` block or
 //! a layer's `expect` checks nothing is refused when it is read, because the
 //! fake layer always runs the case and a layer's block replaces `[expect]`;
 //! `files_unchanged`, `paths_absent`, `token_store` and `pasted_keys` are about the whole
