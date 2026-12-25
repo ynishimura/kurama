@@ -240,15 +240,23 @@ impl Tables for Connected {
             self.session = Some(DbSession::open(self.target.clone(), &self.limits, false).await?);
         }
         let session = self.session.as_mut().expect("opened above");
-        let cancel = session.cancellation();
-        cancel.rearm();
+        session.cancellation().rearm();
+        // The screen stops a request once.
+        let mut stop = Some(stop);
+        let interrupt = || {
+            let stop = stop.take();
+            async move {
+                match stop {
+                    Some(stop) => drop(stop.await),
+                    None => std::future::pending().await,
+                }
+            }
+        };
         let Waited { outcome, abandoned } = wait_for_statement(
-            perform(session, ask, &self.limits),
-            &cancel,
+            session,
+            async |session| perform(session, ask, &self.limits).await,
             self.limits.query_timeout_secs,
-            async {
-                let _ = stop.await;
-            },
+            interrupt,
             false,
         )
         .await;

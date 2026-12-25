@@ -75,8 +75,8 @@ deadline and a SIGINT open a second connection and send `pg_cancel_backend` or
 PostgreSQL saying the backend could not be signalled, from a statement that
 itself ran. How the statement ended is one value and not two flags that can
 disagree (`StatementEnd`): the database confirmed it stopped, nobody confirmed
-it, the statement ran to its end and the change was rolled back, or the stop
-came before the statement was sent. The
+it, the statement ran to its end and the change was rolled back, nobody
+confirmed that rollback either, or the stop came before the statement was sent. The
 engine's own answer wins over the cancel's, because an engine that reported
 the stop has confirmed it even when the second connection could not be opened,
 and a rollback wins over both, because it says what became of the change
@@ -89,7 +89,7 @@ applies to read-only `SELECT`s: it sets `innodb_lock_wait_timeout`, which is
 what a long write really waits for, and the client deadline ends the rest. Dropping the future
 does not stop SQLite either: the statement keeps running and the connection
 stays busy. A progress handler installed at connect time reads an
-`AtomicBool`, and `commands/db.rs` sets it when the deadline passes or a
+`AtomicBool`, and `wait_for_statement` sets it when the deadline passes or a
 SIGINT arrives, then keeps awaiting the statement so it really ends. The
 engine reports every stop as `interrupted`, so only that loop knows whether it
 was a timeout or a signal, and it rewrites the failure accordingly
@@ -101,17 +101,28 @@ DSQL has neither, so the canceller first sets a flag the session reads around
 each prepare, of a read as well, and once more before a `COMMIT`: a cancel that
 arrives while a statement is prepared finds nothing to stop, and the statement
 is not sent. The cancel itself may take as long as a connection
-(`connect_timeout_secs`), because the wait stands still meanwhile. A change
+(`connect_timeout_secs`). A change
 asked to stop before its `COMMIT` was sent is rolled back, whatever the server
 could be told, and the failure says that the change was rolled back. It does not
 say that nothing was kept: MySQL commits a statement such as `CREATE TABLE` by
 itself, with what came before it. The rollback is what happened to the change; the statement
 itself ran to its end, and saying a stop was confirmed would name one nobody
 made. A real DSQL cluster reported exactly that on 2026-09-21, before the three
-ends were one value. A read nobody could
-stop is not waited for (`abandons_the_wait`): it leaves nothing
-behind, and on DSQL the only other end is DSQL's own transaction limit. A
-write is always waited for, because what it kept is the answer.
+ends were one value.
+
+The wait after a stop has an end of its own (`Cancellation::patience`), because
+a server that is gone answers nothing, and `pg_cancel_backend` says `true` for the
+signal it sent, not for a backend that obeys it. A read nobody could stop is given up
+at once: it leaves nothing behind, and on DSQL the only other end is DSQL's own
+transaction limit. Everything else on a server has `connect_timeout_secs` once more,
+and one more interrupt ends that at once. Then the connection is dropped, and
+what is known of the change is how far the session had come with it: the session sets
+`DbOutcome` before each step that changes it, so `NotCommitted` until the
+COMMIT is sent, `Unknown` until it is answered. The document of an `execute` is
+printed with it whether the change failed or not. SQLite has no such limit: it is
+in this process, and all it waits for is a lock, under the limit of the call.
+What kurama asks around a statement (the version of the server, the ROLLBACK
+between two reads of the explorer) ends after `connect_timeout_secs` too.
 
 The deadline is what ends a statement, and the server's own limit
 (`statement_timeout`, `max_execution_time`) is a backstop one second later,
@@ -247,9 +258,8 @@ token under one AWS profile cost one AssumeRole.
   no backend to name, so it opens no second connection and confirms no stop.
   A read that outlives `--timeout` there is abandoned and fails as not
   confirmed to have stopped; DSQL's own limit on a transaction is what ends
-  it. An `execute` is waited for, rolled back and reported as a change that
-  was rolled back, which is the one true thing to say when
-  the statement ran to its end and no stop reached it. The isolation reported
+  it. An `execute` has `connect_timeout_secs` to end and be rolled back; after
+  that it is `not_committed`, because no COMMIT was sent. The isolation reported
   is `repeatable read`, the one level DSQL has.
 
 ### What holds each claim
@@ -274,8 +284,11 @@ names before it was listed.
 | DSQL is sent no `statement_timeout` and no `pg_backend_pid`, and reports `repeatable read` | `db_server_sends_aurora_dsql_no_setting_it_refuses` |
 | A change asked to stop runs no further statement and sends no COMMIT | `db_a_change_that_was_stopped_sends_no_further_statement_and_no_commit` |
 | A stop that comes before the statement leaves it unsent | `db_a_statement_stopped_before_it_runs_is_not_sent` |
-| A cancel the server never answers is given up | `db_a_cancel_without_an_answer_ends_the_wait` |
-| Only a read nobody could stop is abandoned | `db_only_a_read_nobody_could_stop_is_abandoned` |
+| A read the server does not end is given up, also when it says it sent the stop | `db_a_read_the_server_does_not_end_is_given_up` |
+| So is a change, which is `unknown` only when its COMMIT was sent | `db_a_change_the_server_does_not_end_is_given_up` |
+| The document of a change that failed says what it left behind | `db_a_silent_server_ends_with_an_unknown_outcome` |
+| A second interrupt ends the wait at once | `db_a_second_interrupt_ends_the_wait_at_once` |
+| A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
 | Only a `COMMIT` that was never answered is unknown | `db_a_commit_that_was_never_answered_is_the_only_unknown_one` |

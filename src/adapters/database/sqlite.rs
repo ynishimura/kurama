@@ -8,8 +8,8 @@ use super::{Listing, Page};
 use crate::domain::types::CellValue;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
-    DbStatementResult, DbStorage, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
-    quote_identifier,
+    DbStatementResult, DbStorage, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd,
+    after_commit, quote_identifier,
 };
 use futures_util::TryStreamExt;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
@@ -38,6 +38,9 @@ pub struct SqliteSession {
     /// it. Dropping the future does not stop SQLite, this does.
     cancel: Arc<AtomicBool>,
     version: String,
+    /// What the change leaves behind if nothing follows; see
+    /// `ServerSession`. A read opens no transaction.
+    outcome: DbOutcome,
 }
 
 impl SqliteSession {
@@ -74,6 +77,7 @@ impl SqliteSession {
             connection,
             cancel,
             version,
+            outcome: DbOutcome::NotStarted,
         })
     }
 
@@ -86,6 +90,16 @@ impl SqliteSession {
         DbEngineInfo {
             name: "sqlite".into(),
             server_version: Some(self.version.clone()),
+        }
+    }
+
+    /// The read-only file handle is the guard, so a read has no transaction to
+    /// name an isolation level for and none to roll back.
+    pub fn transaction(&self) -> DbTransaction {
+        DbTransaction {
+            read_only: true,
+            isolation: None,
+            outcome: self.outcome,
         }
     }
 
@@ -320,47 +334,64 @@ impl SqliteSession {
     /// Every statement of one change, in one transaction. `BEGIN IMMEDIATE`
     /// takes the write lock at the start rather than partway through, so a
     /// second writer is refused before any of this ran.
+    /// [`Self::transaction`] says what became of it, also when this fails.
     pub async fn execute(
         &mut self,
         statements: &[DbStatement],
         limits: &DbLimits,
         commit: bool,
         max_affected_rows: Option<u64>,
-    ) -> Result<(Vec<DbStatementResult>, DbOutcome), DbError> {
+    ) -> Result<Vec<DbStatementResult>, DbError> {
         self.run("BEGIN IMMEDIATE").await?;
+        self.outcome = DbOutcome::NotCommitted;
+        let mut changed = self.change(statements, limits, max_affected_rows).await;
+        if commit && let Err(stopped) = self.refuse_after_a_stop() {
+            // The last moment a stop can still mean "keep nothing".
+            changed = changed.and(Err(stopped));
+        }
+        let done = match changed {
+            Ok(done) if commit => done,
+            changed => {
+                let undone = self.roll_back().await;
+                // What went wrong first is the better answer.
+                let done = changed?;
+                return undone.map(|()| done);
+            }
+        };
+        self.outcome = DbOutcome::Unknown;
+        let committed = after_commit(self.run("COMMIT").await);
+        match &committed {
+            Ok(()) => self.outcome = DbOutcome::Committed,
+            Err(DbError::Failed(DbFailure::CommitUnknown)) => {}
+            // It kept nothing, and the transaction is still open here.
+            Err(_) => {
+                self.outcome = DbOutcome::NotCommitted;
+                let _ = self.roll_back().await;
+            }
+        }
+        committed.map(|()| done)
+    }
+
+    async fn change(
+        &mut self,
+        statements: &[DbStatement],
+        limits: &DbLimits,
+        max_affected_rows: Option<u64>,
+    ) -> Result<Vec<DbStatementResult>, DbError> {
         let mut done = Vec::with_capacity(statements.len());
         for (index, statement) in statements.iter().enumerate() {
-            match self
-                .one_change(index, statement, limits, max_affected_rows)
-                .await
-            {
-                Ok(result) => done.push(result),
-                Err(error) => {
-                    // Whatever went wrong, nothing of this change is kept.
-                    let _ = self.run("ROLLBACK").await;
-                    return Err(error);
-                }
-            }
+            done.push(
+                self.one_change(index, statement, limits, max_affected_rows)
+                    .await?,
+            );
         }
-        if !commit {
-            self.run("ROLLBACK").await?;
-            return Ok((done, DbOutcome::RolledBack));
-        }
-        // The last moment a stop can still mean "keep nothing".
-        if let Err(stopped) = self.refuse_after_a_stop() {
-            let _ = self.run("ROLLBACK").await;
-            return Err(stopped);
-        }
-        match after_commit(self.run("COMMIT").await) {
-            Ok(outcome) => Ok((done, outcome)),
-            // A refusal kept nothing, but the transaction is still open here.
-            Err(error) => {
-                if !matches!(error, DbError::Failed(DbFailure::CommitUnknown)) {
-                    let _ = self.run("ROLLBACK").await;
-                }
-                Err(error)
-            }
-        }
+        Ok(done)
+    }
+
+    async fn roll_back(&mut self) -> Result<(), DbError> {
+        self.run("ROLLBACK").await?;
+        self.outcome = DbOutcome::RolledBack;
+        Ok(())
     }
 
     /// The progress handler sees a stop only while a statement is busy: not in

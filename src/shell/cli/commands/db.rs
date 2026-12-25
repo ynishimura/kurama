@@ -8,8 +8,8 @@ use crate::adapters::database::{DbSession, Listing, Page};
 use crate::domain::functions::db_change::check_change;
 use crate::domain::types::database::{
     CursorTarget, DbCursor, DbEngineInfo, DbError, DbFailure, DbKind, DbLimits, DbMeta,
-    DbNextAction, DbOperation, DbOutcome, DbOutput, DbRequest, DbResult, DbStatementResult,
-    DbStopReason, InvalidDb,
+    DbNextAction, DbOperation, DbOutput, DbRequest, DbResult, DbStatementResult, DbStopReason,
+    InvalidDb,
 };
 use crate::shell::agent_policy::{check_db_commit, is_agent_run};
 use crate::shell::db_connection::{Waited, open_target, resolve, wait_for_statement};
@@ -104,25 +104,21 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     output.meta.tunnel = tunnel.as_ref().map(OpenTunnel::reported);
     let mut session = DbSession::open(opened, &limits, operation.writes()).await?;
     output.meta.engine = session.engine();
-    output.meta.transaction = session.transaction();
-    let cancel = session.cancellation();
     // Until here Ctrl-C ends the process, whatever it waits for. A statement
     // is stopped in the database and reported.
-    let interrupt = catch_interrupts();
     let Waited { outcome, abandoned } = wait_for_statement(
-        execute(
-            &mut session,
-            &request,
-            &limits,
-            page,
-            command.commit == Some(true),
-        ),
-        &cancel,
+        &mut session,
+        async |session| {
+            let commit = command.commit == Some(true);
+            execute(session, &request, &limits, page, commit).await
+        },
         limits.query_timeout_secs,
-        interrupt,
+        catch_interrupts,
         operation.writes(),
     )
     .await;
+    output.meta.transaction = session.transaction();
+    output.meta.transaction.read_only = !operation.writes();
     if abandoned {
         // The statement still holds the connection, so there is nothing to
         // say goodbye on: the socket closes with the session.
@@ -131,20 +127,19 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         session.close().await;
     }
     drop(tunnel);
+    output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
+    output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let run = match outcome {
         Ok(run) => run,
         Err(error) => {
-            // A write that did not finish leaves the transaction named, so a
+            // What a change left behind is an answer, also when it failed: a
             // caller can tell "nothing was kept" from "nobody knows".
             if operation.writes() {
-                output.meta.transaction.outcome = error.transaction_outcome();
+                let _ = print_result(&output, command.json);
             }
             return Err(error.into());
         }
     };
-
-    output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
-    output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let incomplete = record_run(&mut output, run, &cursor_target, operation);
     publish(&output, &command, incomplete)
 }
@@ -189,12 +184,7 @@ fn record_run(
             output.result = Some(result);
             incomplete
         }
-        DbRun::Written {
-            statements,
-            outcome,
-        } => {
-            output.meta.transaction.read_only = false;
-            output.meta.transaction.outcome = outcome;
+        DbRun::Written(statements) => {
             // A write reports its statements, so the row counts of one result
             // table would name nothing.
             output.meta.returned_rows = None;
@@ -239,10 +229,7 @@ enum DbRun {
         /// The key the next page of this listing starts after.
         next: Option<(String, String)>,
     },
-    Written {
-        statements: Vec<DbStatementResult>,
-        outcome: DbOutcome,
-    },
+    Written(Vec<DbStatementResult>),
 }
 
 /// The one operation this call runs.
@@ -254,13 +241,10 @@ async fn execute(
     commit: bool,
 ) -> Result<DbRun, DbError> {
     if let Some(write) = request.execute() {
-        let (statements, outcome) = session
+        return session
             .execute(&write.statements, limits, commit, limits.max_affected_rows)
-            .await?;
-        return Ok(DbRun::Written {
-            statements,
-            outcome,
-        });
+            .await
+            .map(DbRun::Written);
     }
     let args = request.args();
     let page = Page {

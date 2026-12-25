@@ -83,10 +83,18 @@ The `[db.*]` section sets it for every write it allows, and the call may only
 be stricter; left out in both, a write is unbounded.
 `statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or
 `SELECT` produced; the SQL and its parameters are never reported, and the
-index is how to refer to them. `meta.transaction.outcome` is `committed`,
-`rolled_back`, or `unknown` when the commit was sent and its answer never
-arrived -- then read the rows to see what the database kept, rather than
-sending it again.
+index is how to refer to them.
+`meta.transaction.outcome` says what the change left behind, also when it
+failed: an `execute` that reached the database prints its document on stdout
+either way, without `statements` when there is an error on stderr.
+
+| `outcome` | What it promises |
+| --- | --- |
+| `committed` | The database confirmed the COMMIT. |
+| `rolled_back` | The database rolled the change back. It keeps nothing but what MySQL committed by itself. |
+| `not_committed` | No COMMIT was sent, but the database did not confirm the rollback, because the connection was lost or it went silent. It rolls back when it sees the connection closed; until then the change can hold its locks. |
+| `unknown` | The COMMIT was sent and its answer never arrived. Read the rows to see what the database kept, rather than sending it again. |
+| `not_started` | No transaction was opened: another process held the SQLite file. |
 
 `--param VALUE` binds the next placeholder, in order, and a parameter is a
 value and never SQL; a request writes `"params": ["a", null]` for a null. The
@@ -201,10 +209,9 @@ else, `database = "postgres"`, and the username `admin` signs
 stop a statement there: a read that outlives `--timeout` or is interrupted is
 abandoned and fails as not confirmed to have stopped, and DSQL's own limit on
 a transaction is what ends it. On every engine an `execute` that was asked to
-stop runs no further statement and sends no COMMIT: its failure says the
-change was rolled back, which is what happened to it even where no stop
-reached the statement. MySQL commits a statement such as `CREATE TABLE` by
-itself, with what came before it, and no rollback undoes those.
+stop runs no further statement and sends no COMMIT. MySQL commits a statement
+such as `CREATE TABLE` by itself, with what came before it, and no rollback
+undoes those.
 
 ```toml
 [db.orders]
@@ -220,7 +227,10 @@ aws_profile = "dev"
 A timeout or an interrupt stops the statement from a second connection
 (`pg_cancel_backend`, `KILL QUERY`), because dropping the client future leaves
 the server running it; the failure says whether the database confirmed the
-stop, or that it never ran the statement because the stop came first. A read that answers only after its stop was asked fails all the same:
+stop, or that it never ran the statement because the stop came first. The run
+ends also when the server answers nothing: it has `connect_timeout_secs` for
+the cancel and as long again for the statement, and a second interrupt ends
+the wait at once. A read that answers only after its stop was asked fails all the same:
 MySQL answers a stopped `SLEEP()` with a row. The server's own limit is set
 one second past `--timeout`, as a backstop for a client that went away.
 

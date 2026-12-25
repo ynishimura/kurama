@@ -155,11 +155,19 @@ impl DbConsistency {
     }
 }
 
-#[derive(Clone, Copy, Serialize, JsonSchema)]
+/// What a transaction left behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DbOutcome {
+    /// No transaction was opened.
     NotStarted,
+    /// The database rolled the change back. A read keeps nothing anyway.
     RolledBack,
+    /// No COMMIT was sent, and the database did not confirm the rollback: it
+    /// rolls back when it sees the connection closed, and holds the locks of
+    /// the change until then.
+    NotCommitted,
+    /// The database confirmed the COMMIT.
     Committed,
     /// The commit was sent and its answer never arrived.
     Unknown,

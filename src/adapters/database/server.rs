@@ -72,8 +72,10 @@ pub struct ServerSession {
     /// session's statement, so another connection can stop it. Aurora DSQL
     /// has neither `pg_backend_pid` nor `pg_cancel_backend`, so it has none.
     backend: Option<i64>,
-    /// Set once the read guard is open, so the session knows what to roll back.
-    guarded: bool,
+    /// What the transaction leaves behind if nothing follows. It is set before
+    /// each step that changes it, because whoever gives a statement up reads
+    /// it here.
+    outcome: DbOutcome,
     /// Set by the `Canceller` when the caller asked to stop. A server stops
     /// the statement it is running and knows nothing of the next one, and
     /// Aurora DSQL stops none, so the session reads this before each
@@ -93,42 +95,14 @@ pub struct Canceller {
 impl ServerSession {
     pub async fn open(access: ServerAccess) -> Result<Self, DbError> {
         let mut wire = access.connect().await?;
-        let engine = access.database.engine;
-        let (version, backend) = match &mut wire {
-            Wire::Postgres(connection) => {
-                let version: String = sqlx::query_scalar("SHOW server_version")
-                    .fetch_one(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                let backend = if reads_backend_pid(access.database.aurora_dsql) {
-                    let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-                        .fetch_one(&mut **connection)
-                        .await
-                        .map_err(|error| driver_error(engine, error))?;
-                    Some(backend as i64)
-                } else {
-                    None
-                };
-                (version, backend)
-            }
-            Wire::MySql(connection) => {
-                let version: String = sqlx::query_scalar("SELECT VERSION()")
-                    .fetch_one(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                let backend: u64 = sqlx::query_scalar("SELECT CONNECTION_ID()")
-                    .fetch_one(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                (version, Some(backend as i64))
-            }
-        };
+        let introduced = introduce(&access, &mut wire);
+        let (version, backend) = access.within_connect_timeout(introduced).await??;
         Ok(Self {
             wire,
             access,
             version,
             backend,
-            guarded: false,
+            outcome: DbOutcome::NotStarted,
             stop_asked: Arc::default(),
         })
     }
@@ -163,11 +137,7 @@ impl ServerSession {
                 )
                 .to_owned(),
             ),
-            outcome: if self.guarded {
-                DbOutcome::RolledBack
-            } else {
-                DbOutcome::NotStarted
-            },
+            outcome: self.outcome,
         }
     }
 
@@ -179,11 +149,18 @@ impl ServerSession {
     /// opens it again from the start, `SET SESSION TRANSACTION READ ONLY`
     /// included, so a statement that turned it off leaves nothing behind.
     pub async fn end_request(&mut self) -> Result<(), DbError> {
-        if !self.guarded {
+        if self.outcome == DbOutcome::NotStarted {
             return Ok(());
         }
+        let access = self.access.clone();
+        access.within_connect_timeout(self.roll_back()).await??;
+        self.outcome = DbOutcome::NotStarted;
+        Ok(())
+    }
+
+    async fn roll_back(&mut self) -> Result<(), DbError> {
         self.run("ROLLBACK".to_owned()).await?;
-        self.guarded = false;
+        self.outcome = DbOutcome::RolledBack;
         Ok(())
     }
 
@@ -192,8 +169,9 @@ impl ServerSession {
     /// one in this connection for it to profit from.
     async fn guard(&mut self, limits: &DbLimits) -> Result<(), DbError> {
         // Before the first statement: one that fails leaves the transaction
-        // open too, and PostgreSQL refuses everything until it ends.
-        self.guarded = true;
+        // open too, and PostgreSQL refuses everything until it ends. However
+        // it ends, a read-only transaction keeps nothing.
+        self.outcome = DbOutcome::RolledBack;
         let millis = server_limit_millis(limits.query_timeout_secs);
         let engine = self.access.database.engine;
         let timeout = postgres_statement_timeout(self.access.database.aurora_dsql, millis);
@@ -328,13 +306,51 @@ impl ServerSession {
     }
 
     /// Every statement of one change, in one read-write transaction.
+    /// [`Self::transaction`] says what became of it, also when this fails.
     pub async fn execute(
         &mut self,
         statements: &[DbStatement],
         limits: &DbLimits,
         commit: bool,
         max_affected_rows: Option<u64>,
-    ) -> Result<(Vec<DbStatementResult>, DbOutcome), DbError> {
+    ) -> Result<Vec<DbStatementResult>, DbError> {
+        // Before the first statement, whose answer may never come.
+        self.outcome = DbOutcome::NotCommitted;
+        let mut changed = self.change(statements, limits, max_affected_rows).await;
+        if commit && let Err(stopped) = self.refuse_after_a_stop(StatementEnd::RolledBack) {
+            // The last moment a stop can still mean "keep nothing".
+            changed = changed.and(Err(stopped));
+        }
+        let done = match changed {
+            Ok(done) if commit => done,
+            changed => {
+                let undone = self.roll_back().await;
+                // What went wrong first is the better answer.
+                let done = changed?;
+                return undone.map(|()| done);
+            }
+        };
+        self.outcome = DbOutcome::Unknown;
+        let committed = after_commit(self.run("COMMIT".to_owned()).await);
+        match &committed {
+            Ok(()) => self.outcome = DbOutcome::Committed,
+            Err(DbError::Failed(DbFailure::CommitUnknown)) => {}
+            // It kept nothing, and the transaction may still be open.
+            Err(_) => {
+                self.outcome = DbOutcome::NotCommitted;
+                let _ = self.roll_back().await;
+            }
+        }
+        committed.map(|()| done)
+    }
+
+    /// Open the transaction and run the statements in it.
+    async fn change(
+        &mut self,
+        statements: &[DbStatement],
+        limits: &DbLimits,
+        max_affected_rows: Option<u64>,
+    ) -> Result<Vec<DbStatementResult>, DbError> {
         let millis = server_limit_millis(limits.query_timeout_secs);
         let start: &[String] = &match self.access.database.engine {
             DbEngine::Postgresql => std::iter::once("BEGIN".to_owned())
@@ -362,39 +378,14 @@ impl ServerSession {
         for statement in start {
             self.run(statement.clone()).await?;
         }
-        self.guarded = true;
         let mut done = Vec::with_capacity(statements.len());
         for (index, statement) in statements.iter().enumerate() {
-            let changed = self
-                .one_change(index, statement, limits, max_affected_rows)
-                .await;
-            match changed {
-                Ok(result) => done.push(result),
-                Err(error) => {
-                    // Whatever went wrong, nothing of this change is kept.
-                    let _ = self.run("ROLLBACK".to_owned()).await;
-                    return Err(error);
-                }
-            }
+            done.push(
+                self.one_change(index, statement, limits, max_affected_rows)
+                    .await?,
+            );
         }
-        if !commit {
-            self.run("ROLLBACK".to_owned()).await?;
-            return Ok((done, DbOutcome::RolledBack));
-        }
-        // The last moment a stop can still mean "keep nothing".
-        if let Err(stopped) = self.refuse_after_a_stop(StatementEnd::RolledBack) {
-            let _ = self.run("ROLLBACK".to_owned()).await;
-            return Err(stopped);
-        }
-        match after_commit(self.run("COMMIT".to_owned()).await) {
-            Ok(outcome) => Ok((done, outcome)),
-            Err(error) => {
-                if !matches!(error, DbError::Failed(DbFailure::CommitUnknown)) {
-                    let _ = self.run("ROLLBACK".to_owned()).await;
-                }
-                Err(error)
-            }
-        }
+        Ok(done)
     }
 
     /// A caller that asked to stop gets no further statement and no COMMIT,
@@ -479,7 +470,48 @@ impl ServerSession {
     }
 }
 
+/// The version of the server, and what another connection stops this one by.
+async fn introduce(
+    access: &ServerAccess,
+    wire: &mut Wire,
+) -> Result<(String, Option<i64>), DbError> {
+    let engine = access.database.engine;
+    let refused = |error| driver_error(engine, error);
+    match wire {
+        Wire::Postgres(connection) => {
+            let version = sqlx::query_scalar("SHOW server_version")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(refused)?;
+            if !reads_backend_pid(access.database.aurora_dsql) {
+                return Ok((version, None));
+            }
+            let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(refused)?;
+            Ok((version, Some(backend as i64)))
+        }
+        Wire::MySql(connection) => {
+            let version = sqlx::query_scalar("SELECT VERSION()")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(refused)?;
+            let backend: u64 = sqlx::query_scalar("SELECT CONNECTION_ID()")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(refused)?;
+            Ok((version, Some(backend as i64)))
+        }
+    }
+}
+
 impl Canceller {
+    /// How long the server has for the statement once a stop was asked.
+    pub fn patience(&self) -> Duration {
+        Duration::from_secs(self.access.database.connect_timeout_secs)
+    }
+
     /// Forget an earlier stop, before the session runs its next request.
     pub fn rearm(&self) {
         self.stop_asked.store(false, Ordering::Relaxed);
@@ -491,8 +523,8 @@ impl Canceller {
     pub async fn cancel(&self) -> bool {
         // First, and whatever follows: the session sends nothing more.
         self.stop_asked.store(true, Ordering::Relaxed);
-        let deadline = Duration::from_secs(self.access.database.connect_timeout_secs);
-        tokio::time::timeout(deadline, self.tell_the_server())
+        self.access
+            .within_connect_timeout(self.tell_the_server())
             .await
             .unwrap_or(false)
     }

@@ -389,9 +389,9 @@ pub fn split_table_target(target: &str) -> Result<(Option<String>, String), DbEr
 /// nothing, and saying so is safe. A commit that was sent and never answered is
 /// the one case where nothing here knows what the database did: only a read can
 /// tell, so the failure says exactly that instead of guessing either way.
-pub fn after_commit(answer: Result<(), DbError>) -> Result<DbOutcome, DbError> {
+pub fn after_commit(answer: Result<(), DbError>) -> Result<(), DbError> {
     match answer {
-        Ok(()) => Ok(DbOutcome::Committed),
+        Ok(()) => Ok(()),
         Err(DbError::Failed(DbFailure::Interrupted { .. })) => Err(DbFailure::Interrupted {
             end: StatementEnd::RolledBack,
         }
@@ -399,17 +399,6 @@ pub fn after_commit(answer: Result<(), DbError>) -> Result<DbOutcome, DbError> {
         Err(locked @ DbError::Failed(DbFailure::Locked)) => Err(locked),
         Err(DbError::Failed(_)) => Err(DbFailure::CommitUnknown.into()),
         Err(refused) => Err(refused),
-    }
-}
-
-impl DbError {
-    /// What a write that ended in this failure left behind. Everything but an
-    /// unanswered commit rolled back, which is what the transaction is for.
-    pub fn transaction_outcome(&self) -> DbOutcome {
-        match self {
-            Self::Failed(DbFailure::CommitUnknown) => DbOutcome::Unknown,
-            _ => DbOutcome::RolledBack,
-        }
     }
 }
 
@@ -571,7 +560,7 @@ mod tests {
 
     #[test]
     fn db_a_commit_that_was_never_answered_is_the_only_unknown_one() {
-        assert!(matches!(after_commit(Ok(())), Ok(DbOutcome::Committed)));
+        assert!(after_commit(Ok(())).is_ok());
         // The database refused the commit: it kept nothing, and it said so.
         let refused = DbError::Rejected(ServerError::new("40001", "deadlock detected"));
         assert!(matches!(
@@ -604,24 +593,6 @@ mod tests {
             assert!(
                 matches!(unknown, Err(DbError::Failed(DbFailure::CommitUnknown))),
                 "a commit whose answer never arrived is not a rollback"
-            );
-        }
-        // And that is the one failure a write reports as unknown.
-        assert!(matches!(
-            DbError::Failed(DbFailure::CommitUnknown).transaction_outcome(),
-            DbOutcome::Unknown
-        ));
-        for kept_nothing in [
-            DbError::Failed(DbFailure::Locked),
-            DbError::Failed(DbFailure::Interrupted {
-                end: StatementEnd::RolledBack,
-            }),
-            DbError::Rejected(ServerError::new("23505", "duplicate key")),
-            DbError::Invalid(InvalidDb::WriteNotAllowed),
-        ] {
-            assert!(
-                matches!(kept_nothing.transaction_outcome(), DbOutcome::RolledBack),
-                "{kept_nothing}"
             );
         }
     }

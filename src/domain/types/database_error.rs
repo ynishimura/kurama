@@ -159,7 +159,7 @@ impl DbError {
     }
 }
 
-/// How a statement a caller asked to stop really ended. The four are what
+/// How a statement a caller asked to stop really ended. These are what
 /// can be said about it and they exclude each other, so no failure can claim
 /// a stop the database never made: a client that gave up says nothing about
 /// what the server is still doing, and a change kurama rolled back is not a
@@ -176,6 +176,9 @@ pub enum StatementEnd {
     /// COMMIT. MySQL keeps what a statement such as `CREATE TABLE` committed by
     /// itself, so no text may add that nothing was kept.
     RolledBack,
+    /// Nobody waits for the change any longer: no COMMIT was sent, and the
+    /// database confirmed neither a stop nor a rollback.
+    NotCommitted,
     /// The stop came before the statement was sent, so it did nothing.
     NeverRan,
 }
@@ -199,6 +202,9 @@ fn statement_end_text(end: StatementEnd) -> &'static str {
         StatementEnd::Stopped => "the database confirmed it stopped",
         StatementEnd::NotConfirmed => "the database was not confirmed to have stopped it",
         StatementEnd::RolledBack => "the change was rolled back",
+        StatementEnd::NotCommitted => {
+            "no COMMIT was sent, but the database did not confirm that it rolled the change back"
+        }
         StatementEnd::NeverRan => "the database never ran it",
     }
 }
@@ -219,7 +225,7 @@ pub enum DbFailure {
     UnsupportedType { column: Detail, data_type: Detail },
     #[error("column {column} holds a {data_type} value kurama could not read")]
     UnreadableValue { column: Detail, data_type: Detail },
-    #[error("the database connection ended during the read")]
+    #[error("the database connection ended before the statement did")]
     Disconnected,
     #[error(
         "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; the change was rolled back"
@@ -616,6 +622,7 @@ mod tests {
             StatementEnd::Stopped,
             StatementEnd::NotConfirmed,
             StatementEnd::RolledBack,
+            StatementEnd::NotCommitted,
             StatementEnd::NeverRan,
         ]
         .map(statement_end_text);
@@ -625,6 +632,7 @@ mod tests {
                 "the database confirmed it stopped",
                 "the database was not confirmed to have stopped it",
                 "the change was rolled back",
+                "no COMMIT was sent, but the database did not confirm that it rolled the change back",
                 "the database never ran it",
             ]
         );

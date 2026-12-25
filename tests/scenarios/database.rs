@@ -4,9 +4,10 @@
 //! fixture. `tests/scenarios/main.rs` holds the naming rule and what each
 //! scenario writes.
 
+use crate::support::stand_in_postgres::{CANCEL, Cancel, StandIn};
 use crate::support::tls_database::{LOGIN_REFUSED, Protocol, TlsDatabase};
 use crate::support::tui::{self, Key};
-use crate::support::{JsonExpect, OnePassword, Sandbox, Scenario};
+use crate::support::{JsonExpect, OnePassword, Sandbox, Scenario, run};
 
 /// The fixture as a `[db.*]` section, and the same file with a short
 /// deadline so a statement that never ends meets it within the test.
@@ -294,6 +295,135 @@ fn db_sigint_ends_the_wait_for_1password() {
         killed_by == Some(2),
         format!("{killed_by:?}"),
     );
+    v.finish();
+}
+
+/// A server that goes silent ends nothing and answers nothing, so the run ends
+/// by itself: `connect_timeout_secs` for the cancel and once more for the
+/// statement, or at the second Ctrl-C. What the change left behind is on
+/// stdout, and `unknown` only where the COMMIT was sent.
+#[test]
+fn db_a_silent_server_ends_with_an_unknown_outcome() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let start = |stop_at, cancel| runtime.block_on(StandIn::start(stop_at, cancel));
+    let statement = start("run DELETE", Cancel::Unanswered);
+    let commit = start("run COMMIT", Cancel::Unanswered);
+    let patient = start("run COMMIT", Cancel::Unanswered);
+    let read = start("run SELECT slow", Cancel::Ignored);
+    let section = |name: &str, server: &StandIn, patience: u64| {
+        format!(
+            "[db.{name}]\nengine = \"postgresql\"\nhost = \"127.0.0.1\"\nport = {}\n\
+             database = \"app\"\nusername = \"writer\"\n\
+             password = \"op://Agent/db/password\"\ntls = \"disable\"\n\
+             connect_timeout_secs = {patience}\nquery_timeout_secs = 1\n\
+             allow_write = true\n\n",
+            server.port
+        )
+    };
+    let config = section("statement", &statement, 1)
+        + &section("commit", &commit, 1)
+        + &section("patient", &patient, 600)
+        + &section("read", &read, 1);
+    let scenario = Scenario::new(
+        "db_a_silent_server_ends_with_an_unknown_outcome",
+        "database",
+        &[],
+    )
+    .with_fake_tools()
+    .onepassword(OnePassword::Enabled)
+    .with_extra_config(&config);
+    let mut sandbox = Sandbox::create(&scenario);
+    let delete = |name| {
+        [
+            "db",
+            name,
+            "--execute",
+            "DELETE FROM a",
+            "--commit",
+            "--json",
+        ]
+    };
+    let runs = vec![
+        sandbox.run_cli(&delete("statement")),
+        sandbox.run_cli(&delete("commit")),
+        sandbox.run_cli_interrupted_twice(
+            &[&delete("patient")[..], &["--timeout", "3600"]].concat(),
+            || patient.has_seen("run COMMIT"),
+            || patient.has_seen(CANCEL),
+        ),
+        sandbox.run_cli(&["db", "read", "--query", "SELECT slow", "--json"]),
+    ];
+    let mut v = sandbox.finish(scenario.id, scenario.feature, runs, vec![]);
+    const UNKNOWN: &str = "what the database kept is unknown";
+    for (run, key, message, outcome) in [
+        (
+            0,
+            "silent at the statement",
+            "no COMMIT was sent",
+            "not_committed",
+        ),
+        (1, "silent at the COMMIT", UNKNOWN, "unknown"),
+        (2, "Ctrl-C twice", UNKNOWN, "unknown"),
+    ] {
+        v.keyed_run(run, key, |v| {
+            v.expect_json_error_beside_stdout("DB_FAILED", 1)
+                .expect_json_at(
+                    "stderr",
+                    "/error/message",
+                    &JsonExpect::Contains(vec![message.into()]),
+                )
+                .expect_json_at(
+                    "stdout",
+                    "/meta/transaction/outcome",
+                    &JsonExpect::Equals(outcome.into()),
+                )
+                .expect_json_at("stdout", "/statements", &JsonExpect::Null)
+        });
+    }
+    v.keyed_run(3, "a read that goes on", |v| {
+        v.expect_json_error("DB_FAILED", 1)
+            .expect_json_at(
+                "stderr",
+                "/error/message",
+                &JsonExpect::Contains(vec!["was not confirmed to have stopped it".into()]),
+            )
+            .expect_stdout_equals("")
+    });
+    v.finish();
+}
+
+/// A read of a server runs in a read-only transaction, which nothing of it
+/// outlives. The document said `not_started`: it was asked before the read.
+#[test]
+fn db_a_read_of_a_server_names_the_transaction_it_ran_in() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(StandIn::start("nothing", Cancel::Late));
+    let config = format!(
+        "[db.app]\nengine = \"postgresql\"\nhost = \"127.0.0.1\"\nport = {}\n\
+         database = \"app\"\nusername = \"reader\"\n\
+         password = \"op://Agent/db/password\"\ntls = \"disable\"\n",
+        server.port
+    );
+    let scenario = Scenario::new(
+        "db_a_read_of_a_server_names_the_transaction_it_ran_in",
+        "database",
+        &["db", "app", "--query", "SELECT 7", "--json"],
+    )
+    .with_fake_tools()
+    .onepassword(OnePassword::Enabled)
+    .with_extra_config(&config);
+    let mut v = run(scenario);
+    v.expect_exit_code(0);
+    for (pointer, value) in [
+        ("/rows/0/0", serde_json::json!(7)),
+        ("/meta/transaction/read_only", serde_json::json!(true)),
+        (
+            "/meta/transaction/outcome",
+            serde_json::json!("rolled_back"),
+        ),
+    ] {
+        v.expect_json_at("stdout", pointer, &JsonExpect::Equals(value));
+    }
     v.finish();
 }
 

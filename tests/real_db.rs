@@ -13,7 +13,8 @@ use kurama::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use kurama::adapters::database::Page;
 use kurama::adapters::database::server::{ServerAccess, ServerPassword, ServerSession};
 use kurama::domain::types::database::{
-    DbError, DbFailure, DbLimits, DbResult, DbStatement, DbStopReason, InvalidDb, StatementEnd,
+    DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement, DbStopReason, InvalidDb,
+    StatementEnd,
 };
 use kurama::domain::types::{DbUser, SecretRef};
 use std::path::PathBuf;
@@ -889,20 +890,14 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
 
         // A rollback runs every statement and keeps nothing.
         let mut writer = connect(server).await;
-        let (done, outcome) = writer
+        let done = writer
             .execute(&[statement("DELETE FROM scratch")], &limits, false, None)
             .await
             .expect("a rolled back change");
+        let left = writer.transaction().outcome;
         writer.close().await;
         assert_eq!(done[0].rows_affected, 3, "{}", server.name());
-        assert!(
-            matches!(
-                outcome,
-                kurama::domain::types::database::DbOutcome::RolledBack
-            ),
-            "{}",
-            server.name()
-        );
+        assert_eq!(left, DbOutcome::RolledBack, "{}", server.name());
         assert_eq!(
             count(server).await,
             "3",
@@ -992,7 +987,9 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
                 .await,
             "a failing second statement",
         );
+        let left = writer.transaction().outcome;
         writer.close().await;
+        assert_eq!(left, DbOutcome::RolledBack, "{}", server.name());
         assert!(error.server().is_some(), "{}: {error}", server.name());
         assert_eq!(
             count(server).await,
@@ -1003,7 +1000,7 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
 
         // And a commit keeps what every statement did.
         let mut writer = connect(server).await;
-        let (_, outcome) = writer
+        writer
             .execute(
                 &[statement("DELETE FROM scratch WHERE id = 1")],
                 &limits,
@@ -1012,15 +1009,9 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
             )
             .await
             .expect("a committed change");
+        let left = writer.transaction().outcome;
         writer.close().await;
-        assert!(
-            matches!(
-                outcome,
-                kurama::domain::types::database::DbOutcome::Committed
-            ),
-            "{}",
-            server.name()
-        );
+        assert_eq!(left, DbOutcome::Committed, "{}", server.name());
         assert_eq!(count(server).await, "2", "{}", server.name());
     }
 }

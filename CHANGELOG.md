@@ -732,6 +732,16 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- `kurama db`: a run always ends. A server that went silent, or that said it sent the
+  stop and ran the statement on, held a change for ever, `--timeout` and Ctrl-C or not.
+  After the stop it has `connect_timeout_secs` for the cancel and as long again for the
+  statement, and a second Ctrl-C ends the wait at once.
+- `kurama db --execute` that failed says in `meta.transaction.outcome` what the change
+  left behind: its document is on stdout now, without `statements`, beside the error on
+  stderr. `unknown` was documented and never printed. `not_committed` is new: no COMMIT
+  was sent, but the database did not confirm the rollback.
+- `kurama db`: a read on a PostgreSQL or MySQL server reports the read-only transaction
+  it ran in as `rolled_back`, not as `not_started`.
 
 ### Security
 

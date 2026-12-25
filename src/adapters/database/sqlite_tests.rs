@@ -584,7 +584,7 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
 
     // A rollback runs every statement and keeps nothing.
     let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
-    let (done, outcome) = writer
+    let done = writer
         .execute(
             &[statement("DELETE FROM orders WHERE status = ?", "void")],
             &limits,
@@ -593,16 +593,16 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
         )
         .await
         .expect("a rolled back change");
+    assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
     writer.close().await;
     assert_eq!(done[0].rows_affected, 1);
     assert_eq!(done[0].index, 0);
     assert!(done[0].result.is_none(), "a DELETE returns no rows");
-    assert!(matches!(outcome, DbOutcome::RolledBack));
     assert_eq!(count_orders(&path).await, "3", "a rollback kept nothing");
 
     // A commit keeps it, and a statement that returns rows reports them.
     let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
-    let (done, outcome) = writer
+    let done = writer
         .execute(
             &[
                 statement("DELETE FROM orders WHERE status = ?", "void"),
@@ -617,8 +617,8 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
         )
         .await
         .expect("a committed change");
+    assert_eq!(writer.transaction().outcome, DbOutcome::Committed);
     writer.close().await;
-    assert!(matches!(outcome, DbOutcome::Committed));
     assert_eq!(done[1].result.as_ref().unwrap().rows[0][0], number("2"));
     assert_eq!(count_orders(&path).await, "2");
 }
@@ -642,6 +642,7 @@ async fn db_sqlite_execute_keeps_nothing_when_one_statement_fails_or_goes_too_fa
             .await,
     );
     assert!(error.server().is_some(), "{error}");
+    assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
     writer.close().await;
 
     // The row bound catches a change that reaches further than it should.
@@ -751,11 +752,12 @@ async fn db_sqlite_a_change_that_was_stopped_runs_nothing_further() {
 /// A second writer keeps the change from starting, and a reader that is not
 /// done keeps its COMMIT out.
 #[rstest::rstest]
-#[case("BEGIN IMMEDIATE")]
-#[case("BEGIN; SELECT count(*) FROM orders")]
+#[case("BEGIN IMMEDIATE", DbOutcome::NotStarted)]
+#[case("BEGIN; SELECT count(*) FROM orders", DbOutcome::RolledBack)]
 #[tokio::test]
 async fn db_sqlite_a_file_another_process_holds_is_a_failure_that_wrote_nothing(
     #[case] held: &'static str,
+    #[case] left: DbOutcome,
 ) {
     let (_directory, path) = fixture(ORDERS).await;
     let mut holder = SqliteConnectOptions::new()
@@ -790,6 +792,7 @@ async fn db_sqlite_a_file_another_process_holds_is_a_failure_that_wrote_nothing(
             )
             .await,
     );
+    assert_eq!(writer.transaction().outcome, left);
     writer.close().await;
     assert!(
         matches!(error, DbError::Failed(DbFailure::Locked)),
