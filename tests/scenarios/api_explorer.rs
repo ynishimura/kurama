@@ -382,7 +382,7 @@ fn tui_explorer_form_sends_the_request_and_filters_the_result_with_jq() {
         .key(Key::Char('j'))
         .wait_for("┏ jq filter ")
         .type_text(".path")
-        .expect_text("Filter  .path▏")
+        .wait_for("Filter  .path▏")
         .snapshot("jq-input")
         .key(Key::Enter)
         .wait_for("jq: .path")
