@@ -1,6 +1,6 @@
 # --shape prints the type of every value of the JSON body and no value:
 # object keys stay, an array is its count and the merged shape of its
-# elements. It is applied to the body before --json and --jq, which keep
+# elements. It is applied to the body before --include and --jq, which keep
 # the server's status and headers. The request is sent as given; --output
 # takes the server's bytes, so --shape beside it is refused.
 id = "api_shape_prints_types_without_values"
@@ -14,7 +14,7 @@ fit = "shape"
 [input]
 args = ["api", "public", "POST /echo", "-d", "{\"user\":{\"login\":\"octocat\",\"id\":42},\"repos\":[{\"name\":\"kurama\",\"topics\":[\"rust\",\"cli\"]},{\"name\":\"other\",\"topics\":[],\"archived\":true}],\"note\":null}", "--shape"]
 then_run = [
-  ["api", "public", "POST /echo", "-d", "{\"user\":{\"login\":\"octocat\",\"id\":42}}", "--shape", "--json", "--jq", ".status, .headers[\"content-type\"], .body.user"],
+  ["api", "public", "POST /echo", "-d", "{\"user\":{\"login\":\"octocat\",\"id\":42}}", "--shape", "--include", "--jq", ".status, .headers[\"content-type\"], .body.user"],
   ["api", "public", "POST /echo", "-d", "{\"user\":{\"login\":\"octocat\"}}", "--shape", "--output", "{home}/shape.json"],
 ]
 config = """

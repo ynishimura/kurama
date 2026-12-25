@@ -28,12 +28,16 @@ pub enum ApiError {
         /// For a 404 of a path that was typed, the API whose description lists
         /// the paths there are.
         described: Option<String>,
+        unprinted: Option<Unprinted>,
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
     /// A 2xx answer to `--pages` that has no place in the one list.
-    #[error("the response body is not JSON that can go into one list: {0}")]
-    PageUnusable(String),
+    #[error("the response body is not JSON that can go into one list: {reason}")]
+    PageUnusable {
+        reason: String,
+        unprinted: Option<Unprinted>,
+    },
     /// They are held until the last one is there.
     #[error("the pages together are longer than the limit of {limit} bytes")]
     PagesTooLong { limit: u64 },
@@ -123,7 +127,7 @@ pub enum ApiError {
     },
     /// A GraphQL operation was answered with errors.
     #[error("the GraphQL answer carries errors")]
-    GraphQl,
+    GraphQl { unprinted: Option<Unprinted> },
 }
 
 /// The `[auth.*]` whose key a person pasted, for a remote side that refused it
@@ -140,6 +144,28 @@ impl RefusedKey {
     }
 }
 
+/// What the API answered to a call that failed, and stdout does not have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unprinted {
+    /// The call changes nothing, and a second one has the answer.
+    Read,
+    /// A second call could do again what the first did.
+    Write,
+}
+
+impl Unprinted {
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Read => {
+                "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
+            }
+            Self::Write => {
+                "the API got this request: find out what it changed before you send it again. With --json, and without --jq, a call prints what the API answers, also when it fails"
+            }
+        }
+    }
+}
+
 impl ApiError {
     pub fn refused_key(&self) -> Option<&RefusedKey> {
         match self {
@@ -150,7 +176,7 @@ impl ApiError {
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
             | Self::RequestFailed(_)
-            | Self::PageUnusable(_)
+            | Self::PageUnusable { .. }
             | Self::PagesTooLong { .. }
             | Self::OutputFailed { .. }
             | Self::SigningTargetRequired { .. }
@@ -164,7 +190,7 @@ impl ApiError {
             | Self::OperationNotFound { .. }
             | Self::OperationInput { .. }
             | Self::IntrospectionRefused { .. }
-            | Self::GraphQl => None,
+            | Self::GraphQl { .. } => None,
         }
     }
 
@@ -189,10 +215,10 @@ impl ApiError {
             | Self::BaseUrlRequired
             | Self::SectionRequired
             | Self::RequestFailed(_)
-            | Self::PageUnusable(_)
+            | Self::PageUnusable { .. }
             | Self::PagesTooLong { .. }
             | Self::OutputFailed { .. }
-            | Self::GraphQl => None,
+            | Self::GraphQl { .. } => None,
         }
     }
 }
@@ -212,6 +238,24 @@ impl ApiError {
             *described = Some(api.name.clone());
         }
         self
+    }
+
+    /// The failure of a call of `kurama api`, whose answer is not on stdout.
+    pub fn with_unprinted(mut self, answer: Option<Unprinted>) -> Self {
+        if let Self::HttpStatus { unprinted, .. } = &mut self {
+            *unprinted = answer;
+        }
+        self
+    }
+
+    /// How to see what the API answered, where it is not on stdout.
+    pub fn unprinted(&self) -> Option<Unprinted> {
+        match self {
+            Self::HttpStatus { unprinted, .. }
+            | Self::PageUnusable { unprinted, .. }
+            | Self::GraphQl { unprinted } => *unprinted,
+            _ => None,
+        }
     }
 
     /// The failure with the path a person named.

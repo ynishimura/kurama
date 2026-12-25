@@ -76,7 +76,7 @@ scenarios = [
   "completion_jq_without_a_target_is_silent",
   "completion_jq_matches_a_path_and_explicit_method_post",
   "completion_jq_declines_missing_or_unknown_schemas",
-  "completion_jq_uses_the_json_response_envelope",
+  "completion_jq_of_include_uses_the_envelope",
   "completion_zsh_jq_continues_paths_and_preserves_quoted_pipelines",
   "api_spec_expired_cache_revalidates_and_304_starts_the_next_interval",
   "api_spec_future_timestamp_is_revalidated",

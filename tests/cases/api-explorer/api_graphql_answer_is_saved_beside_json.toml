@@ -1,0 +1,34 @@
+# A GraphQL answer is read before it is saved, as a failed one has a 200 as
+# well. --json beside --output is about the errors, and the file is written.
+id = "api_graphql_answer_is_saved_beside_json"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+spec = "graphql"
+openapi = "file"
+source = "token"
+
+[input]
+args = ["api", "linear", "query.issue", "-P", "id=ENG-1", "--select", "title", "--output", "{home}/issue.json", "--json"]
+config = """
+[auth.linear]
+kind = "token"
+token = "op://Agent/linear/credential"
+format = "{token}"
+
+[api.linear]
+base_url = "{server}/api"
+graphql = "/graphql"
+graphql_schema = "{fixtures}/graphql-linear.json"
+"""
+
+[fakes]
+api = "graphql"
+op = "enabled"
+
+[expect]
+exit_code = 0
+stdout = "empty"
+api_calls = { count = 1, authorization = "{fake_client_secret}" }
+files_written = ["home/issue.json"]

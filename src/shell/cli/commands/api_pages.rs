@@ -3,12 +3,12 @@
 //! the last line on stderr.
 //!
 //! The list goes through `write_output` as the body of a single request does,
-//! so `--json`, `--jq`, `--shape` and `--sample` see all of it. The stop
+//! so `--include`, `--jq`, `--shape` and `--sample` see all of it. The stop
 //! report is `# pages: ...` text, or with `--json` / `--jq` one JSON document
 //! `{"schema_version": 1, "pages": {"fetched", "limit", "list_of", "stopped",
 //! "next", "detail"}}`. A page that fails ends the run with the error of a
 //! single request, its message starting `page N:`, in place of the report; the
-//! pages before it are printed, and with `--json` the answer that failed.
+//! pages before it are printed, and with `--include` the answer that failed.
 
 use anyhow::{Context, Result};
 use serde_json::json;
@@ -26,7 +26,7 @@ use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::limits;
 use crate::ports::HttpResponse;
 use crate::shell::agent_policy::check_api_request;
-use crate::shell::api_error::ApiError;
+use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
 
 /// The version of the stop report's shape.
@@ -48,9 +48,7 @@ pub(super) async fn fetch_pages(
     let printed = fetched.into_iter().last().map_or(Ok(()), |last| {
         write_output(&fitted(&HttpResponse { body, ..last }, options), options)
     });
-    // Behind a list, what a filter finds here would look like an item of it.
-    let is_shown = options.json && (count == 0 || options.jq.is_none());
-    if let Some(answer) = refused.filter(|_| is_shown) {
+    if let Some(answer) = refused.filter(|_| prints_failed_page(options, count)) {
         // The error is about this answer, whatever a filter makes of it.
         let _ = write_output(&fitted(&answer, options), options);
     }
@@ -64,7 +62,7 @@ pub(super) async fn fetch_pages(
         stopped,
         detail,
     };
-    if options.wants_json() {
+    if options.json {
         // Written past the console: a JSON run silences progress lines,
         // and this one is the run's answer about the pages.
         eprintln!("{}", safe_text(&report.to_json().to_string()));
@@ -79,6 +77,16 @@ struct Answers {
     fetched: Vec<HttpResponse>,
     /// The one that ended the run: an HTTP error, or no page of a list.
     refused: Option<HttpResponse>,
+}
+
+/// Whether the answer that ended the run is printed behind `count` pages. One
+/// line more is a second envelope, but no part of the one list of `--json`,
+/// and what a filter finds in it would look like an item.
+fn prints_failed_page(options: &ApiOutputOptions, count: usize) -> bool {
+    match count {
+        0 => options.prints_failure(),
+        _ => options.include && options.jq.is_none(),
+    }
 }
 
 /// Fetch page after page into `answers`, until one names no next page, fails
@@ -103,8 +111,10 @@ async fn follow_pages(
         let page = answers.fetched.len() + 1;
         let answer = send_request(runtime, api, options.verbose, request.clone()).await;
         let response = answer.with_context(|| format!("page {page}"))?;
+        let is_whole = options.jq.is_none() && prints_failed_page(options, answers.fetched.len());
+        let unprinted = (!is_whole).then_some(Unprinted::Read);
         if !response.is_success() {
-            let mut error = runtime.http_error(api, &response);
+            let mut error = runtime.http_error(api, &response).with_unprinted(unprinted);
             if page == 1 && call.route.is_none() {
                 error = error.of_typed_path(api);
             }
@@ -113,7 +123,7 @@ async fn follow_pages(
         }
         if let Err(reason) = check_page(&response) {
             answers.refused = Some(response);
-            let error = anyhow::Error::from(ApiError::PageUnusable(reason));
+            let error = anyhow::Error::from(ApiError::PageUnusable { reason, unprinted });
             return Err(error.context(format!("page {page}")));
         }
         held += response.body.len() as u64;

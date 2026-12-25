@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use clap::builder::ArgPredicate;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter};
 use serde_json::{Value, json};
@@ -11,7 +12,7 @@ use crate::domain::functions::api_pages::{CursorStyle, PageStyle};
 use crate::domain::functions::signing_target::SigningHint;
 use crate::shell::api_error::ApiError;
 use crate::shell::cli::arguments::{ArgumentFacts, visible_arguments};
-use crate::shell::cli::client::jq_arg;
+use crate::shell::cli::client::json_args;
 use crate::shell::cli::completion;
 use crate::shell::tui::terminal::supports_tui;
 
@@ -64,7 +65,11 @@ pub(crate) struct ApiRequestOptions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ApiOutputOptions {
     pub(crate) jq: Option<String>,
+    /// `--json`, which `--jq` and `--include` imply: errors and reports are
+    /// JSON too.
     pub(crate) json: bool,
+    /// `--include`: the status and the headers around the body.
+    pub(crate) include: bool,
     pub(crate) dry_run: bool,
     pub(crate) verbose: bool,
     /// `--output PATH`: the file a 2xx body is written to; `None` is stdout,
@@ -75,28 +80,29 @@ pub(crate) struct ApiOutputOptions {
 }
 
 impl ApiOutputOptions {
-    /// `--dry-run` with `--json` or `--jq`: the plan document on stdout
+    /// `--dry-run` with `--json`: the plan document on stdout
     /// instead of the request on stderr.
     pub(crate) fn plan_requested(&self) -> bool {
-        self.dry_run && self.wants_json()
+        self.dry_run && self.json
     }
 
-    /// `--output PATH` takes the body itself, so a `--json` envelope or
+    /// Whether stdout gets what the API answered to a call that failed. A
+    /// filter is written for the answer of one that did not.
+    pub(crate) fn prints_failure(&self) -> bool {
+        self.include || self.json && self.jq.is_none()
+    }
+
+    /// `--output PATH` takes the body itself, so an `--include` envelope or
     /// `--jq` results beside it would have nowhere to go but stdout, and
     /// which of the two holds what would be a guess. A dry run writes no
-    /// file: its `--json` / `--jq` are the plan, which names the write.
+    /// file: its `--jq` is for the plan, which names the write.
     pub(crate) fn check_output(&self) -> Result<(), ApiError> {
-        if self.output.is_some() && !self.dry_run && self.wants_json() {
+        if self.output.is_some() && !self.dry_run && (self.jq.is_some() || self.include) {
             return Err(ApiError::ArgumentInvalid(
-                "--output PATH takes the response body; drop --json / --jq, or use --output - to print them".into(),
+                "--output PATH takes the response body; drop --jq / --include, or use --output - to print them".into(),
             ));
         }
         Ok(())
-    }
-
-    /// Whether stdout carries JSON: a filter works on nothing else.
-    pub(crate) fn wants_json(&self) -> bool {
-        self.json || self.jq.is_some()
     }
 }
 
@@ -165,6 +171,7 @@ impl ApiCommand {
             output: ApiOutputOptions {
                 jq: api.get_one::<String>("jq").cloned(),
                 json: api.get_flag("json"),
+                include: api.get_flag("include"),
                 dry_run: api.get_flag("dry-run"),
                 verbose: api.get_flag("verbose"),
                 output: api
@@ -338,14 +345,21 @@ pub(crate) fn command() -> Command {
                 .value_hint(clap::ValueHint::Other)
                 .help("Request body: a literal, @file, or @- for stdin"),
         )
+        .args(json_args("Print the body as JSON, a text as a string, also of an HTTP error, and structured errors"))
+        .mut_arg("json", |json| {
+            json.default_value_if("include", ArgPredicate::IsPresent, "true")
+        })
+        .mut_arg("jq", |jq| {
+            jq.help("Print the results of a jq filter on the body, or with --include on all of it, a line each (implies --json)")
+                .add(ArgValueCompleter::new(completion::jq))
+        })
         .arg(
-            jq_arg("Print the results of a jq filter on the body (on the envelope with --json)")
-                .add(ArgValueCompleter::new(completion::jq)),
-        )
-        .arg(
-            Arg::new("json")
-                .long("json")
-                .help("Print the {status, headers, body} envelope instead of the body")
+            Arg::new("include")
+                .short('i')
+                .long("include")
+                .requires("target")
+                .conflicts_with_all(["ops", "describe", "schema", "skill"])
+                .help("Print {status, headers, body} as JSON instead of the body, also of an HTTP error (implies --json)")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -359,14 +373,14 @@ pub(crate) fn command() -> Command {
                 // clap waives `requires` when an argument that conflicts
                 // with TARGET is present.
                 .conflicts_with_all(["ops", "describe", "schema", "skill"])
-                .help("Write a 2xx response body to PATH byte for byte (- is stdout). PATH is replaced once the whole body is written: a symlink or hard link there is not followed, the new file has mode 600, and a read-only file is refused; not with --json / --jq outside --dry-run"),
+                .help("Write a 2xx response body to PATH byte for byte (- is stdout). PATH is replaced once the whole body is written: a symlink or hard link there is not followed, the new file has mode 600, and a read-only file is refused; not with --jq / --include outside --dry-run"),
         )
         .arg(
             Arg::new("shape")
                 .long("shape")
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output", "sample"])
-                .help("Print the type of each value of the JSON body instead of the value: object keys kept, an array as {\"array\": COUNT, \"of\": SHAPE}, differing shapes as a list; before --json / --jq; not with --output")
+                .help("Print the type of each value of the JSON body instead of the value: object keys kept, an array as {\"array\": COUNT, \"of\": SHAPE}, differing shapes as a list; before --include / --jq; not with --output")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -377,7 +391,7 @@ pub(crate) fn command() -> Command {
                 .value_parser(clap::value_parser!(u32))
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output"])
-                .help("Print every array of the JSON body cut to its first N elements, ending one that was cut with {\"…\": {\"omitted\": M}}; before --json / --jq; not with --output"),
+                .help("Print every array of the JSON body cut to its first N elements, ending one that was cut with {\"…\": {\"omitted\": M}}; before --include / --jq; not with --output"),
         )
         .arg(
             Arg::new("pages")
@@ -641,5 +655,22 @@ mod tests {
         );
         assert!(parse(&["api", "pets", "/x", "--output", ""]).is_err());
         assert!(parse(&["api", "pets", "--ops", "-o", "x"]).is_err());
+    }
+
+    #[test]
+    fn include_is_about_a_call_and_implies_json() {
+        let output = |args: &[&str]| {
+            let parsed = command().try_get_matches_from(args);
+            parsed.map(|matches| ApiCommand::parse(&matches).output)
+        };
+        for given in ["-i", "--include", "-iv"] {
+            let options = output(&["api", "pets", "/x", given]).unwrap();
+            assert!(options.include && options.json, "{given}");
+        }
+        assert!(!output(&["api", "pets", "/x", "--json"]).unwrap().include);
+        for other in ["--ops", "--describe=x", "--schema", "--skill"] {
+            assert!(output(&["api", "pets", other, "-i"]).is_err(), "{other}");
+        }
+        assert!(output(&["api", "pets", "-i"]).is_err(), "no TARGET");
     }
 }

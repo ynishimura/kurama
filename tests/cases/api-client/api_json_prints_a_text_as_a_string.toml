@@ -1,0 +1,72 @@
+# --json is one JSON document whatever the API answers: JSON as the server
+# wrote it, digits included, a text as a string, and no body at all as an
+# empty one. A filter has no result where there is no body, such as after a
+# DELETE, and does not fit a text.
+# A bad argument beside -i is the JSON error document as well.
+id = "api_json_prints_a_text_as_a_string"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+output = "json"
+api_response = "not-json"
+
+[input]
+args = ["api", "public", "/items?html=1", "--json"]
+then_run = [
+  ["api", "public", "/items?blank=1", "--json"],
+  ["api", "public", "/items?html=1"],
+  ["api", "public", "/items?list=1", "--json"],
+  ["api", "public", "/items?blank=1", "--jq", ".id"],
+  ["api", "public", "/items?html=1", "--json", "--jq", "length"],
+  ["api", "public", "/items?blank=1", "--shape", "--jq", ".id"],
+  ["api", "public", "/items", "-i", "--no-such-flag"],
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+json_error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stdout = "empty"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "\"<p>Sign in</p>\"\n" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "\"\"\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "<p>Sign in</p>" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5}]\n" }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = "empty"
+
+[[expect.runs]]
+run = 5
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+stdout = "empty"

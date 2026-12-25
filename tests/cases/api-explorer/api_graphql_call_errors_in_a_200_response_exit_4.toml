@@ -1,6 +1,6 @@
 # A GraphQL server answers a failed operation with 200 and `errors`: that
-# is API_GRAPHQL_ERROR (exit 4), one line with the first error's message,
-# its path and how many more there are, and nothing on stdout. With --json
+# is API_GRAPHQL_ERROR (exit 4), a message that quotes none of them, and
+# nothing on stdout. With --include
 # the envelope, data and errors included, is printed first; with --output the
 # file stays as it was.
 id = "api_graphql_call_errors_in_a_200_response_exit_4"
@@ -16,7 +16,8 @@ source = "token"
 args = ["api", "linear", "query.issue", "-P", "id=missing-7", "--select", "title"]
 then_run = [
   ["api", "linear", "query.issue", "-P", "id=missing-9", "--select", "title", "--output", "{home}/kept.json"],
-  ["api", "linear", "query.issue", "-P", "id=missing-8", "--select", "title", "--json"],
+  ["api", "linear", "mutation.issueCreate", "-P", "input={\"teamId\":\"missing-6\"}", "--select", "success", "--jq", ".data"],
+  ["api", "linear", "query.issue", "-P", "id=missing-8", "--select", "title", "--include"],
 ]
 home_files = { "kept.json" = "{}\n" }
 config = """
@@ -38,7 +39,7 @@ op = "enabled"
 [expect]
 exit_code = 4
 stdout_json = { "/status" = 200, "/body/data" = "<null>", "/body/errors/0/message" = "Entity not found: missing-8" }
-stderr_json = { "/error/code" = "API_GRAPHQL_ERROR" }
+stderr_json = { "/error/code" = "API_GRAPHQL_ERROR", "/error/hint" = "<null>", "/error/next_actions/0/message" = { contains = "After a mutation, find out" } }
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
 no_files_written = true
 
@@ -51,6 +52,12 @@ stdout = "empty"
 run = 0
 error = { code = "API_GRAPHQL_ERROR", exit = 4 }
 stderr_contains = ["the GraphQL answer carries errors"]
-hint = "rerun with --json to see every error and the data that came back with them"
+hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
 stdout = "empty"
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
+
+[[expect.runs]]
+run = 2
+json_error = { code = "API_GRAPHQL_ERROR", exit = 4 }
+stdout = "empty"
+stderr_json = { "/error/hint" = "the API got this request: find out what it changed before you send it again. With --json, and without --jq, a call prints what the API answers, also when it fails" }

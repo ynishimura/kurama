@@ -16,7 +16,7 @@ a normal `api --ops` call before their operations can be completed.
 `--jq` completes response paths using the profile's `openapi`, including
 quoted filters such as `'.content[] | select(.na'`. It resolves operationId,
 `METHOD /path`, or a plain path (GET by default, POST with `-d`); `-X` wins.
-With `--json`, response fields are below `.body` in the envelope. jq candidates add no space or closing quote, allowing the expression to continue. An absent description, unknown operation, empty
+With `--include`, response fields are below `.body` in the envelope. jq candidates add no space or closing quote, allowing the expression to continue. An absent description, unknown operation, empty
 schema or dictionary-only schema yields no candidates. Normalization stops at
 depth 6 and chooses the first `oneOf` / `anyOf` branch. Examples/defaults do not
 invent fields, schemas may differ from live bodies, and completion does not

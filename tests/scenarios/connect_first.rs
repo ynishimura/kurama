@@ -331,7 +331,7 @@ fn api_what_is_refused_anyway_is_refused_before_the_question() {
         ),
         ("users/get -P login", "-P \"login\" is not `name=value`"),
         (
-            "/user --json --output body.json",
+            "/user --include --output body.json",
             "--output PATH takes the response body",
         ),
         ("/user --output .", "is a directory"),

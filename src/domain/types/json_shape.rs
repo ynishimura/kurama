@@ -55,7 +55,7 @@ impl JsonShape {
     }
 
     /// The shape of the `{status, headers, body}` envelope returned by
-    /// `api --json` around a response body.
+    /// `api --include` around a response body.
     pub fn response_envelope(body: Self) -> Self {
         Self::Object(vec![
             (
@@ -197,9 +197,9 @@ fn push_sample(sample: &mut String, text: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// The completion shape and the real `--json` envelope are two
+    /// The completion shape and the real `--include` envelope are two
     /// descriptions of one thing. Tie them together here: adding a field to
-    /// the envelope without adding it to the shape makes `--json --jq` offer
+    /// the envelope without adding it to the shape makes `--include --jq` offer
     /// candidates that the response does not have.
     #[test]
     fn the_completion_envelope_names_the_same_fields_as_the_real_one() {

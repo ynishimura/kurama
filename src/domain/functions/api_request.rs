@@ -1,5 +1,5 @@
 //! Pure functions of `kurama api`: the TARGET argument, the URL it resolves
-//! to, the dry-run rendering, the `--json` envelope and the layout of a JSON
+//! to, the dry-run rendering, the `--include` envelope and the layout of a JSON
 //! body for a terminal.
 
 use super::agent_policy::diagnostic_method;
@@ -147,9 +147,20 @@ pub fn body_as_json(body: &[u8]) -> Option<serde_json::Value> {
     serde_json::from_slice(body).ok()
 }
 
+/// The text of a body that is exactly one JSON document, UTF-8 included,
+/// however deep it nests and whatever its numbers are: `body_as_json` has no
+/// value for `1e999`.
+pub fn json_text(body: &[u8]) -> Option<&str> {
+    // `IgnoredAny` skips the string contents, so a body that is not UTF-8
+    // gets past it.
+    let text = std::str::from_utf8(body).ok()?;
+    serde_json::from_str::<serde::de::IgnoredAny>(text).ok()?;
+    Some(text)
+}
+
 /// A JSON body laid out for a person: the tokens the server sent, with the
 /// whitespace outside strings replaced by `to_string_pretty`'s two spaces.
-/// `None` when the bytes are not exactly one JSON document, UTF-8 included.
+/// `None` when `json_text` has none.
 ///
 /// Reserializing a `serde_json::Value` would print what the server never
 /// sent: `10.00` as `10.0`, `1E5` as `100000.0`, a thirty-digit id in
@@ -157,10 +168,7 @@ pub fn body_as_json(body: &[u8]) -> Option<serde_json::Value> {
 /// the space between tokens is touched here, so a number, a key order and an
 /// escape reach the screen as they arrived.
 pub fn indent_json(body: &[u8]) -> Option<String> {
-    // `IgnoredAny` skips the string contents, so a body that is not UTF-8
-    // gets past it; the text is what the tokens are then copied from.
-    let text = std::str::from_utf8(body).ok()?;
-    serde_json::from_str::<serde::de::IgnoredAny>(text).ok()?;
+    let text = json_text(body)?;
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len() * 2);
     let mut depth = 0usize;
@@ -253,7 +261,7 @@ fn token_end(body: &[u8], start: usize) -> Option<usize> {
     }
 }
 
-/// The `--json` envelope: `{"status", "headers", "body"}`. Header names are
+/// The `--include` envelope: `{"status", "headers", "body"}`. Header names are
 /// lowercased and repeated headers are joined with `, `, except `set-cookie`,
 /// which is always an array with one string per cookie (RFC 6265 §3.1: an
 /// `Expires` date has a comma of its own); the body is JSON when it parses
@@ -634,6 +642,18 @@ mod tests {
             assert!(indent_json(body.as_bytes()).is_none(), "{body:?} passed");
         }
         assert!(indent_json(&[b'"', 0xff, b'"']).is_none(), "not UTF-8");
+    }
+
+    /// What `--json` prints as it came, and what it has to quote.
+    #[test]
+    fn a_json_text_is_any_document_a_value_or_not() {
+        let deep = "[".repeat(5_000) + &"]".repeat(5_000);
+        for document in ["{\"n\":1e999,\"m\":10.00}", " null\n", deep.as_str()] {
+            assert_eq!(json_text(document.as_bytes()), Some(document));
+        }
+        for text in ["", "ok", "{\"a\":1}\n{\"a\":2}"] {
+            assert_eq!(json_text(text.as_bytes()), None, "{text}");
+        }
     }
 
     #[test]

@@ -9,8 +9,8 @@
 //! differ are listed as a JSON array of alternatives.
 //! `--sample N` keeps the first N elements of every array, at any depth, and
 //! ends an array it cut with `{"…": {"omitted": M}}`. A body that is not JSON
-//! is a string, as in the `--json` envelope: its shape is `"string"`, and a
-//! sample leaves it alone.
+//! is a string, as in the `--include` envelope: its shape is `"string"`, and a
+//! sample leaves it alone. An empty body stays empty.
 
 use serde_json::{Map, Value, json};
 
@@ -26,6 +26,9 @@ pub enum BodyFit {
 /// The body as printed under `fit`; the request and the bytes `--output`
 /// would write never pass through here.
 pub fn fit_body(body: &[u8], fit: BodyFit) -> Vec<u8> {
+    if body.trim_ascii().is_empty() {
+        return Vec::new();
+    }
     match (fit, body_as_json(body)) {
         (BodyFit::Shape, Some(value)) => shape_of(&value).to_json().to_string().into_bytes(),
         (BodyFit::Shape, None) => Shape::Scalar("string").to_json().to_string().into_bytes(),

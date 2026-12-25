@@ -11,7 +11,7 @@ source = "none"
 pages = "single"
 
 [input]
-args = ["api", "public", "/items?style=none", "--pages", "3", "--json"]
+args = ["api", "public", "/items?style=none", "--pages", "3", "--include"]
 then_run = [["api", "public", "/items?style=none", "--pages", "3", "--cursor", "next_token=token"]]
 config = """
 [api.public]

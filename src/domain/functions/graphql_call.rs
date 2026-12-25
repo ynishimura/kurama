@@ -6,8 +6,8 @@
 
 use serde_json::{Map, Value, json};
 
+use super::api_request::body_as_json;
 use super::api_request::join_base_path;
-use super::openapi::sanitize_text;
 use super::operation_request::{OperationRequestError, validate_value};
 use crate::domain::types::api_spec::{GraphQlField, Operation, Schema};
 use crate::domain::types::http::HttpRequest;
@@ -166,35 +166,12 @@ fn query_document(
     document
 }
 
-/// The first of a GraphQL answer's `errors` as one line -- its `message`,
-/// the `path` it is at, and how many more there are; `None` when the body
-/// is not JSON or carries no error.
-pub fn graphql_error_line(body: &[u8]) -> Option<String> {
-    let document: Value = serde_json::from_slice(body).ok()?;
-    let errors = document.get("errors")?.as_array()?;
-    let first = errors.first()?;
-    let one_line = |text: &str| sanitize_text(&text.replace(['\n', '\r'], " "));
-    let mut line = first
-        .get("message")
-        .and_then(Value::as_str)
-        .map_or_else(|| one_line(&first.to_string()), one_line);
-    let path: Vec<String> = first
-        .get("path")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|segment| match segment {
-            Value::String(name) => one_line(name),
-            other => other.to_string(),
-        })
-        .collect();
-    if !path.is_empty() {
-        line.push_str(&format!(" (at {})", path.join(".")));
-    }
-    if errors.len() > 1 {
-        line.push_str(&format!("; and {} more", errors.len() - 1));
-    }
-    Some(line)
+/// Whether a GraphQL answer carries `errors`, which it does with a 200.
+pub fn has_graphql_errors(body: &[u8]) -> bool {
+    body_as_json(body).is_some_and(|document| {
+        let errors = document.get("errors").and_then(Value::as_array);
+        errors.is_some_and(|errors| !errors.is_empty())
+    })
 }
 
 #[cfg(test)]
@@ -411,24 +388,14 @@ mod tests {
     }
 
     #[test]
-    fn the_first_error_is_one_line_with_its_path_and_the_count_of_the_rest() {
-        let body = br#"{"data":null,"errors":[
-            {"message":"Entity not\nfound","path":["issue",0,"title"]},
-            {"message":"second"}]}"#;
-        assert_eq!(
-            graphql_error_line(body).as_deref(),
-            Some("Entity not found (at issue.0.title); and 1 more")
-        );
-        assert_eq!(
-            graphql_error_line(br#"{"errors":[{"extensions":{}}]}"#).as_deref(),
-            Some(r#"{"extensions":{}}"#)
-        );
+    fn an_answer_with_errors_is_one_of_a_failed_operation() {
+        assert!(has_graphql_errors(br#"{"data":null,"errors":[{}]}"#));
         for body in [
             &br#"{"data":{"viewer":{}}}"#[..],
             b"{\"errors\":[]}",
             b"not json",
         ] {
-            assert_eq!(graphql_error_line(body), None);
+            assert!(!has_graphql_errors(body));
         }
     }
 }
