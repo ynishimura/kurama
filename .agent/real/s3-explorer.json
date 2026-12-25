@@ -3,9 +3,9 @@
   "feature": "s3-explorer",
   "status": "verified",
   "reason": null,
-  "commit": "8eff74017571e5a2523144f2e826cd25521074ab",
-  "feature_hash": "241c1545c5856bcc",
-  "diff_hash": "1ff7412af023ff1c",
+  "commit": "0093919da6e232bfcca4922d2e0fc43d50147233",
+  "feature_hash": "55cc1e7724c78444",
+  "diff_hash": "cec1d9c34d5b447c",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,7 +16,7 @@
     "real",
     "s3-explorer"
   ],
-  "generated_at": "2026-12-25T03:14:39.798673+00:00",
+  "generated_at": "2026-12-25T15:14:09.884243+00:00",
   "observed": [
     {
       "test": "s3_lists_a_prefix_as_common_prefixes_and_objects",
