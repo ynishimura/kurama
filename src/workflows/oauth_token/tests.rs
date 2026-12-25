@@ -435,6 +435,37 @@ fn a_refresh_token_that_is_over_starts_the_grant_again(#[case] error: &str) {
     assert!(matches!(state, TokenState::ListeningForCallback(_)));
 }
 
+/// `status` must not call a token valid that the API rejected. Another one is
+/// not this run's to remove.
+#[test]
+fn a_run_that_needs_a_login_removes_the_token_the_api_rejected() {
+    let removes = |mode: TokenMode, stored: OAuthToken| {
+        let (state, _) = start(input(client(GrantType::AuthorizationCode), mode, false));
+        let (state, effects) = match load_issued(state, stored) {
+            (state @ TokenState::Refreshing { .. }, _) => {
+                step(state, responded(400, r#"{"error":"invalid_grant"}"#))
+            }
+            loaded => loaded,
+        };
+        assert_eq!(failure(&state).0, &TokenFailure::LoginRequired);
+        effects
+            .iter()
+            .any(|effect| matches!(effect, TokenEffect::RemoveToken { key } if key == "github"))
+    };
+    let expired = || {
+        let mut token = expired_refreshable_token();
+        token.refresh_token = None;
+        token
+    };
+    assert!(removes(replace("stored-access"), valid_token()));
+    assert!(removes(
+        replace("stored-access"),
+        expired_refreshable_token()
+    ));
+    assert!(!removes(replace("an older one"), expired()));
+    assert!(!removes(TokenMode::Reuse, expired()));
+}
+
 #[test]
 fn a_rejected_refresh_reuses_the_discovered_endpoints_and_the_resolved_secret() {
     let mut client = client(GrantType::ClientCredentials);

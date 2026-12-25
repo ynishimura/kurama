@@ -39,7 +39,8 @@ new grant's store or `logout`.
 `ensure_token` takes the lock of the source first. A run that finds it held
 waits: a refresh is about to end the stored token, however good it looks. Only
 beside a `login --force` that waits for a person, which a second lock says
-(`ProfileLock::mark_login`), does it use a good stored token.
+(`ProfileLock::mark_login`), does it use a good stored token. `logout` takes the
+lock for the removal, or the refresh would store its token after it.
 The workflow runs in a task of its own, with the lock: when
 Ctrl-C or a key that leaves the screen drops the caller, the task stops where
 it waits, but a refresh that was sent is awaited and its answer stored. The

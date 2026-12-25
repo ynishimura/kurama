@@ -12,7 +12,7 @@
 //! it in the header the source configures, once: nothing was cached and a
 //! retry would read the same value again.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -46,7 +46,7 @@ use crate::ports::{
 };
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles};
-use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
+use crate::shell::oauth_executor::execute_token_workflow;
 use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput, is_reusable};
 
 /// What `kurama api` passes on the command line.
@@ -188,7 +188,7 @@ impl ApiRuntime {
             pkce_verifier: random_value(),
             state: random_value(),
         };
-        let not_locked = || format!("Failed to lock the token store for '{}'", client.name);
+        let not_locked = || not_locked(&client.name);
         let free = ProfileLock::try_acquire(&self.locks_dir, &client.name);
         let lock = match free.with_context(not_locked)? {
             Some(lock) => lock,
@@ -198,17 +198,9 @@ impl ApiRuntime {
                 return Ok(output);
             }
             None => {
-                let (locks_dir, name) = (self.locks_dir.clone(), client.name.clone());
-                let waited = tokio::task::spawn_blocking(move || {
-                    ProfileLock::acquire(&locks_dir, &name, || {
-                        progress!(
-                            "# Waiting for the run of kurama that is getting a token for '{name}'"
-                        )
-                    })
-                });
-                let waited = waited.await.context("Failed to wait for the token lock")?;
+                let lock = lock_token(&self.locks_dir, &client.name).await?;
                 input.now = crate::adapters::clock::now();
-                waited.with_context(not_locked)?
+                lock
             }
         };
         // Every other grant replaces a token that is of no use to anybody.
@@ -471,14 +463,9 @@ impl ApiRuntime {
         }
         progress!("# The API rejected the token (HTTP 401); getting a new one and retrying once");
         let rejected = token.token.access_token.as_str().into();
-        let retry = self
+        let token = self
             .ensure_token(&client, TokenMode::Replace { rejected })
-            .await;
-        if retry.as_ref().is_err_and(is_login_required) {
-            // The rejected token is dead; `status` must not call it valid.
-            let _ = self.token_store.remove(&client.name).await;
-        }
-        let token = retry?;
+            .await?;
         self.send(with_bearer(request, &token.token)).await
     }
 
@@ -604,15 +591,6 @@ pub(crate) fn answered_status(answer: &Result<HttpResponse>) -> Option<u16> {
     }
 }
 
-fn is_login_required(error: &anyhow::Error) -> bool {
-    error.chain().any(|cause| {
-        matches!(
-            cause.downcast_ref::<OAuthError>(),
-            Some(OAuthError::LoginRequired { .. })
-        )
-    })
-}
-
 /// The request with the bearer token as its only `Authorization` header.
 pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest {
     request
@@ -622,6 +600,22 @@ pub fn with_bearer(mut request: HttpRequest, token: &OAuthToken) -> HttpRequest 
         .headers
         .push(("Authorization".to_string(), token.authorization_header()));
     request
+}
+
+/// The lock of the source `name`, once no other run is getting a token for it.
+pub(super) async fn lock_token(locks_dir: &Path, name: &str) -> Result<ProfileLock> {
+    let (dir, source) = (locks_dir.to_owned(), name.to_owned());
+    let locked = tokio::task::spawn_blocking(move || {
+        ProfileLock::acquire(&dir, &source, || {
+            progress!("# Waiting for the run of kurama that is getting a token for '{source}'")
+        })
+    });
+    let locked = locked.await.context("Failed to wait for the token lock")?;
+    locked.with_context(|| not_locked(name))
+}
+
+fn not_locked(name: &str) -> String {
+    format!("Failed to lock the token store for '{name}'")
 }
 
 /// 32 random bytes, URL-safe base64: a PKCE verifier or a `state`.

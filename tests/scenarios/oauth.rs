@@ -312,6 +312,32 @@ fn oauth_a_good_token_waits_for_no_login() {
     );
     v.finish();
 }
+/// The refresh stores its new token when the server has answered, which is
+/// after the removal unless `logout` waits for it.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_logout_beside_a_refresh_leaves_no_token() {
+    let id = "oauth_logout_beside_a_refresh_leaves_no_token";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .with_extra_config(AUTH_CODE_CONFIG)
+            .with_stored_token("github", &stored_token_json("stale-token", -60, true))
+            .oauth(OAuthFake::SlowRefresh),
+        tui::STANDARD,
+        &["api", "github", "/user", "--jq", ".login"],
+    );
+    t.wait_for("# Refreshing the stored token")
+        .run_beside(&["logout", "github"]);
+    let mut v = t.exit();
+    v.expect_exit_code(0).expect_token_store(&[]);
+    let logout = v.observed.runs[0].clone();
+    v.check(
+        "run 0: logout says that the token is gone",
+        logout.exit_code == Some(0) && logout.stderr.contains("# Cleared token: github"),
+        format!("stderr {:?}", logout.stderr),
+    );
+    v.finish();
+}
 /// The server has taken the old refresh token back when it answers: a run that
 /// is stopped before the answer stores the new one all the same, or the next
 /// one asks for a login.

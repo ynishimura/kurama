@@ -73,7 +73,7 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             Ok(token) => store(session, token),
             // The server judged the refresh token: the grant starts over.
             Err(TokenError::Rejected { error }) if error == "invalid_grant" => {
-                let (state, mut effects) = start_grant(session);
+                let (state, mut effects) = replace_token(session, &previous);
                 let log = |message: String| TokenEffect::Log {
                     level: LogLevel::Warn,
                     message,
@@ -321,8 +321,32 @@ fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<T
             );
             (state, effects)
         }
-        _ => start_grant(session),
+        Some(token) => replace_token(session, &token),
+        None => start_grant(session),
     }
+}
+
+/// The grant after `stored` turned out to be of no use. Where it needs a
+/// person and there is none, the token the API rejected goes: `status` must
+/// not call it valid.
+fn replace_token(session: Session, stored: &OAuthToken) -> (TokenState, Vec<TokenEffect>) {
+    let is_rejected = matches!(
+        &session.input.mode,
+        TokenMode::Replace { rejected } if stored.access_token == rejected.expose()
+    );
+    let key = session.input.client.name.clone();
+    let (state, mut effects) = start_grant(session);
+    let needs_a_login = matches!(
+        state,
+        TokenState::Failed {
+            kind: TokenFailure::LoginRequired,
+            ..
+        }
+    );
+    if is_rejected && needs_a_login {
+        effects.push(TokenEffect::RemoveToken { key });
+    }
+    (state, effects)
 }
 
 /// Run the grant, unless it needs a person and there is no terminal.

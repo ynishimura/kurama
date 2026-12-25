@@ -108,6 +108,9 @@ pub enum TokenEffect {
         key: String,
         token: OAuthToken,
     },
+    RemoveToken {
+        key: String,
+    },
     Log {
         level: LogLevel,
         message: String,
@@ -161,6 +164,7 @@ impl std::fmt::Debug for TokenEffect {
                 .field("key", key)
                 .field("token", token)
                 .finish(),
+            Self::RemoveToken { key } => f.debug_struct("RemoveToken").field("key", key).finish(),
             Self::Log { level, message } => f
                 .debug_struct("Log")
                 .field("level", level)

@@ -17,6 +17,7 @@
 //! person asked for and that failed is an error.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use anyhow::Result;
 
@@ -27,6 +28,7 @@ use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, list_profiles};
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
+use crate::adapters::utils::path::get_locks_dir;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
@@ -35,6 +37,7 @@ use crate::ports::{
     PastedKeyError, SessionCache, SessionCacheError, StoreError, TokenStore, TokenStoreError,
 };
 use crate::shell::agent_policy::{PastedKeyDenied, is_agent_run};
+use crate::shell::api_runtime::lock_token;
 use crate::shell::cli::executor::CliExecutorError;
 
 /// Which credentials to remove.
@@ -86,7 +89,8 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     let cache = create_session_cache(true);
     let mut removed = clear_sessions(&aws_profiles, cache.as_ref()).await?;
     if !auth_names.is_empty() {
-        removed.extend(clear_tokens(&auth_names, create_token_store().as_ref()).await?);
+        let store = create_token_store();
+        removed.extend(clear_tokens(&auth_names, store.as_ref(), &get_locks_dir()?).await?);
     }
     let left = match target {
         LogoutTarget::All => name_removals(config),
@@ -188,13 +192,17 @@ pub async fn clear_sessions(
     Ok(removed)
 }
 
-/// Remove the token of each `[auth.*]` source; returns the removed names.
+/// Remove the token of each `[auth.*]` source; returns the removed names. A
+/// run that is getting one stores it before the removal, not after.
 pub async fn clear_tokens(
     names: &[String],
     store: &dyn TokenStore,
+    locks_dir: &Path,
 ) -> Result<Vec<String>, TokenStoreError> {
     let mut removed = Vec::new();
     for name in names {
+        // Where none can be made, no run can be getting a token.
+        let _lock = lock_token(locks_dir, name).await.ok();
         store.remove(name).await?;
         progress!("# Cleared token: {name}");
         removed.push(name.clone());
@@ -205,9 +213,12 @@ pub async fn clear_tokens(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::profile_lock::ProfileLock;
     use crate::domain::types::NotKept;
     use crate::ports::session_cache::MockSessionCache;
     use crate::ports::token_store::MockTokenStore;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     fn profiles() -> Vec<Profile> {
         vec![
@@ -281,24 +292,43 @@ mod tests {
         }
     }
 
+    /// The refresh would store its new token after the removal.
+    #[tokio::test]
+    async fn a_token_goes_once_the_run_that_gets_one_has_ended() {
+        let locks = tempfile::tempdir().unwrap();
+        let refresh = ProfileLock::acquire(locks.path(), "github", || {}).unwrap();
+        let removed = Arc::new(AtomicBool::new(false));
+        let mut store = MockTokenStore::new();
+        let flag = Arc::clone(&removed);
+        store.expect_remove().times(1).returning(move |_| {
+            flag.store(true, Ordering::SeqCst);
+            Ok(())
+        });
+        let names = ["github".to_string()];
+        let (cleared, ()) = tokio::join!(clear_tokens(&names, &store, locks.path()), async {
+            assert!(!removed.load(Ordering::SeqCst), "beside the refresh");
+            drop(refresh);
+        });
+        assert_eq!(cleared.unwrap(), ["github"]);
+        assert!(removed.load(Ordering::SeqCst));
+    }
+
     #[tokio::test]
     async fn tokens_are_removed_by_source_name() {
+        let locks = tempfile::tempdir().unwrap();
         let mut store = MockTokenStore::new();
         store
             .expect_remove()
             .times(1)
             .withf(|name| name == "github")
             .returning(|_| Ok(()));
-        let removed = clear_tokens(&["github".to_string()], &store).await.unwrap();
+        let names = ["github".to_string()];
+        let removed = clear_tokens(&names, &store, locks.path()).await.unwrap();
         assert_eq!(removed, ["github"]);
         let mut failing = MockTokenStore::new();
         failing
             .expect_remove()
             .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
-        assert!(
-            clear_tokens(&["github".to_string()], &failing)
-                .await
-                .is_err()
-        );
+        assert!(clear_tokens(&names, &failing, locks.path()).await.is_err());
     }
 }

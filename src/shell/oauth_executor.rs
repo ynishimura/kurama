@@ -266,6 +266,10 @@ async fn execute_effects(
                     }
                 };
             }
+            // The error of the run is the login that is needed.
+            TokenEffect::RemoveToken { key } => {
+                let _ = runtime.token_store.remove(&key).await;
+            }
         }
     }
     Ok(effect_event)
