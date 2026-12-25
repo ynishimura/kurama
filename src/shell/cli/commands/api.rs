@@ -42,7 +42,7 @@ use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
     body_as_json, indent_json, json_text, parse_target, render_dry_run, response_envelope,
 };
-use crate::domain::functions::graphql_call::graphql_error_line;
+use crate::domain::functions::graphql_call::has_graphql_errors;
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
@@ -410,7 +410,7 @@ async fn execute_request(
     options: &ApiOutputOptions,
     call: TargetRequest,
 ) -> Result<()> {
-    let unprinted = (!options.prints_whole_failure()).then(|| call.unprinted());
+    let unprinted = (options.jq.is_some() || !options.json).then(|| call.unprinted());
     let (mut request, graphql) = (call.request, call.graphql.is_some());
     // Whether a GraphQL operation failed is in the body, so that one is read
     // before it is saved.
@@ -424,7 +424,7 @@ async fn execute_request(
             None => failure.of_typed_path(api),
         })
     } else if graphql {
-        graphql_error_line(&response.body).map(|_| ApiError::GraphQl { unprinted })
+        has_graphql_errors(&response.body).then_some(ApiError::GraphQl { unprinted })
     } else {
         None
     };
@@ -723,6 +723,31 @@ mod tests {
             ApiError::OutputFailed { source, .. } if source.kind() == std::io::ErrorKind::IsADirectory
         ));
         assert_eq!(std::fs::read(&file).unwrap(), b"kept");
+    }
+
+    /// `None` is the body as the server wrote it.
+    #[test]
+    fn json_is_the_body_and_a_filter_finds_nothing_in_an_empty_one() {
+        let lines = |body: &str, json: bool, jq: Option<&str>| {
+            let options = ApiOutputOptions {
+                jq: jq.map(str::to_owned),
+                json,
+                include: false,
+                dry_run: false,
+                verbose: false,
+                output: None,
+                fit: None,
+            };
+            let response = HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: body.into(),
+            };
+            result_lines(&response, &options).unwrap()
+        };
+        assert_eq!(lines("{\"n\":1e999,\"m\":10.00}", true, None), None);
+        assert_eq!(lines("ok", true, None).unwrap(), ["\"ok\""]);
+        assert_eq!(lines(" \n", true, Some(".id")).unwrap(), [""; 0]);
     }
 
     /// The reader of the filter follows the nesting with the stack.

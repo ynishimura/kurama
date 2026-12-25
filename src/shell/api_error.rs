@@ -157,7 +157,7 @@ impl Unprinted {
     pub fn hint(self) -> &'static str {
         match self {
             Self::Read => {
-                "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
+                "the same command with --include, and without --jq or --output, prints what the API answered"
             }
             Self::Write => {
                 "the API got this request: find out what it changed before you send it again. With --json, and without --jq, a call prints what the API answers, also when it fails"

@@ -111,9 +111,7 @@ async fn follow_pages(
         let page = answers.fetched.len() + 1;
         let answer = send_request(runtime, api, options.verbose, request.clone()).await;
         let response = answer.with_context(|| format!("page {page}"))?;
-        let is_whole = options.fit.is_none()
-            && options.jq.is_none()
-            && prints_failed_page(options, answers.fetched.len());
+        let is_whole = options.jq.is_none() && prints_failed_page(options, answers.fetched.len());
         let unprinted = (!is_whole).then_some(Unprinted::Read);
         if !response.is_success() {
             let mut error = runtime.http_error(api, &response).with_unprinted(unprinted);

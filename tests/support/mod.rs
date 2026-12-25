@@ -4089,6 +4089,7 @@ fn graphql_response(request: &Request) -> ResponseTemplate {
     let sent: serde_json::Value = serde_json::from_slice(&request.body).unwrap_or_default();
     let missing = sent["variables"]["id"]
         .as_str()
+        .or(sent["variables"]["input"]["teamId"].as_str())
         .filter(|id| id.starts_with("missing"));
     let body = match missing {
         Some(id) => serde_json::json!({"data": null, "errors": [

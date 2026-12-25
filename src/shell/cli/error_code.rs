@@ -670,6 +670,11 @@ impl ErrorCode {
             }
             Self::ApiHttpError => {
                 let failure = error.downcast_ref::<ApiError>();
+                if let Some(ApiError::RequestFailed(HttpError::TooLong { .. })) = failure {
+                    return Hint::Fixed(
+                        "--max-bytes BYTES raises the limit; if this was a write, find out what it changed before you send it again",
+                    );
+                }
                 if let Some(api) = failure.and_then(ApiError::api).map(shell_quote) {
                     return Hint::derived(format!(
                         "if the path is a guess: `kurama api {api} --ops` lists the ones there are, each added to base_url as it is written"

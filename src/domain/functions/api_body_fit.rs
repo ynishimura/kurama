@@ -26,6 +26,9 @@ pub enum BodyFit {
 /// The body as printed under `fit`; the request and the bytes `--output`
 /// would write never pass through here.
 pub fn fit_body(body: &[u8], fit: BodyFit) -> Vec<u8> {
+    if body.trim_ascii().is_empty() {
+        return Vec::new();
+    }
     match (fit, body_as_json(body)) {
         (BodyFit::Shape, Some(value)) => shape_of(&value).to_json().to_string().into_bytes(),
         (BodyFit::Shape, None) => Shape::Scalar("string").to_json().to_string().into_bytes(),

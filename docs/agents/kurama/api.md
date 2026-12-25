@@ -15,7 +15,7 @@ query or header parameter, placed where the description says), `--json`,
 `[api.*]`, else 256 MiB, or no limit with `--output PATH`): a longer 2xx response is `API_RESPONSE_TOO_LONG`
 (exit 1) with nothing on stdout, after the API carried the request out -- narrow
 the request or raise the limit, and do not repeat a write. A longer error
-response is `API_HTTP_ERROR` without the envelope. Use verified HTTPS for authenticated APIs,
+response is `API_HTTP_ERROR` with nothing on stdout. Use verified HTTPS for authenticated APIs,
 descriptions and pagination. HTTP is allowed for credentials only on loopback.
 `-v` also prints one `< secret read: ...` line on stderr each time a secret
 is read from its store -- `ssm:GetParameter <id> (<region>)`,
@@ -80,7 +80,7 @@ the object); a non-null argument without a value is
 id title }'` is the selection set; without it the return type's scalar and
 enum fields are selected, and a type with none is `API_ARGUMENT_INVALID`
 naming its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]`
-(exit 4) with the first error's message and path, whatever the status;
+(exit 4), whatever the status;
 with `--json` the answer, `data` included, is printed first. `--dry-run`
 prints the document and variables it would send. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy
@@ -276,7 +276,7 @@ and again after the description changes.
   `detail` says why). A page that fails ends the run as a single request
   would (`API_HTTP_ERROR` exit 4, a timeout `API_REQUEST_FAILED`, ...) with
   its message starting `page N:` and no stop report; stdout has the pages
-  before it (the answer itself where it is the first page), and with `--include` and no `--jq` a second line, the envelope of the
+  before it, with `--json` alone the answer of a first page that failed, and with `--include` and no `--jq` a second line, the envelope of the
   answer that failed. A 2xx page that is not JSON kurama can read is
   `API_PAGE_UNUSABLE` (exit 1) in the same way, with the place in its body. Together the pages are held to the limit of one response
   (`max_response_bytes`, `--max-bytes`), else `API_RESPONSE_TOO_LONG`.

@@ -21,6 +21,8 @@ then_run = [
   ["api", "github", "POST /missing", "-d", "{}", "--jq", ".id"],
   ["api", "github", "/missing", "-o", "{home}/body.json", "--json"],
   ["api", "github", "/missing", "-iXGET"],
+  ["api", "github", "/missing", "--shape", "--json"],
+  ["api", "github", "POST /missing", "-d", "{}", "--max-bytes", "5", "--json"],
   ["api", "github", "/missing"],
 ]
 config = """
@@ -44,7 +46,7 @@ api = "not-found"
 error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_contains = ["HTTP 404 Not Found"]
 files_written = ["home/.cache/kurama/locks/github.lock"]
-hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
+hint = "the same command with --include, and without --jq or --output, prints what the API answered"
 
 [[expect.runs]]
 run = 0
@@ -63,7 +65,7 @@ stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
 run = 2
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
 stdout = "empty"
-stderr_json = { "/error/hint" = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered" }
+stderr_json = { "/error/hint" = "the same command with --include, and without --jq or --output, prints what the API answered" }
 
 # Sending it again is no way to see what the API answered.
 [[expect.runs]]
@@ -85,3 +87,16 @@ run = 5
 exit_code = 4
 stdout_json = { "/status" = 404 }
 stderr_json = { "/error/code" = "API_HTTP_ERROR" }
+
+# The shape is what was asked for.
+[[expect.runs]]
+run = 6
+exit_code = 4
+stdout = { equals = "{\"message\":\"string\"}\n" }
+stderr_json = { "/error/hint" = "<null>" }
+
+[[expect.runs]]
+run = 7
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stdout = "empty"
+stderr_json = { "/error/hint" = "--max-bytes BYTES raises the limit; if this was a write, find out what it changed before you send it again" }

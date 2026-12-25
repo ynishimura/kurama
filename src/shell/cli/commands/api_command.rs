@@ -92,11 +92,6 @@ impl ApiOutputOptions {
         self.include || self.json && self.jq.is_none()
     }
 
-    /// Whether that is all of the answer.
-    pub(crate) fn prints_whole_failure(&self) -> bool {
-        self.json && self.jq.is_none() && self.fit.is_none()
-    }
-
     /// `--output PATH` takes the body itself, so an `--include` envelope or
     /// `--jq` results beside it would have nowhere to go but stdout, and
     /// which of the two holds what would be a guess. A dry run writes no

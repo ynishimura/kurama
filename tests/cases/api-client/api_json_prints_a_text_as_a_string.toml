@@ -20,6 +20,7 @@ then_run = [
   ["api", "public", "/items?list=1", "--json"],
   ["api", "public", "/items?blank=1", "--jq", ".id"],
   ["api", "public", "/items?html=1", "--json", "--jq", "length"],
+  ["api", "public", "/items?blank=1", "--shape", "--jq", ".id"],
   ["api", "public", "/items", "-i", "--no-such-flag"],
 ]
 config = """
@@ -63,4 +64,9 @@ stdout = "empty"
 [[expect.runs]]
 run = 5
 json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+
+[[expect.runs]]
+run = 6
+exit_code = 0
 stdout = "empty"

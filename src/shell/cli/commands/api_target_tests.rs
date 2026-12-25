@@ -169,8 +169,6 @@ fn paths_and_urls_are_plain_and_ids_need_the_description() {
     }
 }
 
-/// Every GraphQL operation is `POST <endpoint>`, so a `METHOD /path`
-/// is the endpoint sent as it is, while an operation id is looked up.
 /// A second call is no way to see the answer of a write.
 #[test]
 fn a_call_that_may_change_something_is_a_write() {
@@ -190,6 +188,8 @@ fn a_call_that_may_change_something_is_a_write() {
     }
 }
 
+/// Every GraphQL operation is `POST <endpoint>`, so a `METHOD /path`
+/// is the endpoint sent as it is, while an operation id is looked up.
 #[test]
 fn a_method_and_path_on_a_graphql_api_is_plain() {
     let graphql = api_with("graphql = \"/graphql\"");

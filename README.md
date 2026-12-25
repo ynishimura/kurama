@@ -1442,8 +1442,8 @@ is not set (no limit with `--output PATH`), ends the call with
 `--output` stays as it was. The API has carried the request out by then, so do
 not repeat a write. `--max-bytes BYTES` sets another limit for one call. A body
 that is printed is held in memory, and `--json`, `--jq` and `--pages` take
-several times its size. An error status keeps its own code, `API_HTTP_ERROR`, without an
-envelope of `--include` on stdout. The limit also covers a description fetched from a URL,
+several times its size. An error status keeps its own code, `API_HTTP_ERROR`, with
+nothing on stdout. The limit also covers a description fetched from a URL,
 where a cached copy is used in its place with a warning.
 
 The remaining options are `--timeout` (default 60 seconds), `-v` and `-k`.

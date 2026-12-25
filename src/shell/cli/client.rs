@@ -189,10 +189,12 @@ pub fn classify_invocation(args: &[OsString]) -> Option<ClientInvocation> {
         .get(1)
         .and_then(|name| name.to_str())
         .and_then(JsonErrorKind::parse)?;
+    let asking: &[&str] = match kind {
+        JsonErrorKind::ErrorOnly(ErrorOnlyKind::Api) => &["--json", "--jq", "--include", "-i"],
+        _ => &["--json", "--jq"],
+    };
     let json = args.iter().any(|arg| {
-        ["--json", "--jq", "--include", "-i"]
-            .iter()
-            .any(|flag| arg == flag)
+        asking.iter().any(|flag| arg == flag)
             || arg.to_str().is_some_and(|s| s.starts_with("--jq="))
     });
     Some(ClientInvocation { kind, json })
@@ -440,6 +442,10 @@ mod tests {
         let status = classify_invocation(&argv(&["status", "--json"])).unwrap();
         assert_eq!(status.kind, JsonErrorKind::ErrorOnly(ErrorOnlyKind::Status));
         assert!(status.reports_usage());
+        for flag in ["-i", "--include"] {
+            let json = |command: &str| classify_invocation(&argv(&[command, flag])).unwrap().json;
+            assert!(json("api") && !json("status"), "{flag}");
+        }
         let api = classify_invocation(&argv(&["api", "github", "/x"])).unwrap();
         assert!(!api.json);
         assert!(!api.reports_usage());
