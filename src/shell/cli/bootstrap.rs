@@ -67,13 +67,14 @@ fn init_tracing(config: &Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::config::core::LogLevel;
 
     #[test]
     fn rust_log_wins_then_config_and_nothing_is_logged_unasked() {
         let mut config = Config::default();
         assert_eq!(log_filter(&config, None), "off");
         assert_eq!(log_filter(&config, Some("trace")), "trace");
-        config.core.log_level = Some("info".to_string());
+        config.core.log_level = Some(LogLevel::Info);
         assert_eq!(log_filter(&config, None), "kurama=info");
         assert_eq!(log_filter(&config, Some("trace")), "trace");
     }

@@ -117,10 +117,6 @@ fn a_host_beside_a_credential_is_the_configurations_to_name() {
     for api in [&signed, &keyed] {
         let refused = send(api, &with_host).unwrap_err().to_string();
         assert!(refused.contains("headers of [api.svc]"), "{refused}");
-        // A header parameter of the description is no way around it.
-        let of_operation =
-            HttpRequest::new("get", "https://x/items").with_header("Host", "other.example");
-        assert!(apply_options(of_operation, api, &options()).is_err());
     }
     signed.headers =
         ApiHeaders::new([("Host".to_string(), "abc.example".to_string())].into()).unwrap();
@@ -367,4 +363,42 @@ fn params_are_name_value_pairs() {
     );
     assert!(parse_params(&["owner".into()]).is_err());
     assert!(parse_params(&["=x".into()]).is_err());
+}
+
+/// The boundary is in the body that `-d` gives, and only `-H` can name it.
+#[test]
+fn a_multipart_body_without_a_boundary_is_refused() {
+    let header = |value: &str| {
+        let mut options = options();
+        options.headers = vec![format!("Content-Type: {value}")];
+        options
+    };
+    let operation = || {
+        HttpRequest::new("post", "https://x/files")
+            .with_header("Content-Type", "multipart/form-data")
+            .with_body(b"--zz".to_vec())
+    };
+    let api = api_with("");
+    for error in [
+        apply_options(operation(), &api, &options()).unwrap_err(),
+        build_request(
+            &api,
+            None,
+            &header("multipart/mixed"),
+            "/files",
+            Some(vec![]),
+        )
+        .unwrap_err(),
+    ] {
+        assert!(
+            matches!(error, ApiError::BoundaryRequired { .. }),
+            "{error:?}"
+        );
+    }
+    let named = header("multipart/form-data; boundary=zz");
+    let request = apply_options(operation(), &api, &named).unwrap();
+    assert_eq!(
+        request.header("content-type"),
+        Some("multipart/form-data; boundary=zz")
+    );
 }

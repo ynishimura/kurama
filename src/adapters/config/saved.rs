@@ -1,10 +1,10 @@
 //! config.toml as it is saved, read for its syntax only: the units it holds, their keys, and their values with literal secrets redacted.
 //!
-//! A unit is a fixed table (`core`, `aws`, `onepassword`, `openapi`) or one
-//! entry of a named table (`auth.github`, `api.github`, `data.lake`, `db.app`,
-//! `s3.assets`). `kurama config add` adds sections whole and refuses to add one
-//! twice: a unit, or a table below a fixed one. Nothing here reads the file into [`super::Config`], so a file
-//! that is valid TOML but not a valid configuration can still be shown.
+//! A unit is a fixed table ([`FIXED`]) or one entry of a named table
+//! ([`NAMED`]), as `auth.github`. `kurama config add` adds sections whole and
+//! refuses to add one twice: a unit, or a table below a fixed one. Nothing here
+//! reads the file into [`super::Config`], so a file that is valid TOML but not a
+//! valid configuration can still be shown.
 
 use std::str::FromStr;
 

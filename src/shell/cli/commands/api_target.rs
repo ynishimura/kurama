@@ -10,14 +10,16 @@ use super::api_spec::{not_found, refresh_spec};
 use crate::adapters::config::{ApiDescription, ApiProfile};
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_request::{
-    ApiTarget, TargetLocation, join_base_path, parse_target, resolve_url, with_default_headers,
-    with_headers,
+    ApiTarget, TargetLocation, join_base_path, missing_boundary, parse_target, resolve_url,
+    with_default_headers, with_headers,
 };
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_lookup::{
     OperationTarget, find_operation, parse_operation_target,
 };
-use crate::domain::functions::operation_request::{build_operation_request, fill_path_parameter};
+use crate::domain::functions::operation_request::{
+    build_operation_request, fill_path_parameter, place_values,
+};
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
@@ -257,9 +259,10 @@ pub fn build_target_request(
         return plain();
     };
     let Some(operation) = find_operation(spec, target) else {
+        // The query of a call may have JSON.
         let is_concrete_path = matches!(
             parse_operation_target(target),
-            OperationTarget::MethodPath { path, .. } if !path.contains('{')
+            OperationTarget::MethodPath { path, .. } if !path.split('?').next().unwrap_or_default().contains('{')
         );
         if is_concrete_path && params.is_empty() && select.is_none() {
             return plain();
@@ -273,10 +276,12 @@ pub fn build_target_request(
             build_graphql_request(&base_url, operation, field, params, body, select)
         }
         (None, Some(_)) => return Err(select_needs_graphql(target)),
-        (None, None) => build_operation_request(&base_url, operation, params, body),
+        (None, None) => place_values(operation, params)
+            .and_then(|values| build_operation_request(&base_url, operation, &values, body)),
     }
     .map_err(|error| ApiError::OperationInput {
         api: api.name.clone(),
+        base_url: api.argument().base_url.map(String::from),
         error,
     })?;
     Ok(TargetRequest {
@@ -315,8 +320,9 @@ fn method_or_default(method: Option<String>, has_body: bool) -> String {
 /// `-X`, `-H`, the API's `headers` and the defaults on a request: the
 /// method option wins, `headers` replace the ones of the same name, `-H`
 /// replaces both, `Accept` defaults to JSON and so does `Content-Type` when
-/// there is a body. A `Host` beside a credential is the configuration's to
-/// name, as it can decide who is given the request.
+/// there is a body. A `multipart/*` one has to name its boundary. A `Host`
+/// beside a credential is the configuration's to name, as it can decide who is
+/// given the request.
 fn apply_options(
     mut request: HttpRequest,
     api: &ApiProfile,
@@ -339,9 +345,7 @@ fn apply_options(
         .collect::<Result<Vec<_>, ApiError>>()?;
     let names_host = headers
         .iter()
-        .map(|(name, _)| *name)
-        .chain(request.headers.iter().map(|(name, _)| name.as_str()))
-        .any(|name| name.eq_ignore_ascii_case("host"));
+        .any(|(name, _)| name.eq_ignore_ascii_case("host"));
     if names_host && (api.auth.is_some() || api.aws_profile.is_some()) {
         return Err(ApiError::ArgumentInvalid(format!(
             "a Host header beside a credential can only be set in headers of [api.{}]",
@@ -349,7 +353,10 @@ fn apply_options(
         )));
     }
     let request = with_headers(with_headers(request, api.headers.iter()), headers);
-    Ok(with_default_headers(request))
+    match missing_boundary(&request) {
+        Some(media_type) => Err(ApiError::BoundaryRequired { media_type }),
+        None => Ok(with_default_headers(request)),
+    }
 }
 
 /// `--select` on a target that is not a GraphQL operation.

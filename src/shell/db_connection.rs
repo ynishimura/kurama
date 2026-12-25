@@ -8,12 +8,12 @@ use crate::adapters::config::{Config, DbAuth, DbConnection, IamSection, ServerDa
 use crate::adapters::database::server::{ServerAccess, ServerPassword};
 use crate::adapters::database::{Cancellation, DbTarget};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
+use crate::domain::functions::found_file::is_sqlite_path;
 use crate::domain::functions::signing_target::infer_from_host;
 use crate::domain::types::database::{DbError, DbFailure, InvalidDb, StatementEnd};
 use crate::domain::types::{DbUser, Profile};
 use crate::ports::{AwsProfileCredentials, SecretResolver};
 use crate::shell::aws_profile_credentials::AssumedRoles;
-use crate::shell::cli::commands::db_command::is_sqlite_file;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -272,7 +272,7 @@ fn iam_region(
 
 /// The `[db.*]` section, or a SQLite file the command line named directly.
 pub fn resolve(name: &str, config: &Config) -> Result<DbConnection, DbError> {
-    if is_sqlite_file(name) {
+    if is_sqlite_path(name) {
         return Ok(DbConnection::ad_hoc_sqlite(name));
     }
     config

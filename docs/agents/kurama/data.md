@@ -25,7 +25,9 @@ request such as `{"operation":"query","args":{"sql":"SELECT count(*) FROM orders
 only `--request -` reads stdin. `--dry-run` resolves configuration but does
 not enumerate or read inputs, acquire credentials, or start DuckDB.
 
-Paths/globs and S3 URIs/HTTPS object URLs also work as the positional input.
+Paths/globs and S3 URIs/HTTPS object URLs also work as the positional input, so
+a `[data.*]` that is called like one, with a `/` or the extension of a data
+file, is `CONFIG_INVALID`.
 Ad-hoc input without an operation defaults to preview (at most 100 rows).
 A workspace without an operation, and `--explore` after any input, open an
 explorer for a person, only on a terminal: elsewhere it is `DATA_INVALID` and

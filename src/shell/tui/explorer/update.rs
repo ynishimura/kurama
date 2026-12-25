@@ -16,13 +16,13 @@ use super::jq_input::{InputAction, JqInputModel, PREVIEW_LIMIT, Preview};
 use super::json_tree::{TreeState, handle_tree_key, selected_path};
 use super::messages::{ExplorerMessage, ResponseInfo};
 use super::model::{
-    ExplorerModal, ExplorerModel, ResultModel, Screen, form_body, form_params, new_form,
-    result_command, result_lines,
+    ExplorerModal, ExplorerModel, ResultModel, Screen, command_of, form_body, form_values,
+    new_form, result_command, result_lines,
 };
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, with_default_headers, with_headers,
+    body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
 };
-use crate::domain::functions::operation_command::{cli_command, example_command, is_json};
+use crate::domain::functions::operation_command::{example_command, is_json};
 use crate::domain::functions::operation_request::build_operation_request;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
@@ -195,16 +195,13 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
     let Screen::Form(form) = &model.screen else {
         return;
     };
-    let Some(operation) = model.operation(form.operation) else {
-        return;
-    };
     let parsed_body = body_as_json(&info.body).map(Arc::new);
     // The screen and `kurama api` on a terminal lay a body out the same way,
     // and neither shows a number the server did not send.
     let body =
         indent_json(&info.body).unwrap_or_else(|| String::from_utf8_lossy(&info.body).into_owned());
     model.screen = Screen::Result(Box::new(ResultModel {
-        params: form_params(operation, form),
+        values: form_values(form),
         body_sent: form_body(form).map(str::to_string),
         form: form.clone(),
         status: info.status,
@@ -411,36 +408,53 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                 Vec::new()
             }
         },
+        // A command that would be refused is not copied, wherever it goes.
         FormAction::Copy => {
-            let params = form_params(operation, form);
-            vec![ExplorerEffect::CopyToClipboard {
-                text: cli_command(
-                    model.api.argument(),
-                    operation,
-                    &params,
-                    form_body(form),
-                    None,
-                ),
-            }]
+            let values = form_values(form);
+            let body = form_body(form).map(|text| text.as_bytes().to_vec());
+            let command = build_operation_request("", operation, &values, body)
+                .map_err(|error| error.to_string())
+                .and_then(|_| {
+                    let api = model.api.argument();
+                    command_of(api, operation, &values, form_body(form), None)
+                });
+            match command {
+                Ok(text) => {
+                    form.error = None;
+                    vec![ExplorerEffect::CopyToClipboard { text }]
+                }
+                Err(error) => {
+                    form.error = Some(error);
+                    Vec::new()
+                }
+            }
         }
         FormAction::Send => {
             let Some(base_url) = model.api.base_url.resolve(Some(&spec)) else {
                 form.error = Some(NO_SERVER_URL.into());
                 return Vec::new();
             };
-            let params = form_params(operation, form);
+            let values = form_values(form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
-            match build_operation_request(base_url, operation, &params, body) {
+            match build_operation_request(base_url, operation, &values, body) {
                 Ok(request) => {
                     let request =
                         with_default_headers(with_headers(request, model.api.headers.iter()));
+                    if let Some(media_type) = missing_boundary(&request) {
+                        form.error = Some(format!(
+                            "{media_type} needs a boundary: Ctrl-Y copies the command, whose -H names it"
+                        ));
+                        return Vec::new();
+                    }
                     form.error = None;
                     model.modal = Some(ExplorerModal::Sending {
                         request: format!("{} {}", request.method, request.url),
                         started: model.now,
                     });
                     let mut effects = vec![ExplorerEffect::SendRequest(request)];
-                    effects.extend(keep_in_history(model, entry_for(operation, &params)));
+                    if let Some(entry) = entry_for(operation, &values) {
+                        effects.extend(keep_in_history(model, entry));
+                    }
                     effects
                 }
                 Err(error) => {
@@ -525,9 +539,10 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
             return effects;
         }
         KeyCode::Char('c') | KeyCode::Char('Y') => {
-            return vec![ExplorerEffect::CopyToClipboard {
-                text: result_command(model.api.argument(), operation, result),
-            }];
+            match result_command(model.api.argument(), operation, result) {
+                Ok(text) => return vec![ExplorerEffect::CopyToClipboard { text }],
+                Err(reason) => model.notice = Some(reason),
+            }
         }
         code if opens_help(code) => model.modal = Some(ExplorerModal::Help),
         _ => {}

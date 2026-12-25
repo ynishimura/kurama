@@ -26,12 +26,16 @@
 //! - `signing_target` - the SigV4 service and region of an `[api.*]` with `aws_profile`
 //! - `start_url` - the start URL of an IAM Identity Center, as a person pastes it
 //! - `openapi` - OpenAPI 3.x / Swagger 2.0 documents normalized into an `ApiSpec`
+//! - `schema_alternatives` - the alternatives of `oneOf` / `anyOf` as one schema
+//! - `schema_keywords` - what becomes of each keyword of a schema object
+//! - `schema_merge` - two schemas that both hold for one value, as one
 //! - `discovery` - Google Discovery Documents normalized into an `ApiSpec`
 //! - `graphql` - GraphQL introspection results normalized into an `ApiSpec`
 //! - `skill_install` - where `agent install` puts each Agent Skill and whether it rewrites one
 //! - `graphql_call` - a GraphQL root field, `-P` and `-d` as a query document request; the first error of an answer
 //! - `operation_lookup` - find, search and suggest operations of an `ApiSpec`
 //! - `operation_request` - an operation plus `-P` parameters and a body as a request
+//! - `parameter_value` - the `-P` values of one parameter as the query or the text of the request
 //! - `operation_command` - CLI command rendering for an OpenAPI operation
 //! - `spec_output` - the `--ops` and `--describe` output
 //! - `api_schema` - the `--schema` contract
@@ -79,6 +83,7 @@ mod openapi_servers;
 pub mod operation_command;
 pub mod operation_lookup;
 pub mod operation_request;
+pub mod parameter_value;
 pub mod parquet_advice;
 pub mod pasted_key;
 pub mod preset_inputs;
@@ -87,6 +92,9 @@ pub mod profile_status;
 pub mod s3_handoff;
 pub mod s3_scan;
 pub mod s3_text;
+mod schema_alternatives;
+mod schema_keywords;
+mod schema_merge;
 pub mod session;
 pub mod signing_target;
 pub mod skill_install;
