@@ -60,56 +60,60 @@ until [ "$(aws ssm describe-instance-information \
 done
 say "the agent is online"
 
-# The database is waited for *on the instance*: one round trip instead of one
-# per attempt, and the log comes back with the failure when it fails.
+# The database is waited for *on the instance*, which gives up by itself and
+# ends with the log: one command instead of one per attempt.
 say "waiting for the database (up to ${database_deadline}s)"
-wait_script=$(mktemp)
-trap 'rm -f "$wait_script"' EXIT
 if [ "$engine" = mysql ]; then
-  cat > "$wait_script" <<'REMOTE'
-for _ in $(seq 1 150); do
-  systemctl is-active --quiet mysqld &&
-    mysql -ukurama -pfake-client-secret -N -e 'SELECT count(*) FROM app.orders' 2>/dev/null &&
-    exit 0
-  sleep 5
-done
-echo "the database never started; the end of cloud-init:"
-tail -20 /var/log/cloud-init-output.log
-exit 1
-REMOTE
+  ask="systemctl is-active --quiet mysqld && mysql -ukurama -pfake-client-secret -N -e 'SELECT count(*) FROM app.orders' 2>/dev/null"
 else
-  cat > "$wait_script" <<'REMOTE'
-for _ in $(seq 1 120); do
-  systemctl is-active --quiet postgresql && { psql -U postgres -h 127.0.0.1 -tAc 'SELECT count(*) FROM orders' && exit 0; }
-  sleep 5
-done
-echo "the database never started; the end of cloud-init:"
-tail -20 /var/log/cloud-init-output.log
-exit 1
-REMOTE
+  ask="systemctl is-active --quiet postgresql && psql -U postgres -h 127.0.0.1 -tAc 'SELECT count(*) FROM orders'"
 fi
 parameters=$(mktemp)
-python3 - "$wait_script" "$parameters" <<'BUILD'
-import base64, json, sys
-script = base64.b64encode(open(sys.argv[1], "rb").read()).decode()
-json.dump(
-    {"commands": [f"echo {script} | base64 -d > /tmp/wait.sh", "bash /tmp/wait.sh"]},
-    open(sys.argv[2], "w"),
-)
+trap 'rm -f "$parameters"' EXIT
+python3 - "$ask" "$database_deadline" "$parameters" <<'BUILD'
+import json, sys
+ask, deadline, parameters = sys.argv[1:]
+wait = f"""
+deadline=$(($(date +%s) + {deadline}))
+until {ask}; do
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "the database never started; the end of cloud-init:"
+    tail -20 /var/log/cloud-init-output.log
+    exit 1
+  fi
+  sleep 5
+done
+"""
+json.dump({"commands": [wait]}, open(parameters, "w"))
 BUILD
 command=$(aws ssm send-command --instance-ids "$instance" \
   --document-name AWS-RunShellScript \
-  --timeout-seconds "$database_deadline" \
   --parameters "file://$parameters" \
   --query Command.CommandId --output text)
-rm -f "$parameters"
-aws ssm wait command-executed --command-id "$command" --instance-id "$instance" || true
-output=$(aws ssm get-command-invocation --command-id "$command" --instance-id "$instance" \
-  --query StandardOutputContent --output text)
-case "$output" in
-  *4*) say "the database answers: $(printf '%s' "$output" | tr -d '[:space:]') rows in orders" ;;
-  *) say "the database did not come up:"; printf '%s\n' "$output"; exit 1 ;;
-esac
+invocation() {
+  aws ssm get-command-invocation --command-id "$command" --instance-id "$instance" \
+    --query "$1" --output text
+}
+# `aws ssm wait command-executed` gives up after 100 seconds, whatever the
+# command does. A minute more than the command takes is for Systems Manager.
+give_up=$(($(date +%s) + database_deadline + 60))
+while :; do
+  # The invocation is not known in the first moment.
+  status=$(invocation Status 2>/dev/null || echo Pending)
+  case "$status" in
+    Pending | InProgress | Delayed) ;;
+    *) break ;;
+  esac
+  [ "$(date +%s)" -lt "$give_up" ] || break
+  sleep 5
+done
+output=$(invocation StandardOutputContent)
+if [ "$status" != Success ]; then
+  say "the database did not come up ($status):"
+  printf '%s\n' "$output"
+  exit 1
+fi
+say "the database answers: $(printf '%s' "$output" | tr -d '[:space:]') rows in orders"
 
 cat <<EOF
 

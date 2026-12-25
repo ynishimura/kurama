@@ -39,7 +39,8 @@ files = [
   "tests/db/",
   "docs/development/database.md",
 ]
-tests = ["db_"]
+# `bastion_up_` runs tests/db/bastion-up.sh with a stand-in for `aws`.
+tests = ["db_", "bastion_up_"]
 scenarios = [
   "secrets_one_managed_secret_answers_username_and_password_in_one_call",
   "secrets_a_reference_that_is_not_usable_is_refused_by_the_configuration",

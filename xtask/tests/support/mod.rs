@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// `tests/fakes/`, put first on PATH so `gh` is the fake.
+#[allow(dead_code)]
 pub fn fakes() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fakes")
 }
@@ -61,6 +62,8 @@ pub fn executable(path: &Path, body: &str) {
 /// The xtask binary with `scratch/home` as HOME and `scratch/cargo` as
 /// CARGO_HOME, no inherited kurama, xtask or git repository override, and the
 /// fakes on PATH.
+// Not every test crate that includes this module starts it.
+#[allow(dead_code)]
 pub fn xtask(scratch: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_xtask"));
     for name in GIT_REPOSITORY {
