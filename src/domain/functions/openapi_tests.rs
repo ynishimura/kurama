@@ -943,59 +943,59 @@ fn path_parameters_are_listed_first() {
 
 #[test]
 fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
-    use crate::domain::types::api_spec::QueryStyle;
+    use crate::domain::types::api_spec::ValueStyle;
     let object = json!({"type": "object"});
     for (parameter, style) in [
-        (json!({"schema": object}), Some(QueryStyle::Exploded)),
+        (json!({"schema": object}), Some(ValueStyle::Exploded)),
         (
             json!({"schema": object, "explode": false}),
-            Some(QueryStyle::Joined(",")),
+            Some(ValueStyle::Joined(",")),
         ),
         (
             json!({"schema": object, "style": "spaceDelimited"}),
-            Some(QueryStyle::Joined("%20")),
+            Some(ValueStyle::Joined("%20")),
         ),
         (
             json!({"schema": object, "style": "pipeDelimited"}),
-            Some(QueryStyle::Joined("%7C")),
+            Some(ValueStyle::Joined("%7C")),
         ),
         (
             json!({"schema": object, "style": "deepObject", "explode": true}),
-            Some(QueryStyle::Brackets),
+            Some(ValueStyle::Brackets),
         ),
         (
             json!({"schema": {"anyOf": [{"type": "integer"}, object]}, "style": "deepObject"}),
-            Some(QueryStyle::Brackets),
+            Some(ValueStyle::Brackets),
         ),
         (
             json!({"schema": {"type": ["string", "object"]}}),
-            Some(QueryStyle::Exploded),
+            Some(ValueStyle::Exploded),
         ),
         (json!({"schema": {"type": "string"}}), None),
         (
             json!({"schema": {"type": "array"}}),
-            Some(QueryStyle::Exploded),
+            Some(ValueStyle::Exploded),
         ),
         (
             json!({"schema": {"type": "array"}, "style": "pipeDelimited", "explode": true}),
-            Some(QueryStyle::Exploded),
+            Some(ValueStyle::Exploded),
         ),
         (
             json!({"schema": {"anyOf": [{"type": "string"}, {"type": "array"}]}, "explode": false}),
-            Some(QueryStyle::Joined(",")),
+            Some(ValueStyle::Joined(",")),
         ),
         (
             json!({"schema": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
             None,
         ),
-        (json!({"type": "array"}), Some(QueryStyle::Joined(","))),
+        (json!({"type": "array"}), Some(ValueStyle::Joined(","))),
         (
             json!({"type": "array", "collectionFormat": "multi"}),
-            Some(QueryStyle::Exploded),
+            Some(ValueStyle::Exploded),
         ),
         (
             json!({"type": "array", "collectionFormat": "pipes"}),
-            Some(QueryStyle::Joined("%7C")),
+            Some(ValueStyle::Joined("%7C")),
         ),
         (
             json!({"content": {"application/json": {"schema": object}}}),
@@ -1009,9 +1009,6 @@ fn an_object_or_a_list_in_the_query_has_the_style_its_parameter_says() {
             .extend(parameter.as_object().unwrap().clone());
         let document = json!({"openapi": "3.0.3", "paths": {"/x": {"get": {"parameters": [raw]}}}});
         let spec = normalize_spec(&document).unwrap();
-        assert_eq!(
-            spec.operations[0].parameters[0].query_style, style,
-            "{parameter}"
-        );
+        assert_eq!(spec.operations[0].parameters[0].style, style, "{parameter}");
     }
 }

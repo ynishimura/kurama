@@ -207,7 +207,7 @@ mod tests {
             location,
             required: false,
             schema: Default::default(),
-            query_style: None,
+            style: None,
             description: None,
         }
     }

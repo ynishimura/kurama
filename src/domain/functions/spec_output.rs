@@ -119,7 +119,7 @@ fn parameter_json(parameter: &Parameter) -> Value {
         location,
         required,
         schema,
-        query_style: _,
+        style: _,
         description,
     } = parameter;
     json!({
@@ -187,7 +187,7 @@ pub fn render_operation_description<'a>(
                     location,
                     required,
                     schema,
-                    query_style: _,
+                    style: _,
                     description,
                 } = parameter;
                 [
@@ -381,7 +381,7 @@ google-sheets  oauth
                         type_name: "string".into(),
                         ..Schema::default()
                     },
-                    query_style: None,
+                    style: None,
                     description: Some("The account owner.\nMore.".into()),
                 },
                 Parameter {
@@ -394,7 +394,7 @@ google-sheets  oauth
                         default: Some(json!("open")),
                         ..Schema::default()
                     },
-                    query_style: None,
+                    style: None,
                     description: None,
                 },
             ],

@@ -17,7 +17,7 @@
 use serde_json::{Map, Value};
 
 use crate::domain::types::api_spec::{
-    ApiSpec, Operation, Parameter, ParameterLocation, QueryStyle, RequestBody, Response, Schema,
+    ApiSpec, Operation, Parameter, ParameterLocation, RequestBody, Response, Schema, ValueStyle,
     scalar_text,
 };
 
@@ -354,7 +354,7 @@ impl<'d> Normalizer<'d> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || location == ParameterLocation::Path,
-            query_style: query_style(raw, location, &schema),
+            style: value_style(raw, location, &schema),
             schema,
             description: description(raw),
         })
@@ -525,7 +525,7 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
                     type_name: "string".to_string(),
                     ..Schema::default()
                 },
-                query_style: None,
+                style: None,
                 description: None,
             });
         }
@@ -543,11 +543,11 @@ fn is_ignored_header(name: &str) -> bool {
 /// The style of a query parameter for the objects and the lists it takes;
 /// `None` where it takes neither, or has a `content`, which is the text to
 /// send. Swagger 2.0 names one for a list, `collectionFormat`.
-fn query_style(
+fn value_style(
     parameter: &Map<String, Value>,
     location: ParameterLocation,
     schema: &Schema,
-) -> Option<QueryStyle> {
+) -> Option<ValueStyle> {
     if location != ParameterLocation::Query
         || parameter.contains_key("content")
         || !(schema.takes("object") || schema.takes("array"))
@@ -567,12 +567,12 @@ fn query_style(
         .and_then(Value::as_bool)
         .unwrap_or(matches!(style, "form" | "multi"));
     Some(match style {
-        "deepObject" => QueryStyle::Brackets,
-        _ if explode => QueryStyle::Exploded,
-        "spaceDelimited" | "ssv" => QueryStyle::Joined("%20"),
-        "pipeDelimited" | "pipes" => QueryStyle::Joined("%7C"),
-        "tsv" => QueryStyle::Joined("%09"),
-        _ => QueryStyle::Joined(","),
+        "deepObject" => ValueStyle::Brackets,
+        _ if explode => ValueStyle::Exploded,
+        "spaceDelimited" | "ssv" => ValueStyle::Joined("%20"),
+        "pipeDelimited" | "pipes" => ValueStyle::Joined("%7C"),
+        "tsv" => ValueStyle::Joined("%09"),
+        _ => ValueStyle::Joined(","),
     })
 }
 

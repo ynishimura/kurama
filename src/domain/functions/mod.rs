@@ -34,7 +34,7 @@
 //! - `graphql_call` - a GraphQL root field, `-P` and `-d` as a query document request; the first error of an answer
 //! - `operation_lookup` - find, search and suggest operations of an `ApiSpec`
 //! - `operation_request` - an operation plus `-P` parameters and a body as a request
-//! - `operation_query` - one query parameter as the pairs of the query string, an object by its style
+//! - `parameter_value` - one query parameter as the pairs of the query string, an object by its style
 //! - `operation_command` - CLI command rendering for an OpenAPI operation
 //! - `spec_output` - the `--ops` and `--describe` output
 //! - `api_schema` - the `--schema` contract
@@ -81,8 +81,8 @@ mod openapi_schema;
 mod openapi_servers;
 pub mod operation_command;
 pub mod operation_lookup;
-pub mod operation_query;
 pub mod operation_request;
+pub mod parameter_value;
 pub mod parquet_advice;
 pub mod pasted_key;
 pub mod preset_inputs;

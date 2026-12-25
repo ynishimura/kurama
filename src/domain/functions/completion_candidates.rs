@@ -465,7 +465,7 @@ mod parameter_tests {
             name: "state".into(),
             location: ParameterLocation::Query,
             required: false,
-            query_style: None,
+            style: None,
             description: None,
             schema: Schema {
                 type_name: "string".into(),

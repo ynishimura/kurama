@@ -137,7 +137,7 @@ mod tests {
             location: ParameterLocation::Path,
             required: true,
             schema: schema("string"),
-            query_style: None,
+            style: None,
             description: None,
         }
     }

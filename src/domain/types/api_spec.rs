@@ -151,7 +151,7 @@ pub struct Parameter {
     pub schema: Schema,
     /// For a query parameter that takes an object or a list. Any other value
     /// is sent as it is typed.
-    pub query_style: Option<QueryStyle>,
+    pub style: Option<ValueStyle>,
     pub description: Option<String>,
 }
 
@@ -159,7 +159,7 @@ pub struct Parameter {
 /// `explode` of its parameter. The examples are `created` with
 /// `{"gte": 1, "lt": 5}` and `tags` with `["a", "b"]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QueryStyle {
+pub enum ValueStyle {
     /// `form`: `gte=1&lt=5`, `tags=a&tags=b`.
     Exploded,
     /// `deepObject`: `created[gte]=1&created[lt]=5`. It has no form for a
@@ -725,7 +725,7 @@ mod tests {
             location,
             required: false,
             schema: string(),
-            query_style: None,
+            style: None,
             description: None,
         };
         let operation = Operation {

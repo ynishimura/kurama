@@ -3,7 +3,7 @@
 
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
-use crate::domain::functions::operation_query::write_query_pairs;
+use crate::domain::functions::parameter_value::write_query_pairs;
 use crate::domain::types::api_spec::{Operation, ParameterLocation, Schema, scalar_text};
 use crate::domain::types::http::HttpRequest;
 
@@ -269,7 +269,7 @@ mod tests {
             location,
             required,
             schema,
-            query_style: None,
+            style: None,
             description: None,
         }
     }

@@ -4,14 +4,14 @@
 use serde_json::{Map, Value};
 use url::form_urlencoded::byte_serialize;
 
-use crate::domain::types::api_spec::{Parameter, QueryStyle, scalar_text};
+use crate::domain::types::api_spec::{Parameter, ValueStyle, scalar_text};
 
 /// The encoded `name=value` pairs `value` makes. An object and a list are
 /// typed as JSON, and what the styles have no form for is refused.
 pub fn write_query_pairs(parameter: &Parameter, value: &str) -> Result<Vec<String>, String> {
     let Parameter { name, schema, .. } = parameter;
     let as_typed = vec![pair(name, value)];
-    let Some(style) = parameter.query_style else {
+    let Some(style) = parameter.style else {
         return Ok(as_typed);
     };
     match serde_json::from_str(value) {
@@ -28,7 +28,7 @@ pub fn write_query_pairs(parameter: &Parameter, value: &str) -> Result<Vec<Strin
 
 fn write_object(
     name: &str,
-    style: QueryStyle,
+    style: ValueStyle,
     properties: &Map<String, Value>,
 ) -> Result<Vec<String>, String> {
     if properties.is_empty() {
@@ -39,22 +39,22 @@ fn write_object(
         .map(|(key, value)| Ok((key, scalar(value, &format!("{key:?}"))?)))
         .collect::<Result<Vec<_>, String>>()?;
     Ok(match style {
-        QueryStyle::Exploded => scalars
+        ValueStyle::Exploded => scalars
             .iter()
             .map(|(key, value)| pair(key, value))
             .collect(),
-        QueryStyle::Brackets => scalars
+        ValueStyle::Brackets => scalars
             .iter()
             .map(|(key, value)| pair(&format!("{name}[{key}]"), value))
             .collect(),
-        QueryStyle::Joined(delimiter) => {
+        ValueStyle::Joined(delimiter) => {
             let parts = scalars.iter().flat_map(|(key, value)| [*key, value]);
             vec![joined(name, delimiter, parts)]
         }
     })
 }
 
-fn write_list(name: &str, style: QueryStyle, items: &[Value]) -> Result<Vec<String>, String> {
+fn write_list(name: &str, style: ValueStyle, items: &[Value]) -> Result<Vec<String>, String> {
     if items.is_empty() {
         return Err("[] is empty, which a query has no form for".into());
     }
@@ -64,10 +64,10 @@ fn write_list(name: &str, style: QueryStyle, items: &[Value]) -> Result<Vec<Stri
         .map(|(index, item)| scalar(item, &format!("item {}", index + 1)))
         .collect::<Result<Vec<_>, String>>()?;
     Ok(match style {
-        QueryStyle::Exploded | QueryStyle::Brackets => {
+        ValueStyle::Exploded | ValueStyle::Brackets => {
             scalars.iter().map(|value| pair(name, value)).collect()
         }
-        QueryStyle::Joined(delimiter) => vec![joined(name, delimiter, scalars.iter())],
+        ValueStyle::Joined(delimiter) => vec![joined(name, delimiter, scalars.iter())],
     })
 }
 
@@ -99,7 +99,7 @@ mod tests {
     use super::*;
     use crate::domain::types::api_spec::{ParameterLocation, Schema, SchemaLimitation};
 
-    fn parameter(name: &str, type_name: &str, query_style: Option<QueryStyle>) -> Parameter {
+    fn parameter(name: &str, type_name: &str, style: Option<ValueStyle>) -> Parameter {
         Parameter {
             name: name.into(),
             location: ParameterLocation::Query,
@@ -108,13 +108,13 @@ mod tests {
                 type_name: type_name.into(),
                 ..Schema::default()
             },
-            query_style,
+            style,
             description: None,
         }
     }
 
-    fn created(query_style: Option<QueryStyle>) -> Parameter {
-        parameter("created", "object", query_style)
+    fn created(style: Option<ValueStyle>) -> Parameter {
+        parameter("created", "object", style)
     }
 
     #[test]
@@ -122,12 +122,12 @@ mod tests {
         let value = r#"["a b", 1, true]"#;
         for (style, pairs) in [
             (
-                QueryStyle::Exploded,
+                ValueStyle::Exploded,
                 &["tags=a+b", "tags=1", "tags=true"][..],
             ),
-            (QueryStyle::Brackets, &["tags=a+b", "tags=1", "tags=true"]),
-            (QueryStyle::Joined(","), &["tags=a+b,1,true"]),
-            (QueryStyle::Joined("%20"), &["tags=a+b%201%20true"]),
+            (ValueStyle::Brackets, &["tags=a+b", "tags=1", "tags=true"]),
+            (ValueStyle::Joined(","), &["tags=a+b,1,true"]),
+            (ValueStyle::Joined("%20"), &["tags=a+b%201%20true"]),
         ] {
             assert_eq!(
                 write_query_pairs(&parameter("tags", "array", Some(style)), value).unwrap(),
@@ -141,9 +141,9 @@ mod tests {
     #[test]
     fn an_empty_list_or_object_is_refused() {
         for style in [
-            QueryStyle::Exploded,
-            QueryStyle::Brackets,
-            QueryStyle::Joined(","),
+            ValueStyle::Exploded,
+            ValueStyle::Brackets,
+            ValueStyle::Joined(","),
         ] {
             for (parameter, value) in [
                 (parameter("tags", "array", Some(style)), "[]"),
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn a_value_that_is_no_list_is_one_of_it() {
-        let tags = parameter("tags", "array", Some(QueryStyle::Joined(",")));
+        let tags = parameter("tags", "array", Some(ValueStyle::Joined(",")));
         for (value, pair) in [
             ("a", "tags=a"),
             ("a,b", "tags=a%2Cb"),
@@ -180,18 +180,18 @@ mod tests {
     fn an_object_is_written_in_the_style_of_its_parameter() {
         let value = r#"{"gte": 1, "lt": "a b", "open": true}"#;
         for (style, pairs) in [
-            (QueryStyle::Exploded, &["gte=1", "lt=a+b", "open=true"][..]),
+            (ValueStyle::Exploded, &["gte=1", "lt=a+b", "open=true"][..]),
             (
-                QueryStyle::Brackets,
+                ValueStyle::Brackets,
                 &[
                     "created%5Bgte%5D=1",
                     "created%5Blt%5D=a+b",
                     "created%5Bopen%5D=true",
                 ],
             ),
-            (QueryStyle::Joined(","), &["created=gte,1,lt,a+b,open,true"]),
+            (ValueStyle::Joined(","), &["created=gte,1,lt,a+b,open,true"]),
             (
-                QueryStyle::Joined("%7C"),
+                ValueStyle::Joined("%7C"),
                 &["created=gte%7C1%7Clt%7Ca+b%7Copen%7Ctrue"],
             ),
         ] {
@@ -215,7 +215,7 @@ mod tests {
     /// `created` of Stripe is a range or a time.
     #[test]
     fn a_value_of_another_alternative_is_sent_as_typed() {
-        let mut parameter = created(Some(QueryStyle::Brackets));
+        let mut parameter = created(Some(ValueStyle::Brackets));
         parameter.schema.limitations = vec![SchemaLimitation::FirstAlternativeOnly {
             keyword: "anyOf",
             alternatives: 2,
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn what_no_style_has_a_form_for_is_refused() {
-        let parameter = created(Some(QueryStyle::Brackets));
+        let parameter = created(Some(ValueStyle::Brackets));
         for (value, message) in [
             ("5", "the value is not a JSON object, such as {\"key\": 1}"),
             (
