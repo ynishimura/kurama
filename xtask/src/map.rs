@@ -50,18 +50,22 @@ fn module_doc(path: &str) -> String {
     }
 }
 
-pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
+pub(crate) fn map(named: &[String]) -> Result<(), String> {
     let features = load_features()?;
     let dependencies = dependencies(&features);
     let scenarios = list_scenarios(DuckDb::Prebuilt)?;
-    let selected: Vec<(&String, &Feature)> = match feature {
-        Some(name) => vec![features.get_key_value(name).ok_or_else(|| {
-            format!(
-                "unknown feature `{name}`; known: {:?}",
-                features.keys().collect::<Vec<_>>()
-            )
-        })?],
-        None => features.iter().collect(),
+    let selected: Vec<(&String, &Feature)> = if named.is_empty() {
+        features.iter().collect()
+    } else {
+        let find = |name| {
+            features.get_key_value(name).ok_or_else(|| {
+                format!(
+                    "unknown feature `{name}`; known: {:?}",
+                    features.keys().collect::<Vec<_>>()
+                )
+            })
+        };
+        named.iter().map(find).collect::<Result<_, _>>()?
     };
     for (name, feature) in selected {
         println!("[{name}] {}", feature.summary);
@@ -102,7 +106,7 @@ pub(crate) fn map(feature: Option<&str>) -> Result<(), String> {
         }
         println!();
     }
-    if feature.is_none() {
+    if named.is_empty() {
         let mapped: BTreeSet<&String> = features.values().flat_map(|f| &f.scenarios).collect();
         let unmapped: Vec<&str> = scenarios
             .iter()
