@@ -2,10 +2,11 @@ min_version: 2.1.14
 
 # A push from a feature branch runs `cargo xtask branch-check --quick`: fmt,
 # clippy, unused dependencies, the architecture rules and the tests of the
-# features that branch changed, all on this machine. The scenarios of the full `branch-check` run
-# in the PR checks, where they block no push, and
-# stale real-environment evidence only warns. A push from main (a release tag)
-# runs the full `cargo xtask check`.
+# features that branch changed, all on this machine. The scenarios are left to
+# the full `branch-check`, which its author runs before the pull request: the
+# checks of a pull request run few of them. Stale real-environment
+# evidence only warns. A push from main (a release tag) runs the full
+# `cargo xtask check`.
 pre-push:
   jobs:
     - name: rust

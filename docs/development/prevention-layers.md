@@ -8,7 +8,7 @@ fail on one; a layer that has only ever passed is not evidence of anything.
 
 | Layer | Catches | Where it runs | How it is measured |
 | --- | --- | --- | --- |
-| Runtime scenarios (`tests/scenarios/`) | A changed call sequence, exit code, `error[...]` / `hint:` line, stdout content, a secret on disk | `branch-check` in the PR checks (affected), `check` (all) | `coverage` gate: every scenario the feature map claims wrote a report |
+| Runtime scenarios (`tests/scenarios/`) | A changed call sequence, exit code, `error[...]` / `hint:` line, stdout content, a secret on disk | `branch-check` by the author before the pull request (affected), `check` before a release (all) | `coverage` gate: every scenario the feature map claims wrote a report |
 | Architecture rules (`tests/architecture/`) | A layer importing what it may not, a second implementation of a one-place concern, an untyped error, an unreviewed FFI call, a stale allowlist, a value `kurama inventory` enumerates that no case names and no declaration explains | `cargo test`, both gates | `rules.toml`: per rule, its checks, fixtures and exemptions |
 | Rule registry (`tests/architecture/rules.toml`) | A rule, a test or a list entry that exists on one side only; a name that resolves to nothing; an id used twice | `cargo test`, both gates (ARCH-039) | ARCH-039 lists every disagreement |
 | Fixtures of the rules | A detector that stopped detecting, or started refusing allowed code | `cargo test`, both gates: each fixture is a `#[test]` | The failure names the rule and says "missed a violation" or "refused allowed code" |

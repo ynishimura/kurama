@@ -2167,8 +2167,9 @@ shell, and keychain prompts. Architecture notes are in
 
 After cloning, run `mise trust` and `mise run setup` once to install the
 development tools and Git hooks. Before each push, Lefthook runs
-`cargo xtask branch-check` (`cargo xtask check` on `main`) and
-blocks the push if a check fails. On GitHub, every pull request runs
+`cargo xtask branch-check --quick` (`cargo xtask check` on `main`) and
+blocks the push if a check fails. Without `--quick` it runs the scenarios of
+your change too: do that before a pull request. On GitHub, every pull request runs
 formatting, clippy, the unit tests and the architecture rules on Ubuntu,
 all required before a merge; the full gate runs on manual dispatch, where you choose
 Ubuntu, macOS or both, and optionally coverage. See the
