@@ -2066,10 +2066,10 @@ code the error is the denial. If STS rejects a code from 1Password on either pat
 waits for the next 30-second window (plus one second of slack), fetches a new
 code and retries once. Commands started together read the same code, which AWS
 takes once: the others read the cache again after the wait and use the session
-the first one stored (`kurama login --force` does not). A code you typed is asked for again at once, and the
-question says that AWS did not accept it, up to three codes in all; AWS takes
-each code only once, so wait for one you have not used. Cache-hit and wait
-messages go to stderr, so JSON on stdout stays clean.
+the first one stored (`kurama login --force` does not). A code you typed is
+asked for again at once, and the question says that AWS did not accept it, up to
+three codes in all; AWS takes each code only once, so wait for one you have not
+used. Cache-hit and wait messages go to stderr, so JSON on stdout stays clean.
 
 Cached credentials are MFA-authenticated IAM user credentials, so they can
 assume any role that user can. Their lifetime is separate from the role

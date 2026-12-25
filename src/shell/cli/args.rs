@@ -281,7 +281,7 @@ fn build_logout_command() -> Command {
         .arg(
             Arg::new("all")
                 .long("all")
-                .help("Remove every MFA session and every stored token; pasted keys stay and are named")
+                .help("Remove the MFA session of every profile and the token of every source; pasted keys stay and are named")
                 .action(ArgAction::SetTrue),
         )
 }
