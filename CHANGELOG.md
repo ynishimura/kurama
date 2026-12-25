@@ -732,6 +732,10 @@ Before you upgrade:
   say the same with a full and an empty cache. Remove the `mfa_serial`, or name a
   profile with the user's access key as the `source_profile`. Temporary keys in an AWS
   file are not told from a user's, so a cached session still signs for those.
+- A stored OAuth token stays when the server does not refresh it for a reason that says
+  nothing against its refresh token, such as `temporarily_unavailable` or a client
+  secret that is wrong. The run asked for a login (`OAUTH_LOGIN_REQUIRED`, exit 3) and,
+  after an HTTP 401 of the API, deleted the token. It is `OAUTH_REJECTED` (exit 4) now.
 
 ### Security
 

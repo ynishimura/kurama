@@ -379,23 +379,53 @@ fn a_stored_token_names_the_configuration_it_was_issued_under() {
     assert_eq!(token.binding, Some(refreshed.binding()));
 }
 
-#[test]
-fn a_bare_status_during_refresh_fails_without_a_grant() {
+/// A refresh that is answered with `status` and `body`, for a run that could
+/// ask a person.
+fn answer_refresh(status: u16, body: &str) -> (TokenState, Vec<TokenEffect>) {
     let (state, _) = start(input(
         client(GrantType::AuthorizationCode),
         TokenMode::Reuse,
         true,
     ));
     let (state, _) = load_issued(state, expired_refreshable_token());
-    let (state, effects) = step(state, responded(503, "<html>Service Unavailable</html>"));
+    step(state, responded(status, body))
+}
+
+/// Only the server's word on the refresh token ends it: a new grant for any
+/// other answer would ask a person for a login nobody needs.
+#[rstest::rstest]
+#[case(503, "<html>Service Unavailable</html>", TokenFailure::NotRenewed)]
+#[case(
+    503,
+    r#"{"error":"temporarily_unavailable"}"#,
+    TokenFailure::NotRenewed
+)]
+#[case(500, r#"{"error":"server_error"}"#, TokenFailure::NotRenewed)]
+#[case(429, r#"{"error":"slow_down"}"#, TokenFailure::NotRenewed)]
+#[case(400, r#"{"error":"a code of its own"}"#, TokenFailure::NotRenewed)]
+#[case(401, r#"{"error":"invalid_client"}"#, TokenFailure::ClientRejected)]
+fn an_answer_that_does_not_end_the_refresh_token_starts_no_grant(
+    #[case] status: u16,
+    #[case] body: &str,
+    #[case] expected: TokenFailure,
+) {
+    let (state, effects) = answer_refresh(status, body);
     let (kind, message) = failure(&state);
-    assert_eq!(*kind, TokenFailure::Rejected);
-    assert!(message.contains("HTTP 503"), "{message}");
+    assert_eq!(*kind, expected);
+    assert!(message.starts_with("token refresh failed: "), "{message}");
     assert!(
         effects
             .iter()
             .all(|effect| matches!(effect, TokenEffect::Log { .. }))
     );
+}
+
+#[rstest::rstest]
+#[case::of_the_standard("invalid_grant")]
+#[case::of_github("bad_refresh_token")]
+fn a_refresh_token_that_is_over_starts_the_grant_again(#[case] error: &str) {
+    let (state, _) = answer_refresh(400, &format!(r#"{{"error":"{error}"}}"#));
+    assert!(matches!(state, TokenState::ListeningForCallback(_)));
 }
 
 #[test]

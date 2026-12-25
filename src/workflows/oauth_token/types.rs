@@ -262,6 +262,9 @@ pub enum TokenFailure {
     /// It rejected the client, its id or its secret: `invalid_client`, or
     /// HTTP 401 alone.
     ClientRejected,
+    /// It did not renew the stored token and said nothing against its refresh
+    /// token, which stays.
+    NotRenewed,
     /// The server could not be reached or answered nonsense.
     Transport,
     /// The endpoints do not cover the grant.

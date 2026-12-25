@@ -72,7 +72,7 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
         ) => match parse_token_response(status, &body, received_at, Some(&previous)) {
             Ok(token) => store(session, token),
             // The server judged the refresh token: the grant starts over.
-            Err(error @ TokenError::Rejected { .. }) => {
+            Err(TokenError::Rejected { error }) if error == "invalid_grant" => {
                 let (state, mut effects) = start_grant(session);
                 let log = |message: String| TokenEffect::Log {
                     level: LogLevel::Warn,
@@ -86,13 +86,9 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
                 }
                 (state, effects)
             }
-            // A bare status (a gateway 503) is not a judgement: the refresh
-            // token stays, and a person is not needed.
-            Err(error @ TokenError::Status { .. }) => failed(
-                TokenFailure::Rejected,
-                format!("token refresh failed: {error}"),
-            ),
-            Err(TokenError::Invalid(message)) => failed(TokenFailure::Transport, message),
+            // No other answer judges it (a server that is busy, a gateway's
+            // 503, a wrong client secret): it stays, and nobody is asked.
+            Err(error) => token_failed("token refresh failed", error, TokenFailure::NotRenewed),
         },
         (State::Refreshing { .. }, Event::RequestFailed { error }) => failed(
             TokenFailure::Transport,
@@ -171,9 +167,11 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             },
         ) => match parse_token_response(status, &body, received_at, None) {
             Ok(token) => store(session, token),
-            Err(error) => {
-                token_failed("the authorization server rejected the token request", error)
-            }
+            Err(error) => token_failed(
+                "the authorization server rejected the token request",
+                error,
+                TokenFailure::Rejected,
+            ),
         },
         (
             State::RequestingDeviceCode(session),
@@ -210,6 +208,7 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
             Err(error) => token_failed(
                 "the authorization server rejected the device request",
                 error,
+                TokenFailure::Rejected,
             ),
         },
         (State::DeviceSleeping { session, device }, Event::Slept) => {
@@ -242,7 +241,11 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
                 device.interval += SLOW_DOWN_INCREMENT_SECS;
                 sleep_before_next_poll(session, device, received_instant)
             }
-            Err(error) => token_failed("the device authorization was not granted", error),
+            Err(error) => token_failed(
+                "the device authorization was not granted",
+                error,
+                TokenFailure::Rejected,
+            ),
         },
         (
             State::ExchangingCode(_)
@@ -483,12 +486,17 @@ fn token_post(session: &Session, grant: &TokenGrant) -> (String, Vec<(String, St
 }
 
 /// A token request the server refused, or answered with something that is
-/// not a token: `context` says which request it was.
-fn token_failed(context: &str, error: TokenError) -> (TokenState, Vec<TokenEffect>) {
+/// not a token: `context` says which request it was, and `refused` what a
+/// refusal of it means where the client is not the reason.
+fn token_failed(
+    context: &str,
+    error: TokenError,
+    refused: TokenFailure,
+) -> (TokenState, Vec<TokenEffect>) {
     let failure = match &error {
         TokenError::Rejected { error } if error == "invalid_client" => TokenFailure::ClientRejected,
         TokenError::Status { status: 401 } => TokenFailure::ClientRejected,
-        TokenError::Rejected { .. } | TokenError::Status { .. } => TokenFailure::Rejected,
+        TokenError::Rejected { .. } | TokenError::Status { .. } => refused,
         TokenError::Invalid(message) => return failed(TokenFailure::Transport, message.clone()),
     };
     failed(failure, format!("{context}: {error}"))

@@ -13,7 +13,7 @@
 //!             | expired + refresh token          | none / expired
 //!             v                                   v
 //!          [Discover] -> [ResolveSecret] -> Refresh --ok--> Completed + StoreToken
-//!                                             | rejected (an OAuth error body)
+//!                                             | the refresh token is over (`invalid_grant`)
 //!                                             v
 //!          [Discover] -> [ResolveSecret] -> grant:
 //!             authorization_code: Listen -> Authorize -> WaitForCallback -> Exchange
@@ -23,11 +23,12 @@
 //! ```
 //!
 //! Without a terminal a grant that needs a person fails with
-//! `TokenFailure::LoginRequired` before anything is requested. A refresh
-//! answered with a bare status outside 2xx (a gateway 503) fails as
-//! `Rejected` without a grant: the refresh token is still good. A client
-//! secret that cannot be read is no event: the run ends with the resolver's
-//! own error, which says more than this workflow could repeat.
+//! `TokenFailure::LoginRequired` before anything is requested. A refresh the
+//! server refuses for any other reason (it is busy, a gateway answers 503, the
+//! client secret is wrong) fails without a grant, and the stored token stays:
+//! nothing was said against its refresh token. A client secret that cannot be
+//! read is no event: the run ends with the resolver's own error, which says
+//! more than this workflow could repeat.
 
 mod transitions;
 mod types;

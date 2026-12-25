@@ -537,6 +537,7 @@ impl ErrorCode {
                     .find_map(|cause| match cause.downcast_ref::<OAuthError>()? {
                         OAuthError::LoginRequired { profile, .. } => Some(profile.as_str()),
                         OAuthError::Rejected(_)
+                        | OAuthError::NotRenewed { .. }
                         | OAuthError::PastedSecretRejected { .. }
                         | OAuthError::Failed(_)
                         | OAuthError::Config(_)
@@ -826,6 +827,15 @@ impl ErrorCode {
             Self::StsAccessDenied => {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
             }
+            Self::OAuthRejected
+                if let Some(OAuthError::NotRenewed { profile, .. }) =
+                    error.chain().find_map(|cause| cause.downcast_ref()) =>
+            {
+                return Hint::derived(format!(
+                    "the stored token is kept, so try again later; `kurama login {} --force` in a terminal gets a new one instead",
+                    shell_quote(profile)
+                ));
+            }
             // The message already says what to do: the remote side's answer,
             // the argument that was wrong, or the STS refusal as AWS named it.
             Self::ProfileInvalid
@@ -928,9 +938,9 @@ impl ErrorCode {
             if let Some(error) = cause.downcast_ref::<OAuthError>() {
                 return match error {
                     OAuthError::LoginRequired { .. } => Self::OAuthLoginRequired,
-                    OAuthError::Rejected(_) | OAuthError::PastedSecretRejected { .. } => {
-                        Self::OAuthRejected
-                    }
+                    OAuthError::Rejected(_)
+                    | OAuthError::NotRenewed { .. }
+                    | OAuthError::PastedSecretRejected { .. } => Self::OAuthRejected,
                     OAuthError::Failed(_) => Self::OAuthFailed,
                     OAuthError::Config(_) => Self::ConfigInvalid,
                     OAuthError::UnexpectedState(_) => Self::Internal,

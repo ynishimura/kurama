@@ -36,6 +36,9 @@ pub enum OAuthError {
     /// The authorization server refused.
     #[error("{0}")]
     Rejected(String),
+    /// It did not renew the stored token, which stays.
+    #[error("{message}")]
+    NotRenewed { profile: String, message: String },
     /// It refused the client, whose secret a person pasted.
     #[error("{message}")]
     PastedSecretRejected { key: RefusedKey, message: String },
@@ -109,6 +112,7 @@ pub async fn execute_token_workflow(
                             message,
                         }
                     }
+                    TokenFailure::NotRenewed => OAuthError::NotRenewed { profile, message },
                     TokenFailure::Rejected | TokenFailure::ClientRejected => {
                         OAuthError::Rejected(message)
                     }

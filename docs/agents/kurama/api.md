@@ -304,8 +304,9 @@ and again after the description changes.
   on stdout, and `--include` the envelope;
   with `--jq` alone, or none of them, stdout has nothing of it. Use `--json` or `--include` for a call that
   writes: sending it again to see why it failed can do it twice. With `--json`, stderr is the JSON error document with that code and
-  `category: "remote"`. On an `oauth` source a 401 discards the token, gets a new one and
-  retries once; on a `token` source nothing was cached and reading the
+  `category: "remote"`. On an `oauth` source a 401 gets a new token and
+  retries once (`OAUTH_REJECTED` when the authorization server gives none for now: the
+  stored one is kept, so call again later); on a `token` source nothing was cached and reading the
   reference again would send the same value, so the 401 is the answer.
 - `--dry-run` prints the request on stderr with `Authorization: Bearer ****`
   -- or `****` in the header a `kind = "token"` source names -- and sends no

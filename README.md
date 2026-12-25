@@ -1347,7 +1347,10 @@ The question says which hosts get the secret, or which `issuer` names them.
 A stored token is reused while it is valid, and refreshed when a refresh
 token came with it, so `login` usually has nothing to do. Without a
 terminal, a grant that needs a person stops with exit code 3 and
-`hint: run \`kurama login <source>\` in a terminal`.
+`hint: run \`kurama login <source>\` in a terminal`. A refresh asks for a new
+login only when the server says that the refresh token is over. After any other
+answer, such as a server that is busy or a client secret it does not accept, the
+run stops with `OAUTH_REJECTED` (exit code 4) and the stored token stays.
 
 A stored token belongs to the configuration that got it: the `issuer` (or
 `token_url`), `client_id`, `grant_type` and `scopes` of its `[auth.*]`
