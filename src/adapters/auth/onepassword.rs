@@ -732,6 +732,7 @@ mod tests {
             panic!("{result:?}");
         };
         assert!(text.contains("could not find account"), "{text}");
+        assert!(!text.starts_with("1Password item"), "{text}");
     }
 
     #[tokio::test]
