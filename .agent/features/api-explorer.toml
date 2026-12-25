@@ -70,6 +70,7 @@ scenarios = [
   "api_minimal_openapi_lists_and_calls_operations",
   "api_minimal_openapi_describe_without_responses",
   "api_an_operation_before_describe_and_schema",
+  "api_describe_without_an_operation_names_the_command",
   "api_schema_prints_one_json_document_from_a_local_description",
   "api_schema_for_one_operation_carries_its_parameters_and_bodies",
   "api_schema_from_a_cached_description_calls_nothing",

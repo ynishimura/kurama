@@ -1,0 +1,64 @@
+# --describe is about one operation and --skill about the whole API: without one, or
+# with one, the error has the command to type. So has the form of the option that
+# holds the operation, which is gone, also where the errors are JSON. The operation
+# that was typed is repeated in none of kurama's own words.
+id = "api_describe_without_an_operation_names_the_command"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file"
+output = "describe"
+failure = "usage"
+
+[input]
+args = ["api", "pets", "--describe", "--json"]
+then_run = [
+  ["api", "pets", "pets/get", "--skill"],
+  ["api", "pets", "--schema=pets/get"],
+  ["api", "pets", "--describe=pets/get", "--json"],
+  ["api", "pets", "pets/get", "--describe", "-o", "pet.json"],
+  ["api", "pets", "--describe"],
+]
+config = """
+[api.pets]
+base_url = "{server}/api"
+openapi = "{fixtures}/petstore.json"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "--describe is about one operation: run `kurama api pets <OP> --describe` with one that `kurama api pets --ops` lists" }
+stdout = "empty"
+api_calls = { count = 0 }
+spec_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 2
+stderr_lines = 1
+stderr_json = { "/error/code" = "API_ARGUMENT_INVALID", "/error/message" = "--describe is about one operation: run `kurama api pets <OP> --describe` with one that `kurama api pets --ops` lists" }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "--skill is about the whole API: run `kurama api pets --skill`, or `kurama api pets <OP> --schema` for the contract of one operation" }
+stdout = "empty"
+
+[[expect.runs]]
+run = 2
+exit_code = 2
+stdout = "empty"
+stderr_contains = ["\n  tip: name the operation before it: `kurama api <API> <OP> --schema`\n"]
+
+[[expect.runs]]
+run = 3
+exit_code = 2
+stderr_lines = 1
+stderr_json = { "/error/code" = "API_ARGUMENT_INVALID", "/error/message" = "--describe takes no value; name the operation before it: `kurama api <API> <OP> --describe`; consult kurama api --help" }
+stderr_excludes = ["pets/get"]
+
+[[expect.runs]]
+run = 4
+exit_code = 2
+stdout = "empty"
+stderr_contains = ["the argument '--describe' cannot be used with '--output <PATH>'"]

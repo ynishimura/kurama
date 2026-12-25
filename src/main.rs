@@ -4,8 +4,9 @@ use std::process::ExitCode;
 
 use kurama::domain::functions::terminal_text::one_line;
 use kurama::{
-    ClientInvocation, ErrorCode, ZshCompletion, asks_json, build_command, build_completed_command,
-    classify_invocation, explain_inherited_mark, forget_libpq_variables, run, run_to_the_end,
+    ClientInvocation, ErrorCode, ZshCompletion, add_usage_tip, asks_json, build_command,
+    build_completed_command, classify_invocation, explain_inherited_mark, forget_libpq_variables,
+    run, run_to_the_end,
 };
 
 fn main() -> ExitCode {
@@ -47,7 +48,7 @@ fn run_command() -> ExitCode {
             }
             return ExitCode::from(code.exit_code());
         }
-        Err(error) => error.exit(),
+        Err(error) => add_usage_tip(error).exit(),
     };
 
     let client_json = has_json_errors && asks_json(&matches);
