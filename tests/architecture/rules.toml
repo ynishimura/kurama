@@ -470,3 +470,10 @@ summary = "Every build that ships (dist's archives, and the license notices they
 checks = ["tests/architecture/release.rs::every_build_that_ships_compiles_duckdb_in", "tests/architecture/release.rs::the_development_library_is_the_duckdb_version_that_ships"]
 docs = ["docs/development/setup.md", "docs/development/releasing.md"]
 exemptions = []
+
+[[rule]]
+id = "ARCH-050"
+summary = "release.yml publishes a release only after the builds succeeded, and passes the plan between jobs without the release notes, in which GitHub sees secrets"
+checks = ["tests/architecture/release.rs::a_release_is_published_with_its_binaries_only"]
+docs = ["docs/development/releasing.md"]
+exemptions = []

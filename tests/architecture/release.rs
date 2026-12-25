@@ -1,5 +1,5 @@
 //! What ships compiles DuckDB in, and a development build links the version
-//! that ships (ARCH-049).
+//! that ships (ARCH-049). A release has its binaries (ARCH-050).
 
 use crate::support::*;
 
@@ -43,6 +43,27 @@ fn every_build_that_ships_compiles_duckdb_in() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// GitHub drops the output of a job that has `Bearer` and a word in it, as if
+/// it were a secret. The plan had the release notes with it, so the matrix was
+/// gone, the builds were skipped, and 0.5.0 was published without a binary.
+/// `dist generate` writes both lines as they were.
+#[test]
+fn a_release_is_published_with_its_binaries_only() {
+    let source = read(".github/workflows/release.yml");
+    let mut problems = Vec::new();
+    let plan = r#"jq -c "del(.announcement_changelog, .announcement_github_body)" plan-dist-manifest.json"#;
+    if !source.contains(plan) {
+        problems.push(format!("the output of `plan` is not `{plan}`"));
+    }
+    let publishing = "needs.plan.outputs.publishing == 'true' && needs.build-global-artifacts.result == 'success' && needs.build-local-artifacts.result == 'success' }}";
+    if !source.contains(publishing) {
+        problems.push(format!(
+            "the `if` of `host` does not end with `{publishing}`"
+        ));
+    }
+    assert!(problems.is_empty(), "release.yml: {}", problems.join("\n"));
 }
 
 /// `libduckdb-sys` 1.MMmmpp.x carries DuckDB MM.mm.pp. The script downloads

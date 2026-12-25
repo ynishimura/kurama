@@ -97,7 +97,11 @@ These happen once, when the repository is public:
    git tag v<version> && git push origin v<version>`. The tag starts
    `release.yml`. It stays a manual step: a tag pushed with the workflow's
    own token starts no other workflow.
-4. Check the release page and run the installer on a clean machine.
+4. Check the release page and run the installer on a clean machine. A published
+   release cannot be changed and its version cannot be used again: where files
+   are missing, make the release before the latest one again (`gh release edit
+   <tag> --latest`, and `--prerelease` for the broken one) and release the next
+   patch version.
 
 A fix that cannot wait for `main` is tagged on a branch from the last release.
 When the workflows changed since then, the `host` job ends with `HTTP 403:
@@ -127,11 +131,14 @@ release would contain without building anything.
 `allow-dirty = ["ci"]` in `dist-workspace.toml` lets it keep and which
 `dist generate` overwrites. They are what OpenSSF Scorecard's
 Token-Permissions, Pinned-Dependencies and Signed-Releases checks read, so
-re-apply them after every `dist generate` (`git diff` shows each one going):
+re-apply them after every `dist generate` (`git diff` shows each one going). The
+second and the third keep a release whole, and ARCH-050 holds them:
 
 | Edit | Where |
 | --- | --- |
 | Top-level `permissions` is `contents: read`; only `host` gets `contents: write` | top of the file, the `host` job |
+| The output `manifest` of `plan` leaves out the release notes: GitHub drops an output that looks like a secret, such as `Bearer` and a word, and the builds are skipped (0.5.0) | `plan` |
+| `host` wants `success` of both builds, where dist takes `skipped` too: 0.5.0 was published without a binary | the `if` of `host` |
 | `Install dist` runs `.github/install-dist.sh` (a hash-checked archive) instead of the installer piped into `sh` | `plan`, `build-local-artifacts` |
 | The `Install Rust non-interactively` step is removed: no target builds in a container | `build-local-artifacts` |
 | `Attest` has `id: attest`, and `Keep the attestation bundle` copies its bundle to `target/distrib/kurama-<targets>.sigstore.json`, which `Upload artifacts` lists | `build-local-artifacts` |

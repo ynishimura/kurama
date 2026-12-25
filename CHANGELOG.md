@@ -42,7 +42,9 @@ skips it.
   `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
   than 20 digits as `1.2345678901234568e+22`.
 
-## 0.5.0 - 2026-12-26
+## 0.5.1 - 2026-12-26
+
+This is 0.5.0, which was published without its binaries.
 
 In short:
 
@@ -1030,6 +1032,10 @@ Before you upgrade:
   autocommit` did the same and is refused.
 - With `allow_write = true` an `ATTACH` could write to a SQLite file that no
   section names.
+
+## 0.5.0 - 2026-12-26
+
+Published without binaries, by a fault of the release workflow. 0.5.1 has the same code.
 
 ## 0.4.1 - 2026-12-24
 

@@ -87,6 +87,7 @@
 //!          `KURAMA_*_ENDPOINT`) is read only by a `test-fakes` build.
 //! ARCH-049 Every build that ships compiles DuckDB in, and the library a
 //!          development build links is the DuckDB version that ships.
+//! ARCH-050 A release is published after its builds succeeded, never without.
 //!
 //! One file per group of rules; `support` is what they share.
 
