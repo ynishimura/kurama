@@ -33,7 +33,7 @@ log_level = "info"
 
 [expect]
 error = { code = "PROFILE_NOT_FOUND", exit = 2, message = "Profile not found: github" }
-hint = "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
+hint = "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent setup` shows how to add another"
 op_calls = 0
 api_calls = { count = 0 }
 no_files_written = true
@@ -91,7 +91,7 @@ hint = "run `kurama preset setup jira --set 'site=<site>' --set 'email=<email>'`
 [[expect.runs]]
 run = 10
 error = { code = "API_NOT_FOUND", exit = 2, message = "API not found: GitHub" }
-hint = "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
+hint = "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent setup` shows how to add another"
 
 [[expect.runs]]
 run = 11

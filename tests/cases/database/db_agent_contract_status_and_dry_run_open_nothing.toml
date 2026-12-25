@@ -6,12 +6,11 @@ feature = "database"
 [combination]
 command = "agent"
 client = "db"
-"agent.kind" = "db"
 engine = "sqlite"
 db_op = "dry-run"
 
 [input]
-args = ["agent", "--kind", "db", "--json"]
+args = ["agent", "db", "--json"]
 then_run = [
   ["status", "--kind", "db", "--json"],
   ["db", "app", "--dry-run", "--json"],

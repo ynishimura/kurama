@@ -1,6 +1,6 @@
 ## `kurama db`
 
-Start with `kurama agent --kind db --json` for the versioned capability
+Start with `kurama agent db --json` for the versioned capability
 document and request schema. `kurama status --kind db --json` lists the
 configured databases with `connection_status: "unknown"`; it opens nothing,
 reads no credential and does not check that a file exists.

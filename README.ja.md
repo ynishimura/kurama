@@ -65,7 +65,7 @@ kurama agent
 </details>
 
 ## コーディングエージェントのために
-<!-- en: 0d190ea31581 -->
+<!-- en: f51e661133fe -->
 
 **「いま使っている GitHub アカウントは？」** とエージェントに聞いてみましょう。`github` API を設定しておくと、送信前にリクエストの内容を確認し、ユーザー名だけを取り出せます。
 
@@ -84,7 +84,7 @@ kurama api github /user --jq .login
 
 | エージェントに必要なこと | kurama が用意するもの |
 | --- | --- |
-| 実行前にコマンドを知る | `kurama agent` が、インストール済みのバージョンの契約を表示します。コマンド、JSON のフィールド、終了コード、ソースの追加方法が載っています。`kurama agent --json` は同じ内容を 1 つのカタログとして出力します。 |
+| 実行前にコマンドを知る | `kurama agent` が、インストール済みのバージョンの短い最初のページを表示します。守ること、作業ごとの例、章の一覧が載っています。`kurama agent <TOPIC>` は章を 1 つ、`kurama agent --json` は全コマンドのカタログを出力します。 |
 | 呼ぶ前に API を知る | `kurama api <API> --schema` が、すべてのオペレーションを網羅した JSON の契約を 1 つ出力します。`--skill` を付けると Agent Skill（`SKILL.md`）になります。 |
 | 呼び出しが何をするか知る | `--dry-run --json` は、リクエストの概要と、実行した場合に起きる作用を 1 つずつ表示します。作用とは、API リクエスト、1Password の読み取り、STS の呼び出し、ブラウザの起動です。 |
 | 失敗から立て直す | `--json` か `--jq` を付けると、失敗は stderr に 1 つの JSON ドキュメントとして出ます。中身は `code`、`category`、`exit_code`、`message`、`hint`、`retry`、`next_actions` です。 |
@@ -195,7 +195,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ### 最初の切り替え
-<!-- en: 048b96830f10 -->
+<!-- en: 734d0e578d53 -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -219,7 +219,7 @@ kurama api github /user
 
 `kurama preset setup github` は同じことを先に済ませ、Claude Code 用の kurama の Skill も追加し、どこで止まっても次に実行するコマンドを示します。トークンがすでに 1Password や AWS にある場合は、その[参照](#シークレットの参照)も指定できます（`--set secret=op://Agent/kurama-github/credential`）。
 
-その後、`kurama agent` がエージェント向けのレシピを出力します。たとえば、AWS Lambda 関数が失敗する原因を、ログとリポジトリの最近の変更から読み取りだけで調べる手順です。
+その後、`kurama agent recipes` がエージェント向けのレシピを出力します。たとえば、AWS Lambda 関数が失敗する原因を、ログとリポジトリの最近の変更から読み取りだけで調べる手順です。
 
 <details>
 <summary><strong>アップデートとアンインストール</strong></summary>
@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: 0128e245da9a -->
+<!-- en: 8629d5f27079 -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -302,13 +302,14 @@ kurama exec github --env-var GH_TOKEN -- gh api /user   # under the name the com
 
 kurama unset                 # remove the variables kurama exported from this shell
 
-kurama agent                 # the contract for agents and scripts (docs/agents/kurama/, embedded)
+kurama agent                 # the first page for agents and scripts: rules, examples, the topics
+kurama agent setup           # one topic; `all` prints every page
 kurama agent --skill         # an Agent Skill that tells an agent to read it first
 kurama agent install         # write it and one Skill per API under ~/.claude/skills
 kurama agent --json          # every subcommand, argument and exit code as one JSON catalog
 ```
 
-エージェントやスクリプト向けには、[自動化ガイド](docs/agents/kurama/) がコマンド、JSON のフィールド、終了コードを 1 ページにまとめています。`[auth.*]` ソースや `[api.*]` プロファイルの追加方法も載っています。`kurama agent` はインストール済みのバイナリから同じページを出力するので、エージェントはどのマシンでも、実際に動かしているバージョンの仕様を読めます。ほかに 2 つの形式もあります。
+エージェントやスクリプト向けの[自動化ガイド](docs/agents/kurama/start.md)は、作業ごとの例を載せた 1 ページから始まります。続く章に、コマンド、JSON のフィールド、終了コード、`[auth.*]` ソースや `[api.*]` プロファイルの追加方法があります。`kurama agent` はインストール済みのバイナリからこのガイドを出力するので、エージェントはどのマシンでも、実際に動かしているバージョンの説明を読めます。ほかに 2 つの形式もあります。
 
 - `kurama agent --json` は、すべてのサブコマンドと引数、終了コードを 1 つの JSON ドキュメントとして出力します。内容はバイナリ自身の定義から読み取ります。
 - `kurama agent --skill` は、まずガイドを読むようエージェントに指示する Agent Skill（`SKILL.md`）を出力します。
@@ -1012,7 +1013,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: a0e516a284ac -->
+<!-- en: 9c22220af9ea -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
@@ -1025,7 +1026,7 @@ kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
 kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --preview data --json
 kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet
-kurama agent --kind data --json
+kurama agent data --json
 ```
 
 1 つのファイルはテーブル `data` であり、ファイル自身の名前でも同じテーブルとして読めます。`events.jsonl` なら `FROM events`、`order.2026-08.csv` なら `FROM "order.2026-08"` です。`--tables` は両方の名前を一覧にします。`./orders/*.parquet` のような複数のファイルは、テーブル `data` だけになります。
@@ -1076,7 +1077,7 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 ホーム画面では Data の行で Enter を押すとエクスプローラーが開きます。S3 エクスプローラーでは、`d` でオブジェクトを開くリクエストを表示します。詳しくは [configuration, limits and verification](docs/development/data.md) を参照してください。
 
 ## S3 の閲覧
-<!-- en: 656ab01a0838 -->
+<!-- en: 1daa55c61f05 -->
 
 `kurama s3 <S3>` は、`[s3.*]` 接続のロールでバケットをたどります。
 
@@ -1098,7 +1099,7 @@ kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
 kurama s3 --aws-profile dev       # the same without an [s3.*] section
-kurama agent --kind s3 --json     # operations and default bounds, no config read
+kurama agent s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 

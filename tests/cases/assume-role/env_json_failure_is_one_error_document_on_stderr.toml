@@ -18,7 +18,7 @@ then_run = [["env", "ops-mfa", "--json"], ["env", "--json"]]
 [expect]
 json_error = { code = "ARGUMENT_INVALID", exit = 2 }
 stderr_lines = 1
-stderr_json = { "/error/category" = "usage", "/error/retry" = "never", "/error/message" = "a required env argument is missing; consult kurama env --help", "/error/hint" = "run `kurama env --help` to see the arguments it takes", "/error/next_actions/0/message" = "run `kurama env --help` to see the arguments it takes" }
+stderr_json = { "/error/category" = "usage", "/error/retry" = "never", "/error/message" = "env needs <PROFILE>; consult kurama env --help", "/error/hint" = "run `kurama env --help` to see the arguments it takes", "/error/next_actions/0/message" = "run `kurama env --help` to see the arguments it takes" }
 sts_actions = []
 op_calls = 0
 no_files_written = true

@@ -263,8 +263,14 @@ skips it.
   `API_HTTP_ERROR`, not `JQ_ERROR`.
 - **Breaking:** the JSON of `config`, `config check` and `preset --json` is one line, as
   that of the other commands.
-- `kurama agent --kind data` needs no `--json`, and a bad argument of `agent` and `audit`
-  under `--json` is the JSON error document.
+- **Breaking:** `kurama agent` prints a first page that is short enough to be read whole:
+  the rules, an example of each task and the topics. It printed the whole guide, of which
+  a caller kept the first part. `kurama agent <TOPIC>` prints one chapter, the name of a
+  command finds its own (`kurama agent exec`), and `kurama agent all` prints every page.
+  - `kurama agent data --json`, `db` and `s3` replace `kurama agent --kind data --json`.
+- A bad argument of `agent` and `audit` under `--json` is the JSON error document. Where
+  an argument takes one of a few values, the document lists them, and it names an
+  argument that is missing.
 - **Breaking:** the numbers in the `rows` of `kurama db` and `kurama data` are JSON
   numbers, and the booleans of PostgreSQL and of `db --describe` are `true` and
   `false`, in `--json`, through `--jq` and in the answers of `kurama mcp`. They were
@@ -580,7 +586,7 @@ skips it.
 - `kurama data` says how many leading lines of a CSV were not read: `# 1 leading
   line of data not read: ...` on stderr, the same under the rows of the data
   explorer, and `skipped_lines` on the source in `meta.sources`, a new field of
-  the result schema in `kurama agent --kind data --json` that is absent when none
+  the result schema in `kurama agent data --json` that is absent when none
   were. DuckDB leaves out the lines at the head of a file that do not fit its
   columns; a count or a sum was short of them without a word. For a glob the
   number is about the first file, and the text says that the others may lose lines

@@ -64,7 +64,7 @@ fn subcommands(command: &Command, top: bool) -> Value {
                     })
                     .into(),
             );
-            // The ones `kurama agent --kind <name> --json` describes.
+            // The ones `kurama agent <name> --json` describes.
             entry.insert(
                 "request_contract".into(),
                 ClientKind::parse(name).is_some().into(),
@@ -246,14 +246,14 @@ mod tests {
     #[test]
     fn arguments_carry_what_the_definition_says() {
         let catalog = catalog();
-        let kind = argument_of(&catalog, "/commands/agent/arguments", "kind");
-        assert_eq!(kind["long"], "--kind");
-        assert_eq!(kind["takes_value"], true);
-        assert_eq!(kind["values"], json!(["data", "db", "s3"]));
-        assert_eq!(kind["conflicts_with"], json!(["skill"]));
-        // `kind` declares the conflict, and `skill` still reads as in it.
+        let topic = argument_of(&catalog, "/commands/agent/arguments", "topic");
+        assert_eq!(topic["positional"], true);
+        assert_eq!(topic["takes_value"], true);
+        assert_eq!(topic["values"][0], "commands");
+        assert_eq!(topic["conflicts_with"], json!(["skill"]));
+        // `topic` declares the conflict, and `skill` still reads as in it.
         let skill = argument_of(&catalog, "/commands/agent/arguments", "skill");
-        assert_eq!(skill["conflicts_with"], json!(["kind", "json", "jq"]));
+        assert_eq!(skill["conflicts_with"], json!(["topic", "json", "jq"]));
         assert_eq!(skill["takes_value"], false);
 
         let profile = argument_of(&catalog, "/commands/logout/arguments", "profile");
@@ -383,6 +383,6 @@ mod tests {
         }
         let mut found = 0;
         walk(&build_command(), &mut found);
-        assert!(found >= 2, "agent --kind and logout PROFILE declare ids");
+        assert!(found >= 2, "agent TOPIC and logout PROFILE declare ids");
     }
 }

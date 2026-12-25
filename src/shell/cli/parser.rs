@@ -6,6 +6,7 @@ use crate::domain::OutputFormat;
 
 use super::client::ClientKind;
 use super::command::{CliCommand, Shell};
+use super::commands::agent::AgentPage;
 use super::commands::api_command::ApiCommand;
 use super::commands::logout::LogoutTarget;
 use super::commands::profile::{ProfileAction, ProfileCommandConfig};
@@ -35,14 +36,16 @@ pub fn parse_cli_command(matches: &ArgMatches) -> CliCommand {
                     dry_run: install.get_flag("dry-run"),
                     json: install.get_flag("json"),
                 })
-            } else if let Some(kind) = client_kind(agent) {
-                CliCommand::AgentContract(kind)
-            } else if agent.get_flag("json") {
-                CliCommand::AgentCatalog
             } else if agent.get_flag("skill") {
                 CliCommand::AgentSkill
             } else {
-                CliCommand::AgentGuide
+                CliCommand::AgentGuide {
+                    page: agent
+                        .get_one::<AgentPage>("topic")
+                        .copied()
+                        .unwrap_or(AgentPage::Start),
+                    json: agent.get_flag("json"),
+                }
             }
         }
         Some(("env", env)) => {
@@ -291,30 +294,31 @@ mod tests {
 
     #[test]
     fn agent_prints_the_guide_or_the_skill() {
-        assert!(matches!(parse(&["agent"]).unwrap(), CliCommand::AgentGuide));
+        let page = |args: &[&str]| match parse(args).unwrap() {
+            CliCommand::AgentGuide { page, json } => (page.text(), json),
+            other => panic!("{other:?}"),
+        };
+        assert!(page(&["agent"]).0.starts_with("# kurama for agents"));
+        assert!(page(&["agent", "db"]).0.starts_with("## `kurama db`"));
+        assert!(page(&["agent", "config"]).0.starts_with("## Setup"));
+        assert!(page(&["agent", "--json"]).1);
+        assert!(page(&["agent", "db", "--jq", ".kind"]).1);
         assert!(matches!(
             parse(&["agent", "--skill"]).unwrap(),
             CliCommand::AgentSkill
         ));
-        // `--json` without a kind is the catalog of the whole CLI.
-        assert!(matches!(
-            parse(&["agent", "--json"]).unwrap(),
-            CliCommand::AgentCatalog
-        ));
-        assert!(parse(&["agent", "--json", "--skill"]).is_err());
-        assert!(matches!(
-            parse(&["agent", "--jq", ".commands"]).unwrap(),
-            CliCommand::AgentCatalog
-        ));
-        assert!(parse(&["agent", "--jq", ".commands", "--skill"]).is_err());
+        for args in [
+            &["agent", "--json", "--skill"][..],
+            &["agent", "--jq", ".commands", "--skill"],
+            &["agent", "db", "--skill"],
+            &["agent", "nothing"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
     }
 
     #[test]
-    fn a_kind_addresses_one_json_client_in_agent_and_status() {
-        assert!(matches!(
-            parse(&["agent", "--kind", "data", "--json"]).unwrap(),
-            CliCommand::AgentContract(ClientKind::Data)
-        ));
+    fn a_kind_addresses_one_json_client_in_status() {
         assert!(matches!(
             parse(&["status", "--kind", "data", "--json"]).unwrap(),
             CliCommand::ClientStatus {
@@ -328,19 +332,11 @@ mod tests {
             CliCommand::ClientStatus { kind: ClientKind::Data, profile: Some(name), json: false } if name == "lake"
         ));
         assert!(matches!(
-            parse(&["agent", "--kind", "db", "--json"]).unwrap(),
-            CliCommand::AgentContract(ClientKind::Db)
-        ));
-        assert!(matches!(
             parse(&["status", "--kind", "db"]).unwrap(),
             CliCommand::ClientStatus {
                 kind: ClientKind::Db,
                 ..
             }
-        ));
-        assert!(matches!(
-            parse(&["agent", "--kind", "s3", "--json"]).unwrap(),
-            CliCommand::AgentContract(ClientKind::S3)
         ));
         assert!(matches!(
             parse(&["status", "--kind", "s3", "--json"]).unwrap(),
@@ -351,13 +347,7 @@ mod tests {
             }
         ));
         // A kind the binary does not have never reaches the parser.
-        assert!(parse(&["agent", "--kind", "api", "--json"]).is_err());
         assert!(parse(&["status", "--kind", "aws"]).is_err());
-        // The contract is JSON only, asked for or not.
-        assert!(matches!(
-            parse(&["agent", "--kind", "data"]).unwrap(),
-            CliCommand::AgentContract(ClientKind::Data)
-        ));
     }
 
     #[test]

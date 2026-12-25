@@ -1,4 +1,4 @@
-//! `agent --kind s3 --json` and `status --kind s3`: the S3 operations and the bounds a run takes when it names none, and the configured connections; no configuration is read for the contract, and nothing is assumed or reached.
+//! `kurama agent s3 --json` and `status --kind s3`: the S3 operations and the bounds a run takes when it names none, and the configured connections; no configuration is read for the contract, and nothing is assumed or reached.
 use serde_json::{Value, json};
 use strum::VariantArray;
 

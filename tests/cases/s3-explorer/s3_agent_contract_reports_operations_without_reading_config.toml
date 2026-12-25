@@ -1,18 +1,17 @@
-# `agent --kind s3 --json` is the S3 contract an agent reads before it writes
+# `kurama agent s3 --json` is the S3 contract an agent reads before it writes
 # an [s3.*]: the operations and the bounds a run takes when it names none.
 # The configuration is invalid on purpose, and nothing is assumed, listed,
 # read from 1Password or written.
-id = "s3_agent_kind_reports_operations_without_reading_config"
+id = "s3_agent_contract_reports_operations_without_reading_config"
 feature = "s3-explorer"
 
 [combination]
 command = "agent"
 client = "s3"
-"agent.kind" = "s3"
 config = "unread"
 
 [input]
-args = ["agent", "--kind", "s3", "--json"]
+args = ["agent", "s3", "--json"]
 replace_config = """
 [mfa.onepassword]
 enabled = false

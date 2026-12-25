@@ -5,12 +5,12 @@ description: Use when a task needs AWS credentials, an OAuth bearer token or an 
 
 # kurama
 
-Run `kurama agent` first and follow what it prints. It is the contract of
-the installed version: the commands and their stdout, the `status --json`
-fields, `kurama api`, the exit codes, and the Setup chapter for adding an
-`[auth.*]` source or an `[api.*]` profile.
+Run `kurama agent` first and follow what it prints: the first page of the guide
+of the installed version, with an example of each task and the list of its
+chapters. `kurama agent setup` is the one for adding an `[auth.*]` source or an
+`[api.*]` profile.
 
-Two rules hold whatever the task is:
+These rules hold whatever the task is:
 
 - Never write a secret into `config.toml`, and never ask for one in the
   conversation. `token` and `client_secret` take a reference: `op://`,

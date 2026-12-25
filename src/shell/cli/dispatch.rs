@@ -10,7 +10,7 @@ use tracing::debug;
 
 use super::client::ClientKind;
 use super::command::{CliCommand, Shell};
-use super::commands::agent::{AGENT_GUIDE, AGENT_SKILL};
+use super::commands::agent::AGENT_SKILL;
 use super::commands::api::handle_api_command;
 use super::commands::login::handle_login_command;
 use super::commands::logout::handle_logout_command;
@@ -31,18 +31,6 @@ use crate::shell::tui::handle_tui_command;
 
 pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> {
     match command {
-        CliCommand::AgentContract(kind) => {
-            print_json(&match kind {
-                ClientKind::Data => super::commands::data_contract::capabilities(),
-                ClientKind::Db => super::commands::db_contract::capabilities(),
-                ClientKind::S3 => super::commands::s3_contract::capabilities(),
-            })?;
-            Ok(())
-        }
-        CliCommand::AgentCatalog => {
-            print_json(&super::commands::agent_catalog::catalog())?;
-            Ok(())
-        }
         #[cfg(not(feature = "analytics"))]
         CliCommand::Data(_) => {
             use crate::domain::types::dataset::{DataError, InvalidInput};
@@ -79,8 +67,11 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
             print!("{script}");
             Ok(())
         }
-        CliCommand::AgentGuide => {
-            print!("{AGENT_GUIDE}");
+        CliCommand::AgentGuide { page, json } => {
+            match json {
+                true => print_json(&page.document())?,
+                false => print!("{}", page.text()),
+            }
             Ok(())
         }
         CliCommand::AgentSkill => {

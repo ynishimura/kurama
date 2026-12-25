@@ -28,7 +28,7 @@
     preset: "Add GitHub, Google, Linear, OpenAI, Slack and more in one command.",
     init: "Load the shell wrapper and completion into zsh.",
     completions: "Print only the completion script, for setups that manage fpath.",
-    agent: "Print the contract an agent reads, install Agent Skills, check readiness.",
+    agent: "Print the guide an agent reads, install Agent Skills.",
     mcp: "Serve kurama to an MCP client over stdio, every call as an agent's.",
     audit: "List the api, exec, db and data calls the audit log recorded.",
   };
@@ -121,11 +121,12 @@
     init: [["eval \"$(kurama init zsh)\"", "in ~/.zshrc, after compinit"]],
     completions: [["kurama completions zsh", "only the completion script"]],
     agent: [
-      ["kurama agent", "the contract for agents and scripts"],
+      ["kurama agent", "the first page for agents and scripts: an example of each task"],
+      ["kurama agent setup", "one chapter; the first page lists them"],
       ["kurama agent --json", "every subcommand, argument and exit code as JSON"],
-      ["kurama agent --kind data --json", "the data CLI's capabilities, no config read"],
+      ["kurama agent data --json", "the data CLI's capabilities, no config read"],
       ["kurama agent install", "kurama's Agent Skill and one per API under ~/.claude/skills"],
-      ["kurama agent ready --json", "which sources work now, and what a person runs for the rest"],
+      ["kurama status --ready --json", "which sources work now, and what a person runs for the rest"],
     ],
     mcp: [["claude mcp add kurama -- kurama mcp", "register kurama with Claude Code"]],
     audit: [
@@ -179,7 +180,7 @@
     {
       title: "Hand it to an agent", kanji: "機", rows: [
         ["Teach an agent kurama and each API", "kurama agent install", "agent"],
-        ["Check what works before a run", "kurama agent ready --json", "agent"],
+        ["Check what works before a run", "kurama status --ready --json", "agent"],
         ["See what a call would do, masked", "kurama api github /user --dry-run --json", "api"],
         ["Serve kurama as MCP tools", "claude mcp add kurama -- kurama mcp", "mcp"],
         ["Review what the agent called", "kurama audit --since 12h", "audit"],

@@ -17,7 +17,7 @@ kurama data --from ./events.jsonl --query 'SELECT event.name, count(*) FROM data
 kurama data --from './orders/*.parquet' --preview data --columns amount --max-rows 20 --json
 kurama data --from 's3://my-bucket/month/*.parquet' --aws-profile dev --region ap-northeast-1 --query 'SELECT sum(amount) FROM data' --json
 kurama data lake --file ./monthly.sql --export ./monthly.parquet --json
-kurama agent --kind data --json
+kurama agent data --json
 kurama status --kind data --json
 ```
 

@@ -443,7 +443,7 @@ impl ErrorCode {
         }
         let hint = match self {
             Self::ProfileNotFound | Self::ApiNotFound => {
-                "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent` shows how to add another"
+                "run `kurama status` to see the profile, source and API names, or `kurama preset` for the providers to connect; `kurama agent setup` shows how to add another"
             }
             Self::PresetNotFound => "run `kurama preset` to list the presets",
             Self::ConfigInvalid | Self::ArgumentInvalid
@@ -469,7 +469,7 @@ impl ErrorCode {
             }
             Self::ConfigInvalid => {
                 let fix = format!(
-                    "fix {} (KURAMA_CONFIG_PATH overrides the location); `kurama agent` lists the keys",
+                    "fix {} (KURAMA_CONFIG_PATH overrides the location); `kurama agent setup` lists the keys",
                     Self::config_file()
                 );
                 // Reading one variant's fields, not a choice per variant.
@@ -1842,7 +1842,7 @@ mod tests {
             ErrorCode::ConfigInvalid
                 .hint(&plain)
                 .unwrap()
-                .ends_with("`kurama agent` lists the keys")
+                .ends_with("`kurama agent setup` lists the keys")
         );
     }
 

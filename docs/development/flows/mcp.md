@@ -31,3 +31,31 @@ a shared token. The listener rejects duplicate resolved tokens at startup.
 `domain/functions/mcp_http.rs` decides each response (token first, then
 `Host` and `Origin`, path, method, headers, body) and `adapters/mcp_http.rs` only
 listens with hyper and reads the bounded body. Files: `cargo xtask map mcp`.
+
+## Listener review (#139)
+
+**Confirmed.** Stdio opens no socket and inherits the local process's
+authority. HTTP requires an explicit loopback listener and one matching
+authorization value. Host accepts IPv4 loopback addresses, `[::1]` and
+`localhost` with an optional port. Browser origins and preflight requests
+receive no CORS grant. Tool and section allowlists apply before execution.
+See `mcp_http_checks_the_listener_boundary_before_running_a_tool`,
+`mcp_http_holds_a_client_to_the_listed_sections` and
+`mcp_tool_results_follow_the_output_policy`.
+
+**Not applicable.** The OAuth login callback binds separately to IPv4
+loopback for one flow, checks state and has no MCP tools. Keep it out of
+the reverse proxy.
+
+**Needs follow-up.** A shared bearer identifies one trust group. Use
+independent tokens under `[mcp.clients.NAME]` to separate clients. Single-use
+approvals and finer client permissions remain in #58.
+Restrict access
+to the secret store and configuration. Tokens have no automatic expiry.
+Stop the listener to revoke access, rotate the secret and restart. Check
+proxy forwarding and token rotation on upgrades. Remote OAuth is #61.
+
+Use [short-lived roles with minimum permissions](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html).
+Review [CloudTrail events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html)
+for unexpected role use. Configure [AWS cost alerts](https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html)
+and usage alerts at the model provider.

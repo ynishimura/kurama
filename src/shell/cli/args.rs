@@ -20,9 +20,9 @@ PROFILE is an AWS profile in ~/.aws or an [auth.*] source in
 ~/.config/kurama/config.toml; API is an [api.*] profile there.";
 
 const AGENTS_HELP: &str = "\
-Agents and scripts: `kurama agent` prints the contract (commands, JSON, exit
-codes, setup); `kurama agent --json` the catalog of every subcommand;
-`kurama agent --skill` an Agent Skill that points at the contract.";
+Agents and scripts: `kurama agent` prints a first page with an example of each
+task and `kurama agent <TOPIC>` a chapter; `kurama agent --json` is the catalog
+of every subcommand.";
 
 /// The text after the options: the exit codes come from `ErrorCode::EXITS`,
 /// so `--help` and the catalog cannot describe them differently.
@@ -309,15 +309,21 @@ fn build_init_command() -> Command {
 
 fn build_agent_command() -> Command {
     Command::new("agent")
-        .arg(Arg::new("kind").long("kind").value_parser(super::client::ClientKind::values()).conflicts_with("skill").help("Print the contract of one JSON client as JSON: data, db or s3"))
-        .args(json_args("Print the catalog of every subcommand as JSON: arguments, exit codes, which subcommands answer errors as JSON"))
-        .about("Print the contract for agents and scripts: commands, JSON fields, exit codes, setup of [auth.*] and [api.*]")
+        .arg(
+            Arg::new("topic")
+                .value_name("TOPIC")
+                .value_parser(super::commands::agent::AgentPage::parser())
+                .conflicts_with("skill")
+                .help("One chapter; the name of a command finds the one about it"),
+        )
+        .args(json_args("Print the catalog of every subcommand as JSON; with data, db or s3, the operations and the request of that command"))
+        .about("Print the guide for agents and scripts: a first page with an example of each task, or one chapter")
         .long_about(
-            "Print the contract for agents and scripts: the commands and their stdout, the\n\
-             `status --json` fields, `kurama api`, the exit codes, and how to add an [auth.*]\n\
-             source or an [api.*] profile to config.toml. It is docs/agents/kurama/, embedded,\n\
-             so it describes this binary. Reads no configuration.\n\n\
-             --skill prints an Agent Skill (SKILL.md) that tells an agent to read the contract\n\
+            "Print the guide for agents and scripts: a first page with the rules, an example of\n\
+             each task and the list of the chapters; with a TOPIC, that chapter. It is\n\
+             docs/agents/kurama/, embedded, so it describes this binary. Reads no\n\
+             configuration.\n\n\
+             --skill prints an Agent Skill (SKILL.md) that tells an agent to read the guide\n\
              first. `kurama agent install` writes it, and one Skill per [api.*] with a\n\
              description, under ~/.claude/skills.",
         )
@@ -325,7 +331,7 @@ fn build_agent_command() -> Command {
             Arg::new("skill")
                 .long("skill")
                 .conflicts_with_all(["json", "jq"])
-                .help("Print the Agent Skill (SKILL.md) that points at the contract instead")
+                .help("Print the Agent Skill (SKILL.md) that points at the guide instead")
                 .action(ArgAction::SetTrue),
         )
         .args_conflicts_with_subcommands(true)

@@ -23,15 +23,13 @@ pub enum CliCommand {
         shell: Shell,
         completion_only: bool,
     },
-    /// `agent`: the contract for agents and scripts
-    AgentGuide,
+    /// `agent [TOPIC] [--json]`: a page of the guide for agents and scripts
+    AgentGuide {
+        page: super::commands::agent::AgentPage,
+        json: bool,
+    },
     /// `agent --skill`: the Agent Skill that points at the contract
     AgentSkill,
-    /// `agent --kind <KIND> --json`: the offline contract of one JSON client
-    AgentContract(ClientKind),
-    /// `agent --json`: the catalog of every subcommand, read off the clap
-    /// definition
-    AgentCatalog,
     /// `inventory` (hidden): what this binary has, for the coverage test and
     /// the changelog check
     Inventory,
@@ -121,10 +119,8 @@ impl CliCommand {
     pub fn needs_bootstrap(&self) -> bool {
         match self {
             Self::Init { .. }
-            | Self::AgentGuide
+            | Self::AgentGuide { .. }
             | Self::AgentSkill
-            | Self::AgentContract(_)
-            | Self::AgentCatalog
             | Self::Inventory
             | Self::DiagnoseSample
             | Self::Config(_)
@@ -253,11 +249,8 @@ impl CliCommand {
             // `--json` prints the document, but the run reads no
             // configuration and starts no logging, so there is nothing to
             // keep off stdout.
-            Self::AgentContract(_) | Self::AgentCatalog | Self::Inventory | Self::Audit { .. } => {
-                text
-            }
+            Self::AgentGuide { .. } | Self::Inventory | Self::Audit { .. } => text,
             Self::Init { .. }
-            | Self::AgentGuide
             | Self::AgentSkill
             | Self::Login { .. }
             | Self::Logout(_)
@@ -335,10 +328,11 @@ mod tests {
             }
             .needs_bootstrap()
         );
-        assert!(!CliCommand::AgentGuide.needs_bootstrap());
+        let page = super::super::commands::agent::AgentPage::Start;
+        for json in [false, true] {
+            assert!(!CliCommand::AgentGuide { page, json }.needs_bootstrap());
+        }
         assert!(!CliCommand::AgentSkill.needs_bootstrap());
-        assert!(!CliCommand::AgentContract(ClientKind::Data).needs_bootstrap());
-        assert!(!CliCommand::AgentCatalog.needs_bootstrap());
         assert!(!CliCommand::Inventory.needs_bootstrap());
         for watch in [false, true] {
             let (since, json) = (None, false);

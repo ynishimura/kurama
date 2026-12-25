@@ -1,7 +1,7 @@
 # `kurama db`
 
 What the database client guarantees, where each guarantee lives, and what has
-not been verified yet. The agent-facing contract is `kurama agent --kind db
+not been verified yet. The agent-facing contract is `kurama agent db
 --json` and the `kurama db` chapter of `docs/agents/kurama/`; this page is
 for whoever changes the code.
 

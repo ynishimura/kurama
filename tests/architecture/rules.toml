@@ -266,8 +266,8 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-028"
-summary = "Every section file of the agent guide is printed by kurama agent"
-checks = ["tests/architecture/cli.rs::every_guide_section_is_printed"]
+summary = "Every page file of the agent guide is a topic of kurama agent"
+checks = ["tests/architecture/cli.rs::every_page_of_the_guide_is_a_topic"]
 docs = ["AGENTS.md"]
 exemptions = []
 

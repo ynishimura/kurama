@@ -85,7 +85,7 @@ For unattended runs, see [agent policy](#guardrails-for-agents-agent),
 
 | An agent needs | kurama gives it |
 | --- | --- |
-| To learn the commands before running one | `kurama agent` prints the contract of the installed version: commands, JSON fields, exit codes, and how to add a source. `kurama agent --json` prints the same as one catalog. |
+| To learn the commands before running one | `kurama agent` prints a short first page for the installed version: the rules, an example of each task, and the list of its chapters. `kurama agent <TOPIC>` prints one, and `kurama agent --json` a catalog of every command. |
 | To learn an API before calling it | `kurama api <API> --schema` prints one JSON contract covering every operation. `--skill` turns it into an Agent Skill (`SKILL.md`). |
 | To know what a call will do | `--dry-run --json` prints a request summary and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
 | To recover from a failure | With `--json` or `--jq`, a failure is one JSON document on stderr with `code`, `category`, `exit_code`, `message`, `hint`, `retry` and `next_actions`. |
@@ -302,7 +302,7 @@ Code, and says what to run next wherever it stops. It also takes a token that
 1Password or AWS has already, as its [reference](#secret-references):
 `--set secret=op://Agent/kurama-github/credential`.
 
-Then `kurama agent` prints the recipes an agent can follow, such as finding
+Then `kurama agent recipes` prints the recipes an agent can follow, such as finding
 why an AWS Lambda function fails from its logs and the repository's recent
 changes, read only.
 
@@ -397,17 +397,19 @@ kurama exec github --env-var GH_TOKEN -- gh api /user   # under the name the com
 
 kurama unset                 # remove the variables kurama exported from this shell
 
-kurama agent                 # the contract for agents and scripts (docs/agents/kurama/, embedded)
+kurama agent                 # the first page for agents and scripts: rules, examples, the topics
+kurama agent setup           # one topic; `all` prints every page
 kurama agent --skill         # an Agent Skill that tells an agent to read it first
 kurama agent install         # write it and one Skill per API under ~/.claude/skills
 kurama agent --json          # every subcommand, argument and exit code as one JSON catalog
 ```
 
-For agents and scripts, the [automation guide](docs/agents/kurama/) covers
-the commands, JSON fields and exit codes on one page. It also shows how to add
-an `[auth.*]` source or an `[api.*]` profile. `kurama agent` prints the same
-page from the installed binary, so an agent on any machine reads the contract
-of the version it actually runs. Two variants go with it:
+For agents and scripts, the [automation guide](docs/agents/kurama/start.md)
+starts with one page that has an example of each task. The chapters behind it
+cover the commands, JSON fields, exit codes and how to add an `[auth.*]` source
+or an `[api.*]` profile. `kurama agent` prints the guide from the installed
+binary, so an agent on any machine reads about the version it actually runs.
+Two variants go with it:
 
 - `kurama agent --json` prints every subcommand, its arguments and the exit
   codes as one JSON document, read from the binary's own definition.
@@ -1698,7 +1700,7 @@ kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
 kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --preview data --json
 kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet
-kurama agent --kind data --json
+kurama agent data --json
 ```
 
 One file is the table `data`, and the same table under its own name:
@@ -1817,7 +1819,7 @@ kurama s3 assets --list
 kurama s3 assets s3://example-assets/reports/ --search invoice --json
 kurama s3 assets                  # the S3 explorer, on a terminal
 kurama s3 --aws-profile dev       # the same without an [s3.*] section
-kurama agent --kind s3 --json     # operations and default bounds, no config read
+kurama agent s3 --json     # operations and default bounds, no config read
 kurama status --kind s3 --json    # the [s3.*] connections, nothing reached
 ```
 

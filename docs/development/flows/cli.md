@@ -107,13 +107,13 @@ that `Drop` cannot close.
 JSON clients: a subcommand that answers an agent with one JSON document on
 stdout and one JSON error document on stderr is a `ClientKind`
 (`src/shell/cli/client.rs`). That one table decides the `--kind` values of
-`agent` and `status`, which subcommand `main.rs` lets answer its own usage
+`status`, which topics of `kurama agent` have a request contract, which subcommand `main.rs` lets answer its own usage
 failures and with what code, and it carries what those subcommands share:
 reading a `--request` file or stdin. The error document itself is
 `src/shell/cli/client_error.rs`.
 The other subcommands with `--json` have that error document under
 `--json` / `--jq` but no request contract: they are `ErrorOnlyKind`, the
-other half of `JsonErrorKind` in the same file, so `agent --kind` cannot list them, and
+other half of `JsonErrorKind` in the same file, so `kurama agent <name> --json` prints their chapter, and
 `main.rs` answers their usage failures only when JSON was asked for.
 `CliCommand::contract`, one match over every command, says which runs
 leave stderr to that document (their progress lines and logs are silenced

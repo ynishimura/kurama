@@ -173,7 +173,6 @@ paths:
       operationId: issues/get
 ```
 
-
 ## Secret references
 
 Anywhere kurama takes a secret -- `[auth.*] client_secret`, `[auth.*] token`,

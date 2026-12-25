@@ -1,6 +1,6 @@
 ## `kurama data`
 
-Start with `kurama agent --kind data --json` for the versioned capability
+Start with `kurama agent data --json` for the versioned capability
 document and request schema. `kurama status --kind data --json` lists configured
 workspaces with `connection_status: "not_checked"`; it never reads data or
 acquires credentials. A workspace's `sources` register named SQL views.

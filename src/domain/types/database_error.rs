@@ -441,7 +441,7 @@ impl InvalidDb {
             | Self::TunnelInstanceConflict
             | Self::TunnelInstanceRequired
             | Self::TunnelRegionEmpty => {
-                Some("`kurama agent --kind db --json` shows the settings each engine has")
+                Some("`kurama agent db --json` shows the settings each engine has")
             }
             Self::IamRegionUnknown => {
                 Some("add region to the [db.<name>.iam] section, or to the AWS profile")
@@ -477,9 +477,7 @@ impl InvalidDb {
             Self::RequestFile { .. } => {
                 Some("check the --request or --file path and its read permissions")
             }
-            Self::InvalidRequest => {
-                Some("run `kurama agent --kind db --json` for the request schema")
-            }
+            Self::InvalidRequest => Some("run `kurama agent db --json` for the request schema"),
             Self::PositiveLimits | Self::ListLimitRange | Self::QueryTimeoutRange => {
                 Some("check the effective limits with --dry-run")
             }

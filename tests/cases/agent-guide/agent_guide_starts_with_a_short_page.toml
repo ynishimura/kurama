@@ -1,0 +1,29 @@
+# A page an agent reads whole: its shell keeps the first part of a long output,
+# and the rest is guessed. The configuration is invalid on purpose: an agent
+# reads the guide to write or fix config.toml, so it must not depend on it.
+id = "agent_guide_starts_with_a_short_page"
+feature = "agent-guide"
+
+[combination]
+command = "agent"
+config = "unread"
+
+[input]
+args = ["agent"]
+replace_config = """
+[mfa.onepassword]
+enabled = false
+"""
+
+[expect]
+exit_code = 0
+stdout = { kind = "plain-text", starts_with = "# kurama for agents and scripts\n", contains = [
+  "kurama status --json",
+  "kurama config add --file pets.toml",
+  "| `setup` |",
+] }
+stdout_excludes = ["## Setup: add"]
+stderr_empty = true
+sts_actions = []
+op_calls = 0
+no_files_written = true
