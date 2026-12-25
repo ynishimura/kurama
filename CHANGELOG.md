@@ -49,6 +49,7 @@ skips it.
 - A description in YAML with an integer outside 64 bits is read, as the same one in JSON
   is. The one that OpenAI publishes was `API_SPEC_INVALID` (`JSON number out of range`)
   for its `minimum: -9223372036854776000`.
+- An error about an API description names the line and nothing of the text.
 - `-P` takes an integer of any length and sends it as it is typed. One over
   9223372036854775807 was "not an integer".
 - A number in the `body`, `params` or `query` of the MCP tool `call_api` is sent as the

@@ -29,19 +29,42 @@ pub fn parse_document(bytes: &[u8]) -> Result<serde_json::Value, String> {
         .find(|byte| !byte.is_ascii_whitespace())
         .is_some_and(|byte| *byte == b'{' || *byte == b'[');
     if looks_like_json {
-        Err(format!("JSON: {json_error}"))
+        Err(json_fault(&json_error))
     } else {
-        Err(format!("YAML: {}", one_line(&yaml_error.to_string())))
+        Err(yaml_fault(&yaml_error))
     }
 }
 
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// The fault in words of our own and its place: the message of a parser may
+/// repeat text of the file.
+fn json_fault(error: &serde_json::Error) -> String {
+    let fault = if error.is_eof() {
+        "the text ends too early"
+    } else {
+        "cannot be read"
+    };
+    let (line, column) = (error.line(), error.column());
+    format!("JSON: {fault} at line {line}, column {column}")
+}
+
+/// [`json_fault`] for YAML.
+fn yaml_fault(error: &serde_saphyr::Error) -> String {
+    let fault = match error {
+        serde_saphyr::Error::DuplicateMappingKey { .. } => "a key is given twice",
+        serde_saphyr::Error::NonFiniteFloat { .. } => "a number has no finite value",
+        serde_saphyr::Error::InvalidUtf8Input => "the text is not UTF-8",
+        _ => "cannot be read",
+    };
+    let place = error.location().map_or_else(String::new, |place| {
+        format!(" at line {}, column {}", place.line(), place.column())
+    });
+    format!("YAML: {fault}{place}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::api_spec::SpecFormat;
 
     #[test]
     fn json_and_yaml_documents_parse_to_the_same_value() {
@@ -99,18 +122,61 @@ mod tests {
     /// Any path may be opened as a description, a file of credentials too.
     #[test]
     fn an_error_quotes_nothing_of_the_file() {
-        for text in [
-            "# work\n[default]\naws_access_key_id = PRIVATE_ID\naws_secret_access_key = PRIVATE_KEY\n",
-            "machine: x\n  login: PRIVATE_USER\n password: PRIVATE_WORD\n",
-            "token: *PRIVATE_ALIAS\n",
-            "token: 'PRIVATE_OPEN\n",
-            "a: PRIVATE_ONE: PRIVATE_TWO\n",
-            "{\"token\": \"PRIVATE_JSON\" oops}",
+        for (text, expected) in [
+            (
+                "# work\n[default]\naws_access_key_id = PRIVATE_ID\naws_secret_access_key = PRIVATE_KEY\n",
+                "YAML: cannot be read at line 3, column 1",
+            ),
+            (
+                "machine: x\n  login: PRIVATE_USER\n password: PRIVATE_WORD\n",
+                "YAML: cannot be read at line 2, column 8",
+            ),
+            (
+                "token: *PRIVATE_ALIAS\n",
+                "YAML: cannot be read at line 1, column 8",
+            ),
+            (
+                "token: 'PRIVATE_OPEN\n",
+                "YAML: cannot be read at line 1, column 8",
+            ),
+            (
+                "a: PRIVATE_ONE: PRIVATE_TWO\n",
+                "YAML: cannot be read at line 1, column 15",
+            ),
+            (
+                "a: 1\nPRIVATE_NAME: 1\nPRIVATE_NAME: 2\n",
+                "YAML: a key is given twice at line 3, column 1",
+            ),
+            (
+                "a: 86753e999\n",
+                "YAML: a number has no finite value at line 1, column 4",
+            ),
+            (
+                "{\"token\": \"PRIVATE_JSON\" oops}",
+                "JSON: cannot be read at line 1, column 26",
+            ),
+            (
+                "{\"token\": \"PRIVATE_JSON\",",
+                "JSON: the text ends too early at line 1, column 25",
+            ),
+            (
+                "{\"$serde_json::private::RawValue\": 86.753, [}",
+                "JSON: cannot be read at line 1, column 41",
+            ),
+            (
+                "openapi: PRIVATE_VERSION\n",
+                "unsupported OpenAPI version; OpenAPI 3.x and Swagger 2.0 are supported",
+            ),
         ] {
-            let error = parse_document(text.as_bytes()).unwrap_err();
-            assert!(!error.contains("PRIVATE"), "{error}");
-            assert!(error.contains("line"), "{error}");
+            let error = parse_spec(&SpecFormat::OpenApi, text.as_bytes()).unwrap_err();
+            assert_eq!(error, expected, "{text}");
         }
+    }
+
+    #[test]
+    fn an_error_without_a_place_says_what_the_file_is() {
+        let error = parse_document(b"\xff\xfe\xfa").unwrap_err();
+        assert_eq!(error, "YAML: the text is not UTF-8");
     }
 
     #[test]

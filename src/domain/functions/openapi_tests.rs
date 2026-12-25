@@ -603,6 +603,14 @@ fn unsupported_documents_are_refused_with_the_reason() {
             "unsupported Swagger version \"1.2\"; OpenAPI 3.x and Swagger 2.0 are supported",
         ),
         (
+            json!({"openapi": "SECRET 4.0"}),
+            "unsupported OpenAPI version; OpenAPI 3.x and Swagger 2.0 are supported",
+        ),
+        (
+            json!({"swagger": "v1.2"}),
+            "unsupported Swagger version; OpenAPI 3.x and Swagger 2.0 are supported",
+        ),
+        (
             json!({"openapi": {"api_key": "SECRET"}}),
             "neither `openapi` nor `swagger`",
         ),

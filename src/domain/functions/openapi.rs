@@ -100,20 +100,25 @@ impl DocumentFormat {
     /// The format from the document's version marker.
     fn detect(root: &Map<String, Value>) -> Result<Self, String> {
         // YAML leaves `swagger: 2.0` and `version: 1.0` as numbers. Anything
-        // larger is no version, and is not repeated in an error.
+        // larger is no version.
         let header = |key: &str| {
             let value = root.get(key)?;
             (value.is_string() || value.is_number()).then(|| scalar_text(value))
         };
+        // What is no version is text of the file, which an error does not repeat.
+        let unsupported = |name: &str, version: &str| {
+            let quoted = if version.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                format!(" {version:?}")
+            } else {
+                String::new()
+            };
+            format!("unsupported {name} version{quoted}; {SUPPORTED_VERSIONS} are supported")
+        };
         match (header("openapi"), header("swagger")) {
             (Some(version), _) if version.starts_with("3.") => Ok(Self::OpenApi3),
-            (Some(version), _) => Err(format!(
-                "unsupported OpenAPI version {version:?}; {SUPPORTED_VERSIONS} are supported"
-            )),
+            (Some(version), _) => Err(unsupported("OpenAPI", &version)),
             (None, Some(version)) if version == "2.0" => Ok(Self::Swagger2),
-            (None, Some(version)) => Err(format!(
-                "unsupported Swagger version {version:?}; {SUPPORTED_VERSIONS} are supported"
-            )),
+            (None, Some(version)) => Err(unsupported("Swagger", &version)),
             (None, None) => Err(
                 "not an OpenAPI or Swagger document: neither `openapi` nor `swagger` is set".into(),
             ),
