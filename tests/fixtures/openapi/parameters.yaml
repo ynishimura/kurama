@@ -57,6 +57,29 @@ paths:
           required: true
           style: deepObject
           schema: {$ref: "#/components/schemas/Range"}
+  /shelves/{shelf}/books:
+    get:
+      operationId: books/list
+      parameters:
+        - {name: shelf, in: path, required: true}
+        - name: pageable
+          in: query
+          schema:
+            type: object
+            required: [page, desc]
+            properties:
+              page: {type: integer}
+              desc: {type: boolean}
+              by: {type: string}
+              sort: {type: array, items: {type: string}}
+        - {name: queries, in: query, schema: {type: array, items: {type: string}}}
+        - {name: where, in: query, schema: {$ref: "other.json#/Where"}}
+        - {name: "expand[]", in: query, style: deepObject, schema: {type: array, items: {type: string}}}
+        - {name: status, in: query, schema: {type: array, items: {type: string, enum: [new, old]}}}
+        - {name: kind, in: query, schema: {oneOf: [{const: novel, title: Novel}, {const: essay, title: Essay}]}}
+        - {name: size, in: query, schema: {anyOf: [{type: string, enum: [small]}, {type: integer}]}}
+        - {name: boxes, in: query, schema: {type: array, items: {type: object, properties: {x: {type: integer}}}}}
+        - {name: X-Where, in: header}
   /charges:
     get:
       operationId: charges/list

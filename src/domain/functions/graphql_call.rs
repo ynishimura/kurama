@@ -8,7 +8,8 @@ use serde_json::{Map, Value, json};
 
 use super::api_request::body_as_json;
 use super::api_request::join_base_path;
-use super::operation_request::{OperationRequestError, validate_value};
+use super::operation_request::OperationRequestError;
+use super::parameter_value::validate_value;
 use crate::domain::types::api_spec::{GraphQlField, Operation, Schema};
 use crate::domain::types::http::HttpRequest;
 

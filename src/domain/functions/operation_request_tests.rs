@@ -1,7 +1,7 @@
 //! Tests of the request an operation and its `-P` values make.
 
 use super::*;
-use crate::domain::types::api_spec::{Parameter, Property, RequestBody, ValueStyle};
+use crate::domain::types::api_spec::{Parameter, Property, RequestBody, Schema, ValueStyle};
 use serde_json::json;
 
 fn schema(type_name: &str) -> Schema {
@@ -227,73 +227,6 @@ fn unknown_parameters_and_bad_values_are_refused() {
             }
         );
     }
-    assert!(validate_value(&schema("boolean"), "yes").is_err());
-    assert!(validate_value(&schema("boolean"), "true").is_ok());
-    assert!(validate_value(&schema("number"), "1.5").is_ok());
-    assert!(validate_value(&schema("number"), "x").is_err());
-    assert!(validate_value(&schema(""), "anything").is_ok());
-}
-
-/// `workflow_id` of GitHub's description: the reduced schema is one of the
-/// alternatives, which says nothing of a value of the other.
-#[test]
-fn a_value_of_another_alternative_is_not_refused() {
-    let reduced = |schema: serde_json::Value| {
-        let document = json!({"openapi": "3.1.0", "paths": {"/x": {"get": {
-            "parameters": [{"name": "p", "in": "query", "schema": schema}]
-        }}}});
-        let spec = crate::domain::functions::openapi::normalize_spec(&document).unwrap();
-        spec.operations[0].parameters[0].schema.clone()
-    };
-    for (schema, value) in [
-        (
-            json!({"oneOf": [{"type": "integer"}, {"type": "string"}]}),
-            "ci.yml",
-        ),
-        (
-            json!({"anyOf": [{"enum": ["a", "b"]}, {"type": "string"}]}),
-            "c",
-        ),
-        (json!({"type": ["integer", "string"]}), "ci.yml"),
-        (
-            json!({"anyOf": [{"type": "integer"}, {"type": "null"}]}),
-            "null",
-        ),
-        (
-            json!({"type": "string", "enum": ["a"], "nullable": true}),
-            "null",
-        ),
-    ] {
-        assert_eq!(
-            validate_value(&reduced(schema.clone()), value),
-            Ok(()),
-            "{schema}"
-        );
-    }
-    for (schema, message) in [
-        (
-            json!({"type": ["integer", "null"]}),
-            "\"ci.yml\" is not an integer",
-        ),
-        (
-            json!({"anyOf": [{"type": "integer"}, {"type": "null"}]}),
-            "\"ci.yml\" is not an integer",
-        ),
-        (
-            json!({"oneOf": [{"type": "integer"}]}),
-            "\"ci.yml\" is not an integer",
-        ),
-        (
-            json!({"type": ["integer", "string"], "enum": [1, "a"]}),
-            "\"ci.yml\" is not one of 1, a",
-        ),
-    ] {
-        assert_eq!(
-            validate_value(&reduced(schema.clone()), "ci.yml"),
-            Err(message.to_string()),
-            "{schema}"
-        );
-    }
 }
 
 #[test]
@@ -438,16 +371,37 @@ fn a_header_of_the_call_is_no_parameter() {
 fn a_query_value_without_a_form_names_the_call_to_write() {
     let mut operation = same_names();
     operation.path = "/same/{id}?kind=a#x".into();
-    operation.parameters[1].schema = schema("array");
-    let error = build("https://x", &operation, &[("id", "1"), ("id", "[]")], None).unwrap_err();
+    let place = operation
+        .parameters
+        .iter()
+        .position(|p| p.location == ParameterLocation::Query)
+        .unwrap();
+    operation.parameters[place].schema = schema("array");
+    let refused = |operation: &Operation, values: &[(usize, String)]| {
+        build_operation_request("https://x", operation, values, None).unwrap_err()
+    };
+    let list = (place, "[]".to_string());
     assert_eq!(
-        error,
+        refused(&operation, &[(1 - place, "a b".into()), list.clone()]),
         OperationRequestError::InvalidQueryValue {
             name: "id".into(),
             message: "[] is empty, which a query has no form for".into(),
-            target: "POST /same/{id}?id=<value>".into(),
+            target: "POST /same/a%20b?kind=a&id=<value>".into(),
         }
     );
+    for (path, written) in [
+        ("/same/{id}", "POST /same/<id>?id=<value>"),
+        ("/same/{+id}?id={id}", "POST /same/<id>?id=<value>"),
+    ] {
+        operation.path = path.into();
+        assert!(
+            matches!(
+                refused(&operation, std::slice::from_ref(&list)),
+                OperationRequestError::InvalidQueryValue { target, .. } if target == written
+            ),
+            "{path}"
+        );
+    }
 }
 
 #[test]

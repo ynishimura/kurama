@@ -116,6 +116,8 @@ pub enum ApiError {
     #[error("{error}")]
     OperationInput {
         api: String,
+        /// The `--base-url` the call was given.
+        base_url: Option<String>,
         error: OperationRequestError,
     },
     /// A `multipart/*` body whose `Content-Type` does not say what separates
@@ -279,12 +281,17 @@ impl ApiError {
         let hint = match self {
             Self::OperationInput {
                 api,
+                base_url,
                 error: OperationRequestError::InvalidQueryValue { target, .. },
             } => {
+                let base_url = base_url
+                    .iter()
+                    .map(|url| format!(" --base-url {}", shell_quote(url)));
                 return Some(format!(
-                    "write the query yourself: kurama api {} {}",
+                    "write the query yourself: kurama api {} {}{}",
                     shell_quote(api),
-                    shell_quote(target)
+                    shell_quote(target),
+                    base_url.collect::<String>()
                 ));
             }
             Self::BaseUrlRequired => {

@@ -252,9 +252,10 @@ pub fn build_target_request(
         return plain();
     };
     let Some(operation) = find_operation(spec, target) else {
+        // The query of a call may have JSON.
         let is_concrete_path = matches!(
             parse_operation_target(target),
-            OperationTarget::MethodPath { path, .. } if !path.contains('{')
+            OperationTarget::MethodPath { path, .. } if !path.split('?').next().unwrap_or_default().contains('{')
         );
         if is_concrete_path && params.is_empty() && select.is_none() {
             return plain();
@@ -273,6 +274,7 @@ pub fn build_target_request(
     }
     .map_err(|error| ApiError::OperationInput {
         api: api.name.clone(),
+        base_url: api.argument().base_url.map(String::from),
         error,
     })?;
     Ok(TargetRequest {

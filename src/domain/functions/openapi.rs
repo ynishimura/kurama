@@ -355,7 +355,7 @@ impl<'d> Normalizer<'d> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || location == ParameterLocation::Path,
-            style: value_style(raw, location),
+            style: value_style(self.format, raw, location),
             schema,
             description: description(raw),
         })
@@ -541,18 +541,22 @@ fn add_undeclared_path_parameters(path: &str, parameters: &mut Vec<Parameter>) {
 }
 
 /// How an object or a list for a parameter is written; `None` where it has a
-/// `content`, which is the text to send. Swagger 2.0, whose parameters have
-/// the type themselves, names the style of a list by `collectionFormat`.
-fn value_style(parameter: &Map<String, Value>, location: ParameterLocation) -> Option<ValueStyle> {
+/// `content`, which is the text to send. Swagger 2.0 names the style of a list
+/// by `collectionFormat`.
+fn value_style(
+    format: DocumentFormat,
+    parameter: &Map<String, Value>,
+    location: ParameterLocation,
+) -> Option<ValueStyle> {
     if parameter.contains_key("content") {
         return None;
     }
     if location != ParameterLocation::Query {
         return Some(ValueStyle::Joined(","));
     }
-    let (key, default) = match parameter.contains_key("type") {
-        true => ("collectionFormat", "csv"),
-        false => ("style", "form"),
+    let (key, default) = match format {
+        DocumentFormat::Swagger2 => ("collectionFormat", "csv"),
+        DocumentFormat::OpenApi3 => ("style", "form"),
     };
     let style = parameter
         .get(key)

@@ -1633,6 +1633,7 @@ mod tests {
             (
                 ApiError::OperationInput {
                     api: "gh".into(),
+                    base_url: None,
                     error: OperationRequestError::Missing {
                         operation: "issues/create".into(),
                         missing: vec!["-P owner=<value>".into()],
@@ -1645,6 +1646,7 @@ mod tests {
             (
                 ApiError::OperationInput {
                     api: "gh".into(),
+                    base_url: None,
                     error: OperationRequestError::UnknownParameter {
                         name: "x".into(),
                         known: vec![],
@@ -1722,6 +1724,7 @@ mod tests {
         );
         let error: anyhow::Error = ApiError::OperationInput {
             api: "github".into(),
+            base_url: None,
             error: OperationRequestError::Missing {
                 operation: "issues/create".into(),
                 missing: vec!["-P owner=<value>".into()],

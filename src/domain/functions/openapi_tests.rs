@@ -943,6 +943,14 @@ fn path_parameters_are_listed_first() {
 #[test]
 fn a_parameter_has_the_style_it_names_or_the_default() {
     use crate::domain::types::api_spec::ValueStyle;
+    let style_of = |mut document: Value, parameter: &Value| {
+        let mut raw = json!({"name": "created", "in": "query"});
+        raw.as_object_mut()
+            .unwrap()
+            .extend(parameter.as_object().unwrap().clone());
+        document["paths"] = json!({"/x": {"get": {"parameters": [raw]}}});
+        normalize_spec(&document).unwrap().operations[0].parameters[0].style
+    };
     let object = json!({"type": "object"});
     for (parameter, style) in [
         (json!({"schema": object}), Some(ValueStyle::Exploded)),
@@ -983,23 +991,7 @@ fn a_parameter_has_the_style_it_names_or_the_default() {
             json!({"schema": {"anyOf": [{"type": "string"}, {"type": "array"}]}, "explode": false}),
             Some(ValueStyle::Joined(",")),
         ),
-        (json!({"type": "array"}), Some(ValueStyle::Joined(","))),
-        (
-            json!({"type": "array", "collectionFormat": "multi"}),
-            Some(ValueStyle::Exploded),
-        ),
-        (
-            json!({"type": "array", "collectionFormat": "pipes"}),
-            Some(ValueStyle::Joined("%7C")),
-        ),
-        (
-            json!({"type": "array", "collectionFormat": "ssv"}),
-            Some(ValueStyle::Joined("%20")),
-        ),
-        (
-            json!({"type": "array", "collectionFormat": "tsv"}),
-            Some(ValueStyle::Joined("%09")),
-        ),
+        (json!({"type": "array"}), Some(ValueStyle::Exploded)),
         (
             json!({"content": {"application/json": {"schema": object}}}),
             None,
@@ -1009,13 +1001,31 @@ fn a_parameter_has_the_style_it_names_or_the_default() {
             Some(ValueStyle::Joined(",")),
         ),
     ] {
-        let mut raw = json!({"name": "created", "in": "query"});
-        raw.as_object_mut()
-            .unwrap()
-            .extend(parameter.as_object().unwrap().clone());
-        let document = json!({"openapi": "3.0.3", "paths": {"/x": {"get": {"parameters": [raw]}}}});
-        let spec = normalize_spec(&document).unwrap();
-        assert_eq!(spec.operations[0].parameters[0].style, style, "{parameter}");
+        let document = json!({"openapi": "3.0.3"});
+        assert_eq!(style_of(document, &parameter), style, "{parameter}");
+    }
+    for (parameter, style) in [
+        (json!({"type": "array"}), ValueStyle::Joined(",")),
+        (json!({"items": {}}), ValueStyle::Joined(",")),
+        (
+            json!({"type": "array", "collectionFormat": "multi"}),
+            ValueStyle::Exploded,
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "pipes"}),
+            ValueStyle::Joined("%7C"),
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "ssv"}),
+            ValueStyle::Joined("%20"),
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "tsv"}),
+            ValueStyle::Joined("%09"),
+        ),
+    ] {
+        let document = json!({"swagger": "2.0"});
+        assert_eq!(style_of(document, &parameter), Some(style), "{parameter}");
     }
 }
 

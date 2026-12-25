@@ -1,6 +1,6 @@
 //! What the `-P` values of one parameter are in the request: the pairs of the
 //! query string, an object or a list in the style the description names, or
-//! the text of a path or header parameter.
+//! the text of a path or header parameter; and whether they fit its schema.
 
 use std::fmt;
 
@@ -8,7 +8,29 @@ use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 use serde_json::value::RawValue;
 use url::form_urlencoded::byte_serialize;
 
-use crate::domain::types::api_spec::{Parameter, ValueStyle};
+use crate::domain::types::api_spec::{
+    ANY_TYPE, Parameter, ParameterLocation, Schema, ValueStyle, scalar_text,
+};
+
+/// A value that the query has no form for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnwritableValue {
+    pub message: String,
+    /// What its pair is called in a query written by hand, encoded.
+    pub query_name: String,
+}
+
+/// Why a value is refused, and the property of an object it is about.
+struct Refusal {
+    message: String,
+    key: Option<String>,
+}
+
+impl From<String> for Refusal {
+    fn from(message: String) -> Self {
+        Self { message, key: None }
+    }
+}
 
 /// A value as it is typed: JSON where the parameter takes an object or a
 /// list. Its parts stay the text they are, so a number keeps its digits.
@@ -20,20 +42,30 @@ enum TypedValue {
 
 /// The encoded `name=value` pairs of all the values of a query parameter.
 /// What its style has no form for is refused.
-pub fn write_query_pairs(parameter: &Parameter, values: &[&str]) -> Result<Vec<String>, String> {
+pub fn write_query_pairs(
+    parameter: &Parameter,
+    values: &[&str],
+) -> Result<Vec<String>, UnwritableValue> {
+    write_pairs(parameter, values).map_err(|Refusal { message, key }| UnwritableValue {
+        message,
+        query_name: query_name(parameter, key.as_deref()),
+    })
+}
+
+fn write_pairs(parameter: &Parameter, values: &[&str]) -> Result<Vec<String>, Refusal> {
     let Parameter { name, schema, .. } = parameter;
     let Some(style) = parameter.style else {
         return Ok(values.iter().map(|value| pair(name, value)).collect());
     };
-    let takes_only = |type_name| schema.type_name == type_name && !schema.is_one_of_several();
-    let mut is_list = takes_only("array") || (values.len() > 1 && schema.takes("array"));
+    let mut is_list = takes_only(schema, "array") || (values.len() > 1 && schema.takes("array"));
     let mut pairs = Vec::new();
     let mut items = Vec::new();
     for value in values {
         match read_value(parameter, value)? {
             TypedValue::Object(properties) => pairs.extend(write_object(name, style, &properties)?),
-            _ if takes_only("object") => {
-                return Err("the value is not a JSON object, such as {\"key\": 1}".into());
+            _ if takes_only(schema, "object") => {
+                let message = "the value is not a JSON object, such as {\"key\": 1}";
+                return Err(message.to_string().into());
             }
             TypedValue::List(list) => {
                 is_list = true;
@@ -47,11 +79,41 @@ pub fn write_query_pairs(parameter: &Parameter, values: &[&str]) -> Result<Vec<S
             pairs.push(joined(name, delimiter, items.iter()));
             return Ok(pairs);
         }
-        ValueStyle::Brackets if is_list => format!("{name}[]"),
+        ValueStyle::Brackets if is_list => list_name(name),
         _ => name.clone(),
     };
     pairs.extend(items.iter().map(|item| pair(&repeated, item)));
     Ok(pairs)
+}
+
+fn takes_only(schema: &Schema, type_name: &str) -> bool {
+    schema.type_name == type_name && !schema.is_one_of_several()
+}
+
+/// `tags[]`, which a description may have as the name.
+fn list_name(name: &str) -> String {
+    format!("{}[]", name.trim_end_matches("[]"))
+}
+
+/// What the pair of a refused value is called: an object has pairs of its
+/// properties, that of `key`, or one it requires, or its first.
+fn query_name(parameter: &Parameter, key: Option<&str>) -> String {
+    let Parameter { name, schema, .. } = parameter;
+    if key.is_some() || takes_only(schema, "object") {
+        let first = schema.properties.iter().find(|property| property.required);
+        let first = first.or(schema.properties.first());
+        let key = key.or(first.map(|property| property.name.as_str()));
+        let key = key.map_or_else(|| "<key>".to_string(), encode);
+        match parameter.style {
+            Some(ValueStyle::Exploded) => return key,
+            Some(ValueStyle::Brackets) => return format!("{}%5B{key}%5D", encode(name)),
+            _ => {}
+        }
+    }
+    match parameter.style {
+        Some(ValueStyle::Brackets) if takes_only(schema, "array") => encode(&list_name(name)),
+        _ => encode(name),
+    }
 }
 
 /// The text of a path or header parameter: its one value, as it is typed.
@@ -73,13 +135,19 @@ pub fn read_plain_value<'v>(parameter: &Parameter, values: &[&'v str]) -> Result
     Err(format!("a {place} parameter is no JSON: write {form}"))
 }
 
+/// The value as what the schema says it is. Where it says neither an object
+/// nor a list, JSON is text like any other: of a parameter that takes a text,
+/// or of one that nothing says the type of.
 fn read_value(parameter: &Parameter, value: &str) -> Result<TypedValue, String> {
     let schema = &parameter.schema;
+    let takes_text = |schema: &Schema| schema.takes("string") || schema.takes(ANY_TYPE);
     let is_written = |type_name: &str| {
         // `deepObject` is for nothing else, whatever the schema says.
         if parameter.style == Some(ValueStyle::Brackets) || schema.takes(type_name) {
             Ok(true)
-        } else if schema.takes("string") {
+        } else if takes_text(schema)
+            || (schema.takes("array") && schema.items.as_deref().is_none_or(takes_text))
+        {
             Ok(false)
         } else {
             Err(format!("the parameter takes no JSON {type_name}"))
@@ -102,16 +170,21 @@ fn write_object(
     name: &str,
     style: ValueStyle,
     properties: &[(String, Box<RawValue>)],
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Refusal> {
     if properties.is_empty() {
-        return Err("{} is empty, which a query has no form for".into());
+        let message = "{} is empty, which a query has no form for";
+        return Err(message.to_string().into());
     }
     let mut texts: Vec<(&String, String)> = Vec::new();
     for (key, value) in properties {
+        let refuse = |message| Refusal {
+            message,
+            key: Some(key.clone()),
+        };
         if texts.iter().any(|(known, _)| *known == key) {
-            return Err(format!("{key:?} is in the object twice"));
+            return Err(refuse(format!("{key:?} is in the object twice")));
         }
-        texts.push((key, scalar(value, &format!("{key:?}"))?));
+        texts.push((key, scalar(value, &format!("{key:?}")).map_err(refuse)?));
     }
     Ok(match style {
         ValueStyle::Exploded => texts.iter().map(|(key, value)| pair(key, value)).collect(),
@@ -160,6 +233,57 @@ fn encode(text: &str) -> String {
     byte_serialize(text.as_bytes()).collect()
 }
 
+/// Whether a `-P` value fits its parameter: `validate_value`, and each item of
+/// a list the enum of the items. The list of a path or a header has commas.
+pub fn validate_parameter(parameter: &Parameter, value: &str) -> Result<(), String> {
+    let schema = &parameter.schema;
+    validate_value(schema, value)?;
+    let items = match schema.items.as_deref() {
+        Some(items) if takes_only(schema, "array") && !is_null(schema, value) => items,
+        _ => return Ok(()),
+    };
+    let texts: Vec<String> = match serde_json::from_str::<Vec<Box<RawValue>>>(value) {
+        Ok(list) => list
+            .iter()
+            .filter_map(|item| scalar(item, "").ok())
+            .collect(),
+        Err(_) if parameter.location == ParameterLocation::Query => vec![value.into()],
+        Err(_) => value.split(',').map(String::from).collect(),
+    };
+    texts.iter().try_for_each(|text| validate_enum(items, text))
+}
+
+/// Whether `value` (as typed on the command line) fits the type and the enum
+/// of the schema, as far as the reduced schema knows them.
+pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
+    if schema.is_one_of_several() || is_null(schema, value) {
+        return Ok(());
+    }
+    if !schema.enum_values.is_empty() {
+        return validate_enum(schema, value);
+    }
+    match schema.type_name.as_str() {
+        "integer" if value.parse::<i64>().is_err() => Err(format!("{value:?} is not an integer")),
+        "number" if value.parse::<f64>().is_err() => Err(format!("{value:?} is not a number")),
+        "boolean" if value != "true" && value != "false" => {
+            Err(format!("{value:?} is not true or false"))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn is_null(schema: &Schema, value: &str) -> bool {
+    value == "null" && schema.takes("null")
+}
+
+fn validate_enum(schema: &Schema, value: &str) -> Result<(), String> {
+    let allowed: Vec<String> = schema.known_values().iter().map(scalar_text).collect();
+    if allowed.is_empty() || allowed.iter().any(|candidate| candidate == value) {
+        return Ok(());
+    }
+    Err(format!("{value:?} is not one of {}", allowed.join(", ")))
+}
+
 /// The properties of a JSON object in their order, a repeated one too.
 struct Properties(Vec<(String, Box<RawValue>)>);
 
@@ -186,246 +310,5 @@ impl<'de> Deserialize<'de> for Properties {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::types::api_spec::{ParameterLocation, Schema, SchemaLimitation};
-
-    const STYLES: [ValueStyle; 3] = [
-        ValueStyle::Exploded,
-        ValueStyle::Brackets,
-        ValueStyle::Joined(","),
-    ];
-
-    fn parameter(name: &str, types: &[&str], style: Option<ValueStyle>) -> Parameter {
-        let mut schema = Schema::default();
-        schema.set_types(types.iter().map(|name| name.to_string()).collect());
-        Parameter {
-            name: name.into(),
-            location: ParameterLocation::Query,
-            required: false,
-            schema,
-            style,
-            description: None,
-        }
-    }
-
-    fn written(types: &[&str], style: ValueStyle, values: &[&str]) -> Result<String, String> {
-        write_query_pairs(&parameter("p", types, Some(style)), values).map(|pairs| pairs.join("&"))
-    }
-
-    #[test]
-    fn a_list_is_written_in_the_style_of_its_parameter() {
-        for (style, query) in [
-            (ValueStyle::Exploded, "p=a+b&p=1&p=true"),
-            (ValueStyle::Brackets, "p%5B%5D=a+b&p%5B%5D=1&p%5B%5D=true"),
-            (ValueStyle::Joined(","), "p=a+b,1,true"),
-            (ValueStyle::Joined("%20"), "p=a+b%201%20true"),
-        ] {
-            for values in [
-                &[r#"["a b", 1, true]"#][..],
-                &["a b", "1", "true"],
-                &["a b", "[1, true]"],
-            ] {
-                assert_eq!(
-                    written(&["array"], style, values).unwrap(),
-                    query,
-                    "{style:?} {values:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn an_object_is_written_in_the_style_of_its_parameter() {
-        let value = r#"{"gte": 1, "lt": "a b", "open": true}"#;
-        for (style, query) in [
-            (ValueStyle::Exploded, "gte=1&lt=a+b&open=true"),
-            (
-                ValueStyle::Brackets,
-                "p%5Bgte%5D=1&p%5Blt%5D=a+b&p%5Bopen%5D=true",
-            ),
-            (ValueStyle::Joined(","), "p=gte,1,lt,a+b,open,true"),
-            (
-                ValueStyle::Joined("%7C"),
-                "p=gte%7C1%7Clt%7Ca+b%7Copen%7Ctrue",
-            ),
-        ] {
-            assert_eq!(written(&["object"], style, &[value]).unwrap(), query);
-        }
-    }
-
-    /// The number the server reads is the one that was typed.
-    #[test]
-    fn a_number_keeps_its_digits() {
-        assert_eq!(
-            written(
-                &["array"],
-                ValueStyle::Joined(","),
-                &["[12345678901234567890123, 1.10, 1e2, -0, 1E400]"]
-            )
-            .unwrap(),
-            "p=12345678901234567890123,1.10,1e2,-0,1E400"
-        );
-        assert_eq!(
-            written(&["object"], ValueStyle::Exploded, &[r#"{"v": 1.10}"#]).unwrap(),
-            "v=1.10"
-        );
-    }
-
-    #[test]
-    fn a_text_is_one_value_of_what_the_parameter_takes() {
-        for (types, style, value, query) in [
-            (&["array"][..], ValueStyle::Joined(","), "a,b", "p=a%2Cb"),
-            (&["array"], ValueStyle::Joined(","), "[a]", "p=%5Ba%5D"),
-            (&["array"], ValueStyle::Brackets, "a", "p%5B%5D=a"),
-            (&["integer", "object"], ValueStyle::Brackets, "5", "p=5"),
-            (&["integer", "array"], ValueStyle::Brackets, "5", "p=5"),
-        ] {
-            assert_eq!(written(types, style, &[value]).unwrap(), query, "{value}");
-        }
-        assert_eq!(
-            written(&["string"], ValueStyle::Joined(","), &["a", "b"]).unwrap(),
-            "p=a&p=b",
-            "a parameter that takes no list repeats"
-        );
-    }
-
-    /// JSON is no text of a query unless the description says so.
-    #[test]
-    fn an_object_or_a_list_is_written_wherever_the_schema_has_it() {
-        let (object, list) = (r#"{"a":1}"#, "[1,2]");
-        for types in [&[][..], &["string", "object", "array"]] {
-            assert_eq!(
-                written(types, ValueStyle::Exploded, &[object]).unwrap(),
-                "a=1"
-            );
-            assert_eq!(
-                written(types, ValueStyle::Exploded, &[list]).unwrap(),
-                "p=1&p=2"
-            );
-        }
-        for types in [&["string"][..], &["object"], &["integer"]] {
-            assert_eq!(
-                written(types, ValueStyle::Brackets, &[object]).unwrap(),
-                "p%5Ba%5D=1",
-                "deepObject {types:?}"
-            );
-        }
-        assert_eq!(
-            written(&["string"], ValueStyle::Exploded, &[object]).unwrap(),
-            "p=%7B%22a%22%3A1%7D",
-            "a string may look like JSON"
-        );
-        assert_eq!(
-            write_query_pairs(&parameter("p", &["object"], None), &[object]).unwrap(),
-            ["p=%7B%22a%22%3A1%7D"],
-            "the description gives the text"
-        );
-    }
-
-    #[test]
-    fn what_no_style_has_a_form_for_is_refused() {
-        let nested = "is a list, an object or null, which a query has no form for";
-        let not_an_object = "the value is not a JSON object, such as {\"key\": 1}";
-        for style in STYLES {
-            for (type_name, value, message) in [
-                ("array", "[]", "[] is empty, which a query has no form for"),
-                ("object", "{}", "{} is empty, which a query has no form for"),
-                ("array", r#"["a", ["b"]]"#, &format!("item 2 {nested}")),
-                ("array", "[null]", &format!("item 1 {nested}")),
-                (
-                    "object",
-                    r#"{"gte": 1, "in": [1, 2]}"#,
-                    &format!("\"in\" {nested}"),
-                ),
-                (
-                    "object",
-                    r#"{"a": 1, "a": 2}"#,
-                    "\"a\" is in the object twice",
-                ),
-                ("object", "gte=5", not_an_object),
-            ] {
-                assert_eq!(
-                    written(&[type_name], style, &[value]),
-                    Err(message.to_string()),
-                    "{style:?} {value}"
-                );
-            }
-        }
-        for (type_name, style, value, message) in [
-            (
-                "array",
-                ValueStyle::Exploded,
-                r#"{"a":1}"#,
-                "the parameter takes no JSON object",
-            ),
-            (
-                "object",
-                ValueStyle::Exploded,
-                "[1]",
-                "the parameter takes no JSON array",
-            ),
-            ("object", ValueStyle::Brackets, "[1]", not_an_object),
-        ] {
-            assert_eq!(
-                written(&[type_name], style, &[value]),
-                Err(message.to_string())
-            );
-        }
-    }
-
-    /// `created` of Stripe is a range or a time.
-    #[test]
-    fn an_alternative_left_out_counts() {
-        let mut created = parameter("p", &["integer"], Some(ValueStyle::Exploded));
-        created.schema.limitations = vec![SchemaLimitation::FirstAlternativeOnly {
-            keyword: "anyOf",
-            alternatives: 2,
-            types: vec!["object".into()],
-        }];
-        for (value, query) in [("1700000000", "p=1700000000"), (r#"{"gte":1}"#, "gte=1")] {
-            assert_eq!(write_query_pairs(&created, &[value]).unwrap(), [query]);
-        }
-    }
-
-    #[test]
-    fn a_path_or_header_parameter_is_one_plain_text() {
-        let simple = |types: &[&str]| Parameter {
-            location: ParameterLocation::Header,
-            ..parameter("p", types, Some(ValueStyle::Joined(",")))
-        };
-        for (types, values, text) in [
-            (&["array"][..], &["1,2"][..], Ok("1,2")),
-            (&["object"], &["a,1"], Ok("a,1")),
-            (&["string"], &["[1,2]"], Ok("[1,2]")),
-            (
-                &["array"],
-                &["[1,2]"],
-                Err("a header parameter is no JSON: write a list as 1,2"),
-            ),
-            (
-                &["object"],
-                &[r#"{"a":1}"#],
-                Err("a header parameter is no JSON: write an object as key,1"),
-            ),
-            (
-                &["string"],
-                &["1", "2"],
-                Err("a header parameter takes one value, and -P gives it another"),
-            ),
-        ] {
-            assert_eq!(
-                read_plain_value(&simple(types), values),
-                text.map_err(str::to_string)
-            );
-        }
-        let content = Parameter {
-            style: None,
-            ..simple(&["object"])
-        };
-        assert_eq!(
-            read_plain_value(&content, &[r#"{"a":1}"#]),
-            Ok(r#"{"a":1}"#)
-        );
-    }
-}
+#[path = "parameter_value_tests.rs"]
+mod tests;

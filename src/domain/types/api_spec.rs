@@ -331,19 +331,29 @@ impl Schema {
         })
     }
 
-    /// Whether a value of `type_name` fits this schema or one of the
-    /// alternatives left out, as far as they name their types.
+    /// Whether this schema or one of the alternatives left out names the type,
+    /// [`ANY_TYPE`] where it names none.
     pub fn takes(&self, type_name: &str) -> bool {
-        let is_open = self.type_name.is_empty();
-        is_open
-            || self.own_types().iter().any(|name| name == type_name)
+        let own = self.own_types();
+        let is_named = |types: &[String]| types.iter().any(|name| name == type_name);
+        (own.is_empty() && type_name == ANY_TYPE)
+            || is_named(&own)
             || self.limitations.iter().any(|limitation| {
-                matches!(
-                    limitation,
-                    SchemaLimitation::FirstAlternativeOnly { types, .. }
-                        if types.iter().any(|name| name == type_name || name == ANY_TYPE)
-                )
+                matches!(limitation, SchemaLimitation::FirstAlternativeOnly { types, .. } if is_named(types))
             })
+    }
+
+    /// The enum, where it has all the values this schema takes: that of one
+    /// alternative among several has not.
+    pub fn known_values(&self) -> &[Value] {
+        let is_first_only = self
+            .limitations
+            .iter()
+            .any(|limitation| matches!(limitation, SchemaLimitation::FirstAlternativeOnly { .. }));
+        match is_first_only {
+            true => &[],
+            false => &self.enum_values,
+        }
     }
 
     /// The complete response shape, including optional properties. Scalar

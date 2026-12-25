@@ -23,6 +23,7 @@ files = [
   "src/domain/functions/operation_command.rs",
   "src/domain/functions/operation_lookup.rs",
   "src/domain/functions/parameter_value.rs",
+  "src/domain/functions/parameter_value_tests.rs",
   "src/domain/functions/operation_request.rs",
   "src/domain/functions/operation_request_tests.rs",
   "src/domain/functions/spec_output.rs",

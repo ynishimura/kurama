@@ -3,8 +3,10 @@
 
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
-use crate::domain::functions::parameter_value::{read_plain_value, write_query_pairs};
-use crate::domain::types::api_spec::{Operation, ParameterLocation, Schema, scalar_text};
+use crate::domain::functions::parameter_value::{
+    read_plain_value, validate_parameter, write_query_pairs,
+};
+use crate::domain::types::api_spec::{Operation, ParameterLocation};
 use crate::domain::types::http::{HttpRequest, is_own_header};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +174,7 @@ pub fn build_operation_request(
             message,
         };
         for value in &given {
-            validate_value(&parameter.schema, value).map_err(refuse)?;
+            validate_parameter(parameter, value).map_err(refuse)?;
         }
         match parameter.location {
             ParameterLocation::Path => {
@@ -180,11 +182,11 @@ pub fn build_operation_request(
                 path = fill_path_parameter(&path, &parameter.name, value);
             }
             ParameterLocation::Query => {
-                query.extend(write_query_pairs(parameter, &given).map_err(|message| {
+                query.extend(write_query_pairs(parameter, &given).map_err(|refused| {
                     OperationRequestError::InvalidQueryValue {
                         name: parameter.name.clone(),
-                        message,
-                        target: query_target(operation, &parameter.name),
+                        message: refused.message,
+                        target: query_target(&operation.method, &path, &refused.query_name),
                     }
                 })?)
             }
@@ -232,10 +234,13 @@ fn value_option(operation: &Operation, index: usize) -> String {
     }
 }
 
-/// The TARGET that has a query parameter in its own words.
-fn query_target(operation: &Operation, name: &str) -> String {
-    let path = operation.path.split(['?', '#']).next().unwrap_or_default();
-    format!("{} {path}?{name}=<value>", operation.method)
+/// The TARGET of the call with a query written by hand: the `path` so far,
+/// a place to fill for each value it does not have.
+fn query_target(method: &str, path: &str, query_name: &str) -> String {
+    let path = drop_unfilled_pairs(path);
+    let separator = if path.contains('?') { '&' } else { '?' };
+    let path = path.replace("{+", "<").replace('{', "<").replace('}', ">");
+    format!("{method} {path}{separator}{query_name}=<value>")
 }
 
 /// The path without the pairs of its query that still have a `{name}`: those
@@ -258,30 +263,6 @@ fn drop_unfilled_pairs(path: &str) -> String {
 pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
     path.replace(&format!("{{{name}}}"), &encode_path_segment(value, false))
         .replace(&format!("{{+{name}}}"), &encode_path_segment(value, true))
-}
-
-/// Whether `value` (as typed on the command line) fits the parameter's
-/// type and enum, as far as the reduced schema knows them.
-pub fn validate_value(schema: &Schema, value: &str) -> Result<(), String> {
-    let is_null = value == "null" && schema.own_types().iter().any(|name| name == "null");
-    if schema.is_one_of_several() || is_null {
-        return Ok(());
-    }
-    if !schema.enum_values.is_empty() {
-        let allowed: Vec<String> = schema.enum_values.iter().map(scalar_text).collect();
-        if !allowed.iter().any(|candidate| candidate == value) {
-            return Err(format!("{value:?} is not one of {}", allowed.join(", ")));
-        }
-        return Ok(());
-    }
-    match schema.type_name.as_str() {
-        "integer" if value.parse::<i64>().is_err() => Err(format!("{value:?} is not an integer")),
-        "number" if value.parse::<f64>().is_err() => Err(format!("{value:?} is not a number")),
-        "boolean" if value != "true" && value != "false" => {
-            Err(format!("{value:?} is not true or false"))
-        }
-        _ => Ok(()),
-    }
 }
 
 /// A path parameter value with everything but unreserved characters
