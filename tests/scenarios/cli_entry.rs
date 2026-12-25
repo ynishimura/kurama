@@ -231,8 +231,9 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
         // The limit is on the size of a file: the pipes keep working.
         r#"
         trap '' XFSZ
-        head -c 1024 /dev/zero > "$HOME/full"
-        (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 >> "$HOME/full" 2> /dev/tty; echo "ended=$?")
+        exec 3> "$HOME/full"
+        head -c 1024 /dev/zero >&3
+        (ulimit -f 1; "$KURAMA" api public '/items?pages=5' --pages 5 >&3; echo "ended=$?") 2>&1 | sed 's/^error\[/said [/'
         echo finished
         "#,
     );
@@ -240,16 +241,14 @@ fn cli_output_that_fails_is_an_error_after_the_call_is_recorded() {
     let screen = t.screen_text();
     t.check(
         "the run says what failed and exits 1",
-        screen.contains(&format!("error[{}]: stdout did not take", "OUTPUT_FAILED"))
-            && screen.contains("ended=1"),
+        screen.contains("[OUTPUT_FAILED]: stdout did not take") && screen.contains("ended=1"),
         screen,
     );
-    let mut v = t.exit_then_run(&[&["audit", "--jq", ".entries[] | .error_code"]]);
+    let failed = r#".entries[] | select(.error_code == "OUTPUT_FAILED") | .command"#;
+    let mut v = t.exit_then_run(&[&["audit", "--jq", failed]]);
     v.keyed_run(0, "one page", |v| {
         v.expect_exit_code(0).expect_api_call_count(1)
     });
-    v.keyed_run(1, "recorded", |v| {
-        v.expect_stdout_contains("OUTPUT_FAILED\n")
-    });
+    v.keyed_run(1, "recorded", |v| v.expect_stdout_contains("api\n"));
     v.finish();
 }
