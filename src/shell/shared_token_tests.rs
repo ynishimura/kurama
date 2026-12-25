@@ -124,6 +124,34 @@ async fn a_run_that_starts_to_wait_for_a_person_says_so() {
     login.abort();
 }
 
+/// The next `login --force` opened before the waiting run got the lock.
+#[tokio::test]
+#[serial_test::serial]
+async fn the_token_of_a_login_is_used_beside_the_next_one() {
+    let mut runs = Runs::new(PUBLIC_CLIENT);
+    let good = runs.runtime.token_store.load("").await.unwrap().unwrap();
+    runs.runtime.token_store = Arc::new(Store::expired(&runs.client));
+    let (dir, name) = (&runs.runtime.locks_dir, &runs.client.name);
+    let _holder = ProfileLock::acquire(dir, name, || {}).unwrap();
+    let first = ProfileLock::mark_login(dir, name).unwrap();
+    let both = async {
+        tokio::join!(
+            runs.runtime.ensure_token(&runs.client, TokenMode::Reuse),
+            async {
+                tokio::time::sleep(LOCK_POLL).await;
+                runs.runtime.token_store.store("", &good).await.unwrap();
+                drop(first);
+                tokio::time::sleep(LOCK_POLL * 3).await;
+                ProfileLock::mark_login(dir, name).unwrap()
+            }
+        )
+    };
+    let (output, _next) = tokio::time::timeout(Duration::from_secs(5), both)
+        .await
+        .expect("the run waited for the next login");
+    assert!(output.unwrap().reused);
+}
+
 /// It waited for a refresh, and a login got the lock before it.
 #[tokio::test]
 #[serial_test::serial]

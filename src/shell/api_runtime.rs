@@ -188,17 +188,17 @@ impl ApiRuntime {
             pkce_verifier: random_value(),
             state: random_value(),
         };
-        let lock = match lock_or_open_login(&self.locks_dir, &client.name).await? {
-            Some(lock) => lock,
-            None => {
-                input.now = crate::adapters::clock::now();
-                if let Some(output) = self.reuse_stored_token(&input).await {
-                    return Ok(output);
-                }
-                lock_after_login(&self.locks_dir, &client.name).await?
+        let lock = loop {
+            let free = lock_or_open_login(&self.locks_dir, &client.name).await?;
+            input.now = crate::adapters::clock::now();
+            if let Some(lock) = free {
+                break lock;
             }
+            if let Some(output) = self.reuse_stored_token(&input).await {
+                return Ok(output);
+            }
+            wait_for_login(&self.locks_dir, &client.name).await;
         };
-        input.now = crate::adapters::clock::now();
         // In a task, which outlives a caller that is stopped or leaves: see
         // `execute_token_workflow` for what it still finishes then.
         let (mut answer, answered) = oneshot::channel();
@@ -622,16 +622,12 @@ pub(super) async fn lock_or_open_login(
     }
 }
 
-/// The lock of the source `name` once the login that is open has ended.
-async fn lock_after_login(locks_dir: &Path, name: &str) -> Result<ProfileLock> {
-    let (dir, source) = (locks_dir.to_owned(), name.to_owned());
-    let locked = tokio::task::spawn_blocking(move || {
-        ProfileLock::acquire(&dir, &source, || {
-            progress!("# Waiting for the login to '{source}' that is open in another terminal")
-        })
-    });
-    let locked = locked.await.context("Failed to wait for the token lock")?;
-    locked.with_context(|| not_locked(name))
+/// Until the login to the source `name` that is open has ended.
+async fn wait_for_login(locks_dir: &Path, name: &str) {
+    progress!("# Waiting for the login to '{name}' that is open in another terminal");
+    while ProfileLock::is_login_open(locks_dir, name) {
+        tokio::time::sleep(LOCK_POLL).await;
+    }
 }
 
 fn not_locked(name: &str) -> String {
