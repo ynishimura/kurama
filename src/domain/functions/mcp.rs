@@ -9,12 +9,13 @@
 //! `mcp_access`; what of the command's answer reaches the client is
 //! `mcp_answer`.
 
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json, value::RawValue};
 
 use super::mcp_access::Access;
 use super::mcp_answer::failure;
 use super::mcp_tools::{check_arguments, every_tool};
-use crate::domain::types::api_spec::scalar_text;
 
 /// The protocol versions this server speaks, newest first.
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -65,17 +66,12 @@ pub fn reads_obsidian(tool: &str) -> bool {
     tool.starts_with("obsidian_")
 }
 
-/// Read one line of the stdio transport. `exposed` names the tools offered
-/// and `access` the sections they may name.
-pub fn read_message(line: &str, exposed: &[String], access: &Access) -> Incoming {
-    let Ok(message) = serde_json::from_str::<Value>(line) else {
+/// Read one JSON-RPC message, whichever transport carried it. `exposed` names
+/// the tools offered and `access` the sections they may name.
+pub fn read_message(text: &str, exposed: &[String], access: &Access) -> Incoming {
+    let Ok(message) = serde_json::from_str::<Value>(text) else {
         return Incoming::Answer(error(Value::Null, -32700, "the line is not JSON"));
     };
-    read_value(&message, exposed, access)
-}
-
-/// Read one JSON-RPC message, whichever transport carried it.
-pub fn read_value(message: &Value, exposed: &[String], access: &Access) -> Incoming {
     let method = message.get("method").and_then(Value::as_str);
     let (Some(id), Some(method)) = (message.get("id").cloned(), method) else {
         return match method {
@@ -91,11 +87,14 @@ pub fn read_value(message: &Value, exposed: &[String], access: &Access) -> Incom
         "tools/list" => Incoming::Answer(result(id, json!({ "tools": tools(exposed) }))),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+            let arguments = members(text)
+                .remove("params")
+                .and_then(|params| members(params.get()).remove("arguments"))
+                .map_or("{}", RawValue::get);
             // A tool left out answers as one that does not exist, whatever
             // its arguments were.
             let run = if exposes(exposed, name) {
-                tool_run(name, &arguments, access)
+                tool_run(name, arguments, access)
             } else {
                 Err(format!("no tool {name}"))
             };
@@ -166,9 +165,17 @@ pub fn tools(exposed: &[String]) -> Value {
         .collect()
 }
 
-/// The kurama command line of a tool call, or why it is refused. A query's
-/// request runs under the row and byte limits of `access`.
-pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRun, String> {
+/// The members of a JSON object as they are written, where a number has every
+/// digit; a [`Value`] has those of a double. What is no object has none.
+fn members(object: &str) -> BTreeMap<String, &RawValue> {
+    serde_json::from_str(object).unwrap_or_default()
+}
+
+/// The kurama command line of a tool call, or why it is refused. `written` is
+/// the JSON of its arguments. A query's request runs under the row and byte
+/// limits of `access`.
+pub fn tool_run(name: &str, written: &str, access: &Access) -> Result<ToolRun, String> {
+    let arguments = &serde_json::from_str(written).map_err(|error| format!("{name}: {error}"))?;
     check_arguments(name, arguments)?;
     access.check(name, arguments)?;
     let text = |key: &str| -> Result<String, String> {
@@ -203,8 +210,9 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
             text("api")?,
         ]),
         "call_api" => {
-            let target = with_query(text("target")?, arguments.get("query"))?;
-            call_api(arguments, text("api")?, target)
+            let query = given_values(arguments, written, "query");
+            let target = with_query(text("target")?, &query)?;
+            call_api(arguments, written, text("api")?, target)
         }
         "query_data" => {
             let request = read_request(name, arguments, access, "export", |request| {
@@ -262,15 +270,28 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
     })
 }
 
-fn call_api(arguments: &Value, api: String, target: String) -> ToolRun {
+/// The values of the object `key` by name, in its order: a string without its
+/// quotes, anything else as the client wrote it. `null` is a value left out.
+fn given_values(arguments: &Value, written: &str, key: &str) -> Vec<(String, String)> {
+    let Some(Value::Object(object)) = arguments.get(key) else {
+        return Vec::new();
+    };
+    let texts = members(members(written)[key].get());
+    let text = |(name, value): (&String, &Value)| match value {
+        Value::Null => None,
+        Value::String(text) => Some((name.clone(), text.clone())),
+        _ => Some((name.clone(), texts[name].get().to_owned())),
+    };
+    object.iter().filter_map(text).collect()
+}
+
+fn call_api(arguments: &Value, written: &str, api: String, target: String) -> ToolRun {
     let mut args = vec!["api".to_owned(), "--include".to_owned()];
     if let Some(method) = arguments.get("method").and_then(Value::as_str) {
         args.push(format!("--method={method}"));
     }
-    if let Some(params) = arguments.get("params").and_then(Value::as_object) {
-        for (key, value) in params.iter().filter(|(_, value)| !value.is_null()) {
-            args.push(format!("--param={key}={}", scalar_text(value)));
-        }
+    for (name, value) in given_values(arguments, written, "params") {
+        args.push(format!("--param={name}={value}"));
     }
     if arguments.get("shape").and_then(Value::as_bool) == Some(true) {
         args.push("--shape".into());
@@ -281,7 +302,7 @@ fn call_api(arguments: &Value, api: String, target: String) -> ToolRun {
     let stdin = match arguments.get("body") {
         None | Some(Value::Null) => None,
         Some(Value::String(body)) => Some(body.clone()),
-        Some(body) => Some(body.to_string()),
+        Some(_) => Some(members(written)["body"].get().to_owned()),
     };
     if stdin.is_some() {
         args.push("--data=@-".into());
@@ -294,18 +315,13 @@ fn call_api(arguments: &Value, api: String, target: String) -> ToolRun {
 /// the way `-P` encodes a query parameter: a paging marker such as
 /// `ab+c/d==` reaches the API intact, which a model writing it into the
 /// target by hand does not manage.
-fn with_query(target: String, query: Option<&Value>) -> Result<String, String> {
-    let Some(Value::Object(query)) = query else {
-        return Ok(target);
-    };
-    let mut pairs = url::form_urlencoded::Serializer::new(String::new());
-    for (name, value) in query.iter().filter(|(_, value)| !value.is_null()) {
-        pairs.append_pair(name, &scalar_text(value));
-    }
-    let pairs = pairs.finish();
-    if pairs.is_empty() {
+fn with_query(target: String, query: &[(String, String)]) -> Result<String, String> {
+    if query.is_empty() {
         return Ok(target);
     }
+    let pairs = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(query)
+        .finish();
     let is_path = |part: &str| part.starts_with('/') || part.contains("://");
     if !target.split_whitespace().any(is_path) {
         return Err(format!(

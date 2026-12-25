@@ -51,6 +51,9 @@ skips it.
   for its `minimum: -9223372036854776000`.
 - `-P` takes an integer of any length and sends it as it is typed. One over
   9223372036854775807 was "not an integer".
+- A number in the `body`, `params` or `query` of the MCP tool `call_api` is sent as the
+  client wrote it, over stdio and HTTP. An id of 25 digits arrived as
+  `1.2345678901234568e+24`.
 
 ## 0.5.1 - 2026-12-26
 

@@ -8,6 +8,10 @@ fn args(run: &ToolRun) -> Vec<&str> {
     run.args.iter().map(String::as_str).collect()
 }
 
+fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRun, String> {
+    super::tool_run(name, &arguments.to_string(), access)
+}
+
 #[test]
 fn a_notification_is_not_answered_and_a_bad_line_is_a_parse_error() {
     assert_eq!(
@@ -15,6 +19,14 @@ fn a_notification_is_not_answered_and_a_bad_line_is_a_parse_error() {
             r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
             &every(),
             &Access::open(),
+        ),
+        Incoming::Nothing
+    );
+    assert_eq!(
+        read_message(
+            r#"{"jsonrpc":"2.0","id":1,"result":{}}"#,
+            &every(),
+            &Access::open()
         ),
         Incoming::Nothing
     );
@@ -68,7 +80,7 @@ fn every_listed_tool_has_a_command_line() {
             "name": "query_data", "arguments": {"request": {"operation": "tables"}}
         }});
         assert!(matches!(
-            read_value(&call, &every(), &Access::open()),
+            read_message(&call.to_string(), &every(), &Access::open()),
             Incoming::Refused { .. }
         ));
     }
@@ -100,23 +112,6 @@ fn every_listed_tool_has_a_command_line() {
     assert_eq!(
         vault_readers,
         ["obsidian_search", "obsidian_read", "obsidian_files"]
-    );
-}
-
-#[test]
-fn a_message_reads_the_same_whichever_transport_carried_it() {
-    let ping = json!({"jsonrpc": "2.0", "id": "a", "method": "ping"});
-    assert_eq!(
-        read_value(&ping, &every(), &Access::open()),
-        read_message(&ping.to_string(), &every(), &Access::open())
-    );
-    assert_eq!(
-        read_value(
-            &json!({"jsonrpc": "2.0", "id": 1, "result": {}}),
-            &every(),
-            &Access::open()
-        ),
-        Incoming::Nothing
     );
 }
 
@@ -310,6 +305,38 @@ fn a_string_body_is_sent_as_it_is_and_no_body_reads_no_stdin() {
     assert_eq!(run.stdin, None);
 }
 
+/// A double has no place for the digits of an id or for the last zero of a price.
+#[test]
+fn a_number_of_a_call_goes_out_as_the_client_wrote_it() {
+    let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{
+        "api": "a", "target": "/t",
+        "params": {"id": 1234567890123456789012345, "input": {"price": 1.10}, "name": "\u0061b"},
+        "query": {"z": 18446744073709551616, "a": 1.10},
+        "body": {"id": 1234567890123456789012345, "prices": [1.10, 1e2]}
+    }}}"#;
+    let Incoming::Call { run, .. } = read_message(line, &every(), &Access::open()) else {
+        panic!("the call runs");
+    };
+    assert_eq!(
+        args(&run),
+        [
+            "api",
+            "--include",
+            "--param=id=1234567890123456789012345",
+            "--param=input={\"price\": 1.10}",
+            "--param=name=ab",
+            "--data=@-",
+            "--",
+            "a",
+            "/t?z=18446744073709551616&a=1.10"
+        ]
+    );
+    assert_eq!(
+        run.stdin.as_deref(),
+        Some(r#"{"id": 1234567890123456789012345, "prices": [1.10, 1e2]}"#)
+    );
+}
+
 #[test]
 fn the_read_tools_refuse_a_write_and_a_missing_argument() {
     let db = tool_run(
@@ -358,7 +385,7 @@ fn the_read_tools_refuse_a_write_and_a_missing_argument() {
 fn an_unrecognized_tool_name_never_becomes_an_audit_label() {
     let msg = json!({"id":1, "method":"tools/call", "params":{"name":"PRIVATE_NAME"}});
     assert!(matches!(
-        read_value(&msg, &every(), &Access::open()),
+        read_message(&msg.to_string(), &every(), &Access::open()),
         Incoming::Refused {
             tool: "unknown",
             ..
@@ -402,7 +429,7 @@ fn a_call_names_its_tool_and_runs_only_what_the_access_admits() {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": name, "arguments": arguments}
         });
-        read_value(&message, &every(), &access)
+        read_message(&message.to_string(), &every(), &access)
     };
     let Incoming::Call { tool, run, .. } =
         call("call_api", json!({"api": "pets", "target": "/pets"}))
@@ -452,7 +479,8 @@ fn a_tool_left_out_answers_as_no_tool_whatever_its_arguments_are() {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "query_db", "arguments": arguments}
         });
-        let Incoming::Refused { answer, .. } = read_value(&message, &exposed, &Access::open())
+        let Incoming::Refused { answer, .. } =
+            read_message(&message.to_string(), &exposed, &Access::open())
         else {
             panic!("refused before running");
         };
