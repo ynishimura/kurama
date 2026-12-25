@@ -235,12 +235,11 @@ const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that n
                          description has, and fetching one takes the API's credential";
 
 /// What the check before the fetch says of `target`, with `id` as its
-/// `petId`: `allowed`, or the error's message. No request can be built from
-/// the rest of the input, which is not for this check to say.
+/// `petId`: `allowed`, or the error's message. No operation takes the rest of
+/// the input, which is not for this check to say.
 fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec>) -> String {
     let config = Config::parse("[agent]\ndeny_paths = [\"/v1/pets/secret*\"]\n").unwrap();
     let mut options = options();
-    options.headers = vec!["NoColon".into()];
     options.select = Some("no selection".into());
     let mut params = vec![("unknown".to_owned(), "1".to_owned())];
     params.extend(id.map(|id| ("petId".to_owned(), id.to_owned())));
@@ -318,6 +317,17 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
             let checked = check_before_fetch(&private, &input, Some(&policy), None);
             assert_eq!(checked.is_ok(), allowed, "{method}");
         }
+        // Beside an option that no request can be built from, nothing is read.
+        by_option.headers.push("NoColon".into());
+        let input = TargetInput {
+            target: "GET /pets",
+            options: &by_option,
+            params: &[],
+            body: None,
+        };
+        let refused = check_before_fetch(&private, &input, Some(&policy), None);
+        let refused = refused.unwrap_err();
+        assert!(refused.is::<ApiError>(), "{method}: {refused}");
     }
 }
 
@@ -347,7 +357,7 @@ fn a_target_that_needs_no_description_is_foreseen_as_it_is_sent() {
             body,
         };
         let sent = build_target_request(&api, &input, None).unwrap().request;
-        let (foreseen, _) = foresee_request(&api, &input, None).unwrap();
+        let (foreseen, _) = foresee_request(&api, &input, None).unwrap().unwrap();
         assert_eq!((foreseen.method, foreseen.url), (sent.method, sent.url));
     }
 }

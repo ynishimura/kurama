@@ -1,0 +1,39 @@
+# The scheme is in lower case and the method in capitals. A URL in another form
+# is taken for an operationId, which an error repeats; this one has a password.
+id = "api_a_url_in_another_form_is_not_repeated"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+
+[input]
+args = ["api", "plain", "get https://me:hunter2@api.example.com/x"]
+then_run = [
+  ["api", "plain", "HTTPS://me:hunter2@api.example.com/x"],
+  ["api", "described", "HTTPS://me:hunter2@api.example.com/x", "--dry-run"],
+]
+config = """
+[api.plain]
+base_url = "{server}/api"
+
+[api.described]
+base_url = "{server}/api"
+openapi = "{fixtures}/petstore.json"
+"""
+
+[expect]
+stderr_excludes = ["hunter2"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`" }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+
+[[expect.runs]]
+run = 2
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
