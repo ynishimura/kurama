@@ -152,19 +152,6 @@ pub(super) fn reads_table(statement: &Value, name: &str) -> bool {
     reads
 }
 
-/// Whether a serialized statement has a CTE or a subquery to read from, whose
-/// columns are not those of a source.
-pub(super) fn makes_tables(statement: &Value) -> bool {
-    let mut makes = false;
-    visit_nodes(statement, &mut |node| {
-        let is_cte = node["cte_map"]["map"]
-            .as_array()
-            .is_some_and(|ctes| !ctes.is_empty());
-        makes |= is_cte || node["type"] == "SUBQUERY" && node["class"].is_null();
-    });
-    makes
-}
-
 pub(super) fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
     visit(value);
     match value {

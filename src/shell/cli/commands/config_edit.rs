@@ -13,7 +13,7 @@
 
 use crate::shell::cli::client::json_args;
 use crate::stdout::print_json;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
@@ -80,7 +80,7 @@ pub fn set_command() -> Command {
                 .required_unless_present("file")
                 .allow_hyphen_values(true)
                 .value_hint(ValueHint::Other)
-                .help("debug, 3600, true, '[\"a\", \"b\"]'; a string that reads as another type is in quotes: '\"3600\"'"),
+                .help("debug, 3600, true, 'a sentence', '[\"a\", \"b\"]'"),
         )
         .arg(
             Arg::new("file")
@@ -133,20 +133,18 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         EditRequest::Unset { keys } => edit.unset(keys)?,
         EditRequest::Remove { sections } => edit.remove(sections)?,
     }
-    let validated = match (file.validate_edit(&edit).await, request) {
-        (Err(refused), EditRequest::Set { path, value }) => {
-            // `1.10` and `2026-12-25` are no strings in TOML, but the key may
-            // take one.
-            let mut as_text = file.edit()?;
-            as_text.set_text(path, value)?;
-            let Ok(validated) = file.validate_edit(&as_text).await else {
-                return Err(refused.context(format!("with {path} set")));
-            };
+    let mut validated = file.validate_edit(&edit).await;
+    if let (Err(refused), EditRequest::Set { path, value }) = (&validated, request) {
+        // `1.10` and `2026-12-25` are no strings in TOML.
+        let takes_text = refused.to_string().contains("expected a string");
+        let mut as_text = file.edit()?;
+        if takes_text && as_text.set_as_text(path, value)? {
+            validated = file.validate_edit(&as_text).await;
             edit = as_text;
-            validated
         }
-        (validated, _) => validated?,
-    };
+        validated = validated.with_context(|| format!("with {path} set"));
+    }
+    let validated = validated?;
     let mut warnings = validated.warnings.clone();
     warnings.extend(name_keys_left(file.content(), &validated.config()?));
     let changed = edit.changed();

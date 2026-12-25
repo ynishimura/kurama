@@ -22,7 +22,7 @@ use tokio::sync::oneshot;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::closing::finish_before_exit;
 use crate::adapters::config::tui::TuiConfig;
-use crate::adapters::config::{ApiDescription, ApiProfile, Config};
+use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::error::CoreError;
 use crate::adapters::http::ReqwestHttpClient;
 use crate::adapters::profile_lock::ProfileLock;
@@ -34,7 +34,6 @@ use crate::console::progress;
 use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::oauth::base64url;
 use crate::domain::functions::signing_target::{SigningTarget, resolve_signing_target};
-use crate::domain::types::api_spec::SpecFormat;
 use crate::domain::types::http::is_secret_header;
 use crate::domain::types::oauth_client::check_credential_url;
 use crate::domain::types::{
@@ -454,13 +453,11 @@ impl ApiRuntime {
 
     /// The error of an answer outside 2xx.
     pub fn http_error(&self, api: &ApiProfile, response: &HttpResponse) -> ApiError {
-        let lists_paths = |spec: &ApiDescription| !matches!(spec.format, SpecFormat::GraphQl(_));
         ApiError::HttpStatus {
             status: response.status,
             reason: reason_phrase(response.status).to_string(),
             refused_key: self.refused_key(api, response.status),
-            described: (response.status == 404 && api.spec.as_ref().is_some_and(lists_paths))
-                .then(|| api.name.clone()),
+            described: None,
         }
     }
 

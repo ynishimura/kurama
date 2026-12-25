@@ -158,7 +158,7 @@ pub fn execute(
     if let Some((sql, tree)) = &statement {
         connection
             .bind_select(sql, tree)
-            .map_err(|error| refusal::list_columns(&connection, tree, &read, error))?;
+            .map_err(|error| refusal::list_columns(&connection, &read, error))?;
     }
     let query = sql::query_sql(&analysis.request, &analysis.sources);
     let (result, export) = if let (Some(file), Some(destination)) = (&temporary, destination) {

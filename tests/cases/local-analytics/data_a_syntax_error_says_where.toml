@@ -13,10 +13,12 @@ data_source = "local"
 format = "csv"
 
 [input]
+home_files = { "order.2026-08.csv" = "id\n1\n" }
 args = ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT amount\nFORM data"]
 then_run = [
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT 'x'SYNTHETIC_SECRET'y' FROM data"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT * FROM \"s3://bucket/key?signature=SYNTHETIC_SECRET\""],
+  ["data", "{home}/order.2026-08.csv", "--query", "SELECT * FROM order.2026-08"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "DELETE FROM data"],
   ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "SELECT CAST(note AS INTEGER) FROM data"],
 ]
@@ -44,4 +46,8 @@ stderr_excludes = ["SYNTHETIC_SECRET"]
 
 [[expect.runs]]
 run = 3
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 15); the tables are \"data\", \"order.2026-08\"" }
+
+[[expect.runs]]
+run = 4
 error = { code = "DATA_INVALID", exit = 2, message = "only one read-only SELECT runs here; a PIVOT in it must list its values with IN" }

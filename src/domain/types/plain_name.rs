@@ -2,15 +2,18 @@
 //! list of the ones there are.
 use std::fmt;
 
-/// A name a message can repeat: letters of any script, digits, `_`, `-` and
-/// spaces. Any other one can be a signed URL, or change how the message reads.
+/// A name a message can repeat: letters of any script, digits, `_`, `-`,
+/// spaces, and `.` in a name without parts, as in `order.2026-08`. Any other
+/// one can be a signed URL, or change how the message reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlainName(String);
 
 impl PlainName {
     /// `parts` are a table and its column, for example.
     pub fn of(parts: &[&str]) -> Option<Self> {
-        let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ');
+        let plain = |c: char| {
+            c.is_alphanumeric() || matches!(c, '_' | '-' | ' ') || (c == '.' && parts.len() == 1)
+        };
         let name = parts.join(".");
         (parts.iter().all(|part| part.chars().all(plain)) && name.chars().count() <= 64)
             .then_some(Self(name))
@@ -58,7 +61,14 @@ mod tests {
     #[test]
     fn plain_name_is_one_a_message_can_repeat() {
         let shown = |parts: &[&str]| PlainName::of(parts).map(|name| name.to_string());
-        for name in ["amount", "net-amount 2026", "売上_合計", "Größe", "العدد"] {
+        for name in [
+            "amount",
+            "net-amount 2026",
+            "order.2026-08",
+            "売上_合計",
+            "Größe",
+            "العدد",
+        ] {
             assert_eq!(shown(&[name]), Some(format!("\"{name}\"")));
         }
         assert_eq!(shown(&["o", "id"]).as_deref(), Some("\"o.id\""));

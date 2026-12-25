@@ -1,6 +1,7 @@
 # A path that is a guess is the usual reason of a 404: when the section has an
 # API description, the error names the command that lists the paths there are.
-# Without a description there is no such list and no hint.
+# There is no hint without a description, for a GraphQL endpoint, which has one
+# path, or for an operation, whose path is the one described.
 id = "api_a_404_names_the_list_of_paths"
 feature = "api-client"
 
@@ -11,11 +12,20 @@ api_response = "not-found"
 
 [input]
 args = ["api", "pets", "/pets?status=sold", "--jq", ".[].name"]
-then_run = [["api", "pets", "/pets"], ["api", "plain", "/pets"]]
+then_run = [
+  ["api", "pets", "/pets", "--pages", "2"],
+  ["api", "pets", "pets/get", "-P", "petId=9"],
+  ["api", "graph", "POST /graphql"],
+  ["api", "plain", "/pets"],
+]
 config = """
 [api.pets]
 base_url = "{server}/api"
 openapi = "{server}/spec/petstore.json"
+
+[api.graph]
+base_url = "{server}/api"
+graphql = "/graphql"
 
 [api.plain]
 base_url = "{server}/api"
@@ -38,5 +48,15 @@ stderr_json = { "/error/hint" = "if the path is a guess: `kurama api pets --ops`
 
 [[expect.runs]]
 run = 1
-error = { code = "API_HTTP_ERROR", exit = 4 }
+error = { code = "API_HTTP_ERROR", exit = 4, message = "page 1: HTTP 404 Not Found" }
 hint = "if the path is a guess: `kurama api pets --ops` lists the ones there are, each added to base_url as it is written"
+
+[[expect.runs]]
+run = 2
+error = { code = "API_HTTP_ERROR", exit = 4 }
+stderr_excludes = ["hint:"]
+
+[[expect.runs]]
+run = 3
+error = { code = "API_HTTP_ERROR", exit = 4 }
+stderr_excludes = ["hint:"]

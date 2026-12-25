@@ -1761,7 +1761,7 @@ none. A line that is no row then fails the query.
 A SELECT that does not run says why, and where, before a row is read:
 
 ```text
-error[DATA_INVALID]: no column "amout" here (line 1, column 8); the columns are "id", "amount"; did you mean "amount"?
+error[DATA_INVALID]: no column "amout" here (line 1, column 8); the sources have "id", "amount"; did you mean "amount"?
 ```
 
 At most ten names are listed. An unknown table, which lists the tables, a syntax error and a statement that is not one SELECT each have

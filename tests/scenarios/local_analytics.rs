@@ -372,7 +372,7 @@ fn tui_data_a_failed_statement_puts_the_cursor_on_the_error() {
         .key(Key::Char('s'))
         .type_text("SELECT '注文' AS kind, amout FROM orders")
         .key(Key::Enter)
-        .wait_for("no column \"amout\" here (line 1, column 22); the columns are")
+        .wait_for("no column \"amout\" here (line 1, column 22); the sources have")
         .expect_text("SELECT '注文' AS kind, ▏amout FROM orders")
         .expect_text("\"note\"; did you mean \"amount\"?")
         .snapshot("failed");

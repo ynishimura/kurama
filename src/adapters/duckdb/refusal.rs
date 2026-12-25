@@ -76,16 +76,14 @@ pub(super) fn explain_binding(sql: &str, tree: &Value, error: &Value) -> SqlFaul
 }
 
 /// `error` with the columns of the `tables` the statement reads, when it is
-/// about a column and nothing but these tables has any.
+/// about a column.
 pub(super) fn list_columns(
     connection: &Connection,
-    tree: &Value,
     tables: &[String],
     mut error: DataError,
 ) -> DataError {
     if let DataError::Sql(fault) = &mut error
         && let SqlFaultKind::UnknownColumn { .. } | SqlFaultKind::RefusedColumn(_) = fault.kind
-        && !sql::makes_tables(tree)
     {
         let columns = tables.iter().flat_map(|table| {
             let of_table = columns_of(connection, table).unwrap_or_default();

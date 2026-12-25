@@ -106,10 +106,12 @@ next_actions.
 
 A SELECT that does not run is `DATA_INVALID` before a row is read, and its
 message says what to correct and where, as a line and a column in characters:
-`no column "amout" here (line 1, column 8); the columns are "id", "amount"; did
+`no column "amout" here (line 1, column 8); the sources have "id", "amount"; did
 you mean "amount"?`, `no table "ordrs" in the sources (line 1, column 15); the
 tables are "data", "orders"; did you mean "orders"?`, `syntax error in the
-statement` or `only one read-only SELECT runs here`. `the column "o.amout" cannot
+statement` with its place and the tables, or `only one read-only SELECT runs here`.
+The columns listed are those of the files the statement reads: a CTE, a subquery
+or an alias can have others. `the column "o.amout" cannot
 be used here` is a column missing behind an alias, ambiguous or not grouped, and
 lists the columns too. At most ten names are listed. `next_actions` names the column or
 table to use when one is close. The place is left out when the engine does not

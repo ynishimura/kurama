@@ -18,8 +18,8 @@ skips it.
 
 - `kurama exec <SOURCE> --env-var NAME -- <command>` gives the token of an `[auth.*]`
   source to the command in the variable the command reads, instead of `env_var`.
-- The error of an HTTP 404 names `kurama api <NAME> --ops`, which lists the paths there
-  are, where the section has an API description.
+- An HTTP 404 of a path that was typed names `kurama api <NAME> --ops`, which lists the
+  paths there are, where the section has an API description.
 - `kurama diagnose ARN` in a terminal offers the `[agent.step_functions]` that allows
   the state machine, where config.toml has none. It takes the AWS profile whose role
   is in the ARN's account and region, asks which one where there are several, shows

@@ -20,6 +20,9 @@ then_run = [
   ["config", "set", "auth.pets.token", "PASTED-LITERAL"],
   ["config", "set", "auth.pets.env_var", "PETS_KEY"],
   ["config", "set", "api.pets.description", "1.10"],
+  ["config", "set", "auth.pets.env_var", "1.10"],
+  ["config", "set", "api.pets.headers.X-Shop", "\"a\\nb\""],
+  ["config", "set", "api.pets.description", "[\"a\"]"],
   ["config", "show", "--json"],
 ]
 replace_config = """
@@ -51,3 +54,21 @@ stderr_contains = ["the value for api.pets.agent.allow_methods is not a TOML val
 run = 6
 error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_excludes = ["PASTED-LITERAL"]
+
+# As text it is refused for what it is, and not for its type.
+[[expect.runs]]
+run = 9
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["with auth.pets.env_var set: ", "env_var"]
+stderr_excludes = ["expected a string"]
+
+# A string that is refused is not written with its quotes, nor is a list.
+[[expect.runs]]
+run = 10
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["with api.pets.headers.X-Shop set: "]
+
+[[expect.runs]]
+run = 11
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["with api.pets.description set: ", "expected a string"]

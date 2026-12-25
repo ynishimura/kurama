@@ -91,10 +91,11 @@ fn place(at: &Option<SqlPosition>) -> String {
 
 fn listed(kind: &SqlFaultKind, known: &Option<NameList>) -> String {
     let what = match kind {
-        SqlFaultKind::UnknownTable { .. } | SqlFaultKind::Syntax => "tables",
-        _ => "columns",
+        SqlFaultKind::UnknownTable { .. } | SqlFaultKind::Syntax => "tables are",
+        // A CTE, a subquery or an alias can have others where the fault is.
+        _ => "sources have",
     };
-    let listed = |names: &NameList| format!("; the {what} are {names}");
+    let listed = |names: &NameList| format!("; the {what} {names}");
     known.as_ref().map(listed).unwrap_or_default()
 }
 
@@ -174,7 +175,7 @@ mod tests {
             at: None,
             known: NameList::of([PlainName::of(&["id"])]),
         };
-        assert!(column.to_string().ends_with("; the columns are \"id\""));
+        assert!(column.to_string().ends_with("; the sources have \"id\""));
     }
 
     #[test]

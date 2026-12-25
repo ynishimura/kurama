@@ -387,7 +387,7 @@ pub(crate) fn command() -> Command {
                 .value_parser(clap::value_parser!(u32).range(1..))
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill", "output"])
-                .help("Fetch up to N pages, following the Link rel=\"next\" of each response (or --cursor): one line per page on stdout, and why paging stopped (limit, last, no_next, unsupported, refused) as the last stderr line; GET only, not with --output"),
+                .help("Fetch up to N pages, following the Link rel=\"next\" of each response (or --cursor): one line per page on stdout, a --jq filter run on each, and why paging stopped (limit, last, no_next, unsupported, refused) as the last stderr line; GET only, not with --output"),
         )
         .arg(
             Arg::new("cursor")

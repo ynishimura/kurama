@@ -15,13 +15,14 @@ use serde_json::json;
 
 use super::api::{fitted, result_lines, send_request};
 use super::api_command::{ApiOutputOptions, ApiPages};
+use super::api_target::TargetRequest;
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_pages::{NextPage, PageStyle, StopReason, next_page};
 use crate::domain::functions::api_request::response_envelope;
 use crate::domain::functions::terminal_text::safe_text;
-use crate::ports::{HttpRequest, HttpResponse};
+use crate::ports::HttpResponse;
 use crate::shell::agent_policy::check_api_request;
 use crate::shell::api_runtime::ApiRuntime;
 use crate::stdout::{is_closed, print_lines};
@@ -35,8 +36,9 @@ pub(super) async fn fetch_pages(
     options: &ApiOutputOptions,
     pages: &ApiPages,
     policy: Option<&AgentPolicy>,
-    mut request: HttpRequest,
+    call: TargetRequest,
 ) -> Result<()> {
+    let mut request = call.request;
     let first_url = request.url.clone();
     let mut requested = vec![first_url.clone()];
     let mut fetched = 0;
@@ -47,7 +49,10 @@ pub(super) async fn fetch_pages(
             .with_context(|| format!("page {page}"))?;
         let printed = print_page(&fitted(&response, options), options);
         if !response.is_success() {
-            let error = runtime.http_error(api, &response);
+            let mut error = runtime.http_error(api, &response);
+            if page == 1 && call.route.is_none() {
+                error = error.of_typed_path(api);
+            }
             return Err(anyhow::Error::from(error).context(format!("page {page}")));
         }
         printed.with_context(|| format!("page {page}"))?;
