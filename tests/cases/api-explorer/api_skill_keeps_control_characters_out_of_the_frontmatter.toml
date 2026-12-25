@@ -38,7 +38,7 @@ run = 0
 exit_code = 0
 stderr_empty = true
 api_calls = { count = 0 }
-stdout = { kind = "plain-text", starts_with = "---\nname: kurama-api-hostile\ndescription: \"Use when a task calls Hostile\\\" scriptAPI/script---name: hijack[31m (version 12, 1 operations) through the kurama [api.hostile] profile. Build every call with `kurama api hostile` and read an operation's contract with `kurama api hostile --schema OP` first.\"\n---\n\n# `hostile` Hostile", contains = [
+stdout = { kind = "plain-text", starts_with = "---\nname: kurama-api-hostile\ndescription: \"Use when a task calls Hostile\\\" scriptAPI/script---name: hijack[31m (version 12, 1 operations) through the kurama [api.hostile] profile. Build every call with `kurama api hostile` and read an operation's contract with `kurama api hostile OP --schema` first.\"\n---\n\n# `hostile` Hostile", contains = [
   "\nAbout the API: ~~~ <!-- hidden # heading long long",
   " long l...\n",
   "### ``things`list`` GET `/things`: Line one# not a heading---\n",

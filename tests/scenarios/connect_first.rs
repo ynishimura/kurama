@@ -180,7 +180,8 @@ fn api_a_run_that_calls_nothing_and_an_agents_run_ask_nothing() {
     for (run, args) in [
         ("", "api github /user --dry-run"),
         ("", "api github --ops"),
-        ("", "api github --describe users/get"),
+        ("", "api github users/get --describe"),
+        ("", "api github /user --schema"),
         ("", "api github --schema"),
         ("", "api github --skill"),
         ("", "api github --refresh-spec"),

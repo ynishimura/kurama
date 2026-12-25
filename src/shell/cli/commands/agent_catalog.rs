@@ -264,9 +264,9 @@ mod tests {
         let param = argument_of(&catalog, "/commands/api/arguments", "param");
         assert_eq!(param["short"], "-P");
         assert_eq!(param["multiple"], true);
-        let schema = argument_of(&catalog, "/commands/api/arguments", "schema");
-        assert_eq!(schema["takes_value"], true);
-        assert_eq!(schema["value_optional"], true);
+        let ops = argument_of(&catalog, "/commands/api/arguments", "ops");
+        assert_eq!(ops["takes_value"], true);
+        assert_eq!(ops["value_optional"], true);
         let target = argument_of(&catalog, "/commands/api/arguments", "api");
         assert_eq!(target["completer"], true);
         let timeout = argument_of(&catalog, "/commands/api/arguments", "timeout");

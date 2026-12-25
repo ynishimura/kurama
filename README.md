@@ -233,7 +233,7 @@ Tab completion covers:
 
 - credential source names for `env`, `exec`, `login`, `logout` and `status`
 - AWS profile names for `console` and auth source names for `token`
-- API names and operation IDs for `api` and `--describe`, database names for `db`
+- API names and operation IDs for `api`, database names for `db`
   and workspaces for `data`
 - files, where a command takes one: `kurama api ./op`, `kurama db app`,
   `kurama data ./sales`. Where a configured name begins with the word, that name
@@ -389,8 +389,8 @@ kurama api apigw-dev /items                  # SigV4-signed with the aws_profile
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
 kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
-kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
-kurama api github --schema issues/create     # the JSON contract an agent builds calls from
+kurama api github issues/create --describe   # parameters, request/response shapes, scopes, example command
+kurama api github issues/create --schema     # the JSON contract an agent builds calls from
 kurama api github --skill                    # an Agent Skill (SKILL.md) for the API
 kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec             # fetch the description again
@@ -1557,10 +1557,10 @@ kurama api github                                # the explorer, on a terminal
 kurama api github --ops issues                   # ID / METHOD / PATH / SUMMARY of matching operations
 kurama api github --ops issues --json            # [{id, method, path, summary, tags, scopes, deprecated}]
 kurama api github --ops issues --jq '.[].id'     # --jq works on the JSON listing and description
-kurama api github --describe issues/create       # parameters, request/response shapes, scopes, example command
-kurama api github --describe issues/create --json
+kurama api github issues/create --describe       # parameters, request/response shapes, scopes, example command
+kurama api github issues/create --describe --json
 kurama api github --schema                       # one JSON contract: options, full schemas, limitations
-kurama api github --schema issues/create --jq '.operations[0].limitations'
+kurama api github issues/create --schema --jq '.operations[0].limitations'
 kurama api github --skill                        # SKILL.md for this API, from the same contract
 kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '.[].title'
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
@@ -1611,7 +1611,13 @@ the description's path template, is an operation call:
 A `METHOD /path` the description does not know is still sent as a plain
 request, as long as no `-P` is given.
 
-`--schema [OP]` prints one versioned JSON document for agents. It holds the
+A call with `--describe` or `--schema` added to it is not sent. It prints what the
+description says about the operation. The description is loaded as for `--ops`, which
+can take the API's credential. A bare path such as `/user` is the operation that the
+call is for: the `GET` of the path, the method that `-X` names, or the `POST` with `-d`.
+
+`--schema` prints one versioned JSON document for agents, about the operation
+before it or, without one, about the whole API. It holds the
 API's identity and description source, every option of `kurama api`, and
 each operation with the full JSON Schemas of its parameters, request body
 and response, patterns, ranges and lengths included. It also lists

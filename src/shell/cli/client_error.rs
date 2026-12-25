@@ -154,6 +154,28 @@ pub(crate) fn schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(ErrorDocument)).expect("error schema serializes")
 }
 
+/// What to type for `--describe=OP` and `--schema=OP` of `kurama api`, which are
+/// flags of the operation: the TARGET.
+fn find_operation_tip(error: &clap::Error) -> Option<String> {
+    use clap::error::{ContextKind, ErrorKind};
+    let option = error.get(ContextKind::InvalidArg)?.to_string();
+    (error.kind() == ErrorKind::TooManyValues
+        && ["--describe", "--schema"].contains(&option.as_str()))
+    .then(|| format!("name the operation before it: `kurama api <API> <OP> {option}`"))
+}
+
+/// The error with what to type instead, for clap to print.
+pub fn add_usage_tip(mut error: clap::Error) -> clap::Error {
+    use clap::error::{ContextKind, ContextValue};
+    if let Some(tip) = find_operation_tip(&error) {
+        error.insert(
+            ContextKind::Suggested,
+            ContextValue::StyledStrs(vec![tip.into()]),
+        );
+    }
+    error
+}
+
 /// What a caller of `jq` is used to write, and what `--jq` does anyway.
 const JQ_OPTIONS: [&str; 4] = ["-r", "--raw-output", "-c", "--compact-output"];
 
@@ -211,7 +233,10 @@ pub(super) fn usage_message(error: &clap::Error, subcommand: &str) -> String {
         ErrorKind::TooFewValues | ErrorKind::InvalidUtf8 => {
             format!("invalid or missing value for {arg}")
         }
-        ErrorKind::TooManyValues => format!("too many values for {arg}"),
+        ErrorKind::TooManyValues => match find_operation_tip(error) {
+            Some(tip) => format!("{arg} takes no value; {tip}"),
+            None => format!("too many values for {arg}"),
+        },
         ErrorKind::MissingRequiredArgument => match defined(ContextKind::InvalidArg) {
             Some(names) => format!("{subcommand} needs {names}"),
             None => format!("a required {subcommand} argument is missing"),
@@ -254,6 +279,34 @@ mod tests {
             let message = usage_message(&error, "audit");
             assert!(message.starts_with(says), "{message}");
         }
+    }
+
+    #[test]
+    fn an_operation_given_to_a_flag_is_answered_with_the_command() {
+        let refuse = |words: &[&str]| {
+            crate::build_command()
+                .try_get_matches_from(["kurama", "api", "pets"].iter().chain(words))
+                .unwrap_err()
+        };
+        for option in ["--describe", "--schema"] {
+            let command = format!("`kurama api <API> <OP> {option}`");
+            let error = refuse(&[&format!("{option}=SECRET"), "--json"]);
+            assert_eq!(
+                usage_message(&error, "api"),
+                format!(
+                    "{option} takes no value; name the operation before it: {command}; consult kurama api --help"
+                )
+            );
+            let printed = add_usage_tip(error).to_string();
+            let tip = format!("\n  tip: name the operation before it: {command}\n");
+            assert!(printed.contains(&tip), "{printed}");
+        }
+        let error = refuse(&["--skill=SECRET"]);
+        assert_eq!(
+            usage_message(&error, "api"),
+            "too many values for --skill; consult kurama api --help"
+        );
+        assert!(!add_usage_tip(error).to_string().contains("tip:"));
     }
 
     #[test]

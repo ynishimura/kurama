@@ -142,7 +142,7 @@ Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソ
 - 任意: `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](#設定)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](#mfa-セッションキャッシュ)
 
 ### インストール
-<!-- en: ff357ca22657 -->
+<!-- en: 53ab896bd812 -->
 
 リリースごとに、macOS（Apple シリコンと Intel）と Linux（x86_64 と arm64）向けのビルド済みバイナリを公開しています。
 
@@ -183,7 +183,7 @@ whence -w kurama   # kurama: function
 
 - `env`、`exec`、`login`、`logout`、`status` の認証情報ソース名
 - `console` の AWS プロファイル名と、`token` の認証ソース名
-- `api` と `--describe` の API 名とオペレーション ID、`db` のデータベース名、`data` のワークスペース名
+- `api` の API 名とオペレーション ID、`db` のデータベース名、`data` のワークスペース名
 - ファイルを受け取るコマンドではファイル名: `kurama api ./op`、`kurama db app`、`kurama data ./sales`。入力した文字で始まる設定済みの名前があれば、ファイルの代わりにその名前が出ます。`./` から始めるとファイルを選べます
 
 候補にはそれぞれ説明が付きます。オペレーションでは、`-P` が `name=` を末尾の空白なしで提示します。必須パラメーターが先に並び、指定済みの名前は出てきません。`=` の後では、定義にある enum の値、真偽値、デフォルト値、例を補完します。
@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: cc4cdf5e410e -->
+<!-- en: def509a59cd7 -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -291,8 +291,8 @@ kurama api apigw-dev /items                  # SigV4-signed with the aws_profile
 kurama api github            # the OpenAPI explorer (needs openapi under [api.github])
 kurama api ./openapi.yaml    # the same for a description file, without a section or a credential
 kurama api github --ops issues               # operations of the description matching "issues"
-kurama api github --describe issues/create   # parameters, request/response shapes, scopes, example command
-kurama api github --schema issues/create     # the JSON contract an agent builds calls from
+kurama api github issues/create --describe   # parameters, request/response shapes, scopes, example command
+kurama api github issues/create --schema     # the JSON contract an agent builds calls from
 kurama api github --skill                    # an Agent Skill (SKILL.md) for the API
 kurama api github issues/create -P owner=o -P repo=r -d '{"title":"x"}'
 kurama api github --refresh-spec             # fetch the description again
@@ -923,7 +923,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 205099ef57bf -->
+<!-- en: 37e7259b4995 -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。YAML の値の型は、OpenAPI の決まりどおり JSON と同じです。`NO` や `on` は真偽値ではなく文字列、`0123` や `1_000` は数値ではなく文字列として読みます。
 
@@ -940,10 +940,10 @@ kurama api github                                # the explorer, on a terminal
 kurama api github --ops issues                   # ID / METHOD / PATH / SUMMARY of matching operations
 kurama api github --ops issues --json            # [{id, method, path, summary, tags, scopes, deprecated}]
 kurama api github --ops issues --jq '.[].id'     # --jq works on the JSON listing and description
-kurama api github --describe issues/create       # parameters, request/response shapes, scopes, example command
-kurama api github --describe issues/create --json
+kurama api github issues/create --describe       # parameters, request/response shapes, scopes, example command
+kurama api github issues/create --describe --json
 kurama api github --schema                       # one JSON contract: options, full schemas, limitations
-kurama api github --schema issues/create --jq '.operations[0].limitations'
+kurama api github issues/create --schema --jq '.operations[0].limitations'
 kurama api github --skill                        # SKILL.md for this API, from the same contract
 kurama api github issues/list-for-repo -P owner=o -P repo=r -P state=open --jq '.[].title'
 kurama api github "POST /repos/{owner}/{repo}/issues" -P owner=o -P repo=r -d '{"title":"x"}'
@@ -977,7 +977,9 @@ TARGET が `operationId`、または定義のパステンプレートどおり�
 
 定義にない `METHOD /path` も、`-P` を指定しなければ通常のリクエストとして送ります。
 
-`--schema [OP]` は、エージェント向けにバージョン付きの JSON ドキュメントを 1 つ出力します。API の識別情報と定義の取得元、`kurama api` の全オプション、各オペレーションのパラメーター・リクエストボディ・レスポンスの完全な JSON Schema（パターン、範囲、長さの制約を含む）が入っています。さらに `limitations` として、ノーマライザーが簡略化した構成要素ごとに JSON ポインターと種類を列挙します。黙って落とすことはしません。たとえば最初の分岐だけに絞った `oneOf`、循環、外部の `$ref`、スキーマを読まないメディアタイプ、`formData` パラメーターなどです。`--schema` は `--ops` と同じように定義を読み込むだけで、オペレーションは呼びません。
+呼び出しのコマンドに `--describe` か `--schema` を付け足すと、その呼び出しは行わず、オペレーションについて定義に書かれている内容を出力します。定義の読み込み方は `--ops` と同じで、API の認証情報を使うこともあります。`/user` のようなパスだけの指定は、その呼び出しが送るはずだったオペレーションを指します。つまり、そのパスの `GET`、`-X` があればそのメソッド、`-d` があれば `POST` です。
+
+`--schema` は、エージェント向けにバージョン付きの JSON ドキュメントを 1 つ出力します。対象は直前に書いたオペレーションで、省略すると API 全体です。API の識別情報と定義の取得元、`kurama api` の全オプション、各オペレーションのパラメーター・リクエストボディ・レスポンスの完全な JSON Schema（パターン、範囲、長さの制約を含む）が入っています。さらに `limitations` として、ノーマライザーが簡略化した構成要素ごとに JSON ポインターと種類を列挙します。黙って落とすことはしません。たとえば最初の分岐だけに絞った `oneOf`、循環、外部の `$ref`、スキーマを読まないメディアタイプ、`formData` パラメーターなどです。`--schema` は `--ops` と同じように定義を読み込むだけで、オペレーションは呼びません。
 
 `--skill` は、同じ契約を Agent Skill（`SKILL.md`）に変換します。スキルには、プロファイルとその認証方法、オペレーションの探し方・プレビューの仕方・呼び出し方、失敗の読み方が書かれ、オプションとオペレーションが一覧になります。詳しく説明するオペレーションは 25 個までで、それを超えると 1 つにつき 1 行、最大 200 個までです。出力は `~/.claude/skills/<name>/` に `SKILL.md` として保存してください。`<name>` は出力の `name:` 行の値です（`github` なら `kurama-api-github`）。プロファイル名が英小文字、数字、ハイフンだけでできていない場合は、ハッシュが付加されます。定義が変わったらスキルを生成し直してください。同じ定義からは常に同じバイト列が生成されます。
 

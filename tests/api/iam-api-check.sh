@@ -126,7 +126,7 @@ check lambda_put out 'PUT' 0 api iam-lambda '/echo?a=1' -X PUT -d '{"n":2}' --jq
 # The description is behind the same authorization, so --ops proves
 # openapi_auth fetched it with the signature.
 check ops out 'getEcho' 0 api iam-rest --ops
-check describe out 'GET /echo' 0 api iam-rest --describe getEcho
+check describe out 'GET /echo' 0 api iam-rest getEcho --describe
 check operation out '"q":["hello"]' 0 api iam-rest getEcho -P q=hello --jq .query
 
 # Signed for the wrong service or region: refused, as one classified line.

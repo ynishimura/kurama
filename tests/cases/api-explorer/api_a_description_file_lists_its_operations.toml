@@ -14,15 +14,16 @@ output = "ops"
 [input]
 args = ["api", "{repo}/tests/fixtures/openapi/petstore.json", "--ops"]
 then_run = [
-  ["api", "{repo}/tests/fixtures/openapi/petstore.yaml", "--describe", "pets/list", "--base-url", "https://pets.example/v1"],
-  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "--schema", "pets/get"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.yaml", "pets/list", "--describe", "--base-url", "https://pets.example/v1"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/get", "--schema"],
   ["api", "{repo}/tests/fixtures/openapi/legacy-swagger.json", "--ops", "--json"],
   ["api", "{repo}/tests/fixtures/openapi/discovery-people-v1.json", "--ops", "--json"],
   ["api", "{repo}/tests/fixtures/openapi/minimal.yaml", "--schema", "--jq", ".api.base_url"],
   ["api", "{home}/gone.yaml", "--ops"],
   ["api", "{repo}/tests/fixtures/openapi/graphql-linear.json", "--ops"],
-  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "--describe", "pets/gone"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/gone", "--describe"],
   ["api", "{repo}/tests/fixtures/openapi/petstore.json", "--skill"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/get", "--skill"],
   ["api", "petstore", "--ops"],
 ]
 env = { KURAMA_AGENT = "1" }
@@ -89,5 +90,10 @@ hint = "run `kurama api {repo}/tests/fixtures/openapi/petstore.json --ops [QUERY
 
 [[expect.runs]]
 run = 9
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "--skill writes a Skill that calls an [api.*] section; a description file has none" }
+stdout_lines = 0
+
+[[expect.runs]]
+run = 10
 error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "--skill writes a Skill that calls an [api.*] section; a description file has none" }
 stdout_lines = 0

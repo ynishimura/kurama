@@ -1,4 +1,4 @@
-//! `kurama api <API> --ops [QUERY]`, `--describe <OP>`, `--schema [OP]`,
+//! `kurama api <API> --ops [QUERY]`, `<OP> --describe`, `[OP] --schema`,
 //! `--skill` and `--refresh-spec`: what prints the API's OpenAPI description.
 //!
 //! stdout carries the operation table, the description, their `--json`
@@ -13,9 +13,8 @@ use crate::console::progress;
 use crate::domain::functions::api_request::diagnostic_origin;
 use crate::domain::functions::api_schema::{SchemaContract, schema_document};
 use crate::domain::functions::api_skill::{SkillAuth, SkillDescriptionSource, render_skill};
-use crate::domain::functions::operation_lookup::{
-    find_operation, search_operations, suggest_operations,
-};
+use crate::domain::functions::operation_command::shell_quote;
+use crate::domain::functions::operation_lookup::search_operations;
 use crate::domain::functions::spec_output::{
     operation_json, operations_json, render_operation_description, render_operations_table,
 };
@@ -23,14 +22,13 @@ use crate::domain::types::RequestAuth;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::ApiRuntime;
-use crate::shell::cli::commands::api_command::options_contract;
+use crate::shell::cli::commands::api_command::{ApiCommand, SpecReading, options_contract};
+use crate::shell::cli::commands::api_target::find_target_operation;
 use crate::shell::spec_loader::{
     LoadedSpec, SpecAccess, SpecOrigin, load_spec_verbose, load_spec_with,
 };
 use crate::stdout::print_json;
 
-/// Candidates named when an operation is not found.
-const SUGGESTIONS: usize = 3;
 /// Warning lines printed before `... and N more`.
 const WARNINGS_SHOWN: usize = 5;
 
@@ -53,6 +51,38 @@ pub async fn refresh_spec(
     Ok(loaded)
 }
 
+/// What `command` reads off the description, on stdout. A TARGET is looked up
+/// there and never called.
+pub async fn print_reading(
+    runtime: &ApiRuntime,
+    api: &ApiProfile,
+    command: &ApiCommand,
+    reading: &SpecReading,
+) -> Result<()> {
+    let name = shell_quote(&api.name);
+    match (reading, command.target.as_deref()) {
+        (SpecReading::Operations(query), _) => list_operations(runtime, api, command, query).await,
+        (SpecReading::Description, Some(target)) => {
+            describe_operation(runtime, api, command, target).await
+        }
+        (SpecReading::Description, None) => Err(ApiError::ArgumentInvalid(format!(
+            "--describe is about one operation: run `kurama api {name} <OP> --describe` with one that `kurama api {name} --ops` lists"
+        ))
+        .into()),
+        (SpecReading::Schema, target) => print_schema(runtime, api, command, target).await,
+        (SpecReading::Skill, _) if !api.base_url.is_configured() => Err(ApiError::ArgumentInvalid(
+            "--skill writes a Skill that calls an [api.*] section; a description file has none"
+                .to_owned(),
+        )
+        .into()),
+        (SpecReading::Skill, Some(_)) => Err(ApiError::ArgumentInvalid(format!(
+            "--skill is about the whole API: run `kurama api {name} --skill`, or `kurama api {name} <OP> --schema` for the contract of one operation"
+        ))
+        .into()),
+        (SpecReading::Skill, None) => print_skill(runtime, api, command).await,
+    }
+}
+
 /// `--ops` and `--describe`: the table or description, or the JSON document.
 fn print_listing(json: bool, text: String, document: Value) -> Result<()> {
     if json {
@@ -63,89 +93,73 @@ fn print_listing(json: bool, text: String, document: Value) -> Result<()> {
 }
 
 /// `--ops [QUERY]`: the matching operations as a table or JSON.
-pub async fn list_operations(
+async fn list_operations(
     runtime: &ApiRuntime,
     api: &ApiProfile,
+    command: &ApiCommand,
     query: &str,
-    json: bool,
-    refresh: bool,
-    verbose: bool,
 ) -> Result<()> {
-    let loaded = load_spec_verbose(
-        runtime,
-        api,
-        refresh,
-        "--ops",
-        SpecAccess::WithCredential,
-        verbose,
-    )
-    .await?;
+    let loaded = load_description(runtime, api, command, "--ops").await?;
     print_warnings(&loaded.spec);
     let operations = search_operations(&loaded.spec, query);
     if operations.is_empty() {
         progress!("# no operation matches {query:?}");
     }
     print_listing(
-        json,
+        command.output.json,
         render_operations_table(&operations),
         operations_json(&operations),
     )
 }
 
-/// `--describe <OP>`: one operation, its inputs and the example command.
-pub async fn describe_operation(
+/// `<OP> --describe`: one operation, its inputs and the example command.
+async fn describe_operation(
     runtime: &ApiRuntime,
     api: &ApiProfile,
+    command: &ApiCommand,
     target: &str,
-    json: bool,
-    refresh: bool,
-    verbose: bool,
 ) -> Result<()> {
-    let loaded = load_spec_verbose(
-        runtime,
-        api,
-        refresh,
-        "--describe",
-        SpecAccess::WithCredential,
-        verbose,
-    )
-    .await?;
-    let operation =
-        find_operation(&loaded.spec, target).ok_or_else(|| not_found(api, &loaded.spec, target))?;
+    let loaded = load_description(runtime, api, command, "--describe").await?;
+    let operation = find_target_operation(api, &loaded.spec, target, &command.request)?;
     print_listing(
-        json,
+        command.output.json,
         render_operation_description(api.argument(), operation),
         operation_json(api.argument(), operation),
     )
 }
 
-/// `--schema [OP]`: the contract of every operation, or of `target`, as
+/// `[OP] --schema`: the contract of every operation, or of `target`, as
 /// one JSON document (or the results of `--jq` on it). The description's
 /// warnings are in the document, so stderr stays quiet.
-pub async fn print_schema(
+async fn print_schema(
     runtime: &ApiRuntime,
     api: &ApiProfile,
+    command: &ApiCommand,
     target: Option<&str>,
-    refresh: bool,
-    verbose: bool,
 ) -> Result<()> {
-    let loaded = load_spec_verbose(
-        runtime,
-        api,
-        refresh,
-        "--schema",
-        SpecAccess::WithCredential,
-        verbose,
-    )
-    .await?;
+    let loaded = load_description(runtime, api, command, "--schema").await?;
     let operations = match target {
-        Some(target) => vec![
-            find_operation(&loaded.spec, target)
-                .ok_or_else(|| not_found(api, &loaded.spec, target))?,
-        ],
+        Some(target) => vec![find_target_operation(
+            api,
+            &loaded.spec,
+            target,
+            &command.request,
+        )?],
         None => loaded.spec.operations.iter().collect(),
     };
     Ok(print_json(&contract_document(api, &loaded, &operations))?)
+}
+
+/// The description, for the option that `needed` it.
+async fn load_description(
+    runtime: &ApiRuntime,
+    api: &ApiProfile,
+    command: &ApiCommand,
+    needed: &str,
+) -> Result<LoadedSpec> {
+    let (refresh, verbose) = (command.spec.refresh, command.output.verbose);
+    let access = SpecAccess::WithCredential;
+    load_spec_verbose(runtime, api, refresh, needed, access, verbose).await
 }
 
 /// The `--schema` document of `operations`, which `--skill` renders too.
@@ -161,14 +175,10 @@ fn contract_document(api: &ApiProfile, loaded: &LoadedSpec, operations: &[&Opera
 }
 
 /// `--skill`: the SKILL.md of the API on stdout.
-pub async fn print_skill(
-    runtime: &ApiRuntime,
-    api: &ApiProfile,
-    refresh: bool,
-    verbose: bool,
-) -> Result<()> {
-    let skill =
-        render_api_skill(runtime, api, refresh, SpecAccess::WithCredential, verbose).await?;
+async fn print_skill(runtime: &ApiRuntime, api: &ApiProfile, command: &ApiCommand) -> Result<()> {
+    let (refresh, verbose) = (command.spec.refresh, command.output.verbose);
+    let access = SpecAccess::WithCredential;
+    let skill = render_api_skill(runtime, api, refresh, access, verbose).await?;
     print!("{skill}");
     Ok(())
 }
@@ -244,17 +254,6 @@ pub(crate) fn source_json(origin: &SpecOrigin) -> serde_json::Value {
         SpecOrigin::Unchecked { url, fetched_at } => {
             json!({"kind": "unchecked", "url": diagnostic_origin(url), "fetched_at": fetched_at.to_rfc3339()})
         }
-    }
-}
-
-pub fn not_found(api: &ApiProfile, spec: &ApiSpec, target: &str) -> ApiError {
-    ApiError::OperationNotFound {
-        api: api.name.clone(),
-        target: target.to_string(),
-        candidates: suggest_operations(spec, target, SUGGESTIONS)
-            .iter()
-            .map(|operation| operation.id.clone())
-            .collect(),
     }
 }
 

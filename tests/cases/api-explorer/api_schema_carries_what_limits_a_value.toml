@@ -12,8 +12,8 @@ openapi = "file-yaml"
 output = "schema"
 
 [input]
-args = ["api", "pay", "--schema", "charges/create"]
-then_run = [["api", "pay", "--describe", "charges/create", "--json"]]
+args = ["api", "pay", "charges/create", "--schema"]
+then_run = [["api", "pay", "charges/create", "--describe", "--json"]]
 config = """
 [api.pay]
 base_url = "{server}/api"

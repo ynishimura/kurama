@@ -61,7 +61,7 @@ const APIS: Permitted = Each(&Fields(&[
     ("aws_profile", Whole),
 ]));
 
-/// `kurama api API --schema OPERATION`: the contract, without where the
+/// `kurama api API OPERATION --schema`: the contract, without where the
 /// description was read from.
 const CONTRACT: Permitted = Fields(&[
     ("schema_version", Whole),

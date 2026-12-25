@@ -229,6 +229,49 @@ fn a_method_and_path_on_a_graphql_api_is_plain() {
     ));
 }
 
+/// What a call names is described by the same word: a path by the method the
+/// call would have, and without what the call has in its query.
+#[test]
+fn a_target_that_is_read_about_names_the_operation_the_call_does() {
+    let api = api_with("openapi = \"/petstore.json\"");
+    let document = br#"{"openapi": "3.0.0", "info": {"title": "t", "version": "1"}, "paths": {
+        "/pets": {"get": {"operationId": "list"}, "post": {"operationId": "create"}},
+        "/find?kind=pet": {"get": {"operationId": "find"}},
+        "/pets/{id}": {"get": {"operationId": "get"}}}}"#;
+    let spec = parse_spec(&api, "/petstore.json", document).unwrap();
+    let (plain, mut put, mut body) = (options(), options(), options());
+    put.method = Some("post".into());
+    body.data = Some("@-".into());
+    let read = |target: &str, options: &ApiRequestOptions| {
+        find_target_operation(&api, &spec, target, options)
+            .map(|operation| operation.id.clone())
+            .map_err(|error| error.to_string())
+    };
+    for (target, options, id) in [
+        ("create", &plain, "create"),
+        ("CREATE", &plain, "create"),
+        ("GET /pets/{id}", &plain, "get"),
+        ("/pets", &plain, "list"),
+        ("/pets?limit=1", &plain, "list"),
+        ("/pets", &put, "create"),
+        ("/pets", &body, "create"),
+        // These say their own method.
+        ("GET /pets", &put, "list"),
+        ("list", &body, "list"),
+        ("/find?kind=pet", &plain, "find"),
+    ] {
+        assert_eq!(read(target, options).as_deref(), Ok(id), "{target}");
+    }
+    assert_eq!(
+        read("/pets/1?key=secret", &plain).unwrap_err(),
+        "operation \"GET /pets/1\" is not in the API description; did you mean get, list?"
+    );
+    assert_eq!(
+        read("https://api.example.com/v1/secret", &plain).unwrap_err(),
+        "TARGET is a URL, which names no operation; `kurama api svc --ops` lists them"
+    );
+}
+
 const POST: &str = "the [agent] policy refuses this call: POST is not in allow_methods";
 const PATH: &str = "the [agent] policy refuses this call: GET matches deny_paths";
 const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that no cached API \

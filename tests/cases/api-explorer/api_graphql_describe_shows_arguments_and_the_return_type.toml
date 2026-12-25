@@ -3,7 +3,8 @@
 # type in the skeleton and the rest as optional paths -- and its return type
 # with the shape of its fields; --schema carries the same operation in the
 # OpenAPI contract. Nothing about it is `unsupported`, and `POST
-# <endpoint>` with a body is sent as it is.
+# <endpoint>` with a body is sent as it is. Every operation is at the endpoint, so the
+# endpoint itself names none, whichever way it is written.
 id = "api_graphql_describe_shows_arguments_and_the_return_type"
 feature = "api-explorer"
 
@@ -14,10 +15,13 @@ openapi = "file"
 output = "describe"
 
 [input]
-args = ["api", "linear", "--describe", "mutation.issueCreate"]
+args = ["api", "linear", "mutation.issueCreate", "--describe"]
 then_run = [
-  ["api", "linear", "--describe", "mutation.issueCreate", "--json"],
-  ["api", "linear", "--schema", "mutation.issueCreate", "--jq", ".operations[0].request_body.content_type"],
+  ["api", "linear", "mutation.issueCreate", "--describe", "--json"],
+  ["api", "linear", "mutation.issueCreate", "--schema", "--jq", ".operations[0].request_body.content_type"],
+  ["api", "linear", "/graphql", "-d", "{\"query\":\"{ viewer { id } }\"}", "--describe"],
+  ["api", "linear", "/graphql", "-X", "POST", "--schema"],
+  ["api", "linear", "POST /graphql", "--describe"],
   ["api", "linear", "POST /graphql", "-d", "{\"query\":\"{ viewer { id } }\"}", "--jq", ".path"],
 ]
 config = """
@@ -57,3 +61,22 @@ run = 2
 exit_code = 0
 api_calls = { count = 0 }
 stdout = { equals = "application/json\n" }
+
+[[expect.runs]]
+run = 3
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
+hint = "run `kurama api linear --ops [QUERY]` to list the operations; a path starts with /"
+stdout = "empty"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 4
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
+stdout = "empty"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 5
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2, message = "operation \"POST /graphql\" is not in the API description" }
+stdout = "empty"
+api_calls = { count = 0 }

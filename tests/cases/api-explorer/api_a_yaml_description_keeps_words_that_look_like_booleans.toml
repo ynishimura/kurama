@@ -14,7 +14,7 @@ target = "operation"
 args = ["api", "shop", "stores/get", "-P", "id=18446744073709551616", "-P", "country=NO", "-P", "y=1", "-P", "light=off", "-P", "code=0123"]
 then_run = [
   ["api", "same", "stores/get", "-P", "id=18446744073709551616", "-P", "country=NO", "-P", "y=1", "-P", "light=off", "-P", "code=0123"],
-  ["api", "shop", "--schema", "stores/get"],
+  ["api", "shop", "stores/get", "--schema"],
   ["api", "shop", "stores/get", "-P", "id=1.5"],
 ]
 config = """

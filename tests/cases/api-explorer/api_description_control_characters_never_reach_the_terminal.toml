@@ -13,7 +13,7 @@ description = "control-characters"
 [input]
 args = ["api", "pets", "--ops"]
 then_run = [
-  ["api", "pets", "--describe", "pets/list"],
+  ["api", "pets", "pets/list", "--describe"],
   ["api", "pets", "--ops", "--json"],
   ["api", "pets", "pets/lis"],
 ]

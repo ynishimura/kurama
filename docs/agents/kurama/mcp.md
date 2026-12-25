@@ -10,7 +10,7 @@ the command `kurama mcp`. stdout carries the protocol only.
 | `ready` | none | `kurama status --ready --json` |
 | `list_apis` | none | `kurama status --only api --json` |
 | `list_operations` | `api`, `query`? | `kurama api API --ops [QUERY] --json` |
-| `describe_operation` | `api`, `operation` | `kurama api API --schema OPERATION` |
+| `describe_operation` | `api`, `operation` | `kurama api API OPERATION --schema` |
 | `call_api` | `api`, `target`, `method`?, `params`?, `query`?, `body`?, `shape`?, `sample`? | `kurama api API TARGET --include` (`-P`, `-d`, `--shape`, `--sample`); `query` is appended to TARGET, each value percent-encoded |
 | `query_data` | `request`, `workspace`? | `kurama data [WORKSPACE] --request - --json` |
 | `query_db` | `database`, `request` | `kurama db DATABASE --request - --json` |

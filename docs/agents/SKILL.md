@@ -17,7 +17,7 @@ These rules hold whatever the task is:
   `aws-secrets://`, `aws-ssm://`, or `keychain://<source>`, for which the person
   runs `kurama login <source>` in a terminal and pastes the key.
 - Before calling an `[api.*]` profile that has an OpenAPI description,
-  read its contract with `kurama api <API> --schema [OP]`: the parameters,
+  read its contract with `kurama api <API> [OP] --schema`: the parameters,
   body schemas and `limitations` come from there, not from guesses.
   `kurama api <API> --skill` writes an API-specific Skill from the same
   contract, for an agent that works with one API often.

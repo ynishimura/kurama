@@ -1,0 +1,98 @@
+# An operation with --describe or --schema is read off the description, and not
+# called: an agent may read one that the [agent] policy refuses to send, with the
+# method and the body beside it, a file needs no secret for it, and the audit log has no
+# method of it. The same operation without the option is the call, and is refused.
+id = "agent_policy_describing_an_operation_is_no_call"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "file"
+output = "describe-and-schema"
+agent = "path-rules"
+audit = "agent-default"
+
+[input]
+args = ["api", "pets", "pets/create", "--describe", "--jq", ".id"]
+then_run = [
+  ["api", "pets", "pets/create", "-d", "{\"name\":\"x\"}", "--schema", "--jq", ".operations[].id"],
+  ["api", "pets", "DELETE /pets/{petId}", "-P", "petId=1", "--confirm", "--describe", "--jq", ".id"],
+  ["api", "pets", "/pets", "-X", "POST", "--describe", "--jq", ".id"],
+  ["api", "pets", "/pets", "--schema", "--jq", ".operations[].id"],
+  ["api", "pets", "pets/create", "-d", "{\"name\":\"x\"}"],
+  ["api", "pets", "pets/list"],
+  ["audit", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[agent]
+deny_paths = ["/api/pets"]
+
+[auth.pets]
+kind = "token"
+token = "op://Agent/pets/credential"
+
+[api.pets]
+base_url = "{server}/api"
+openapi = "{fixtures}/petstore.json"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "pets/create\n" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "pets/create\n" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "DELETE /pets/{petId}\n" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "pets/create\n" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = "pets/list\n" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 5
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: POST is not in allow_methods" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 6
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches deny_paths" }
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stdout_json = { "/entries" = { length = 7 }, "/entries/0/command" = "api", "/entries/0/target" = "pets", "/entries/0/exit_code" = 0, "/entries/0/method" = "<null>", "/entries/0/route" = "<null>", "/entries/1/method" = "<null>", "/entries/2/method" = "<null>", "/entries/2/exit_code" = 0, "/entries/3/method" = "<null>", "/entries/4/method" = "<null>", "/entries/5/method" = "POST", "/entries/5/route" = "/pets", "/entries/5/exit_code" = 3, "/entries/6/method" = "GET", "/entries/6/error_code" = "AGENT_POLICY_DENIED" }

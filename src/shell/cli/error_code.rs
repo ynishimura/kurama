@@ -710,7 +710,7 @@ impl ErrorCode {
             Self::ApiParameterMissing => {
                 let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
-                    "run `kurama api {api} --describe <OP>` to see the parameters and the body"
+                    "run `kurama api {api} <OP> --describe` to see the parameters and the body"
                 ));
             }
             Self::ConfigWriteFailed => {
@@ -1780,7 +1780,7 @@ mod tests {
         .into();
         assert_eq!(
             ErrorCode::ApiParameterMissing.hint(&error).as_deref(),
-            Some("run `kurama api github --describe <OP>` to see the parameters and the body")
+            Some("run `kurama api github <OP> --describe` to see the parameters and the body")
         );
         let from_file: anyhow::Error = ApiError::SpecUnavailable {
             api: "internal".into(),

@@ -27,7 +27,7 @@ kurama status --ready --json               # which of them work now, and what a 
 
 ```sh
 kurama api pets --ops                      # its operations; `--ops add` finds the ones that match
-kurama api pets --describe getPet          # what one takes and answers, with an example
+kurama api pets getPet --describe          # what one takes and answers, with an example
 kurama api pets getPet -P petId=7 --jq .name
 kurama api pets listPets -P status=sold --jq '.[] | [.id, .name] | @tsv'
 kurama api pets /pets/7                    # or a path as `--ops` writes it, added to base_url

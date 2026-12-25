@@ -14,7 +14,7 @@ output = "ops"
 [input]
 args = ["api", "run", "--ops", "GET {+name}", "--jq", ".[].id"]
 then_run = [
-  ["api", "run", "--describe", "run.projects.locations.services.get", "--jq", ".response.shape"],
+  ["api", "run", "run.projects.locations.services.get", "--describe", "--jq", ".response.shape"],
   ["api", "run", "run.projects.locations.services.get", "-P", "name=projects/p/locations/l/services/s", "--jq", ".path"],
 ]
 config = """

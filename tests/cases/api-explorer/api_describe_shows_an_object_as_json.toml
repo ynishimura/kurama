@@ -11,12 +11,12 @@ openapi = "file-yaml"
 output = "describe"
 
 [input]
-args = ["api", "pay", "--describe", "events/list"]
+args = ["api", "pay", "events/list", "--describe"]
 then_run = [
   ["api", "pay", "--skill"],
-  ["api", "pay", "--describe", "books/list"],
-  ["api", "pay", "--describe", "books/list", "--json"],
-  ["api", "pay", "--describe", "charges/list"],
+  ["api", "pay", "books/list", "--describe"],
+  ["api", "pay", "books/list", "--describe", "--json"],
+  ["api", "pay", "charges/list", "--describe"],
 ]
 config = """
 [api.pay]

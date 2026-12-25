@@ -192,6 +192,7 @@ fn profile_command(
 mod tests {
     use super::*;
     use crate::shell::cli::args::build_command;
+    use crate::shell::cli::commands::api_command::SpecReading;
 
     fn parse(args: &[&str]) -> Result<CliCommand, clap::Error> {
         build_command()
@@ -393,14 +394,7 @@ mod tests {
             (None, None)
         );
         assert!(command.request.params.is_empty());
-        assert_eq!(
-            (
-                command.spec.ops,
-                command.spec.describe,
-                command.spec.refresh
-            ),
-            (None, None, false)
-        );
+        assert_eq!((command.spec.reading, command.spec.refresh), (None, false));
 
         let CliCommand::Api(command) = parse(&[
             "api",
@@ -457,27 +451,33 @@ mod tests {
     }
 
     #[test]
-    fn api_ops_describe_and_targets_are_exclusive() {
+    fn api_ops_takes_no_target_and_describe_is_about_one() {
         let CliCommand::Api(command) = parse(&["api", "github", "--ops"]).unwrap() else {
             panic!("expected api");
         };
-        assert_eq!(command.spec.ops.as_deref(), Some(""));
+        assert_eq!(
+            command.spec.reading,
+            Some(SpecReading::Operations(String::new()))
+        );
         let CliCommand::Api(command) =
             parse(&["api", "github", "--ops", "issues", "--json"]).unwrap()
         else {
             panic!("expected api");
         };
-        assert_eq!(command.spec.ops.as_deref(), Some("issues"));
+        assert_eq!(
+            command.spec.reading,
+            Some(SpecReading::Operations("issues".into()))
+        );
         assert!(command.output.json);
         let CliCommand::Api(command) =
-            parse(&["api", "github", "--describe", "issues/create"]).unwrap()
+            parse(&["api", "github", "issues/create", "--describe"]).unwrap()
         else {
             panic!("expected api");
         };
-        assert_eq!(command.spec.describe.as_deref(), Some("issues/create"));
+        assert_eq!(command.target.as_deref(), Some("issues/create"));
+        assert_eq!(command.spec.reading, Some(SpecReading::Description));
         assert!(parse(&["api", "github", "/user", "--ops"]).is_err());
-        assert!(parse(&["api", "github", "/user", "--describe", "x"]).is_err());
-        assert!(parse(&["api", "github", "--ops", "--describe", "x"]).is_err());
+        assert!(parse(&["api", "github", "--ops", "x", "--describe"]).is_err());
         let CliCommand::Api(command) = parse(&[
             "api",
             "github",

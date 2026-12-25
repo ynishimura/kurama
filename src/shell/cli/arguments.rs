@@ -24,7 +24,7 @@ pub struct ArgumentFacts<'a> {
     /// It takes a value at all: a flag does not.
     pub takes_value: bool,
     /// It may be given without its value (`num_args(0..=1)`, as
-    /// `api --schema [OP]`).
+    /// `api --ops [QUERY]`).
     pub value_optional: bool,
     pub required: bool,
     /// It may be given more than once, or with more than one value.
@@ -94,8 +94,8 @@ mod tests {
     fn an_optional_value_is_told_from_a_required_one_and_from_a_flag() {
         let root = build_command();
         let api = root.find_subcommand("api").unwrap();
-        let schema = facts_of(api, "schema");
-        assert!(schema.takes_value && schema.value_optional && !schema.multiple);
+        let ops = facts_of(api, "ops");
+        assert!(ops.takes_value && ops.value_optional && !ops.multiple);
         let timeout = facts_of(api, "timeout");
         assert!(timeout.takes_value && !timeout.value_optional);
         assert_eq!(timeout.default, ["60"]);

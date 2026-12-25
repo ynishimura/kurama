@@ -224,9 +224,10 @@ pub fn tool_run(name: &str, written: &str, access: &Access) -> Result<ToolRun, S
         }
         "describe_operation" => run(vec![
             "api".into(),
-            format!("--schema={}", text("operation")?),
+            "--schema".into(),
             "--".into(),
             text("api")?,
+            text("operation")?,
         ]),
         "call_api" => {
             let (target, api) = (text("target")?, text("api")?);

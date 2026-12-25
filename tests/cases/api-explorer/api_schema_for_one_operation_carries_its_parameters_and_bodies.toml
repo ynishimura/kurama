@@ -1,4 +1,4 @@
-# --schema OP narrows the document to that operation: its parameters with
+# OP --schema narrows the document to that operation: its parameters with
 # their location, required flag and schema, the request body's content type
 # and whole schema ($ref followed, arrays, optional properties kept, the
 # required list), and the success response's schema -- a cycle included --
@@ -13,11 +13,11 @@ output = "schema"
 description = "responses"
 
 [input]
-args = ["api", "pets", "--schema", "pets/create"]
+args = ["api", "pets", "pets/create", "--schema"]
 then_run = [
-  ["api", "pets", "--schema", "pets/get"],
-  ["api", "shapes", "--schema", "pets/list"],
-  ["api", "pets", "--schema", "pets/nope"],
+  ["api", "pets", "pets/get", "--schema"],
+  ["api", "shapes", "pets/list", "--schema"],
+  ["api", "pets", "pets/nope", "--schema"],
 ]
 config = """
 [api.pets]
