@@ -628,34 +628,64 @@ fn described<S: Statement>(prepared: &S) -> (Vec<ColumnInfo>, usize) {
     (columns.collect(), parameters)
 }
 
-fn postgres_cell(row: &PgRow, index: usize, name: &str) -> Result<Cell, DbError> {
+/// One cell, or nothing where it is longer than `room`.
+fn postgres_cell(
+    row: &PgRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
     let raw = row
         .try_get_raw(index)
         .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
     if raw.is_null() {
-        return Ok(Cell::new(CellValue::Null));
+        return Ok(Some(Cell::new(CellValue::Null)));
     }
     let type_name = raw.type_info().name().to_owned();
     let bytes = raw
         .as_bytes()
         .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    super::postgres_decode::decode(&type_name, bytes).map_err(|error| error.named(name, &type_name))
+    // An array has the length of each element beside it: twelve bytes for a
+    // number that prints as one digit and a comma.
+    let is_array = type_name.ends_with("[]");
+    let printed = if is_array {
+        bytes.len() / 8
+    } else {
+        bytes.len()
+    };
+    if rows::is_too_long(printed, room) {
+        return Ok(None);
+    }
+    super::postgres_decode::decode(&type_name, bytes)
+        .map(Some)
+        .map_err(|error| error.named(name, &type_name))
 }
 
-fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError> {
+/// One cell, or nothing where it is longer than `room`.
+fn mysql_cell(
+    row: &MySqlRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
     let raw = row
         .try_get_raw(index)
         .map_err(|error| driver_error(DbEngine::Mysql, error))?;
     if raw.is_null() {
-        return Ok(Cell::new(CellValue::Null));
+        return Ok(Some(Cell::new(CellValue::Null)));
     }
     let type_name = raw.type_info().name().to_owned();
     // The raw bytes are not a public API on MySQL, but an unchecked decode to
-    // `Vec<u8>` skips the type check and hands them over unchanged.
-    let bytes: Vec<u8> = row
+    // `&[u8]` skips the type check and hands them over unchanged.
+    let bytes: &[u8] = row
         .try_get_unchecked(index)
         .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    super::mysql_decode::decode(&type_name, &bytes).map_err(|error| error.named(name, &type_name))
+    if rows::is_too_long(bytes.len(), room) {
+        return Ok(None);
+    }
+    super::mysql_decode::decode(&type_name, bytes)
+        .map(Some)
+        .map_err(|error| error.named(name, &type_name))
 }
 
 /// A failure while the connection was open.

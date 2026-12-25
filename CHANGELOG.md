@@ -753,6 +753,9 @@ Before you upgrade:
   before it.
 - `kurama db` on SQLite ends when it has all the rows it may take. It waited for the row
   after them, with no deadline, which on a large table is the rest of the scan.
+- `kurama db` no longer copies a value that is longer than what is left of
+  `max_result_bytes`, and SQLite reads one row ahead and not 50. A cell of 200 MB took
+  960 MB of memory and 8 seconds to be left out.
 
 ### Security
 

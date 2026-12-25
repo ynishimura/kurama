@@ -54,6 +54,8 @@ impl SqliteSession {
             .read_only(!write)
             .create_if_missing(false)
             .busy_timeout(Duration::from_secs(limits.query_timeout_secs))
+            // Rows SQLite reads ahead, each of which may be a large one.
+            .row_buffer_size(1)
             .disable_statement_logging();
         let mut connection = options.connect().await.map_err(open_error)?;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -445,6 +447,7 @@ impl SqliteSession {
             .await
             .map_err(|error| error.in_statement(index))?;
         let returns_rows = !columns.is_empty();
+        let before = self.changes_so_far().await?;
         let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
         for param in &statement.params {
             query = query.bind(param.clone());
@@ -463,8 +466,14 @@ impl SqliteSession {
                 .map_err(driver_error)?;
             (rows::text_result(&[], vec![]), done.rows_affected())
         };
+        // SQLite's own count is the one of the last change, so it says nothing
+        // of a statement that made none.
+        let rows_affected = if self.changes_so_far().await? == before {
+            0
+        } else {
+            rows_affected
+        };
         if let Some(max) = max_affected_rows
-        let before = self.changes_so_far().await?;
             && rows_affected > max
         {
             return Err(DbFailure::AffectedRowsLimit {
@@ -481,15 +490,17 @@ impl SqliteSession {
         })
     }
 
+    /// The rows this connection changed, with those a trigger or a reference
+    /// reached.
+    async fn changes_so_far(&mut self) -> Result<i64, DbError> {
+        sqlx::query_scalar("SELECT total_changes()")
+            .fetch_one(&mut self.connection)
+            .await
+            .map_err(driver_error)
+    }
+
     /// One statement kurama wrote itself, with nothing to return.
     async fn run(&mut self, sql: &'static str) -> Result<(), DbError> {
-        // SQLite's own count is the one of the last change, so it says nothing
-        // of a statement that made none.
-        let rows_affected = if self.changes_so_far().await? == before {
-            0
-        } else {
-            rows_affected
-        };
         sqlx::query(sql)
             .execute(&mut self.connection)
             .await
@@ -505,21 +516,18 @@ fn column_info(column: PreparedColumn) -> ColumnInfo {
     }
 }
 
-/// One cell. SQLite types values and not columns, so the storage class of the
-/// value says whether it is a number: a text of digits is a text.
-    /// The rows this connection changed, with those a trigger or a reference
-    /// reached.
-    async fn changes_so_far(&mut self) -> Result<i64, DbError> {
-        sqlx::query_scalar("SELECT total_changes()")
-            .fetch_one(&mut self.connection)
-            .await
-            .map_err(driver_error)
-    }
-
-fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbError> {
+/// One cell, or nothing where it is longer than `room`. SQLite types values
+/// and not columns, so the storage class of the value says whether it is a
+/// number: a text of digits is a text.
+fn decode_cell(
+    row: &SqliteRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
     let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {
-        return Ok(Cell::new(CellValue::Null));
+        return Ok(Some(Cell::new(CellValue::Null)));
     }
     let kind = raw.type_info().name().to_owned();
     let unsupported = || DbFailure::UnsupportedType {
@@ -549,20 +557,27 @@ fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbErro
             let real: f64 = row.try_get(index).map_err(unreadable)?;
             (CellValue::number(format!("{real:?}")), DbStorage::Numbers)
         }
+        "TEXT" | "BLOB" if rows::is_too_long(stored_length(row, index), room) => return Ok(None),
         "TEXT" => {
             let text: String = row.try_get(index).map_err(unreadable)?;
             (text.into(), DbStorage::Texts)
         }
         "BLOB" => {
             let bytes: Vec<u8> = row.try_get(index).map_err(unreadable)?;
-            return Ok(Cell::bytes(&bytes));
+            return Ok(Some(Cell::bytes(&bytes)));
         }
         _ => return Err(unsupported().into()),
     };
-    Ok(Cell {
+    Ok(Some(Cell {
         storage: Some(storage),
         ..Cell::new(value)
-    })
+    }))
+}
+
+/// The bytes of a TEXT or a BLOB, without a copy of them.
+fn stored_length(row: &SqliteRow, index: usize) -> usize {
+    row.try_get_unchecked::<&[u8], _>(index)
+        .map_or(0, <[u8]>::len)
 }
 
 /// The SQLite result code of a driver error, when it came from the database.

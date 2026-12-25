@@ -822,6 +822,25 @@ async fn db_real_stops_at_the_bounds_and_says_which_one() {
         assert_eq!(preview.row_count, 2, "{}", server.name());
         assert!(preview.truncated(), "{}", server.name());
         session.close().await;
+
+        // kurama has no reader for these types, and does not come to say so:
+        // a value over the bound is left out before it is copied.
+        let long = if server.is_postgres() {
+            "repeat('x', 5000)::xml"
+        } else {
+            "ST_GeomFromText(CONCAT('LINESTRING(', REPEAT('0 0,', 500), '1 1)'))"
+        };
+        let limits = DbLimits {
+            max_result_bytes: 1000,
+            ..DbLimits::default()
+        };
+        let mut session = connect(server).await;
+        let long = format!("SELECT {long}");
+        let result = session.query(&long, &[], &limits).await;
+        let result = result.expect("a result without its row");
+        assert_eq!(result.row_count, 0, "{}", server.name());
+        assert_eq!(result.stop_reason(), Some(DbStopReason::MaxResultBytes));
+        session.close().await;
     }
 }
 

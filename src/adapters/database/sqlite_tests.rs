@@ -680,6 +680,33 @@ async fn db_sqlite_a_result_that_is_cut_does_not_wait_for_the_next_row() {
     session.close().await;
 }
 
+/// The value is not one kurama can read, which only a decoder could say.
+#[tokio::test]
+async fn db_sqlite_a_value_over_the_bound_is_not_copied() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let mut session = session(&path).await;
+    let limits = DbLimits {
+        max_result_bytes: 1000,
+        ..DbLimits::default()
+    };
+    let unreadable = "CAST(CAST(zeroblob(5000) AS TEXT) || x'ff' AS TEXT)";
+    let sql = format!("SELECT 'first' UNION ALL SELECT {unreadable}");
+    let result = session.query(&sql, &[], &limits).await.expect("one row");
+    assert_eq!(result.rows, [["first".into()]]);
+    assert_eq!(result.stop_reason(), Some(DbStopReason::MaxResultBytes));
+    session.close().await;
+}
+
+/// The driver reads 50 rows ahead when it is not told.
+#[tokio::test]
+async fn db_sqlite_holds_one_row_beside_the_one_it_reads() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let session = session(&path).await;
+    let connection = format!("{:?}", session.connection);
+    assert!(connection.contains("row_channel_size: 1,"), "{connection}");
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
     let (_directory, path) = fixture(ORDERS).await;

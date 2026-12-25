@@ -51,7 +51,7 @@ pub async fn collect<R, S>(
     stream: S,
     columns: Vec<ColumnInfo>,
     limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str) -> Result<Cell, DbError>,
+    decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
 ) -> Result<DbResult, DbError>
 where
     S: Stream<Item = Result<R, DbError>>,
@@ -72,7 +72,7 @@ pub async fn collect_counted<R, S>(
     stream: S,
     columns: Vec<ColumnInfo>,
     limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str) -> Result<Cell, DbError>,
+    decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
 ) -> Result<(DbResult, u64), DbError>
 where
     S: Stream<Item = Result<R, DbError>>,
@@ -84,7 +84,7 @@ async fn read<R, S>(
     stream: S,
     columns: Vec<ColumnInfo>,
     limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str) -> Result<Cell, DbError>,
+    decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
     count_every_row: bool,
 ) -> Result<(DbResult, u64), DbError>
 where
@@ -114,8 +114,14 @@ where
             break;
         }
         let mut values = Vec::with_capacity(columns.len());
+        // `[`, and after each value a comma or `]`.
+        let mut with_row = result_bytes + 1;
         for (index, column) in columns.iter().enumerate() {
-            let cell = decode(&row, index, &column.name)?;
+            let room = limits.max_result_bytes.saturating_sub(with_row);
+            let Some(cell) = decode(&row, index, &column.name, room)? else {
+                break;
+            };
+            with_row += json_bytes(&cell.value) + 1;
             encodings[index] = encodings[index].or(cell.encoding);
             if let Some(storage) = cell.storage {
                 let seen = storages[index].get_or_insert(storage);
@@ -125,15 +131,14 @@ where
             }
             values.push(cell.value);
         }
-        let bytes = row_bytes(&values);
-        if result_bytes + bytes > limits.max_result_bytes {
+        if values.len() < columns.len() || with_row > limits.max_result_bytes {
             stop_reason = Some(DbStopReason::MaxResultBytes);
             if count_every_row {
                 continue;
             }
             break;
         }
-        result_bytes += bytes;
+        result_bytes = with_row;
         rows.push(values);
     }
     Ok((
@@ -160,7 +165,7 @@ where
 /// A result kurama built itself out of text cells: a catalog listing, or the
 /// columns of a table.
 pub fn text_result(columns: &[&str], rows: Vec<Vec<CellValue>>) -> DbResult {
-    let result_bytes = rows.iter().map(row_bytes).sum();
+    let result_bytes = rows.iter().map(json_bytes).sum();
     DbResult::new(
         columns
             .iter()
@@ -177,8 +182,18 @@ pub fn text_result(columns: &[&str], rows: Vec<Vec<CellValue>>) -> DbResult {
     )
 }
 
-fn row_bytes(row: &Vec<CellValue>) -> usize {
-    serde_json::to_string(row).map_or(0, |text| text.len())
+fn json_bytes(value: &impl serde::Serialize) -> usize {
+    serde_json::to_string(value).map_or(0, |text| text.len())
+}
+
+/// Whether a value of `length` bytes, as the database sent it, is longer than
+/// the `room` that is left. It is asked before the value is copied.
+///
+/// A value is at least as long in the result as it is raw, but for a number: a
+/// BIGINT is eight bytes and a DECIMAL of zeros up to 65, and both can print
+/// as one digit.
+pub fn is_too_long(length: usize, room: usize) -> bool {
+    length > room.saturating_add(64)
 }
 
 /// Cut a listing that asked for one row past its bound into a page and the key
@@ -216,8 +231,13 @@ mod tests {
         }]
     }
 
-    fn decode(row: &usize, _index: usize, _name: &str) -> Result<Cell, DbError> {
-        Ok(Cell::new(row.to_string().into()))
+    fn decode(
+        row: &usize,
+        _index: usize,
+        _name: &str,
+        _room: usize,
+    ) -> Result<Option<Cell>, DbError> {
+        Ok(Some(Cell::new(row.to_string().into())))
     }
 
     #[tokio::test]
@@ -250,6 +270,52 @@ mod tests {
         assert!(bytes.result_bytes <= 8);
     }
 
+    /// `["0","0"]` is nine bytes. A cell is told what is left of the bound
+    /// when the ones before it are in.
+    #[tokio::test]
+    async fn db_rows_tell_a_cell_what_is_left_and_stop_where_it_does_not_fit() {
+        let two_columns = || [one_column(), one_column()].concat();
+        let limits = |max_result_bytes| DbLimits {
+            max_result_bytes,
+            ..DbLimits::default()
+        };
+        let rooms = std::cell::RefCell::new(vec![]);
+        let measured = |row: &usize, index: usize, name: &str, room: usize| {
+            rooms.borrow_mut().push(room);
+            decode(row, index, name, room)
+        };
+        let whole = collect(rows(2), two_columns(), &limits(18), measured)
+            .await
+            .unwrap();
+        assert_eq!((whole.row_count, whole.result_bytes), (2, 18));
+        assert!(!whole.truncated());
+        assert_eq!(*rooms.borrow(), [17, 13, 8, 4]);
+        assert_eq!(whole.result_bytes, json_bytes(&whole.rows[0]) * 2);
+
+        let over = |row: &usize, index: usize, name: &str, room: usize| {
+            if (*row, index) == (1, 1) {
+                return Ok(None);
+            }
+            decode(row, index, name, room)
+        };
+        let cut = collect(rows(3), two_columns(), &limits(1000), over)
+            .await
+            .unwrap();
+        assert_eq!((cut.row_count, cut.result_bytes), (1, 9));
+        assert_eq!(cut.stop_reason(), Some(DbStopReason::MaxResultBytes));
+    }
+
+    #[test]
+    fn db_rows_leave_out_a_long_value_and_never_one_that_fits() {
+        let mebibyte = 1024 * 1024;
+        assert!(is_too_long(mebibyte, 1000));
+        // A zero DECIMAL(65) ZEROFILL is `0`.
+        assert!(!is_too_long(65, 1));
+        assert!(!is_too_long(mebibyte, mebibyte));
+        assert!(!is_too_long(8, 0));
+        assert!(!is_too_long(8, usize::MAX));
+    }
+
     #[tokio::test]
     async fn db_rows_name_the_columns_of_an_empty_result() {
         let empty = collect(rows(0), one_column(), &DbLimits::default(), decode)
@@ -263,12 +329,12 @@ mod tests {
 
     #[tokio::test]
     async fn db_rows_mark_a_column_base64_when_one_of_its_cells_is_binary() {
-        let binary = |row: &usize, _: usize, _: &str| -> Result<Cell, DbError> {
-            Ok(if *row == 1 {
+        let binary = |row: &usize, _: usize, _: &str, _: usize| {
+            Ok(Some(if *row == 1 {
                 Cell::bytes(&[0, 1, 2])
             } else {
                 Cell::new("plain".into())
-            })
+            }))
         };
         let result = collect(rows(3), one_column(), &DbLimits::default(), binary)
             .await

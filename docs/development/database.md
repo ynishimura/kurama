@@ -392,7 +392,10 @@ a number nobody can wait out is an overflow rather than a long wait, so it is
 `DB_INVALID` before anything is opened. It lives in `domain/types/limits.rs`
 with every other bound external input is cut to.
 
-`max_rows` and `max_result_bytes` cut the stream as it is read. SQLite looks for the next row while a cut result is already whole, so the session
+`max_rows` and `max_result_bytes` cut the stream as it is read. A value longer than
+what is left of `max_result_bytes` ends the result before it is copied; the driver
+has it in memory already, once for a server's row and one row ahead on SQLite.
+SQLite looks for the next row while a cut result is already whole, so the session
 interrupts it: the close, or the next statement, would wait for it. A preview asks
 SQLite for one row past its bound, so a full window is reported as
 `truncated` and still exits 0: it is a window, not a partial answer. Any other
