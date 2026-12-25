@@ -29,15 +29,17 @@ kurama status --ready --json               # which of them work now, and what a 
 kurama api pets --ops                      # its operations; `--ops add` finds the ones that match
 kurama api pets --describe getPet          # what one takes and answers, with an example
 kurama api pets getPet -P petId=7 --jq .name
-kurama api pets '/pets?status=sold' --jq '.[] | [.id, .name] | @tsv'
+kurama api pets listPets -P status=sold --jq '.[] | [.id, .name] | @tsv'
+kurama api pets /pets/7                    # or a path as `--ops` writes it, added to base_url
 kurama api pets listPets --pages 20 --jq '.[].name'               # page after page, as one list
 kurama api pets addPet -d '{"name":"Taro"}' --dry-run             # sends nothing, shows the request
 ```
 
 ## Connect an API
 
-`kurama preset` lists the providers that need no more than a key (GitHub, Google, Linear
-and others): `kurama preset setup <ID>`. For any other one, write the sections to a file:
+`kurama preset` lists the providers kurama knows (GitHub, Linear, Google and others) and
+what each one needs; `kurama preset setup <ID>` connects one. For any other one, write the
+sections to a file:
 
 ```toml
 [auth.pets]

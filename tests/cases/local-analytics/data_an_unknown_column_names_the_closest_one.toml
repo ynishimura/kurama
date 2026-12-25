@@ -1,6 +1,8 @@
 # A SELECT that names what the sources do not have says the name, its place
 # counted in characters over several lines, the names there are, and the closest
 # one when it is close for its length. A column behind an alias has no closest one.
+# Where the columns come from a CTE or a subquery, those of the files are not
+# listed; a file named like a view of the engine has its own columns only.
 id = "data_an_unknown_column_names_the_closest_one"
 feature = "local-analytics"
 
@@ -12,6 +14,7 @@ data_source = "workspace"
 format = "csv"
 
 [input]
+home_files = { "columns.csv" = "id,note\n1,a\n" }
 args = ["data", "shop", "--query", "SELECT 1,\n  '日本語', o.amout\nFROM orders o JOIN customers c ON o.customer_id = c.customer_id"]
 config = """
 [data.shop]
@@ -26,6 +29,10 @@ path = "customers.csv"
 then_run = [
   ["data", "shop", "--query", "SELECT count(*) FROM ordrs"],
   ["data", "shop", "--query", "SELECT a FROM orders"],
+  ["data", "shop", "--query", "WITH orders AS (SELECT 1 AS zz) SELECT nope FROM orders"],
+  ["data", "shop", "--query", "SELECT nope FROM (SELECT 1 AS zz FROM orders) x"],
+  ["data", "{home}/columns.csv", "--query", "SELECT total FROM columns"],
+  ["data", "{home}/columns.csv", "--preview", "columns", "--columns", "table_schema"],
   ["data", "shop", "--query", "SELECT amout FROM orders", "--json"],
 ]
 
@@ -51,3 +58,19 @@ error = { code = "DATA_INVALID", exit = 2, message = "no table \"ordrs\" in the 
 [[expect.runs]]
 run = 2
 error = { code = "DATA_INVALID", exit = 2, message = "no column \"a\" here (line 1, column 8); the columns are \"customer_id\", \"amount\", \"note\"" }
+
+[[expect.runs]]
+run = 3
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"nope\" here (line 1, column 40)" }
+
+[[expect.runs]]
+run = 4
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"nope\" here (line 1, column 8)" }
+
+[[expect.runs]]
+run = 5
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"total\" here (line 1, column 8); the columns are \"id\", \"note\"" }
+
+[[expect.runs]]
+run = 6
+error = { code = "DATA_INVALID", exit = 2, message = "no column \"table_schema\" here; the columns are \"id\", \"note\"" }

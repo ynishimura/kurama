@@ -23,6 +23,8 @@ pub enum ApiError {
         status: u16,
         reason: String,
         refused_key: Option<RefusedKey>,
+        /// For a 404, the API whose description lists the paths there are.
+        described: Option<String>,
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
@@ -169,12 +171,12 @@ impl ApiError {
             | Self::OperationNotFound { api, .. }
             | Self::OperationInput { api, .. }
             | Self::IntrospectionRefused { api, .. } => Some(api),
+            Self::HttpStatus { described, .. } => described.as_deref(),
             Self::NotFound(_)
             | Self::TargetRequired
             | Self::ArgumentInvalid(_)
             | Self::BaseUrlRequired
             | Self::SectionRequired
-            | Self::HttpStatus { .. }
             | Self::RequestFailed(_)
             | Self::OutputFailed { .. }
             | Self::GraphQl => None,

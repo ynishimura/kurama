@@ -195,7 +195,7 @@ impl Connection {
             tree.map_err(|_| SqlFault::unexplained())?
         };
         if tree["error"] != false {
-            return Err(refusal::explain_parse(sql, &tree).into());
+            return Err(refusal::explain_parse(sql, &tree, tables).into());
         }
         if tree["statements"].as_array().is_none_or(|s| s.len() != 1) {
             return Err(SqlFault::unexplained().into());

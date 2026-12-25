@@ -1,4 +1,5 @@
-# A statement that does not parse says where, and repeats nothing: a literal
+# A statement that does not parse says where, and how the tables are written: a
+# file name such as orders-2026 needs quotes. It repeats nothing: a literal
 # or a quoted path can be a secret. One that is not a single SELECT says what
 # runs. A value that does not convert is a failure of the read, which says
 # neither the value nor its column.
@@ -29,11 +30,11 @@ no_files_written = true
 
 [[expect.runs]]
 run = 0
-error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 2, column 6)" }
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 2, column 6); the tables are \"data\", \"orders\"" }
 
 [[expect.runs]]
 run = 1
-error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 27)" }
+error = { code = "DATA_INVALID", exit = 2, message = "syntax error in the statement (line 1, column 27); the tables are \"data\", \"orders\"" }
 stderr_excludes = ["SYNTHETIC_SECRET"]
 
 [[expect.runs]]

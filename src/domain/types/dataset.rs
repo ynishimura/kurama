@@ -412,7 +412,7 @@ pub struct DataColumn {
 pub struct DataResult {
     pub columns: Vec<DataColumn>,
     /// A number is a JSON number with every digit the engine gave; a list, a
-    /// struct or a map is its JSON in a string, the numbers in it strings.
+    /// struct or a map is its JSON in a string.
     pub rows: Vec<Vec<CellValue>>,
     pub row_count: usize,
     pub truncated: bool,

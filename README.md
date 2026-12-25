@@ -1708,8 +1708,9 @@ One file is the table `data`, and the same table under its own name:
 `./orders/*.parquet`, are the table `data` only.
 
 In the JSON a number is a number with every digit, however long, so `--jq`
-compares it by value: `--jq '[.rows[] | select(.[1] > 500)]'`. `NaN` and the
-infinities, which JSON has no number for, are strings. A list or a struct is
+compares it by value: `--jq '[.rows[] | select(.[1] > 500)]'`. A filter
+compares a number with a fraction to about 15 digits: compare longer ones in
+SQL. `NaN` and the infinities, which JSON has no number for, are strings. A list or a struct is
 its JSON in a string; `fromjson` in a filter reads it.
 
 S3 objects are read in the bucket's own region, which the AWS profile does
@@ -1943,7 +1944,8 @@ is opened read-only, and SQLite counts the statements before any of them
 runs, so `SELECT 1; DROP TABLE t` never executes. A server runs the statement
 in a read-only transaction. Parameters are bound, so a value is never read as
 SQL. In the JSON a number is a number with all the digits of the database, so
-`--jq` compares it by value, and any other value is a string or `null`. A table
+`--jq` compares it by value; a boolean of PostgreSQL is `true` or `false`, and
+any other value is a string or `null`. A table
 that a SQLite file does not have is answered with the tables it has. `--schemas` and `--tables` return pages
 (`--limit`, plus a cursor for the next page). `--query` is bounded by rows and
 bytes, and says when it stopped. On a timeout, kurama cancels the statement

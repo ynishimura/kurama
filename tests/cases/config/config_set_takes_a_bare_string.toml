@@ -1,5 +1,6 @@
 # VALUE is a string when it is no TOML: a word, a URL, a reference or a
-# sentence needs no quotes in quotes. What the key takes is still checked, and
+# sentence needs no quotes in quotes. One that is a number or a date in TOML is a
+# string where the key takes one. What the key takes is still checked, and
 # a list whose strings have no quotes is refused with the form that works.
 id = "config_set_takes_a_bare_string"
 feature = "config"
@@ -17,6 +18,8 @@ then_run = [
   ["config", "set", "api.pets.max_response_bytes", "ten"],
   ["config", "set", "api.pets.agent.allow_methods", "[GET, POST]"],
   ["config", "set", "auth.pets.token", "PASTED-LITERAL"],
+  ["config", "set", "auth.pets.env_var", "PETS_KEY"],
+  ["config", "set", "api.pets.description", "1.10"],
   ["config", "show", "--json"],
 ]
 replace_config = """
@@ -31,13 +34,13 @@ auth = "pets"
 
 [expect]
 exit_code = 0
-stdout_json = { "/value/auth/pets/env_var" = "PET_KEY", "/value/auth/pets/token" = "op://Agent/pets/token", "/value/api/pets/description" = "The pets: list, add", "/value/api/pets/max_response_bytes" = 4096, "/value/api/pets/agent" = "<null>" }
+stdout_json = { "/value/auth/pets/env_var" = "PETS_KEY", "/value/auth/pets/token" = "op://Agent/pets/token", "/value/api/pets/description" = "1.10", "/value/api/pets/max_response_bytes" = 4096, "/value/api/pets/agent" = "<null>" }
 files_written = ["kurama-config.toml"]
 
 [[expect.runs]]
 run = 4
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["api.pets.max_response_bytes: after the edit, config.toml line ", "invalid type: string"]
+stderr_contains = ["with api.pets.max_response_bytes set: after the edit, config.toml line ", "invalid type: string"]
 
 [[expect.runs]]
 run = 5

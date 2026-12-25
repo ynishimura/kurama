@@ -179,6 +179,11 @@ impl Edit {
         Ok(())
     }
 
+    /// Set `key` to the string `text`, whatever else it is in TOML.
+    pub fn set_text(&mut self, key: &str, text: &str) -> Result<(), InputError> {
+        self.set(key, &Value::from(text).to_string())
+    }
+
     /// Put strings behind the ones in the array at `key`, which is set when
     /// there is none: what is in it stays, comments included.
     pub fn extend(&mut self, key: &str, strings: &[&str]) -> Result<(), InputError> {

@@ -13,7 +13,7 @@
 
 use crate::shell::cli::client::json_args;
 use crate::stdout::print_json;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::{Arg, ArgAction, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
@@ -133,12 +133,19 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
         EditRequest::Unset { keys } => edit.unset(keys)?,
         EditRequest::Remove { sections } => edit.remove(sections)?,
     }
-    let validated = file.validate_edit(&edit).await;
-    let validated = match request {
-        // What the key takes is the reason: the line alone is of a file that
-        // was not written.
-        EditRequest::Set { path, .. } => validated.with_context(|| path.clone())?,
-        _ => validated?,
+    let validated = match (file.validate_edit(&edit).await, request) {
+        (Err(refused), EditRequest::Set { path, value }) => {
+            // `1.10` and `2026-12-25` are no strings in TOML, but the key may
+            // take one.
+            let mut as_text = file.edit()?;
+            as_text.set_text(path, value)?;
+            let Ok(validated) = file.validate_edit(&as_text).await else {
+                return Err(refused.context(format!("with {path} set")));
+            };
+            edit = as_text;
+            validated
+        }
+        (validated, _) => validated?,
     };
     let mut warnings = validated.warnings.clone();
     warnings.extend(name_keys_left(file.content(), &validated.config()?));

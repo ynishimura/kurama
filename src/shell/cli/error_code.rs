@@ -656,6 +656,15 @@ impl ErrorCode {
                     },
                 });
             }
+            Self::ApiHttpError => {
+                let described = error.downcast_ref::<ApiError>().and_then(ApiError::api);
+                return match described.map(shell_quote) {
+                    Some(api) => Hint::derived(format!(
+                        "if the path is a guess: `kurama api {api} --ops` lists the ones there are, each added to base_url as it is written"
+                    )),
+                    None => Hint::None,
+                };
+            }
             Self::ApiOperationNotFound => {
                 let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
@@ -815,7 +824,6 @@ impl ErrorCode {
             | Self::OAuthRejected
             | Self::OAuthFailed
             | Self::ArgumentInvalid
-            | Self::ApiHttpError
             | Self::ApiRequestFailed
             | Self::JqError
             | Self::ObsidianFailed => return Hint::None,
@@ -1478,6 +1486,7 @@ mod tests {
                     status: 404,
                     reason: "Not Found".into(),
                     refused_key: None,
+                    described: None,
                 }
                 .into(),
                 ErrorCode::ApiHttpError,

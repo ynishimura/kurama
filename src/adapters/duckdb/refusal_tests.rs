@@ -80,8 +80,9 @@ fn data_refusal_lists_the_columns_of_the_tables_that_are_read() {
     let shop = shop();
     let listed = |sql: &str, read: &[&str]| {
         let read: Vec<_> = read.iter().map(|&name| name.into()).collect();
-        let error = select(&shop, sql, &SOURCES).unwrap_err();
-        match refusal::list_columns(&shop, &read, error) {
+        let tree = shop.parse_select(sql, &SOURCES).unwrap();
+        let error = shop.bind_select(sql, &tree).unwrap_err();
+        match refusal::list_columns(&shop, &tree, &read, error) {
             DataError::Sql(fault) => fault.known.map(|names| names.to_string()),
             error => panic!("{sql}: {error}"),
         }
@@ -238,9 +239,11 @@ fn data_refusal_takes_no_place_from_a_source_that_changed() {
     connection.execute(&view, "source schema").unwrap();
     // The columns are listed from the catalog, whatever the file is now.
     let read = ["orders".to_owned()];
-    let unknown = select(&connection, "SELECT x FROM orders", &["orders"]).unwrap_err();
+    let statement = "SELECT x FROM orders";
+    let tree = connection.parse_select(statement, &["orders"]).unwrap();
+    let unknown = connection.bind_select(statement, &tree).unwrap_err();
     std::fs::write(&file, b"\xff\xfe\x00zz\n\x80,,,\"\n").unwrap();
-    let error = refusal::list_columns(&connection, &read, unknown).to_string();
+    let error = refusal::list_columns(&connection, &tree, &read, unknown).to_string();
     assert!(error.ends_with("; the columns are \"id\""), "{error}");
     let sql = "SELECT id FROM orders /* as long as the CREATE VIEW, or longer */";
     assert_eq!(refuse(&connection, sql), GENERAL);

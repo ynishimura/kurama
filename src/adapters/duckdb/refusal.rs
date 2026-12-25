@@ -13,7 +13,7 @@ use crate::domain::types::{CellValue, NameList, PlainName};
 use serde_json::Value;
 
 /// A statement `json_serialize_sql` could not write as a tree.
-pub(super) fn explain_parse(sql: &str, error: &Value) -> SqlFault {
+pub(super) fn explain_parse(sql: &str, error: &Value, tables: &[&str]) -> SqlFault {
     let kind = if error["error_subtype"] == "SYNTAX_ERROR" {
         SqlFaultKind::Syntax
     } else if error["error_type"] == "not implemented" {
@@ -22,10 +22,15 @@ pub(super) fn explain_parse(sql: &str, error: &Value) -> SqlFault {
     } else {
         SqlFaultKind::Unexplained
     };
+    // Each in quotes, which a name such as `orders-2026` needs.
+    let known = match kind {
+        SqlFaultKind::Syntax => NameList::of(tables.iter().map(|name| PlainName::of(&[name]))),
+        _ => None,
+    };
     SqlFault {
         kind,
         at: error_position(sql, error),
-        known: None,
+        known,
     }
 }
 
@@ -71,14 +76,16 @@ pub(super) fn explain_binding(sql: &str, tree: &Value, error: &Value) -> SqlFaul
 }
 
 /// `error` with the columns of the `tables` the statement reads, when it is
-/// about a column.
+/// about a column and nothing but these tables has any.
 pub(super) fn list_columns(
     connection: &Connection,
+    tree: &Value,
     tables: &[String],
     mut error: DataError,
 ) -> DataError {
     if let DataError::Sql(fault) = &mut error
         && let SqlFaultKind::UnknownColumn { .. } | SqlFaultKind::RefusedColumn(_) = fault.kind
+        && !sql::makes_tables(tree)
     {
         let columns = tables.iter().flat_map(|table| {
             let of_table = columns_of(connection, table).unwrap_or_default();
@@ -113,10 +120,10 @@ pub(super) fn explain_preview(
 }
 
 /// From the catalog, which has them since the view was created: DESCRIBE opens
-/// the files again.
+/// the files again. The engine has views of its own, such as `columns`.
 fn columns_of(connection: &Connection, table: &str) -> Option<Vec<String>> {
     let question = format!(
-        "SELECT column_name FROM duckdb_columns() WHERE table_name = {} ORDER BY column_index",
+        "SELECT column_name FROM duckdb_columns() WHERE table_name = {} AND NOT internal ORDER BY column_index",
         sql_string(table)
     );
     let rows = result::collect_complete(connection, &question, &DataLimits::default()).ok()?;

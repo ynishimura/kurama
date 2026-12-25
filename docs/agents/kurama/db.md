@@ -108,7 +108,8 @@ prints their digits:
 kurama db shop.db --query 'SELECT id, amount FROM orders' --jq '[.rows[] | select(.[1] > 500)]'
 ```
 
-A JSON parser that reads 64-bit floats rounds a number of more than 15 digits.
+A filter compares an integer exactly and a number with a fraction as a 64-bit
+float: compare one of more than 15 digits in SQL.
 `NaN` and the infinities are strings, as JSON has no number for them, and a MySQL
 `BOOLEAN` is `TINYINT(1)`, so `1` or `0`.
 `columns[].data_type` is the declared type and is null when the column or the

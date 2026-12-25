@@ -67,8 +67,9 @@ Results keep ordered `columns` and positional `rows`, including duplicate column
 names. A number is a JSON number with every digit, so `--jq` compares it by value:
 `[.rows[] | select(.[1] > 500)]`. NULL is `null`, a boolean `true` or `false`, and
 any other value a string, `NaN` and the infinities too. A list, a struct or a map
-is its JSON in a string: select the element in SQL, or use `fromjson`. A JSON parser that reads 64-bit floats
-rounds a number of more than 15 digits. `meta` contains
+is its JSON in a string: select the element in SQL, or use `fromjson`. `--jq` compares an integer
+exactly and a number with a fraction as a 64-bit float: compare one of more than 15 digits in SQL.
+`meta` contains
 effective limits and bounded input provenance; consistency is `best_effort`.
 `meta.request_count` and `meta.bytes_transferred` are filled for an S3 read
 that could be counted end to end and are `null` otherwise, including every

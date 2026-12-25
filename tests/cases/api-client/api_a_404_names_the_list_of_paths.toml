@@ -1,0 +1,42 @@
+# A path that is a guess is the usual reason of a 404: when the section has an
+# API description, the error names the command that lists the paths there are.
+# Without a description there is no such list and no hint.
+id = "api_a_404_names_the_list_of_paths"
+feature = "api-client"
+
+[combination]
+command = "api"
+output = "json"
+api_response = "not-found"
+
+[input]
+args = ["api", "pets", "/pets?status=sold", "--jq", ".[].name"]
+then_run = [["api", "pets", "/pets"], ["api", "plain", "/pets"]]
+config = """
+[api.pets]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+
+[api.plain]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "not-found"
+
+[expect]
+error = { code = "API_HTTP_ERROR", exit = 4 }
+stderr_excludes = ["hint:"]
+# The description is not fetched for it.
+api_calls = { count = 1 }
+
+[[expect.runs]]
+run = 0
+exit_code = 4
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stderr_json = { "/error/hint" = "if the path is a guess: `kurama api pets --ops` lists the ones there are, each added to base_url as it is written" }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_HTTP_ERROR", exit = 4 }
+hint = "if the path is a guess: `kurama api pets --ops` lists the ones there are, each added to base_url as it is written"

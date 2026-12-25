@@ -46,7 +46,7 @@ way: the SDK is handed the profile and gets the role itself, so
 `ReadProfileKeys` reads what it got.
 `dispatch.rs` refuses what needs a role of kurama's first: an agent's read-only `exec` and `env`
 (`apply_agent_policy`, which also refuses an agent `console --no-browser`
-on any profile) and `console` (`check_iam_user_profile`); the workflow
+on any profile) and `console` (`check_aws_profile`); the workflow
 refuses `--readonly`.
 `kurama login` on an AWS profile runs `src/workflows/mfa_login` through
 `src/shell/mfa_login_executor.rs`, which shares the GetSessionToken and

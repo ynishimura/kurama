@@ -15,7 +15,7 @@ config = "rejected"
 input = "file"
 
 [input]
-args = ["config", "set", "api.svc.description", "42"]
+args = ["config", "set", "api.svc.headers", "42"]
 then_run = [
   ["config", "set", "api.svc.auth", "\"missing\""],
   ["config", "set", "api.new.base_url", "\"https://new.example.com\""],
@@ -73,7 +73,7 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["api.svc.description: after the edit, config.toml line ", "invalid type"]
+stderr_contains = ["with api.svc.headers set: after the edit, config.toml line ", "invalid type"]
 hint = "fix the input; the file was not changed"
 
 [[expect.runs]]
@@ -97,7 +97,7 @@ stderr_excludes = ["plain-token-value"]
 [[expect.runs]]
 run = 4
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["auth.svc.token: after the edit, config.toml line ", "a secret is named by a reference"]
+stderr_contains = ["with auth.svc.token set: after the edit, config.toml line ", "a secret is named by a reference"]
 stderr_excludes = ["plain-token-value"]
 
 [[expect.runs]]

@@ -91,7 +91,7 @@ fn place(at: &Option<SqlPosition>) -> String {
 
 fn listed(kind: &SqlFaultKind, known: &Option<NameList>) -> String {
     let what = match kind {
-        SqlFaultKind::UnknownTable { .. } => "tables",
+        SqlFaultKind::UnknownTable { .. } | SqlFaultKind::Syntax => "tables",
         _ => "columns",
     };
     let listed = |names: &NameList| format!("; the {what} are {names}");

@@ -18,6 +18,8 @@ skips it.
 
 - `kurama exec <SOURCE> --env-var NAME -- <command>` gives the token of an `[auth.*]`
   source to the command in the variable the command reads, instead of `env_var`.
+- The error of an HTTP 404 names `kurama api <NAME> --ops`, which lists the paths there
+  are, where the section has an API description.
 - `kurama diagnose ARN` in a terminal offers the `[agent.step_functions]` that allows
   the state machine, where config.toml has none. It takes the AWS profile whose role
   is in the ARN's account and region, asks which one where there are several, shows
@@ -238,7 +240,8 @@ skips it.
 ### Changed
 
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
-  auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
+  auth.pets.env_var PET_KEY`, and `1.10` too for a key that takes a string. An error
+  names the key.
 - **Breaking:** `kurama api --pages` says `no_next` where the first page names no next
   one: it is the whole listing, or the API pages in another way. It said `unsupported`,
   which read like a failure.
@@ -285,8 +288,9 @@ skips it.
     SQLite is read by value: digits stored as text are a string.
   - `columns[].encoding` of `kurama db` is there only as `base64`, for a column with
     binary cells; `text` is gone.
-  - A `tonumber` in a filter still works. The output without `--json` and an export
-    are as they were.
+  - A `tonumber` in a filter still works. Without `--json` only the numbers in a list or
+    a struct of `kurama data` change: `[1,2]`, no longer `["1","2"]`. An export is as it
+    was.
 - `kurama data` with one file has it as a table of its own name besides `data`:
   `kurama data orders.csv --query 'SELECT count(*) FROM orders'`. `--tables` lists
   both. A glob is the table `data` only.
@@ -294,7 +298,8 @@ skips it.
   ten: `no table "ordrs" in the sources (line 1, column 15); the tables are "data",
   "orders"; did you mean "orders"?`. That holds for `--query`, `--describe`,
   `--preview` and `--summary` of `kurama data`, for a table of a SQLite file in
-  `kurama db`, and for the columns of its `--preview`.
+  `kurama db`, and for the columns of its `--preview`. A syntax error lists the tables
+  too, in the quotes that a file name such as `orders-2026` needs.
 - **Breaking:** a command that Claude Code or Codex runs is an agent's run without
   `KURAMA_AGENT`. kurama knows it by what each sets on its commands,
   `CLAUDE_CODE_CHILD_SESSION` and `CODEX_THREAD_ID`. So the `[agent]` policy holds

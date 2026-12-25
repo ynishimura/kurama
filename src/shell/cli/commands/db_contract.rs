@@ -89,7 +89,7 @@ pub fn capabilities() -> Value {
         },
         "server_stop": "a timeout or an interrupt stops the statement from a second connection (pg_cancel_backend, KILL QUERY); the failure says how the statement ended -- the database confirmed it stopped, nobody confirmed it, the change was rolled back, or the stop came first and the database never ran it -- because dropping the client future alone leaves the server running it. A read nobody could stop is not waited for. An execute is: once a stop was asked it runs no further statement and sends no COMMIT, on every engine: the change is rolled back",
         "cells": {
-            "representation": "a number is a JSON number with every digit the database gave, NULL is null, a PostgreSQL boolean is true or false, and any other value is a string; NaN and the infinities, which JSON has no number for, are the words NaN, Infinity or inf in a string. --jq compares numbers by value and prints their digits; a JSON parser that reads 64-bit floats rounds one of more than 15 digits. A MySQL BOOLEAN is TINYINT(1) and so the number 1 or 0",
+            "representation": "a number is a JSON number with every digit the database gave, NULL is null, a PostgreSQL boolean is true or false, and any other value is a string; NaN and the infinities, which JSON has no number for, are the words NaN, Infinity or inf in a string. --jq prints the digits of a number and compares by value: an integer exactly, one with a fraction as a 64-bit float, so compare one of more than 15 digits in SQL. A JSON parser may round such a number too. A MySQL BOOLEAN is TINYINT(1) and so the number 1 or 0",
             "sqlite_types": "SQLite types values and not columns, so one column may hold strings and numbers, and digits stored as text are a string; columns[].data_type is the declared type and is null when the column or the expression has none",
             "encoding": "columns[].encoding is base64 when at least one cell of that column came back binary, and absent otherwise; in a column that mixes binary and text cells the text cells are still literal",
             "numeric_precision": "a column SQLite declares NUMERIC or DECIMAL is stored as a float by SQLite itself, so digits it dropped on the way in are gone before kurama reads it; a PostgreSQL numeric and a MySQL DECIMAL keep every digit, and PostgreSQL NaN and Infinity come back as those words",
@@ -118,7 +118,7 @@ pub fn capabilities() -> Value {
             "target": "the [db.*] name, or ad-hoc for a SQLite file given as a path",
             "meta": "limits, engine, host, database, transaction, consistency, observed_at, returned_rows, returned_result_bytes, next_cursor, next_actions",
             "columns": "name, data_type, and encoding for binary cells",
-            "rows": "arrays of numbers, strings and nulls",
+            "rows": "arrays of numbers, booleans, strings and nulls",
             "elapsed_ms": "integer"
         }
     })
