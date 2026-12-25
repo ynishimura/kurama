@@ -273,17 +273,10 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
         // Fallback: get full item and extract TOTP via JSON parsing
         let item = self.item_json(item_name).await?;
         find_otp_value(&item.fields).ok_or_else(|| {
-                    CoreError::onepassword_error(format!(
-                        "OTP/TOTP field not found in 1Password item '{}'.\n\
-                        Please check:\n\
-                        - Is two-factor authentication (OTP/TOTP) configured for the item?\n\
-                        - Does the field label contain 'OTP', 'TOTP', or 'MFA'?\n\
-                        - Is the one-time password a 6-digit number?\n\
-                        \n\
-                        Please open the item in 1Password and verify the two-factor authentication settings.",
-                        item_name
-                    ))
-                })
+            CoreError::onepassword_error(format!(
+                "1Password item '{item_name}' has no one-time password of 6 digits"
+            ))
+        })
     }
 }
 
@@ -298,14 +291,8 @@ impl<C: OnePasswordCli> MfaProvider for OnePasswordManager<C> {
         mfa_serial: &str,
         _rejected: bool,
     ) -> Result<Option<String>, MfaError> {
-        self.get_mfa_token(mfa_serial).await.map_err(|e| {
-            let error_str = e.to_string();
-            if error_str.contains("not found") {
-                MfaError::TokenNotFound(mfa_serial.to_string())
-            } else {
-                MfaError::ProviderError(error_str)
-            }
-        })
+        (self.get_mfa_token(mfa_serial).await)
+            .map_err(|error| MfaError::ProviderError(error.to_string()))
     }
 }
 
@@ -718,17 +705,33 @@ mod tests {
     #[tokio::test]
     async fn test_mfa_provider_get_token_fails_when_item_has_no_totp() {
         let config = create_test_config();
-        let mock_cli = MockOnePasswordCli::available(); // No TOTP configured
+        let mock_cli = MockOnePasswordCli::available().with_credentials("AKIAKEY", "a-secret");
         let manager = OnePasswordManager::with_cli(config, mock_cli);
 
         // The CLI works but the item is unusable: a provider error the user
         // must act on, not a silent fallback to manual entry.
         let result =
             MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
+        let Err(MfaError::ProviderError(text)) = result else {
+            panic!("{result:?}");
+        };
         assert!(
-            matches!(result, Err(MfaError::TokenNotFound(_))),
-            "{result:?}"
+            text.contains("1Password item 'aws-default' has no one-time password"),
+            "{text}"
         );
+    }
+
+    #[tokio::test]
+    async fn an_account_op_does_not_find_keeps_the_words_of_op() {
+        let mock_cli =
+            MockOnePasswordCli::available().with_error("could not find account: account not found");
+        let manager = OnePasswordManager::with_cli(create_test_config(), mock_cli);
+        let result =
+            MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
+        let Err(MfaError::ProviderError(text)) = result else {
+            panic!("{result:?}");
+        };
+        assert!(text.contains("could not find account"), "{text}");
     }
 
     #[tokio::test]

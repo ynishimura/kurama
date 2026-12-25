@@ -751,6 +751,9 @@ Before you upgrade:
   it. An answer has 30 seconds now, for each of the up to three tries of a request to
   STS; before, such a run never ended. The time a person takes to approve a read in
   1Password does not count.
+- `MFA_PROVIDER_FAILED` names the 1Password item that has no one-time password, and
+  repeats what `op` says of an account or a vault it did not find. Both errors said
+  `MFA token not found for serial` and the ARN of the device.
 
 ### Security
 

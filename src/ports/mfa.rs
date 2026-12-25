@@ -9,9 +9,6 @@ use super::sts::StsError;
 /// Error type for MFA operations
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum MfaError {
-    #[error("MFA token not found for serial: {0}")]
-    TokenNotFound(String),
-
     #[error("MFA provider error: {0}")]
     ProviderError(String),
 
