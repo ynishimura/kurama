@@ -1,5 +1,6 @@
-//! `oneOf` / `anyOf` as one schema: the first alternative, with the types that
-//! the others take. The types are read without the schemas.
+//! `oneOf` / `anyOf` as one schema: an enum where the alternatives are nothing
+//! but values, otherwise the first of them, with the types that the others
+//! take. The types are read without the schemas.
 
 use std::collections::HashMap;
 
@@ -38,8 +39,12 @@ impl<'d> Document<'d> {
         let Some(((first, _), left_out)) = others.split_first() else {
             return self.schema(&parts[0], depth, stack);
         };
-        let mut schema = self.schema(first, depth, stack);
-        if left_out.is_empty() && (nulls.is_empty() || schema.unresolved_ref.is_none()) {
+        let listed = (!left_out.is_empty())
+            .then(|| self.listed_values(&others, depth, stack))
+            .flatten();
+        let is_whole = left_out.is_empty() || listed.is_some();
+        let mut schema = listed.unwrap_or_else(|| self.schema(first, depth, stack));
+        if is_whole && (nulls.is_empty() || schema.unresolved_ref.is_none()) {
             if !nulls.is_empty() {
                 allow_null(&mut schema);
             }
@@ -57,6 +62,36 @@ impl<'d> Document<'d> {
                 types,
             });
         schema
+    }
+
+    /// The enum of all the values of `parts`, each with the types it takes;
+    /// `None` where one has another rule.
+    fn listed_values(
+        &mut self,
+        parts: &[(&'d Value, Vec<String>)],
+        depth: usize,
+        stack: &mut Vec<String>,
+    ) -> Option<Schema> {
+        let mut listed = Schema::default();
+        let mut all_types = Vec::new();
+        for (part, types) in parts {
+            let object = self.deref(part)?;
+            object.get("enum").or(object.get("const"))?;
+            let mut schema = self.schema(part, depth, stack);
+            for value in std::mem::take(&mut schema.enum_values) {
+                if !listed.enum_values.contains(&value) {
+                    listed.enum_values.push(value);
+                }
+            }
+            schema.set_types(Vec::new());
+            (schema.default, schema.example) = (None, None);
+            if schema != Schema::default() {
+                return None;
+            }
+            add_names(&mut all_types, types);
+        }
+        listed.set_types(all_types);
+        Some(listed)
     }
 
     /// The types of the values a schema takes: its own, or those of its

@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::domain::functions::operation_command::{ApiArgument, example_command};
+use crate::domain::functions::operation_command::{ApiArgument, example_command, example_value};
 use crate::domain::types::api_spec::{
     ApiSpec, Operation, Parameter, RequestBody, Response, Schema, SchemaLimitation,
 };
@@ -100,6 +100,7 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
                 "required": required,
                 "description": description,
                 "schema": schema_json(schema),
+                "example_value": example_value(parameter),
             })
         })
         .collect();
@@ -157,7 +158,7 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
 
 /// A reduced schema as JSON Schema keywords; a keyword the document did not
 /// give is left out.
-pub(super) fn schema_json(schema: &Schema) -> Value {
+fn schema_json(schema: &Schema) -> Value {
     if schema.is_never() {
         return Value::Bool(false);
     }

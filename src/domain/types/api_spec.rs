@@ -397,7 +397,7 @@ impl Schema {
     pub fn display_type(&self) -> String {
         let Schema {
             type_name,
-            enum_values,
+            enum_values: _,
             default: _,
             example: _,
             items,
@@ -407,12 +407,9 @@ impl Schema {
             unresolved_ref,
             limitations: _,
         } = self;
-        if !enum_values.is_empty() {
-            return enum_values
-                .iter()
-                .map(scalar_text)
-                .collect::<Vec<_>>()
-                .join("|");
+        let values = self.known_values();
+        if !values.is_empty() {
+            return values.iter().map(scalar_text).collect::<Vec<_>>().join("|");
         }
         if let Some(reference) = unresolved_ref {
             return format!("$ref {reference}");

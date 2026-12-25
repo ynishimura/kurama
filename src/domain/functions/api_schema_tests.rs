@@ -63,7 +63,8 @@ fn the_document_names_its_version_the_api_and_the_description() {
         list["parameters"][1],
         json!({"name": "status", "in": "query", "required": false,
                "description": "Only pets in this state",
-               "schema": {"type": "string", "enum": ["available", "sold"]}})
+               "schema": {"type": "string", "enum": ["available", "sold"]},
+               "example_value": null})
     );
     assert_eq!(
         list["parameters"][0]["schema"],
@@ -139,6 +140,7 @@ fn body_contract(schema: Value) -> Value {
         }}}},
         "components": {"schemas": {
             "Code": {"type": "string", "enum": ["a", "b"], "maxLength": 9},
+            "Letter": {"enum": ["a", "b"]},
             "Range": {"properties": {"gte": {"type": "integer"}}}
         }}
     }))
@@ -412,6 +414,47 @@ fn a_schema_or_null_is_that_schema() {
         ],
         "nothing says which types to put null beside"
     );
+}
+
+/// The usual way to describe the values of an enum one by one: they are all
+/// the values, or none is said.
+#[test]
+fn alternatives_that_are_values_are_one_enum() {
+    for (schema, both, limitations) in [
+        (
+            json!({"oneOf": [{"const": "a", "title": "A"}, {"enum": ["b", "a"], "description": "B"}]}),
+            json!({"type": "string", "enum": ["a", "b"]}),
+            vec![],
+        ),
+        (
+            json!({"type": "string", "anyOf": [
+                {"$ref": "#/components/schemas/Letter"}, {"const": "c"}, {"type": "null"}
+            ]}),
+            json!({"type": "string", "enum": ["a", "b", "c", null]}),
+            vec![],
+        ),
+        (
+            json!({"anyOf": [{"enum": ["a"]}, {"const": 1}]}),
+            json!({"type": ["string", "integer"], "enum": ["a", 1]}),
+            vec![],
+        ),
+        (
+            json!({"anyOf": [{"enum": ["a"]}, {"type": "string"}]}),
+            json!({"enum": ["a"]}),
+            vec!["first_alternative_only anyOf"],
+        ),
+        (
+            json!({"anyOf": [{"enum": ["a"]}, {"enum": ["bb"], "maxLength": 1}]}),
+            json!({"enum": ["a"]}),
+            vec!["first_alternative_only anyOf"],
+        ),
+    ] {
+        assert_eq!(
+            read(schema.clone()),
+            (both, limitations.into_iter().map(String::from).collect()),
+            "{schema}"
+        );
+    }
 }
 
 /// No list has to have every keyword: one kurama does not know is carried,

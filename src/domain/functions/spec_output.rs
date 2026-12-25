@@ -4,8 +4,7 @@
 use serde_json::{Value, json};
 use unicode_width::UnicodeWidthStr;
 
-use crate::domain::functions::api_schema::schema_json;
-use crate::domain::functions::operation_command::{ApiArgument, example_command, example_json};
+use crate::domain::functions::operation_command::{ApiArgument, example_command, example_value};
 use crate::domain::types::api_spec::{Operation, Parameter, RequestBody, Response, scalar_text};
 
 /// Columns between two table cells.
@@ -126,8 +125,9 @@ fn parameter_json(parameter: &Parameter) -> Value {
         "in": location.as_str(),
         "required": required,
         "type": if schema.type_name.is_empty() { "any" } else { schema.type_name.as_str() },
-        "enum": schema.enum_values,
+        "enum": schema.known_values(),
         "default": schema.default,
+        "example_value": example_value(parameter),
         "description": description,
     })
 }
@@ -281,7 +281,7 @@ fn parameter_notes(parameter: &Parameter) -> String {
     if let Some(default) = &schema.default {
         notes.push(format!("default {}", scalar_text(default)));
     }
-    if let Some(json) = example_json(name, parameter.location.as_str(), &schema_json(schema)) {
+    if let Some(json) = example_value(parameter) {
         notes.push(format!("as JSON: {name}={json}"));
     }
     if let Some(description) = &parameter.description {

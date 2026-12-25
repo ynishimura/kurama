@@ -1,5 +1,7 @@
 # An object or a list for -P is JSON: the example of --describe and of --skill can
-# be run once its places are filled, and the parameter's row has the form.
+# be run once its places are filled, and the parameter's row has the form, each member
+# as its type. What the query has no form for has none. A choice of values is all of
+# them, and one alternative of several names none.
 id = "api_describe_shows_an_object_as_json"
 feature = "api-explorer"
 
@@ -12,6 +14,8 @@ output = "describe"
 args = ["api", "pay", "--describe", "events/list"]
 then_run = [
   ["api", "pay", "--skill"],
+  ["api", "pay", "--describe", "books/list"],
+  ["api", "pay", "--describe", "books/list", "--json"],
   ["api", "pay", "--describe", "charges/list"],
 ]
 config = """
@@ -23,14 +27,26 @@ openapi = "{fixtures}/parameters.yaml"
 [expect]
 exit_code = 0
 stderr_empty = true
-stdout = { contains = ["as JSON: created={\"gte\":\"<gte>\"}", "as JSON: tags=[\"<tags>\"]"] }
+stdout = { contains = ["as JSON: created={\"gte\":0}", "as JSON: tags=[\"<tags>\"]"] }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout = { contains = ["as JSON: within={\"gte\":\"<gte>\"}", "kurama api pay events/list -P 'at=<at>' -P 'within={\"gte\":\"<gte>\"}'"] }
+stdout = { contains = ["as JSON: within={\"gte\":0}", "kurama api pay events/list -P 'at=<at>' -P 'within={\"gte\":0}'"] }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout = { contains = ["as JSON: `within={\"gte\":\"<gte>\"}`", "kurama api pay events/list -P 'at=<at>' -P 'within={\"gte\":\"<gte>\"}'"] }
+stdout = { contains = ["as JSON: `within={\"gte\":0}`", "kurama api pay events/list -P 'at=<at>' -P 'within={\"gte\":0}'"] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { contains = ["as JSON: pageable={\"page\":0,\"desc\":false}", "as JSON: queries=[\"<queries>\"]", "as JSON: status=[\"new\"]", "novel|essay"] }
+stdout_excludes = ["as JSON: boxes", "small"]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { contains = ["\"enum\":[\"novel\",\"essay\"]", "\"example_value\":{\"page\":0,\"desc\":false}"] }
+stdout_excludes = ["small"]

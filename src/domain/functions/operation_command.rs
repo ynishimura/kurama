@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use crate::domain::functions::api_request::is_multipart;
-use crate::domain::functions::api_schema::schema_json;
-use crate::domain::types::api_spec::Operation;
+use crate::domain::functions::parameter_value::{read_plain_value, write_query_pairs};
+use crate::domain::types::api_spec::{Operation, Parameter, ParameterLocation, Schema};
 
 /// How a command line names the API: an `[api.*]` section, or a description
 /// file with the `--base-url` it was opened with.
@@ -70,28 +70,51 @@ pub fn cli_command<'a>(
     words.join(" ")
 }
 
-/// What to type for a query parameter that is an object or a list, given its
-/// JSON Schema: JSON with places to fill, of an object the properties it
-/// requires or the first one. `None` where the value is plain text.
-pub fn example_json(name: &str, location: &str, schema: &Value) -> Option<Value> {
-    let place = |name: &str| json!(format!("<{name}>"));
-    // Of several types the first is the one the schema describes.
-    let type_name = schema["type"].as_str().or(schema["type"][0].as_str());
-    match type_name {
-        Some("array") if location == "query" => Some(json!([place(name)])),
-        Some("object") if location == "query" => {
-            let required = schema["required"].as_array().into_iter().flatten();
-            let mut shown: Vec<&str> = required.filter_map(Value::as_str).collect();
-            if shown.is_empty() {
-                let first = schema["properties"]
-                    .as_object()
-                    .and_then(|p| p.keys().next());
-                shown.push(first.map_or("key", String::as_str));
+/// What to type for a parameter that is an object or a list: the skeleton of
+/// its schema with a place to fill for each text. An object that requires no
+/// property has its first, as the query has no form for an empty one. `None`
+/// where JSON is not what the parameter takes, or has no form in the request.
+pub fn example_value(parameter: &Parameter) -> Option<Value> {
+    let Parameter { name, schema, .. } = parameter;
+    let mut example = schema.skeleton();
+    match &mut example {
+        Value::Array(items) => {
+            if items.is_empty() {
+                items.push(Value::Null);
             }
-            let properties = shown.iter().map(|name| (name.to_string(), place(name)));
-            Some(Value::Object(properties.collect()))
+            for item in items {
+                name_place(item, name);
+            }
         }
-        _ => None,
+        Value::Object(properties) => {
+            if properties.is_empty() {
+                let map = schema.additional_properties.as_deref();
+                let (key, value) = match schema.properties.first() {
+                    Some(property) => (property.name.as_str(), property.schema.skeleton()),
+                    None => ("key", map.map_or(Value::Null, Schema::skeleton)),
+                };
+                properties.insert(key.into(), value);
+            }
+            for (key, value) in properties {
+                name_place(value, key);
+            }
+        }
+        _ => return None,
+    }
+    let text = example.to_string();
+    let is_sent = match parameter.location {
+        ParameterLocation::Query => write_query_pairs(parameter, &[&text]).is_ok(),
+        ParameterLocation::Path | ParameterLocation::Header => {
+            read_plain_value(parameter, &[&text]).is_ok()
+        }
+    };
+    is_sent.then_some(example)
+}
+
+/// `<name>` for a text to fill in.
+fn name_place(value: &mut Value, name: &str) {
+    if value.is_null() || value == "" {
+        *value = json!(format!("<{name}>"));
     }
 }
 
@@ -105,8 +128,8 @@ pub fn example_command<'a>(api: impl Into<ApiArgument<'a>>, operation: &Operatio
         .iter()
         .filter(|p| p.required)
         .map(|p| {
-            let value = example_json(&p.name, p.location.as_str(), &schema_json(&p.schema))
-                .map_or_else(|| format!("<{}>", p.name), |json| json.to_string());
+            let value =
+                example_value(p).map_or_else(|| format!("<{}>", p.name), |json| json.to_string());
             (p.name.clone(), value)
         })
         .collect();
@@ -286,29 +309,64 @@ mod tests {
         );
     }
 
+    /// The parameter `p` in the query of a document.
+    fn read_parameter(rest: Value) -> Parameter {
+        let mut parameter = json!({"name": "p", "in": "query"});
+        let fields = parameter.as_object_mut().unwrap();
+        fields.extend(rest.as_object().unwrap().clone());
+        let document = json!({"openapi": "3.1.0", "paths": {"/x": {"get": {
+            "parameters": [parameter]
+        }}}});
+        let mut spec = crate::domain::functions::openapi::normalize_spec(&document).unwrap();
+        spec.operations.remove(0).parameters.remove(0)
+    }
+
+    /// Each member is of its type, so that the call can be sent when the
+    /// places are filled.
     #[test]
-    fn an_object_or_a_list_of_the_query_is_shown_as_json() {
-        let range = json!({"type": "object", "properties": {"gte": {}, "lt": {}}});
-        let mut bounded = range.clone();
-        bounded["required"] = json!(["lt"]);
-        for (location, schema, shown) in [
-            ("query", range.clone(), Some(json!({"gte": "<gte>"}))),
-            ("query", bounded, Some(json!({"lt": "<lt>"}))),
+    fn an_object_or_a_list_is_shown_as_the_json_to_type() {
+        let filter = json!({"type": "object", "properties": {
+            "n": {"type": "integer"}, "on": {"type": "boolean"}, "by": {"type": "string"},
+            "kind": {"enum": ["a", "b"]}, "map": {"type": "object"}
+        }});
+        let requiring = |names: &[&str]| {
+            let mut schema = filter.clone();
+            schema["required"] = json!(names);
+            json!({"schema": schema})
+        };
+        let mut content = requiring(&["n", "map"]);
+        content = json!({"content": {"application/json": content}});
+        for (rest, shown) in [
+            (json!({"schema": filter}), Some(json!({"n": 0}))),
             (
-                "query",
-                json!({"type": "object"}),
+                requiring(&["n", "on", "by", "kind"]),
+                Some(json!({"n": 0, "on": false, "by": "<by>", "kind": "a"})),
+            ),
+            (requiring(&["n", "map"]), None),
+            (content, Some(json!({"n": 0, "map": {}}))),
+            (
+                json!({"schema": {"type": "object"}}),
                 Some(json!({"key": "<key>"})),
             ),
             (
-                "query",
-                json!({"type": ["array", "null"]}),
-                Some(json!(["<p>"])),
+                json!({"schema": {"additionalProperties": {"type": "integer"}}}),
+                Some(json!({"key": 0})),
             ),
-            ("query", json!({"type": "string"}), None),
-            ("query", json!({}), None),
-            ("header", range, None),
+            (json!({"schema": {"type": "array"}}), Some(json!(["<p>"]))),
+            (
+                json!({"schema": {"items": {"type": "integer"}}}),
+                Some(json!([0])),
+            ),
+            (json!({"schema": {"items": {"type": "object"}}}), None),
+            (json!({"schema": {"type": "string"}}), None),
+            (json!({"schema": {}}), None),
+            (json!({"in": "header", "schema": {"type": "object"}}), None),
         ] {
-            assert_eq!(example_json("p", location, &schema), shown, "{schema}");
+            assert_eq!(
+                example_value(&read_parameter(rest.clone())),
+                shown,
+                "{rest}"
+            );
         }
     }
 }
