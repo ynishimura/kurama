@@ -147,6 +147,8 @@ fn a_schema_that_loses_nothing_on_the_last_level_is_whole() {
         json!({"type": "object", "additionalProperties": true}),
         json!({"type": "object", "required": []}),
         json!({"type": "string", "required": false}),
+        json!({"type": "object", "properties": {}, "additionalProperties": {}}),
+        json!({"type": "array", "items": {}}),
         json!({"type": "string", "enum": ["a"], "maxLength": 3, "description": "a"}),
     ] {
         assert!(cut(&sample).limitations.is_empty(), "{sample}");
@@ -380,6 +382,32 @@ fn constants_are_read_once_for_every_place_that_refers_to_them() {
         "{} references followed",
         document.lookups.get()
     );
+}
+
+/// The place that is read first may be the last level, and the rule beside a
+/// constant may lead back to it.
+#[test]
+fn constants_with_a_schema_below_them_are_the_same_in_every_order() {
+    let constant = |value, rule| json!({"const": value, "allOf": [rule]});
+    let unit = json!({"$ref": "#/unit"});
+    let around = |inner, _| json!({"properties": {"in": inner}});
+    let deep = (2..MAX_SCHEMA_DEPTH).fold(unit.clone(), around);
+    for rule in [json!({"type": "string"}), unit.clone()] {
+        let listed = [constant("eur", rule.clone()), constant("usd", rule)];
+        let document = json!({"unit": {"oneOf": listed}});
+        let [first, last] = [
+            (json!({"near": unit, "to": deep}), 0),
+            (json!({"at": deep, "near": unit}), 1),
+        ]
+        .map(|(properties, near)| {
+            let start = json!({"properties": properties});
+            let mut schema = Document::new(&document).root_schema(&start);
+            schema.properties.remove(near).schema
+        });
+        assert_eq!(first, last);
+        assert_eq!(first.enum_values, ["eur"]);
+        assert!(!first.limitations.is_empty());
+    }
 }
 
 /// `{"required": [...]}` alone tightens the other parts of an `allOf`, in

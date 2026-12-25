@@ -111,11 +111,12 @@ pub(super) fn nested_schemas(object: &Map<String, Value>) -> impl Iterator<Item 
 }
 
 /// Whether `object` has a rule for what is in a value, which is not read past
-/// the depth bound. `true` allows everything.
+/// the depth bound. `true` and `{}` allow everything.
 pub(super) fn has_nested_rule(object: &Map<String, Value>) -> bool {
-    let limits = |schema: &Value| schema.is_object() || schema == &Value::Bool(false);
-    let has_properties = object.get("properties").is_some_and(Value::is_object);
-    has_properties || nested_schemas(object).any(limits) || !required_names(object).is_empty()
+    let has_members = |value: &Value| value.as_object().is_some_and(|members| !members.is_empty());
+    object.get("properties").is_some_and(has_members)
+        || nested_schemas(object).any(|schema| has_members(schema) || schema == false)
+        || !required_names(object).is_empty()
 }
 
 /// The `required` list of a schema object.

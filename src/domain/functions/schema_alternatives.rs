@@ -8,7 +8,7 @@ use std::rc::Rc;
 use serde_json::Value;
 
 use super::openapi_schema::{Document, add_names, allow_null};
-use super::schema_keywords::{implied_type, type_names, value_type};
+use super::schema_keywords::{implied_type, nested_schemas, type_names, value_type};
 use crate::domain::types::api_spec::{ANY_TYPE, Schema, SchemaLimitation};
 
 pub(super) const COMBINATORS: [&str; 3] = ["allOf", "oneOf", "anyOf"];
@@ -40,7 +40,7 @@ impl<'d> Document<'d> {
         depth: usize,
         stack: &mut Vec<String>,
     ) -> Schema {
-        let known = self.known_alternatives(parts, depth, stack);
+        let known = self.known_alternatives(parts);
         let (nulls, others): (Vec<_>, Vec<_>) = parts
             .iter()
             .zip(&known.types)
@@ -71,12 +71,7 @@ impl<'d> Document<'d> {
         schema
     }
 
-    fn known_alternatives(
-        &mut self,
-        parts: &'d [Value],
-        depth: usize,
-        stack: &mut Vec<String>,
-    ) -> Rc<Alternatives> {
+    fn known_alternatives(&mut self, parts: &'d [Value]) -> Rc<Alternatives> {
         if let Some(known) = self.alternatives.get(&parts.as_ptr()) {
             return Rc::clone(known);
         }
@@ -87,7 +82,7 @@ impl<'d> Document<'d> {
             .collect();
         // Only the enum is part of a schema, not what is read for it.
         let nodes = self.nodes;
-        let values = self.listed_values(parts, &types, depth, stack);
+        let values = self.listed_values(parts, &types);
         self.nodes = nodes;
         let known = Rc::new(Alternatives { types, values });
         self.alternatives.insert(parts.as_ptr(), Rc::clone(&known));
@@ -95,21 +90,19 @@ impl<'d> Document<'d> {
     }
 
     /// The enum of all the values of `parts` but `null`, with their `types`;
-    /// `None` where one has another rule.
-    fn listed_values(
-        &mut self,
-        parts: &'d [Value],
-        types: &[Vec<String>],
-        depth: usize,
-        stack: &mut Vec<String>,
-    ) -> Option<Schema> {
+    /// `None` where one has another rule. One with a schema below it is left
+    /// out too: how much of that is read depends on the place.
+    fn listed_values(&mut self, parts: &'d [Value], types: &[Vec<String>]) -> Option<Schema> {
         let mut listed = Schema::default();
         let mut all_types = Vec::new();
         for (part, types) in parts.iter().zip(types).filter(|(_, t)| *t != &["null"]) {
-            let object = self.deref(part)?;
+            let object = self.deref(part)?.as_object()?;
             object.get("enum").or(object.get("const"))?;
+            if nested_schemas(object).next().is_some() {
+                return None;
+            }
             self.nodes = 0;
-            let mut schema = self.schema(part, depth, stack);
+            let mut schema = self.schema(part, 0, &mut Vec::new());
             for value in std::mem::take(&mut schema.enum_values) {
                 if !listed.enum_values.contains(&value) {
                     listed.enum_values.push(value);
