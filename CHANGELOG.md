@@ -545,6 +545,9 @@ Before you upgrade:
 - **Breaking:** `[core] log_level` is one of `off`, `error`, `warn`, `info`, `debug` and
   `trace`; anything else is `CONFIG_INVALID` with its line. A misspelled level was saved,
   called valid and ignored. `RUST_LOG` names the targets, as before.
+- **Breaking:** a `[db.*]` or `[data.*]` that is called like a file, as `[db."app.db"]`
+  or `[data."t.csv"]`, is `CONFIG_INVALID`. `kurama db app.db` is the file of that name,
+  so nothing ever read the section. An `[api.*]` keeps such a name.
 
 ### Fixed
 

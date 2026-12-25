@@ -69,6 +69,7 @@ pub use onepassword::OnePasswordConfig;
 
 use crate::adapters::error::CoreError;
 use crate::adapters::utils::path;
+use crate::domain::functions::found_file::{is_data_path, is_sqlite_path};
 use crate::domain::functions::pasted_key::describe_hidden;
 use crate::domain::types::AuthSource;
 use anyhow::Result;
@@ -333,9 +334,21 @@ impl Config {
         }
         let typed = self.typed();
         let mut check = |kind: &str, name: &str, result: std::result::Result<(), String>| {
-            let problem = match describe_hidden(name) {
-                // Refused here, so that every other text can name a section as
-                // it is.
+            let read_as_a_file = match kind {
+                "db" => is_sqlite_path(name),
+                "data" => is_data_path(name),
+                _ => false,
+            };
+            // A hidden character is refused here, so that every other text can
+            // name a section as it is.
+            let unusable = describe_hidden(name).or_else(|| {
+                read_as_a_file.then(|| {
+                    format!(
+                        "`kurama {kind}` opens a file of that name and never reads this section: give it a name without `/` and without a file extension"
+                    )
+                })
+            });
+            let problem = match unusable {
                 Some(why) => Some(CoreError::config(format!(
                     "the name of [{kind}.{name:?}]: {why}"
                 ))),
@@ -919,6 +932,33 @@ mod tests {
         let message = configuration_error(Config::parse(content));
         assert!(message.contains(why), "{message}");
         assert!(!message.contains(char::is_control), "{message}");
+    }
+
+    /// `kurama db app.db` is the file of that name, so a section called that
+    /// would never be read. `kurama api` looks for the section first.
+    #[test]
+    fn a_section_name_that_is_read_as_a_file_is_refused() {
+        let sqlite = "engine = \"sqlite\"\npath = \"/tmp/x.db\"";
+        let sources = "[[data.\"t.csv\".sources]]\nname = \"t\"\npath = \"/tmp/t.csv\"";
+        for (section, command, name) in [
+            (format!("[db.\"app.db\"]\n{sqlite}"), "db", "app.db"),
+            (format!("[db.\"a/b\"]\n{sqlite}"), "db", "a/b"),
+            (sources.to_owned(), "data", "t.csv"),
+        ] {
+            let message = configuration_error(Config::parse(&section));
+            assert!(
+                message.contains(&format!(
+                    "the name of [{command}.\"{name}\"]: `kurama {command}` opens a file of that name"
+                )),
+                "{message}"
+            );
+        }
+        for section in [
+            format!("[db.\"app.csv\"]\n{sqlite}"),
+            "[api.\"pets.yaml\"]\nbase_url = \"https://pets.example.com\"".to_owned(),
+        ] {
+            assert!(Config::parse(&section).is_ok(), "{section}");
+        }
     }
 
     /// A workspace reads S3 through an `[s3.*]` section that has to exist.

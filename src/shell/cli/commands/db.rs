@@ -1,11 +1,12 @@
 //! Database CLI: resolve the database, open one connection for one statement,
 //! and publish one bounded result.
-use super::db_command::{DbCommand, is_sqlite_file};
+use super::db_command::DbCommand;
 use super::db_render::print_result;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::config::{Config, DbConnection, DbEngine};
 use crate::adapters::database::{DbSession, Listing, Page};
 use crate::domain::functions::db_change::check_change;
+use crate::domain::functions::found_file::is_sqlite_path;
 use crate::domain::types::database::{
     CursorTarget, DbCursor, DbEngineInfo, DbError, DbFailure, DbKind, DbLimits, DbMeta,
     DbNextAction, DbOperation, DbOutcome, DbOutput, DbRequest, DbResult, DbStatementResult,
@@ -32,7 +33,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     let connection = resolve(&command.database, &config)?;
     // The document calls a SQLite file `ad-hoc`, but two files are two
     // listings: the cursor binds to the database, never to the display name.
-    let (target, cursor_target) = if is_sqlite_file(&command.database) {
+    let (target, cursor_target) = if is_sqlite_path(&command.database) {
         (
             "ad-hoc".to_owned(),
             CursorTarget::new(&connection.database()),
