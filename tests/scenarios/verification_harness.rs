@@ -381,6 +381,40 @@ fn verification_harness_a_secret_in_the_output_fails() {
     v.finish();
 }
 
+/// A run that asks twice for the credentials of a role fails, also in the
+/// scenarios that do not count the requests.
+#[test]
+fn verification_harness_a_role_asked_for_twice_fails() {
+    let mut v = run(Scenario::new(
+        "verification_harness_a_role_asked_for_twice_fails",
+        "verification-harness",
+        &["agent", "--skill"],
+    ));
+    let mut sandbox = Sandbox::create(&Scenario::new(
+        "verification_probe_with_a_role_asked_for_twice",
+        "verification-harness",
+        &[],
+    ));
+    let mut asked = |roles: &[&str]| {
+        let command = vec!["kurama".to_owned(), "exec".to_owned()];
+        let mut run = sandbox.record_run(command, Some(0), false, String::new(), String::new());
+        run.sso_role_calls = roles.iter().map(|role| role.to_string()).collect();
+        run
+    };
+    let runs = vec![
+        asked(&["1/Reader", "2/Reader"]),
+        asked(&["1/Reader", "1/Reader"]),
+    ];
+    let probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
+    let failures = probe.failed_checks();
+    v.check(
+        "the run that asked twice is named, and not the one that asked for two roles",
+        failures == ["no run asks twice for the credentials of a role: runs that did: [1]"],
+        format!("{failures:?}"),
+    );
+    v.finish();
+}
+
 /// A request the harness keeps no list of fails every scenario that makes one:
 /// no expectation could say how often it is made.
 #[test]

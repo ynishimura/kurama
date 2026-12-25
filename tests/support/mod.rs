@@ -2275,6 +2275,18 @@ impl Sandbox {
             unlisted.is_empty(),
             detail,
         );
+        let asked_twice: Vec<usize> = (verification.observed.runs.iter().enumerate())
+            .filter(|(_, run)| {
+                let roles: BTreeSet<&String> = run.sso_role_calls.iter().collect();
+                roles.len() < run.sso_role_calls.len()
+            })
+            .map(|(index, _)| index)
+            .collect();
+        verification.check(
+            "no run asks twice for the credentials of a role",
+            asked_twice.is_empty(),
+            format!("runs that did: {asked_twice:?}"),
+        );
         let programs_left: Vec<&String> = verification
             .observed
             .runs
@@ -2332,12 +2344,7 @@ impl Sandbox {
                 .iter()
                 .enumerate()
                 .filter(|(_, run)| {
-                    !run.sts_calls.is_empty()
-                        || !run.federation_calls.is_empty()
-                        || !run.oauth_calls.is_empty()
-                        || !run.api_calls.is_empty()
-                        || !run.spec_calls.is_empty()
-                        || !run.op_calls.is_empty()
+                    !run.op_calls.is_empty()
                         || !run.open_calls.is_empty()
                         || !run.obsidian_calls.is_empty()
                         || !run.clipboard_calls.is_empty()
@@ -2347,8 +2354,8 @@ impl Sandbox {
                 .collect();
             verification.check(
                 "completion makes no service, secret, browser, clipboard or editor calls",
-                effects.is_empty(),
-                format!("runs {effects:?}"),
+                self.seen_requests == 0 && effects.is_empty(),
+                format!("{} request(s), runs {effects:?}", self.seen_requests),
             );
             verification.expect_no_files_written();
         }
@@ -4889,7 +4896,33 @@ fn sandbox_root(real_aws: bool) -> tempfile::TempDir {
 
 #[cfg(test)]
 mod tests {
-    use super::sandbox_root;
+    use super::*;
+
+    /// The check of a completion counts what the server got, so a kind of
+    /// request that is new is in it by itself.
+    #[test]
+    fn a_completion_that_asks_for_role_credentials_is_found() {
+        let id = "verification_probe_with_a_completion_that_asks";
+        let scenario = identity_center::sso_scenario(id).with_home_file(
+            identity_center::in_home(identity_center::CORP_LOGIN),
+            r#"{"accessToken":"fake-sso-token","expiresAt":"2099-01-01T00:00:00Z"}"#,
+        );
+        let mut sandbox = Sandbox::create(&scenario);
+        let asked = sandbox.run_cli(&["exec", "corp", "--", "true"]);
+        assert_eq!(asked.sso_role_calls, ["111122223333/Reader"]);
+        sandbox.completion_session = Some(CompletionSession::Direct);
+
+        let failures = sandbox.finish(id, "assume-role", vec![asked], Vec::new());
+
+        let failures = failures.failed_checks();
+        assert!(
+            failures
+                .iter()
+                .any(|line| line.starts_with("completion makes no service")
+                    && line.contains("1 request")),
+            "{failures:?}"
+        );
+    }
 
     #[test]
     fn a_real_aws_sandbox_leaves_room_for_the_plugin_socket_in_its_tmpdir() {
