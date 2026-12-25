@@ -17,24 +17,35 @@ impl ProfileLock {
     /// Blocks until the lock is free; `on_wait` runs once when another
     /// process holds it.
     pub fn acquire(dir: &Path, profile: &str, on_wait: impl FnOnce()) -> std::io::Result<Self> {
-        std::fs::create_dir_all(dir)?;
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(lock_path(dir, profile))?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                on_wait();
-                file.lock()?;
-            }
-            Err(TryLockError::Error(error)) => return Err(error),
+        if let Some(lock) = Self::try_acquire(dir, profile)? {
+            return Ok(lock);
         }
+        on_wait();
+        let file = open_lock_file(dir, profile)?;
+        file.lock()?;
         Ok(Self { _file: file })
     }
+
+    /// The lock, or `None` at once when another process holds it.
+    pub fn try_acquire(dir: &Path, profile: &str) -> std::io::Result<Option<Self>> {
+        let file = open_lock_file(dir, profile)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Self { _file: file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(error),
+        }
+    }
+}
+
+fn open_lock_file(dir: &Path, profile: &str) -> std::io::Result<File> {
+    std::fs::create_dir_all(dir)?;
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(lock_path(dir, profile))
 }
 
 /// `<dir>/<profile>.lock`, with anything but letters, digits, `.`, `_` and

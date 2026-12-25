@@ -261,9 +261,10 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
     }
 }
 
-/// Whether a token of the present configuration is used without a request.
-fn is_reusable(token: &OAuthToken, input: &TokenInput) -> bool {
-    is_token_usable(token, input.now)
+/// Whether the stored `token` is one to use as it is, without a request.
+pub fn is_reusable(token: &OAuthToken, input: &TokenInput) -> bool {
+    token.is_issued_under(&input.client.binding())
+        && is_token_usable(token, input.now)
         && match &input.mode {
             TokenMode::Reuse => true,
             TokenMode::ForceGrant => false,

@@ -41,6 +41,7 @@ scenarios = [
   "oauth_device_polling_obeys_interval_and_expiry",
   "oauth_refresh_replaces_an_expired_token_once_across_parallel_calls",
   "oauth_parallel_rejected_calls_refresh_once",
+  "oauth_a_good_token_waits_for_no_login",
   "oauth_refresh_on_its_way_is_stored_when_the_run_is_stopped",
   "secrets_a_parameter_store_client_secret_reaches_the_token_request",
   "api_token_kind_401_is_not_retried",

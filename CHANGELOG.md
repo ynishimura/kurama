@@ -739,6 +739,8 @@ Before you upgrade:
 - Parallel `kurama api` calls whose token the API rejected at the same moment refresh it
   once, as the README says. Each could refresh it again, and where the provider ends the
   earlier token with each refresh, some of them ended with `API_HTTP_ERROR` (HTTP 401).
+- A command with a good stored token does not wait for a `kurama login --force` that
+  a person has open in another terminal. It waited for up to five minutes.
 
 ### Security
 

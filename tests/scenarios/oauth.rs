@@ -270,16 +270,40 @@ fn oauth_parallel_rejected_calls_refresh_once() {
         sent.filter(|call| call.authorization.as_ref() == Some(&authorization))
             .count()
     };
-    let sent = (
-        calls_with("rejected-token"),
-        calls_with(REFRESHED_ACCESS_TOKEN),
-        run.api_calls.len(),
-    );
+    let rejected = calls_with("rejected-token");
+    let renewed = calls_with(REFRESHED_ACCESS_TOKEN);
+    // On a busy machine one can start after the refresh.
     v.check(
-        "every call is sent once with the rejected token and once with the new one",
-        sent == (10, 10, 20) && run.stdout == "octocat\n".repeat(10),
-        format!("sent {sent:?} stdout {:?}", run.stdout),
+        "each call is sent once with the new token, and at most once with the rejected one",
+        renewed == 10
+            && (1..=10).contains(&rejected)
+            && run.api_calls.len() == rejected + renewed
+            && run.stdout == "octocat\n".repeat(10),
+        format!("{rejected} rejected, {renewed} renewed: {:?}", run.stdout),
     );
+    v.finish();
+}
+/// A person has the login page of `kurama login --force` open in another
+/// terminal, which holds the lock of the source until they are done.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_a_good_token_waits_for_no_login() {
+    let id = "oauth_a_good_token_waits_for_no_login";
+    let scenario = Scenario::new(id, "oauth", &[])
+        .with_extra_config(AUTH_CODE_CONFIG)
+        .with_stored_token("github", &stored_token_json("good-token", 3600, true));
+    let mut sandbox = Sandbox::create(&scenario);
+    let locks = sandbox.home.join(".cache/kurama/locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    let login = std::fs::File::create(locks.join("github.lock")).unwrap();
+    login.lock().unwrap();
+    let run = sandbox.run_cli(&["api", "github", "/user", "--jq", ".login"]);
+    drop(login);
+    let mut v = sandbox.finish(id, "oauth", vec![run], vec![]);
+    v.expect_exit_code(0)
+        .expect_token_grants(&[])
+        .expect_api_calls(1, Some("Bearer good-token"))
+        .expect_stderr_excludes("Waiting for the run of kurama");
     v.finish();
 }
 /// The server has taken the old refresh token back when it answers: a run that

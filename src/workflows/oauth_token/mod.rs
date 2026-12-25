@@ -33,7 +33,7 @@
 mod transitions;
 mod types;
 
-pub use transitions::step;
+pub use transitions::{is_reusable, step};
 pub use types::{
     TokenEffect, TokenEvent, TokenFailure, TokenInput, TokenMode, TokenOutput, TokenState,
 };

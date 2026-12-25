@@ -47,7 +47,7 @@ use crate::ports::{
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::aws_profile_credentials::{AssumeRoleCredentials, AssumedRoles};
 use crate::shell::oauth_executor::{OAuthError, execute_token_workflow};
-use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput};
+use crate::workflows::oauth_token::{TokenInput, TokenMode, TokenOutput, is_reusable};
 
 /// What `kurama api` passes on the command line.
 #[derive(Debug, Clone)]
@@ -173,29 +173,40 @@ impl ApiRuntime {
 
     /// A usable token for `client`: the stored one, a refreshed one, or a
     /// new one from the grant. Load, refresh and store are serialized per
-    /// source across kurama processes.
+    /// source across kurama processes; only a good stored token is used while
+    /// another run is at it.
     pub async fn ensure_token(
         &self,
         client: &OAuthClientConfig,
         mode: TokenMode,
     ) -> Result<TokenOutput> {
-        let locks_dir = self.locks_dir.clone();
-        let name = client.name.clone();
-        let lock = tokio::task::spawn_blocking(move || {
-            ProfileLock::acquire(&locks_dir, &name, || {
-                progress!("# Waiting for the run of kurama that is getting a token for '{name}'")
-            })
-        })
-        .await
-        .context("Failed to wait for the token lock")?
-        .with_context(|| format!("Failed to lock the token store for '{}'", client.name))?;
-        let input = TokenInput {
+        let mut input = TokenInput {
             client: client.clone(),
             mode,
             interactive: self.interactive,
             now: crate::adapters::clock::now(),
             pkce_verifier: random_value(),
             state: random_value(),
+        };
+        let not_locked = || format!("Failed to lock the token store for '{}'", client.name);
+        let free = ProfileLock::try_acquire(&self.locks_dir, &client.name);
+        let lock = match free.with_context(not_locked)? {
+            Some(lock) => lock,
+            // The run that holds it may wait for a person to log in.
+            None if let Some(output) = self.reuse_stored_token(&input).await => return Ok(output),
+            None => {
+                let (locks_dir, name) = (self.locks_dir.clone(), client.name.clone());
+                let waited = tokio::task::spawn_blocking(move || {
+                    ProfileLock::acquire(&locks_dir, &name, || {
+                        progress!(
+                            "# Waiting for the run of kurama that is getting a token for '{name}'"
+                        )
+                    })
+                });
+                let waited = waited.await.context("Failed to wait for the token lock")?;
+                input.now = crate::adapters::clock::now();
+                waited.with_context(not_locked)?
+            }
         };
         // In a task, which outlives a caller that is stopped or leaves: see
         // `execute_token_workflow` for what it still finishes then.
@@ -207,6 +218,20 @@ impl ApiRuntime {
             let _ = answer.send(output);
         });
         answered.await.context("Failed to wait for the token")?
+    }
+
+    /// The stored token where it is good for a run that takes one as it is.
+    /// The workflow says what is wrong with a store that cannot be read.
+    async fn reuse_stored_token(&self, input: &TokenInput) -> Option<TokenOutput> {
+        if !matches!(input.mode, TokenMode::Reuse) {
+            return None;
+        }
+        let stored = self.token_store.load(&input.client.name).await.ok()??;
+        is_reusable(&stored, input).then_some(TokenOutput {
+            token: stored,
+            reused: true,
+            cache_error: None,
+        })
     }
 
     /// Resolve a client secret through the runtime's secret boundary.
