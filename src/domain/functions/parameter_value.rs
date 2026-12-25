@@ -4,7 +4,9 @@
 
 use std::fmt;
 
+use percent_encoding::percent_decode_str;
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
+use serde_json::json;
 use serde_json::value::RawValue;
 use url::form_urlencoded::byte_serialize;
 
@@ -234,7 +236,7 @@ fn encode(text: &str) -> String {
 }
 
 /// Whether a `-P` value fits its parameter: `validate_value`, and each item of
-/// a list the enum of the items. The list of a path or a header has commas.
+/// a list the enum of the items.
 pub fn validate_parameter(parameter: &Parameter, value: &str) -> Result<(), String> {
     let schema = &parameter.schema;
     validate_value(schema, value)?;
@@ -242,15 +244,33 @@ pub fn validate_parameter(parameter: &Parameter, value: &str) -> Result<(), Stri
         Some(items) if takes_only(schema, "array") && !is_null(schema, value) => items,
         _ => return Ok(()),
     };
-    let texts: Vec<String> = match serde_json::from_str::<Vec<Box<RawValue>>>(value) {
-        Ok(list) => list
-            .iter()
-            .filter_map(|item| scalar(item, "").ok())
-            .collect(),
-        Err(_) if parameter.location == ParameterLocation::Query => vec![value.into()],
-        Err(_) => value.split(',').map(String::from).collect(),
+    if let Ok(list) = serde_json::from_str::<Vec<Box<RawValue>>>(value) {
+        let mut texts = list.iter().filter_map(|item| scalar(item, "").ok());
+        return texts.try_for_each(|text| validate_enum(items, &text));
+    }
+    let check = |texts: &[&str]| texts.iter().try_for_each(|text| validate_enum(items, text));
+    check(&split_items(parameter, value)).map_err(|message| {
+        let parts: Vec<&str> = value.split(',').map(str::trim).collect();
+        match check(&parts) {
+            Ok(()) => format!("{message}; write several as {}", json!(parts)),
+            Err(_) => message,
+        }
+    })
+}
+
+/// The items of a list written as plain text: with the delimiter of its style,
+/// and one item where each has a pair of its own. Blanks after the commas of a
+/// header or a path are no part of them.
+fn split_items<'v>(parameter: &Parameter, value: &'v str) -> Vec<&'v str> {
+    let Some(ValueStyle::Joined(delimiter)) = parameter.style else {
+        return vec![value];
     };
-    texts.iter().try_for_each(|text| validate_enum(items, text))
+    let delimiter = percent_decode_str(delimiter).decode_utf8_lossy();
+    let items = value.split(&*delimiter);
+    match parameter.location {
+        ParameterLocation::Query => items.collect(),
+        ParameterLocation::Path | ParameterLocation::Header => items.map(str::trim).collect(),
+    }
 }
 
 /// Whether `value` (as typed on the command line) fits the type and the enum

@@ -117,8 +117,9 @@ A `-P` value is checked against the type and the enum of its parameter, but not
 where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
 `-P workflow_id=ci.yml` is sent though the first alternative is an integer. A type
 or `null` is no such choice, and `null` is right there. Each item of a list is checked
-against the enum of the items: `-P status=new,old` is one item, `-P status=new -P
-status=old` two.
+against the enum of the items. `-P status=new,old` is two items only where the
+description joins them with commas (`form` without `explode`); elsewhere it is one, and
+`-P 'status=["new","old"]'` is right everywhere in the query.
 Each `-P` of one name goes to the next parameter of that name without a value, the
 required ones first and then in the order `--describe` lists them, those of the path
 first: with an `id` in the path and one in the query, `-P id=1 -P id=2` fills both,

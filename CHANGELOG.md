@@ -283,8 +283,8 @@ Before you upgrade:
   `--skill` show the JSON to type, `--describe --json` and `--schema` as
   `example_value`.
 - **Breaking:** each value of a list for `kurama api -P` is held to the enum of the items
-  before anything is sent: `-P status=new,old` is one item, so write
-  `-P status=new -P status=old`.
+  before anything is sent. `-P status=new,old` is one item unless the description joins
+  them with commas (`explode: false`), so write `-P 'status=["new","old"]'`.
 - **Breaking:** a JSON list or object for a path or header parameter of `kurama api` that
   is one is refused: it went out as JSON text. Write `-P ids=1,2`.
 - **Breaking:** a second `-P` for a path or header parameter of `kurama api` is refused
