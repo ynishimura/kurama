@@ -336,17 +336,19 @@ impl Edit {
     }
 
     /// Remove what `keys` names: whole lines (see [`without`]), or a key that
-    /// shares its line with the rest of an inline table.
+    /// shares its line with the rest of an inline table. One whose comma is on
+    /// a later line shares that line, and what is left without it is no TOML.
     fn take_away(&mut self, keys: &[Key]) {
-        if let Some(left) = without(&self.after.text(), keys) {
-            self.after = Saved::parse(&left).expect("TOML without some of its lines is TOML");
+        let left = without(&self.after.text(), keys);
+        if let Some(left) = left.and_then(|left| Saved::parse(&left).ok()) {
+            self.after = left;
             return;
         }
         let (last, parents) = keys.split_last().expect("a key");
         let parent = item_mut(&mut self.after, parents).expect("the key was found");
         let inline = parent.as_inline_table_mut();
         inline
-            .expect("no other key shares its line")
+            .expect("TOML without some of its lines is TOML")
             .remove(last.get());
     }
 

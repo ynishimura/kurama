@@ -474,6 +474,13 @@ fn a_key_on_a_line_of_an_inline_table_takes_that_line() {
             file(&left)
         );
     }
+    assert_eq!(
+        edited(
+            "[auth.s]\nenv = {\n  A = \"op://a/b/c\"\n  , B = \"op://a/b/d\"\n}\n",
+            |edit| edit.unset(&["auth.s.env.A".into()]).unwrap()
+        ),
+        "[auth.s]\nenv = { B = \"op://a/b/d\"\n}\n"
+    );
 }
 
 /// The tables of a section can be apart, in any order, and a key can have

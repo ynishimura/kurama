@@ -114,13 +114,14 @@ pub fn aws_references(config: &Config) -> Vec<AwsReference> {
     found
 }
 
-/// The keys whose values are a person's own text, whatever they look like.
+/// The keys of a section whose values are a person's own text, whatever they
+/// look like.
 const TEXTS: [&str; 3] = ["description", "headers", "mappings"];
 
 /// The references of `table`, which is at `path` in `section`.
 fn find_references(table: &Value, section: &str, path: &str, found: &mut Vec<AwsReference>) {
     for (key, value) in table.as_object().into_iter().flatten() {
-        if TEXTS.contains(&key.as_str()) {
+        if path.is_empty() && TEXTS.contains(&key.as_str()) {
             continue;
         }
         find_references(value, section, &format!("{path}{key}."), found);
@@ -194,14 +195,25 @@ mod tests {
             aws_profile = "text"
             [s3.b]
             aws_profile = "op://Agent/aws/profile"
+            [mcp]
+            tools = ["list_apis"]
+            [mcp.clients.headers]
+            token = "aws-secrets://dev/x"
+            tools = ["list_apis"]
             "#,
         )
         .unwrap();
-        let [only] = &aws_references(&config)[..] else {
-            panic!("one names a profile")
-        };
-        assert_eq!(only.place(), "[s3.b] aws_profile");
-        assert_eq!(only.profile, "op://Agent/aws/profile");
+        let named: Vec<String> = aws_references(&config)
+            .iter()
+            .map(|reference| format!("{} {}", reference.place(), reference.profile))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                "[s3.b] aws_profile op://Agent/aws/profile",
+                "[mcp] clients.headers.token dev"
+            ]
+        );
     }
 
     /// Whatever names a profile is followed, inside a secret's reference too,
