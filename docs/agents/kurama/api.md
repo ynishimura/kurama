@@ -85,7 +85,8 @@ it the scalar and enum fields of the return type are selected, except the ones
 with a required argument, and a type with none is `API_ARGUMENT_INVALID` naming
 its fields with the arguments they need (`--select 'price(currency: "EUR")'`). An answer with `errors` is `error[API_GRAPHQL_ERROR]` (exit 4),
 whatever the status; with `--json` the answer, `data` included, is printed first. `--dry-run`
-prints the document and variables it would send. A mutation is sent only
+prints how long the body is (`> body (73 bytes)`), but not the document or the
+variables in it. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy
 every GraphQL call is a POST to the endpoint. `kurama api <name> POST
 /graphql -d '{"query":"..."}'` (or `/graphql -d ...`) still sends a body as

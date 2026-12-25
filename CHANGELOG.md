@@ -958,10 +958,11 @@ Before you upgrade:
   and SQLite, also through a `WITH`, a foreign key, a trigger or a function. It was held
   against the number the statement itself reports. Under such a bound a deferred trigger
   of PostgreSQL runs behind the last statement, and so in a `--rollback` too.
-- A small API description whose schemas refer to each other no longer takes seconds
-  and gigabytes to read. A parameter, a body or a response of more than 5000 schemas is
-  followed one level less deep, until it fits; each place where it is cut is a
-  `depth_bound` of `kurama api <API> --schema`.
+- A small API description whose schemas refer to each other is read within a bound. A
+  parameter, a body or a response of more than 5000 schemas is followed one level less
+  deep, until it fits; each place where it is cut is a `depth_bound` of `kurama api <API>
+  --schema`. In a debug build `--ops` of a file of 43 KB with 60 operations took 117
+  seconds and 14 GB, and takes 4 seconds and 70 MB.
 - `kurama api <API> --schema` names a `depth_bound` also where all it did not read are
   required names, and an `enum` with `nullable` has `null` on the last level too.
 - The warning for a `$ref` that does not resolve comes for every one an operation leads
