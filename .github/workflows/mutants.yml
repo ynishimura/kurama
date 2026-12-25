@@ -34,9 +34,9 @@ jobs:
       (github.event.action == 'labeled' && github.event.label.name == 'mutants')
       || (github.event.action != 'labeled'
           && contains(github.event.pull_request.labels.*.name, 'mutants'))
-    # macOS: a mutant runs the scenarios of its feature, and the zsh scenarios
-    # report only there. No cache: one is more than a gigabyte in a repository
-    # at its cache limit, for a run that is made on request.
+    # macOS, where most changes are made and tried. No cache: one is more than a
+    # gigabyte in a repository at its cache limit, for a run that is made on
+    # request.
     runs-on: macos-15
     timeout-minutes: 240
     steps:

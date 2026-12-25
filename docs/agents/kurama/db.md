@@ -24,7 +24,8 @@ says. An agent names an operation.
 `DATABASE` is a `[db.<name>]` section -- `engine = "sqlite"`, `"postgresql"`
 or `"mysql"` -- or a path to a SQLite file: a value with a `/` or a `.db` /
 `.sqlite` / `.sqlite3` extension is opened read-only with no configuration and
-reports `target: "ad-hoc"`. One operation is
+reports `target: "ad-hoc"`, so a `[db.*]` that is called like one is
+`CONFIG_INVALID`. One operation is
 required and they are exclusive: `--schemas`, `--tables`, `--describe TABLE`,
 `--preview TABLE`, `--query SQL` or `--file FILE`. `--request FILE` carries
 the same operation as strict JSON

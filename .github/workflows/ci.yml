@@ -39,6 +39,8 @@ jobs:
     name: cargo xtask check
     runs-on: ${{ matrix.os }}
     strategy:
+      # A failure on Ubuntu says nothing about macOS, whose runner is hard to get.
+      fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platform == 'all' && '["ubuntu-24.04", "macos-latest"]' || inputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-24.04"]') }}
     steps:
@@ -53,6 +55,11 @@ jobs:
         # the same lints here; the msrv job holds the minimum.
         toolchain: stable
         components: rustfmt, clippy
+
+    # The scenarios of the zsh integration run a real one.
+    - name: Install zsh
+      if: runner.os == 'Linux'
+      run: sudo apt-get update --quiet && sudo apt-get install --yes --quiet zsh
 
     - name: Cache cargo dependencies
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

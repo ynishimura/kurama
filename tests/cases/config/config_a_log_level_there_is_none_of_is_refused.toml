@@ -1,0 +1,38 @@
+# A misspelled `[core] log_level` was saved, called valid and ignored, so the
+# log a person asked for never came. It is refused as any other wrong value,
+# with the levels there are, and `config set` repairs the file.
+id = "config_a_log_level_there_is_none_of_is_refused"
+feature = "config"
+
+[combination]
+command = "status"
+config = "rejected"
+
+[input]
+args = ["status", "--only", "api"]
+then_run = [
+  ["config", "set", "core.log_level", "debug"],
+  ["config", "set", "core.log_level", "loud"],
+]
+replace_config = """
+[core]
+log_level = "wranig"
+"""
+
+[expect]
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["after the edit, config.toml line 2: ", "expected one of `off`, `error`, `warn`, `info`, `debug`, `trace`"]
+hint = "fix the input; the file was not changed"
+stdout = "empty"
+sts_actions = []
+op_calls = 0
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["config.toml line 2: ", "expected one of `off`, `error`, `warn`, `info`, `debug`, `trace`"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0

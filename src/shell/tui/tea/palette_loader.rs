@@ -9,12 +9,10 @@ use crate::adapters::audit_log::{audit_file, read_log};
 use crate::adapters::config::Config;
 use crate::adapters::openapi::read_offline_spec;
 use crate::adapters::request_history::{history_file, read_history};
-use crate::domain::functions::found_file::is_description_path;
+use crate::domain::functions::found_file::{is_data_path, is_description_path, is_sqlite_path};
 use crate::domain::types::Timestamp;
 use crate::domain::types::audit::AuditEntry;
 use crate::domain::types::request_history::HistoryEntry;
-use crate::shell::cli::commands::data_command::is_input;
-use crate::shell::cli::commands::db_command::is_sqlite_file;
 use crate::shell::tui::explorer::history::listed;
 
 /// What was used before this run, at most.
@@ -96,8 +94,8 @@ fn audited_place(entry: &AuditEntry) -> Option<PaletteTarget> {
     let (kind, is_path) = match entry.command.as_str() {
         "exec" | "env" => (Kind::Aws, false),
         "api" => (Kind::Api, is_description_path(target)),
-        "db" => (Kind::Db, is_sqlite_file(target)),
-        "data" => (Kind::Data, is_input(target)),
+        "db" => (Kind::Db, is_sqlite_path(target)),
+        "data" => (Kind::Data, is_data_path(target)),
         _ => return None,
     };
     // A file of the current directory is listed with the `./`.

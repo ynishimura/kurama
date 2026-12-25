@@ -92,7 +92,7 @@ hint = "fix the input; the file was not changed"
 [[expect.runs]]
 run = 2
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["[api.signed] aws_profile = \"nope\" names no profile in"]
+stderr_contains = ["[api.signed] aws_profile names the AWS profile \"nope\", which is not in "]
 hint = "fix the input; the file was not changed"
 
 [[expect.runs]]

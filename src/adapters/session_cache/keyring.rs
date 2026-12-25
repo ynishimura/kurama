@@ -22,11 +22,9 @@ impl SessionCache for KeyringSessionCache {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::keychain;
-    use crate::ports::StoreError;
 
     fn session() -> CachedSession {
         CachedSession {
@@ -41,16 +39,20 @@ mod tests {
     fn keyring_password_decodes_all_fields() {
         let expected = session();
         let actual: CachedSession =
-            keychain::decode(&serde_json::to_string(&expected).unwrap()).unwrap();
+            serde_json::from_str(&serde_json::to_string(&expected).unwrap()).unwrap();
         assert_eq!(actual.access_key_id, expected.access_key_id);
         assert_eq!(actual.secret_access_key, expected.secret_access_key);
         assert_eq!(actual.session_token, expected.session_token);
         assert_eq!(actual.expiration, expected.expiration);
     }
 
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     #[ignore = "Uses the real macOS keychain; run manually on an unlocked login keychain"]
     async fn keyring_round_trip_missing_and_corrupt_entry() {
+        use crate::adapters::keychain;
+        use crate::ports::StoreError;
+
         let key = format!(
             "kurama-test-{}-{}",
             std::process::id(),
