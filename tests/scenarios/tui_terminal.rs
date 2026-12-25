@@ -218,15 +218,16 @@ fn tui_queued_keys_are_drawn_once() {
         format!("{frames} frames"),
     )
     .snapshot("after-the-keys");
-    // The mouse finds what the key before it drew: the list is under the help
-    // by then.
-    for mouse in [Mouse::Click, Mouse::WheelDown] {
-        let report = t.mouse_report(mouse, "ops-mfa").expect("it is listed");
-        t.type_text(&format!("?{report}{report}"))
-            .wait_for("Shift-drag")
-            .key(Key::Esc)
-            .expect_row_with(&["▸", "aws", "dev"]);
-    }
+    // A click that comes with the key before it finds what that key drew: the
+    // list is under the help by then. While the first keys are drawn the others
+    // arrive, so that it waits behind the last.
+    let click = t
+        .mouse_report(Mouse::Click, "ops-mfa")
+        .expect("it is listed");
+    t.type_text(&format!("{}?{click}", format!("{home}{down}").repeat(10)))
+        .wait_for("Shift-drag")
+        .key(Key::Esc)
+        .expect_row_with(&["▸", "aws", "dev"]);
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&[]);
     v.finish();
@@ -445,11 +446,17 @@ fn tui_mouse_selects_a_table_a_cell_and_a_tab() {
         .mouse(Mouse::WheelDown, "購入")
         .expect_row_with(&["▸", "orders (parquet)"])
         .expect_row_with(&["▸", "002"])
-        .mouse(Mouse::Click, "購入")
-        .key(Key::Enter)
+        .mouse(Mouse::Click, "購入");
+    // The wheel that comes with Enter finds the box over the tables. While the
+    // first keys are drawn the others arrive, so that it waits behind Enter.
+    let wheel = t
+        .mouse_report(Mouse::WheelDown, "events (jsonl)")
+        .expect("it is listed");
+    t.type_text(&format!("{}\r{wheel}", "\x1b[B\x1b[A".repeat(10)))
         .wait_for("┏ Cell ")
         .expect_text("column    event")
         .key(Key::Esc)
+        .expect_footer_contains("Esc tables")
         .mouse(Mouse::Click, "SQL")
         .expect_text("[SQL]")
         .snapshot("sql")
