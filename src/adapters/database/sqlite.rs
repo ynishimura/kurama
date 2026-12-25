@@ -1,6 +1,7 @@
 //! One read-only SQLite connection: open the file so nothing can be written
 //! through it, prove the caller's SQL is one statement, and stream a bounded
 //! result out of it.
+use super::change::{Ran, Transaction, run_change};
 use super::rows::{self, Cell, ColumnInfo};
 use super::sqlite_names::list_names;
 use super::sqlite_statements::{self, PreparedColumn};
@@ -9,7 +10,7 @@ use crate::domain::types::CellValue;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
     DbStatementResult, DbStorage, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd,
-    after_commit, quote_identifier,
+    quote_identifier,
 };
 use futures_util::TryStreamExt;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
@@ -374,121 +375,7 @@ impl SqliteSession {
         commit: bool,
         max_affected_rows: Option<u64>,
     ) -> Result<Vec<DbStatementResult>, DbError> {
-        self.run("BEGIN IMMEDIATE").await?;
-        self.outcome = DbOutcome::NotCommitted;
-        let mut changed = self.change(statements, limits, max_affected_rows).await;
-        if commit && let Err(stopped) = self.refuse_after_a_stop() {
-            // The last moment a stop can still mean "keep nothing".
-            changed = changed.and(Err(stopped));
-        }
-        let done = match changed {
-            Ok(done) if commit => done,
-            changed => {
-                let undone = self.roll_back().await;
-                // What went wrong first is the better answer.
-                let done = changed?;
-                return undone.map(|()| done);
-            }
-        };
-        self.outcome = DbOutcome::Unknown;
-        let committed = after_commit(self.run("COMMIT").await);
-        match &committed {
-            Ok(()) => self.outcome = DbOutcome::Committed,
-            Err(DbError::Failed(DbFailure::CommitUnknown)) => {}
-            // It kept nothing, and the transaction is still open here.
-            Err(_) => {
-                self.outcome = DbOutcome::NotCommitted;
-                let _ = self.roll_back().await;
-            }
-        }
-        committed.map(|()| done)
-    }
-
-    async fn change(
-        &mut self,
-        statements: &[DbStatement],
-        limits: &DbLimits,
-        max_affected_rows: Option<u64>,
-    ) -> Result<Vec<DbStatementResult>, DbError> {
-        let mut done = Vec::with_capacity(statements.len());
-        for (index, statement) in statements.iter().enumerate() {
-            done.push(
-                self.one_change(index, statement, limits, max_affected_rows)
-                    .await?,
-            );
-        }
-        Ok(done)
-    }
-
-    async fn roll_back(&mut self) -> Result<(), DbError> {
-        self.run("ROLLBACK").await?;
-        self.outcome = DbOutcome::RolledBack;
-        Ok(())
-    }
-
-    /// The progress handler sees a stop only while a statement is busy: not in
-    /// a wait for the lock, and not in a short statement.
-    fn refuse_after_a_stop(&self) -> Result<(), DbError> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(DbFailure::Interrupted {
-                end: StatementEnd::RolledBack,
-            }
-            .into());
-        }
-        Ok(())
-    }
-
-    async fn one_change(
-        &mut self,
-        index: usize,
-        statement: &DbStatement,
-        limits: &DbLimits,
-        max_affected_rows: Option<u64>,
-    ) -> Result<DbStatementResult, DbError> {
-        self.refuse_after_a_stop()?;
-        let columns = self
-            .one_statement(&statement.sql, statement.params.len(), None)
-            .await
-            .map_err(|error| error.in_statement(index))?;
-        let returns_rows = !columns.is_empty();
-        let before = self.changes_so_far().await?;
-        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
-        for param in &statement.params {
-            query = query.bind(param.clone());
-        }
-        // A statement with no columns reports only what it changed; one with
-        // columns is read, and every row it produced is counted even past the
-        // display bound, so the row limit below weighs the whole change.
-        let (result, rows_affected) = if returns_rows {
-            let stream = query.fetch(&mut self.connection);
-            rows::collect_counted(stream.map_err(driver_error), columns, limits, decode_cell)
-                .await?
-        } else {
-            let done = query
-                .execute(&mut self.connection)
-                .await
-                .map_err(driver_error)?;
-            (rows::text_result(&[], vec![]), done.rows_affected())
-        };
-        let reached = self.changes_so_far().await?.saturating_sub(before);
-        if let Some(max) = max_affected_rows
-            && reached > max
-        {
-            return Err(DbFailure::AffectedRowsLimit {
-                index,
-                rows_affected: reached,
-                max,
-            }
-            .into());
-        }
-        // SQLite's own count is the one of the last change, so it says nothing
-        // of a statement that made none.
-        let rows_affected = if reached == 0 { 0 } else { rows_affected };
-        Ok(DbStatementResult {
-            index,
-            rows_affected,
-            result: returns_rows.then_some(result),
-        })
+        run_change(self, statements, limits, commit, max_affected_rows).await
     }
 
     /// The rows this connection changed, with those a trigger or a reference
@@ -508,6 +395,71 @@ impl SqliteSession {
             .await
             .map(|_| ())
             .map_err(driver_error)
+    }
+}
+
+impl Transaction for SqliteSession {
+    fn outcome(&mut self) -> &mut DbOutcome {
+        &mut self.outcome
+    }
+
+    /// The progress handler sees a stop only while a statement is busy: not in
+    /// a wait for the lock, and not in a short statement.
+    fn stop_was_asked(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    async fn begin(&mut self, _limits: &DbLimits) -> Result<(), DbError> {
+        self.run("BEGIN IMMEDIATE").await?;
+        self.outcome = DbOutcome::NotCommitted;
+        Ok(())
+    }
+
+    async fn run_statement(
+        &mut self,
+        statement: &DbStatement,
+        limits: &DbLimits,
+        _count: bool,
+    ) -> Result<Ran, DbError> {
+        let columns = self
+            .one_statement(&statement.sql, statement.params.len(), None)
+            .await?;
+        let returns_rows = !columns.is_empty();
+        let before = self.changes_so_far().await?;
+        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
+        for param in &statement.params {
+            query = query.bind(param.clone());
+        }
+        // A statement with no columns reports only what it changed; one with
+        // columns is read, and every row it produced is counted even past the
+        // display bound, so the row limit weighs the whole change.
+        let (result, rows_affected) = if returns_rows {
+            let stream = query.fetch(&mut self.connection);
+            rows::collect_counted(stream.map_err(driver_error), columns, limits, decode_cell)
+                .await?
+        } else {
+            let done = query
+                .execute(&mut self.connection)
+                .await
+                .map_err(driver_error)?;
+            (rows::text_result(&[], vec![]), done.rows_affected())
+        };
+        let reached = self.changes_so_far().await?.saturating_sub(before);
+        Ok(Ran {
+            result: returns_rows.then_some(result),
+            // SQLite's own count is the one of the last change, so it says
+            // nothing of a statement that made none.
+            rows_affected: if reached == 0 { 0 } else { rows_affected },
+            reached,
+        })
+    }
+
+    async fn commit(&mut self) -> Result<(), DbError> {
+        self.run("COMMIT").await
+    }
+
+    async fn roll_back(&mut self) -> Result<(), DbError> {
+        self.run("ROLLBACK").await
     }
 }
 

@@ -3,6 +3,7 @@
 //! The read guard is a read-only transaction, the statement is prepared so the
 //! server refuses a second one, and stopping it needs a second connection:
 //! dropping the future leaves the server running the statement.
+use super::change::{Ran, Transaction, run_change};
 use super::rows::{self, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
 use super::server_parameters::{check_count, explain_refusal};
@@ -11,7 +12,7 @@ use crate::adapters::config::DbEngine;
 use crate::domain::functions::db_change::first_word;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
-    DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
+    DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::mysql::MySqlConnection;
@@ -158,14 +159,9 @@ impl ServerSession {
             return Ok(());
         }
         let access = self.access.clone();
-        access.within_connect_timeout(self.roll_back()).await??;
+        let rolled_back = self.run("ROLLBACK".to_owned());
+        access.within_connect_timeout(rolled_back).await??;
         self.outcome = DbOutcome::NotStarted;
-        Ok(())
-    }
-
-    async fn roll_back(&mut self) -> Result<(), DbError> {
-        self.run("ROLLBACK".to_owned()).await?;
-        self.outcome = DbOutcome::RolledBack;
         Ok(())
     }
 
@@ -356,78 +352,7 @@ impl ServerSession {
         commit: bool,
         max_affected_rows: Option<u64>,
     ) -> Result<Vec<DbStatementResult>, DbError> {
-        // Before the first statement, whose answer may never come.
-        self.outcome = DbOutcome::NotCommitted;
-        let mut changed = self.change(statements, limits, max_affected_rows).await;
-        if commit && let Err(stopped) = self.refuse_after_a_stop(StatementEnd::RolledBack) {
-            // The last moment a stop can still mean "keep nothing".
-            changed = changed.and(Err(stopped));
-        }
-        let done = match changed {
-            Ok(done) if commit => done,
-            changed => {
-                let undone = self.roll_back().await;
-                // What went wrong first is the better answer.
-                let done = changed?;
-                return undone.map(|()| done);
-            }
-        };
-        self.outcome = DbOutcome::Unknown;
-        let committed = after_commit(self.run("COMMIT".to_owned()).await);
-        match &committed {
-            Ok(()) => self.outcome = DbOutcome::Committed,
-            Err(DbError::Failed(DbFailure::CommitUnknown)) => {}
-            // It kept nothing, and the transaction may still be open.
-            Err(_) => {
-                self.outcome = DbOutcome::NotCommitted;
-                let _ = self.roll_back().await;
-            }
-        }
-        committed.map(|()| done)
-    }
-
-    /// Open the transaction and run the statements in it.
-    async fn change(
-        &mut self,
-        statements: &[DbStatement],
-        limits: &DbLimits,
-        max_affected_rows: Option<u64>,
-    ) -> Result<Vec<DbStatementResult>, DbError> {
-        let millis = server_limit_millis(limits.query_timeout_secs);
-        let start: &[String] = &match self.access.database.engine {
-            DbEngine::Postgresql => std::iter::once("BEGIN".to_owned())
-                .chain(postgres_statement_timeout(
-                    self.access.database.aurora_dsql,
-                    millis,
-                ))
-                .collect(),
-            // `max_execution_time` bounds read-only SELECTs only, so it is
-            // not sent here: it would read as a guard on the write and be
-            // none. What a long write really waits for is a lock, and that
-            // has its own bound. Ending the statement itself is the client
-            // deadline and the cancel from the second connection.
-            DbEngine::Mysql | DbEngine::Sqlite => vec![
-                format!(
-                    "SET SESSION innodb_lock_wait_timeout = {}",
-                    limits.query_timeout_secs.max(1)
-                ),
-                // DDL ends the transaction. What follows it is then in the
-                // next one, and not committed statement by statement.
-                "SET SESSION autocommit = 0".to_owned(),
-                "START TRANSACTION".to_owned(),
-            ],
-        };
-        for statement in start {
-            self.run(statement.clone()).await?;
-        }
-        let mut done = Vec::with_capacity(statements.len());
-        for (index, statement) in statements.iter().enumerate() {
-            done.push(
-                self.one_change(index, statement, limits, max_affected_rows)
-                    .await?,
-            );
-        }
-        Ok(done)
+        run_change(self, statements, limits, commit, max_affected_rows).await
     }
 
     /// A caller that asked to stop gets no further statement and no COMMIT,
@@ -441,66 +366,6 @@ impl ServerSession {
             return Err(DbFailure::Interrupted { end }.into());
         }
         Ok(())
-    }
-
-    async fn one_change(
-        &mut self,
-        index: usize,
-        statement: &DbStatement,
-        limits: &DbLimits,
-        max_affected_rows: Option<u64>,
-    ) -> Result<DbStatementResult, DbError> {
-        let engine = self.access.database.engine;
-        let columns = self
-            .prepare(
-                &statement.sql,
-                statement.params.len(),
-                StatementEnd::RolledBack,
-            )
-            .await
-            .map_err(|error| error.in_statement(index))?;
-        // A write that returns nothing is the ordinary case, so no column is
-        // not a refusal here.
-        let returns_rows = !columns.is_empty() || self.names_columns_late(&statement.sql);
-        let before = match max_affected_rows {
-            Some(_) => self.changes_so_far().await?,
-            None => 0,
-        };
-        let sql = statement.sql.clone();
-        let (result, rows_affected) = if returns_rows {
-            let (result, returned) = self
-                .fetch(sql, &statement.params, columns, limits, true)
-                .await?;
-            (Some(result), returned)
-        } else {
-            on_either_engine!(&mut self.wire, |connection, Db, _cell, _type_name| {
-                let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
-                for param in &statement.params {
-                    query = query.bind(param.clone());
-                }
-                let done = query.execute(&mut **connection).await;
-                let done = done.map_err(|error| driver_error(engine, error))?;
-                (None, done.rows_affected())
-            })
-        };
-        if let Some(max) = max_affected_rows {
-            // A table that is dropped takes its count with it.
-            let counted = self.changes_so_far().await?.saturating_sub(before);
-            let reached = rows_affected.max(counted);
-            if reached > max {
-                return Err(DbFailure::AffectedRowsLimit {
-                    index,
-                    rows_affected: reached,
-                    max,
-                }
-                .into());
-            }
-        }
-        Ok(DbStatementResult {
-            index,
-            rows_affected,
-            result,
-        })
     }
 
     /// The rows this connection changed, whatever changed them. The answer to a
@@ -528,6 +393,104 @@ impl ServerSession {
             .await
             .map(|_| ())
             .map_err(|error| driver_error(engine, error)))
+    }
+}
+
+impl Transaction for ServerSession {
+    fn outcome(&mut self) -> &mut DbOutcome {
+        &mut self.outcome
+    }
+
+    fn stop_was_asked(&self) -> bool {
+        stop_was_asked(&self.stop_asked)
+    }
+
+    async fn begin(&mut self, limits: &DbLimits) -> Result<(), DbError> {
+        // Before the first word, whose answer may never come.
+        self.outcome = DbOutcome::NotCommitted;
+        let millis = server_limit_millis(limits.query_timeout_secs);
+        let start: Vec<String> = match self.access.database.engine {
+            DbEngine::Postgresql => std::iter::once("BEGIN".to_owned())
+                .chain(postgres_statement_timeout(
+                    self.access.database.aurora_dsql,
+                    millis,
+                ))
+                .collect(),
+            // `max_execution_time` bounds read-only SELECTs only, so it is
+            // not sent here: it would read as a guard on the write and be
+            // none. What a long write really waits for is a lock, and that
+            // has its own bound. Ending the statement itself is the client
+            // deadline and the cancel from the second connection.
+            DbEngine::Mysql | DbEngine::Sqlite => vec![
+                format!(
+                    "SET SESSION innodb_lock_wait_timeout = {}",
+                    limits.query_timeout_secs.max(1)
+                ),
+                // DDL ends the transaction. What follows it is then in the
+                // next one, and not committed statement by statement.
+                "SET SESSION autocommit = 0".to_owned(),
+                "START TRANSACTION".to_owned(),
+            ],
+        };
+        for statement in start {
+            self.run(statement).await?;
+        }
+        Ok(())
+    }
+
+    async fn run_statement(
+        &mut self,
+        statement: &DbStatement,
+        limits: &DbLimits,
+        count: bool,
+    ) -> Result<Ran, DbError> {
+        let engine = self.access.database.engine;
+        let (sql, params) = (&statement.sql, &statement.params);
+        let columns = self
+            .prepare(sql, params.len(), StatementEnd::RolledBack)
+            .await?;
+        // A write that returns nothing is the ordinary case, so no column is
+        // not a refusal here.
+        let returns_rows = !columns.is_empty() || self.names_columns_late(sql);
+        let before = if count {
+            self.changes_so_far().await?
+        } else {
+            0
+        };
+        let sql = sql.clone();
+        let (result, rows_affected) = if returns_rows {
+            let (result, returned) = self.fetch(sql, params, columns, limits, true).await?;
+            (Some(result), returned)
+        } else {
+            on_either_engine!(&mut self.wire, |connection, Db, _cell, _type_name| {
+                let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
+                for param in params {
+                    query = query.bind(param.clone());
+                }
+                let done = query.execute(&mut **connection).await;
+                let done = done.map_err(|error| driver_error(engine, error))?;
+                (None, done.rows_affected())
+            })
+        };
+        let counted = if count {
+            // A table that is dropped takes its count with it.
+            self.changes_so_far().await?.saturating_sub(before)
+        } else {
+            0
+        };
+        Ok(Ran {
+            result,
+            rows_affected,
+            reached: rows_affected.max(counted),
+        })
+    }
+
+    async fn commit(&mut self) -> Result<(), DbError> {
+        self.run("COMMIT".to_owned()).await
+    }
+
+    async fn roll_back(&mut self) -> Result<(), DbError> {
+        self.run("ROLLBACK".to_owned()).await
     }
 }
 

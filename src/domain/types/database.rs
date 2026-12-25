@@ -382,26 +382,6 @@ pub fn split_table_target(target: &str) -> Result<(Option<String>, String), DbEr
     Ok((schema, table))
 }
 
-/// What a commit's answer means, in one place, because two engines send the
-/// same commit and must read the same answer.
-///
-/// A commit that the database refused, stopped or never got the lock for kept
-/// nothing, and saying so is safe. A commit that was sent and never answered is
-/// the one case where nothing here knows what the database did: only a read can
-/// tell, so the failure says exactly that instead of guessing either way.
-pub fn after_commit(answer: Result<(), DbError>) -> Result<(), DbError> {
-    match answer {
-        Ok(()) => Ok(()),
-        Err(DbError::Failed(DbFailure::Interrupted { .. })) => Err(DbFailure::Interrupted {
-            end: StatementEnd::RolledBack,
-        }
-        .into()),
-        Err(locked @ DbError::Failed(DbFailure::Locked)) => Err(locked),
-        Err(DbError::Failed(_)) => Err(DbFailure::CommitUnknown.into()),
-        Err(refused) => Err(refused),
-    }
-}
-
 /// Where a listing stopped, so its next page starts after exactly that row and
 /// only on the listing that produced it.
 #[derive(Deserialize, Serialize)]
@@ -555,45 +535,6 @@ mod tests {
         );
         for invalid in ["", ".orders", "a.b.c", "orders.", "or\0ders"] {
             assert!(split_table_target(invalid).is_err(), "{invalid}");
-        }
-    }
-
-    #[test]
-    fn db_a_commit_that_was_never_answered_is_the_only_unknown_one() {
-        assert!(after_commit(Ok(())).is_ok());
-        // The database refused the commit: it kept nothing, and it said so.
-        let refused = DbError::Rejected(ServerError::new("40001", "deadlock detected"));
-        assert!(matches!(
-            after_commit(Err(refused)),
-            Err(DbError::Rejected(_))
-        ));
-        // The database stopped its commit, or never got the lock for it.
-        let stopped = DbError::Failed(DbFailure::Interrupted {
-            end: StatementEnd::Stopped,
-        });
-        assert!(matches!(
-            after_commit(Err(stopped)),
-            Err(DbError::Failed(DbFailure::Interrupted {
-                end: StatementEnd::RolledBack
-            }))
-        ));
-        assert!(matches!(
-            after_commit(Err(DbError::Failed(DbFailure::Locked))),
-            Err(DbError::Failed(DbFailure::Locked))
-        ));
-        // The commit went out and nothing came back.
-        for ended in [
-            DbFailure::Disconnected,
-            DbFailure::Timeout {
-                seconds: 30,
-                end: StatementEnd::NotConfirmed,
-            },
-        ] {
-            let unknown = after_commit(Err(DbError::Failed(ended)));
-            assert!(
-                matches!(unknown, Err(DbError::Failed(DbFailure::CommitUnknown))),
-                "a commit whose answer never arrived is not a rollback"
-            );
         }
     }
 

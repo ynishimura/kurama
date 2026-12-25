@@ -385,7 +385,10 @@ connection with `allow_write: false`, so no path is ever writable.
 file is opened read-only, so the read guard and the write path cannot be the
 same connection by accident. Every statement runs in one transaction, prepared
 one at a time so a second statement is still refused, and one failure rolls
-back all of them.
+back all of them. `run_change` in `adapters/database/change.rs` is that
+transaction on every engine: what follows what, the bound, and what is known of the
+change at each step. An engine gives it a BEGIN, one statement, a COMMIT and a
+ROLLBACK.
 
 `functions/db_change.rs` keeps that true: before the connection it refuses a
 statement that would keep something of a change that is rolled back. An agent may
