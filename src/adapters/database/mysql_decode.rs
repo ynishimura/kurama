@@ -7,7 +7,6 @@
 use super::decode::DecodeError;
 use super::rows::{Cell, is_too_long};
 use super::server::driver_error;
-use crate::adapters::config::DbEngine;
 use crate::domain::types::CellValue;
 use crate::domain::types::database::DbError;
 use sqlx::mysql::{MySqlRow, MySqlTypeInfo};
@@ -20,9 +19,7 @@ pub(super) fn cell(
     name: &str,
     room: usize,
 ) -> Result<Option<Cell>, DbError> {
-    let raw = row
-        .try_get_raw(index)
-        .map_err(|error| driver_error(DbEngine::Mysql, error))?;
+    let raw = row.try_get_raw(index).map_err(driver_error)?;
     let info = raw.type_info();
     let type_name = type_name(&info);
     // The raw bytes are not a public API on MySQL, but an unchecked decode to

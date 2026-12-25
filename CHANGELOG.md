@@ -761,6 +761,10 @@ Before you upgrade:
 - `rows_affected` of an `--execute` is 0 on SQLite for a statement that changes no row,
   such as `CREATE INDEX`, `PRAGMA` or `SELECT`. It repeated the number of the change
   before it.
+- `kurama db --execute` on MySQL shows the rows of a statement whose columns MySQL names
+  only when it runs it, such as `CALL` or `ANALYZE TABLE nosuch`, whose error is one of
+  those rows: it was dropped, and the run said nothing. `rows_affected` of a `CALL` is
+  what it changed, and of a `SELECT` 0.
 - `kurama db` on SQLite ends when it has all the rows it may take. It waited for the row
   after them, with no deadline, which on a large table is the rest of the scan.
 - `kurama db` no longer copies a value that is longer than what is left of

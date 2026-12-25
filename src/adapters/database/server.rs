@@ -14,7 +14,7 @@ use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
     DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd,
 };
-use futures_util::{StreamExt, TryStreamExt};
+use futures_util::TryStreamExt;
 use sqlx::mysql::MySqlConnection;
 use sqlx::postgres::{PgConnection, PgTypeInfo};
 use sqlx::{
@@ -177,7 +177,6 @@ impl ServerSession {
         // it ends, a read-only transaction keeps nothing.
         self.progress.outcome = DbOutcome::RolledBack;
         let millis = server_limit_millis(limits.query_timeout_secs);
-        let engine = self.access.database.engine;
         let timeout = postgres_statement_timeout(self.access.database.aurora_dsql, millis);
         match &mut self.wire {
             Wire::Postgres(connection) => {
@@ -185,7 +184,7 @@ impl ServerSession {
                     connection
                         .execute(AssertSqlSafe(statement))
                         .await
-                        .map_err(|error| driver_error(engine, error))?;
+                        .map_err(driver_error)?;
                 }
             }
             Wire::MySql(connection) => {
@@ -200,7 +199,7 @@ impl ServerSession {
                     connection
                         .execute(AssertSqlSafe(statement))
                         .await
-                        .map_err(|error| driver_error(engine, error))?;
+                        .map_err(driver_error)?;
                 }
             }
         }
@@ -243,7 +242,7 @@ impl ServerSession {
         if columns.is_empty() && !self.names_columns_late(&sql) {
             return Err(InvalidDb::NoColumns.into());
         }
-        let (result, _) = self.fetch(sql, params, columns, limits, false).await?;
+        let (result, _) = self.fetch(&sql, params, columns, limits, false).await?;
         Ok(result)
     }
 
@@ -257,32 +256,28 @@ impl ServerSession {
                 .is_some_and(|word| MYSQL.iter().any(|late| word.eq_ignore_ascii_case(late)))
     }
 
-    /// The rows of a prepared statement, up to the bounds, and with
-    /// `count_every_row` how many it returned.
+    /// Run a prepared statement: its rows up to the bounds and, when it is read
+    /// `to_the_end`, how many rows the server says it changed.
     async fn fetch(
         &mut self,
-        sql: String,
+        sql: &str,
         params: &[Option<String>],
-        mut columns: Vec<ColumnInfo>,
+        columns: Vec<ColumnInfo>,
         limits: &DbLimits,
-        count_every_row: bool,
+        to_the_end: bool,
     ) -> Result<(DbResult, u64), DbError> {
-        let engine = self.access.database.engine;
         on_either_engine!(&mut self.wire, |connection, Db, cell, type_name| {
-            let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
+            let mut query = sqlx::query::<Db>(AssertSqlSafe(sql.to_owned()));
             for param in params {
                 query = query.bind(param.clone());
             }
-            let stream = query
-                .fetch(&mut **connection)
-                .map_err(move |error| driver_error(engine, error));
-            let mut stream = std::pin::pin!(stream.peekable());
-            if columns.is_empty()
-                && let Some(Ok(row)) = stream.as_mut().peek().await
-            {
-                columns = named_columns(row.columns(), type_name);
-            }
-            rows::read(stream, columns, limits, cell, count_every_row).await
+            let answers = connection
+                .fetch_many(query)
+                .map_ok(|answer| answer.map_left(|done| done.rows_affected()))
+                .map_err(driver_error);
+            let name_columns =
+                |row: &<Db as Database>::Row| named_columns(row.columns(), type_name);
+            rows::read(answers, columns, name_columns, limits, cell, to_the_end).await
         })
     }
 
@@ -312,8 +307,7 @@ impl ServerSession {
         let engine = self.access.database.engine;
         let statement = sql;
         let sql = AssertSqlSafe(sql.to_owned()).into_sql_str();
-        let refused =
-            |error| explain_refusal(engine, statement, parameters, driver_error(engine, error));
+        let refused = |error| explain_refusal(engine, statement, parameters, driver_error(error));
         let (columns, described) = match &mut self.wire {
             Wire::Postgres(connection) => {
                 let text = <String as sqlx::Type<sqlx::Postgres>>::type_info();
@@ -384,18 +378,17 @@ impl ServerSession {
         let changes: i64 = sqlx::query_scalar(count)
             .fetch_one(&mut **connection)
             .await
-            .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
+            .map_err(driver_error)?;
         Ok(changes.unsigned_abs())
     }
 
     /// One statement kurama wrote itself, with nothing to return.
     async fn run(&mut self, sql: String) -> Result<(), DbError> {
-        let engine = self.access.database.engine;
         on_either_engine!(&mut self.wire, |connection| connection
             .execute(AssertSqlSafe(sql))
             .await
             .map(|_| ())
-            .map_err(|error| driver_error(engine, error)))
+            .map_err(driver_error))
     }
 }
 
@@ -447,34 +440,16 @@ impl Transaction for ServerSession {
         limits: &DbLimits,
         count: bool,
     ) -> Result<Ran, DbError> {
-        let engine = self.access.database.engine;
         let (sql, params) = (&statement.sql, &statement.params);
         let columns = self
             .prepare(sql, params.len(), StatementEnd::NotCommitted)
             .await?;
-        // A write that returns nothing is the ordinary case, so no column is
-        // not a refusal here.
-        let returns_rows = !columns.is_empty() || self.names_columns_late(sql);
         let before = if count {
             self.changes_so_far().await?
         } else {
             0
         };
-        let sql = sql.clone();
-        let (result, rows_affected) = if returns_rows {
-            let (result, returned) = self.fetch(sql, params, columns, limits, true).await?;
-            (Some(result), returned)
-        } else {
-            on_either_engine!(&mut self.wire, |connection, Db, _cell, _type_name| {
-                let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
-                for param in params {
-                    query = query.bind(param.clone());
-                }
-                let done = query.execute(&mut **connection).await;
-                let done = done.map_err(|error| driver_error(engine, error))?;
-                (None, done.rows_affected())
-            })
-        };
+        let (result, rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
         let counted = if count {
             // A table that is dropped takes its count with it.
             self.changes_so_far().await?.saturating_sub(before)
@@ -502,32 +477,30 @@ async fn introduce(
     access: &ServerAccess,
     wire: &mut Wire,
 ) -> Result<(String, Option<i64>), DbError> {
-    let engine = access.database.engine;
-    let refused = |error| driver_error(engine, error);
     match wire {
         Wire::Postgres(connection) => {
             let version = sqlx::query_scalar("SHOW server_version")
                 .fetch_one(&mut **connection)
                 .await
-                .map_err(refused)?;
+                .map_err(driver_error)?;
             if !reads_backend_pid(access.database.aurora_dsql) {
                 return Ok((version, None));
             }
             let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
                 .fetch_one(&mut **connection)
                 .await
-                .map_err(refused)?;
+                .map_err(driver_error)?;
             Ok((version, Some(backend as i64)))
         }
         Wire::MySql(connection) => {
             let version = sqlx::query_scalar("SELECT VERSION()")
                 .fetch_one(&mut **connection)
                 .await
-                .map_err(refused)?;
+                .map_err(driver_error)?;
             let backend: u64 = sqlx::query_scalar("SELECT CONNECTION_ID()")
                 .fetch_one(&mut **connection)
                 .await
-                .map_err(refused)?;
+                .map_err(driver_error)?;
             Ok((version, Some(backend as i64)))
         }
     }
@@ -663,7 +636,7 @@ fn described_parameters(prepared: &impl Statement) -> usize {
 }
 
 /// A failure while the connection was open.
-pub(super) fn driver_error(engine: DbEngine, error: sqlx::Error) -> DbError {
+pub(super) fn driver_error(error: sqlx::Error) -> DbError {
     if let sqlx::Error::Database(database) = &error {
         let code = database
             .code()
@@ -691,7 +664,6 @@ pub(super) fn driver_error(engine: DbEngine, error: sqlx::Error) -> DbError {
         }
         return DbError::Rejected(ServerError::new(code, database.message()));
     }
-    let _ = engine;
     DbFailure::Disconnected.into()
 }
 

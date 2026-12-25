@@ -454,6 +454,34 @@ async fn db_real_mysql_answers_what_it_names_the_columns_of_late() {
         assert!(answer.is_some_and(named), "{sql}: no answer of the change");
         session.close().await;
     }
+    // A change may run any statement, and shows what it answered.
+    let change = [
+        "ANALYZE TABLE nosuch",
+        "CALL answer_twice()",
+        "SELECT id FROM orders",
+        "SHOW TABLES LIKE 'nosuch'",
+        "DO 1",
+    ];
+    let change = change.map(|sql| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let limits = DbLimits::default();
+    let mut session = connect(Server::MySql).await;
+    let done = session.execute(&change, &limits, false, None).await;
+    let done = done.unwrap_or_else(|error| panic!("the change: {error}"));
+    session.close().await;
+    let rows = |index: usize| done[index].result.as_ref().map(|result| &result.rows);
+    let analyzed = rows(0).expect("what ANALYZE answered");
+    let said = |text| analyzed[0].iter().any(|cell| cell.as_str() == Some(text));
+    assert!(said("Error"), "a table that is not there");
+    // Of several results the first one is shown, and all of it ran.
+    assert_eq!(rows(1), Some(&vec![vec![CellValue::Number("1".into())]]));
+    assert_eq!(done[1].rows_affected, 1);
+    assert!(rows(2).is_some_and(|rows| !rows.is_empty()));
+    assert_eq!(done[2].rows_affected, 0, "a SELECT changes no row");
+    assert!(rows(4).is_none(), "nothing to show");
+
     let mut session = connect(Server::MySql).await;
     for sql in ["KILL QUERY 99999", "SET @a = 1", "FLUSH TABLES", "DO 1"] {
         let answer = session.query(sql, &[], &DbLimits::default()).await;
@@ -1368,9 +1396,6 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
     }
 }
 
-/// A deferred trigger runs inside the COMMIT, so the cancel stops the COMMIT
-/// itself. MySQL has no such thing: what its COMMIT waits for is a lock on the
-/// whole server, which would hold every other test.
 /// PostgreSQL's answer to a statement leaves out what a WITH, a reference, a
 /// trigger and a function change. The bound is held against what it counted.
 #[tokio::test]
@@ -1435,10 +1460,7 @@ async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes(
             let mut writer = connect(server).await;
             let done = writer.execute(&change, &limits, false, Some(reached)).await;
             let done = done.unwrap_or_else(|error| panic!("{}: {sql}: {error}", server.name()));
-            // EXPLAIN returns its plan, and those lines are what it counts.
-            if !sql.starts_with("EXPLAIN") {
-                assert_eq!(done[1].rows_affected, own, "{}: {sql}", server.name());
-            }
+            assert_eq!(done[1].rows_affected, own, "{}: {sql}", server.name());
             writer.close().await;
         }
         let mut reader = connect(server).await;
@@ -1454,6 +1476,9 @@ async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes(
     }
 }
 
+/// A deferred trigger runs inside the COMMIT, so the cancel stops the COMMIT
+/// itself. MySQL has no such thing: what its COMMIT waits for is a lock on the
+/// whole server, which would hold every other test.
 #[tokio::test]
 async fn db_real_a_commit_postgres_stopped_keeps_nothing() {
     if !enabled("db_real_a_commit_postgres_stopped_keeps_nothing") {

@@ -14,7 +14,7 @@ use crate::domain::types::database::{
 };
 use futures_util::TryStreamExt;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Row, Sqlite, TypeInfo, ValueRef};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, Row, Sqlite, TypeInfo, ValueRef};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -147,19 +147,44 @@ impl SqliteSession {
         columns: Vec<ColumnInfo>,
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql));
-        for param in params {
-            query = query.bind(param.clone());
-        }
-        let stream = query.fetch(&mut self.connection);
-        let read = rows::collect(stream.map_err(driver_error), columns, limits, decode_cell).await;
+        let read = self.fetch(&sql, params, columns, limits, false).await;
         // SQLite looks for the next row while this one is read, for as long as
         // that takes, and closes the file or runs the next statement after it.
         let stopped = self.cancel.swap(true, Ordering::Relaxed);
         let ended = self.connection.lock_handle().await.map(drop);
         self.cancel.store(stopped, Ordering::Relaxed);
         ended.map_err(driver_error)?;
-        read
+        read.map(|(result, _)| result)
+    }
+
+    /// Run a prepared statement: its rows up to the bounds, and the number of
+    /// the last change, whichever statement made it.
+    async fn fetch(
+        &mut self,
+        sql: &str,
+        params: &[Option<String>],
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+        to_the_end: bool,
+    ) -> Result<(DbResult, u64), DbError> {
+        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql.to_owned()));
+        for param in params {
+            query = query.bind(param.clone());
+        }
+        let answers = (&mut self.connection)
+            .fetch_many(query)
+            .map_ok(|answer| answer.map_left(|done| done.rows_affected()))
+            .map_err(driver_error);
+        // SQLite named every column when it prepared the statement.
+        rows::read(
+            answers,
+            columns,
+            |_| vec![],
+            limits,
+            decode_cell,
+            to_the_end,
+        )
+        .await
     }
 
     /// Every schema the connection can see: `main`, and anything attached.
@@ -420,34 +445,14 @@ impl Transaction for SqliteSession {
         limits: &DbLimits,
         _count: bool,
     ) -> Result<Ran, DbError> {
-        let columns = self
-            .one_statement(&statement.sql, statement.params.len(), None)
-            .await?;
-        let returns_rows = !columns.is_empty();
+        let (sql, params) = (&statement.sql, &statement.params);
+        let columns = self.one_statement(sql, params.len(), None).await?;
         let before = self.changes_so_far().await?;
-        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
-        for param in &statement.params {
-            query = query.bind(param.clone());
-        }
-        // A statement with no columns reports only what it changed; one with
-        // columns is read, and every row it produced is counted even past the
-        // display bound, so the row limit weighs the whole change.
-        let (result, rows_affected) = if returns_rows {
-            let stream = query.fetch(&mut self.connection);
-            rows::collect_counted(stream.map_err(driver_error), columns, limits, decode_cell)
-                .await?
-        } else {
-            let done = query
-                .execute(&mut self.connection)
-                .await
-                .map_err(driver_error)?;
-            (rows::text_result(&[], vec![]), done.rows_affected())
-        };
+        let (result, rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
         let reached = self.changes_so_far().await?.saturating_sub(before);
         Ok(Ran {
-            result: returns_rows.then_some(result),
-            // SQLite's own count is the one of the last change, so it says
-            // nothing of a statement that made none.
+            result,
+            // The number says nothing of a statement that changed no row.
             rows_affected: if reached == 0 { 0 } else { rows_affected },
             reached,
         })

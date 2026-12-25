@@ -6,7 +6,6 @@
 use super::decode::DecodeError;
 use super::rows::{Cell, is_too_long};
 use super::server::driver_error;
-use crate::adapters::config::DbEngine;
 use crate::domain::types::database::DbError;
 use crate::domain::types::{CellValue, TimeDelta, Timestamp};
 use sqlx::postgres::PgRow;
@@ -24,9 +23,7 @@ pub(super) fn cell(
     name: &str,
     room: usize,
 ) -> Result<Option<Cell>, DbError> {
-    let raw = row
-        .try_get_raw(index)
-        .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
+    let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {
         return Ok(Some(Cell::new(CellValue::Null)));
     }

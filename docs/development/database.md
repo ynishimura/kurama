@@ -378,7 +378,10 @@ table stay out.
 MySQL names the columns of `EXPLAIN`, `SHOW CREATE TABLE`, `SHOW GRANTS` and others
 only when it runs them. `names_columns_late` in `server.rs` lists the first words of
 those, and their columns come with the first row. Any other statement without columns is
-refused before it runs: a read-only transaction does not stop a `KILL`.
+refused before it runs: a read-only transaction does not stop a `KILL`. A change may run
+any statement, so it needs no such list: `rows::read` takes the rows and the number of
+changed rows from one stream, and the columns from the first row where nothing named
+them before.
 
 ## Writing
 

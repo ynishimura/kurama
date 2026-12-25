@@ -105,3 +105,14 @@ CREATE TABLE warehouse.shelves (
   FOREIGN KEY (placed) REFERENCES warehouse.orders(id)
 );
 GRANT SELECT ON warehouse.* TO kurama@'%', kurama_reader@'%';
+
+-- It answers with two results and changes a row. MySQL takes no CREATE
+-- PROCEDURE from a prepared statement, so no test can make it.
+DELIMITER //
+CREATE PROCEDURE answer_twice()
+BEGIN
+  SELECT 1 AS one;
+  SELECT 2 AS two, 3 AS three;
+  UPDATE orders SET status = 'called' WHERE id = 1;
+END //
+DELIMITER ;

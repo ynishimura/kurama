@@ -45,7 +45,8 @@ pub(super) trait Transaction {
 
 /// What a statement of a change did.
 pub(super) struct Ran {
-    pub result: Option<DbResult>,
+    /// Without a column where it returned nothing.
+    pub result: DbResult,
     /// The number the engine answers the statement with.
     pub rows_affected: u64,
     /// The rows it changed, also through others, where the engine counts them.
@@ -109,7 +110,7 @@ async fn run_statements(
         done.push(DbStatementResult {
             index,
             rows_affected: ran.rows_affected,
-            result: ran.result,
+            result: (!ran.result.columns.is_empty()).then_some(ran.result),
         });
     }
     Ok(done)

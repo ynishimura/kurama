@@ -89,10 +89,12 @@ DSQL, it holds only that own number, without a foreign key or a trigger. On no
 engine it holds DDL such as `DROP TABLE`. What nobody counts is `DB_INVALID` under a
 bound, before a connection is opened: `TRUNCATE` (use `DELETE` without `WHERE`), and
 `CALL` on MySQL.
-`statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or
-`SELECT` produced; the SQL and its parameters are never reported, and the
-index is how to refer to them. `rows_affected` is 0 for a statement that changes
-no row, except that a server counts the rows a `SELECT` returned.
+`statements[]` reports `index`, `rows_affected` and the rows the statement
+returned, such as those of a `RETURNING` or a `SELECT`, or what `ANALYZE TABLE` says
+on MySQL; the SQL and its parameters are never reported, and the index is how to
+refer to them. `rows_affected` is 0 for a statement that changes no row, except that
+PostgreSQL counts the rows a `SELECT` returned. MySQL reports a table that `ANALYZE
+TABLE` cannot find in those rows and not as an error, so read them.
 `meta.transaction.outcome` says what the change left behind, also when it
 failed: an `execute` that reached the database prints its document on stdout
 either way, without `statements` when there is an error on stderr.

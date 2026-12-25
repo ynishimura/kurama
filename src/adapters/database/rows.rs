@@ -6,6 +6,7 @@ use crate::domain::types::database::{
 };
 use base64::Engine as _;
 use futures_util::{Stream, TryStreamExt};
+use sqlx::Either;
 
 /// What a prepared statement says about one of its columns, before any row has
 /// arrived. An empty result still has to name its columns.
@@ -47,69 +48,52 @@ impl Cell {
 
 /// Read rows until the stream ends or a bound is reached. The bound that
 /// stopped it is named, so a caller can tell a full window from a cut answer.
-pub async fn collect<R, S>(
-    stream: S,
-    columns: Vec<ColumnInfo>,
-    limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
-) -> Result<DbResult, DbError>
-where
-    S: Stream<Item = Result<R, DbError>>,
-{
-    read(stream, columns, limits, decode, false)
-        .await
-        .map(|(result, _)| result)
-}
-
-/// The same bounded read, and the number of rows the statement really
-/// produced.
 ///
-/// A write needs both: the display bound says what a caller sees, and
-/// `max_affected_rows` has to weigh the whole change. Stopping the count at
-/// the display bound would let a large change through a small bound, so the
-/// rows past it are read and counted even though none of them is kept.
-pub async fn collect_counted<R, S>(
-    stream: S,
-    columns: Vec<ColumnInfo>,
-    limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
-) -> Result<(DbResult, u64), DbError>
-where
-    S: Stream<Item = Result<R, DbError>>,
-{
-    read(stream, columns, limits, decode, true).await
-}
-
-/// The bounded read of both; `count_every_row` is what tells them apart.
+/// An engine answers with rows and, behind them, how many rows were changed;
+/// this gives the sum of those numbers. A change is read `to_the_end`: what is
+/// past the display bound is not kept, and still ran.
+///
+/// Where the engine names no columns before the statement runs, `name_columns`
+/// takes them from the first row. Of several results the first one is shown.
 pub async fn read<R, S>(
     stream: S,
-    columns: Vec<ColumnInfo>,
+    mut columns: Vec<ColumnInfo>,
+    name_columns: impl Fn(&R) -> Vec<ColumnInfo>,
     limits: &DbLimits,
     decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
-    count_every_row: bool,
+    to_the_end: bool,
 ) -> Result<(DbResult, u64), DbError>
 where
-    S: Stream<Item = Result<R, DbError>>,
+    S: Stream<Item = Result<Either<u64, R>, DbError>>,
 {
     let mut encodings = vec![None; columns.len()];
     let mut storages: Vec<Option<DbStorage>> = vec![None; columns.len()];
     let mut rows: Vec<Vec<CellValue>> = vec![];
     let mut result_bytes = 0;
     let mut stop_reason: Option<DbStopReason> = None;
-    let mut seen = 0u64;
+    let mut rows_affected = 0;
+    let mut is_shown = false;
     let mut stream = std::pin::pin!(stream);
-    loop {
-        let Some(row) = stream.try_next().await? else {
-            break;
+    while let Some(answer) = stream.try_next().await? {
+        let row = match answer {
+            Either::Left(changed) => {
+                rows_affected += changed;
+                is_shown = !columns.is_empty();
+                continue;
+            }
+            Either::Right(row) => row,
         };
-        seen += 1;
-        if stop_reason.is_some() {
-            // Past the bound: the row is counted and nothing else.
+        if is_shown || stop_reason.is_some() {
             continue;
+        }
+        if columns.is_empty() {
+            columns = name_columns(&row);
+            encodings.resize(columns.len(), None);
+            storages.resize(columns.len(), None);
         }
         if rows.len() >= limits.max_rows {
             stop_reason = Some(DbStopReason::MaxRows);
-            if count_every_row {
+            if to_the_end {
                 continue;
             }
             break;
@@ -134,7 +118,7 @@ where
         }
         if values.len() < columns.len() || with_row > limits.max_result_bytes {
             stop_reason = Some(DbStopReason::MaxResultBytes);
-            if count_every_row {
+            if to_the_end {
                 continue;
             }
             break;
@@ -159,7 +143,7 @@ where
             stop_reason,
             result_bytes,
         ),
-        seen,
+        rows_affected,
     ))
 }
 
@@ -221,8 +205,21 @@ pub fn paged<T>(
 mod tests {
     use super::*;
 
-    fn rows(count: usize) -> impl Stream<Item = Result<usize, DbError>> {
-        futures_util::stream::iter((0..count).map(Ok))
+    type Answer = Result<Either<u64, usize>, DbError>;
+
+    fn rows(count: usize) -> impl Stream<Item = Answer> {
+        let rows = (0..count).map(Either::Right);
+        futures_util::stream::iter(rows.chain([Either::Left(count as u64)]).map(Ok))
+    }
+
+    async fn collect(
+        stream: impl Stream<Item = Answer>,
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+        decode: impl Fn(&usize, usize, &str, usize) -> Result<Option<Cell>, DbError>,
+    ) -> Result<DbResult, DbError> {
+        let read = read(stream, columns, |_| one_column(), limits, decode, false);
+        read.await.map(|(result, _)| result)
     }
 
     fn one_column() -> Vec<ColumnInfo> {
@@ -350,15 +347,32 @@ mod tests {
             max_rows: 1,
             ..DbLimits::default()
         };
-        let (result, seen) = collect_counted(rows(5), one_column(), &limits, decode)
+        let named = |_: &usize| one_column();
+        let (result, changed) = read(rows(5), one_column(), named, &limits, decode, true)
             .await
             .unwrap();
         assert_eq!(result.row_count, 1, "one row is what a caller sees");
         assert!(result.truncated());
         assert_eq!(
-            seen, 5,
+            changed, 5,
             "a display bound must not let a large change through a small one"
         );
+    }
+
+    /// A procedure answers with several results, and the last word of each is a
+    /// number of rows. MySQL names no columns before it runs one.
+    #[tokio::test]
+    async fn db_rows_show_the_first_result_that_has_rows() {
+        use Either::{Left, Right};
+        let answers = [Left(0), Right(1), Right(2), Left(1), Right(9), Left(3)];
+        let stream = futures_util::stream::iter(answers.map(Ok));
+        let named = |_: &usize| one_column();
+        let (result, changed) = read(stream, vec![], named, &DbLimits::default(), decode, true)
+            .await
+            .unwrap();
+        assert_eq!(result.columns[0].name, "n");
+        assert_eq!(result.rows, [["1".into()], ["2".into()]]);
+        assert_eq!(changed, 4);
     }
 
     #[test]

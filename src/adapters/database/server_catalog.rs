@@ -140,7 +140,6 @@ impl ServerSession {
     where
         T: Send + Unpin + for<'r> FromRow<'r, PgRow> + for<'r> FromRow<'r, MySqlRow>,
     {
-        let engine = self.access.database.engine;
         self.prepare(sql, params.len(), StatementEnd::NeverRan)
             .await?;
         let sql = AssertSqlSafe(sql.to_owned());
@@ -157,7 +156,7 @@ impl ServerSession {
                 query.fetch_all(&mut **connection).await
             }
         };
-        rows.map_err(|error| driver_error(engine, error))
+        rows.map_err(driver_error)
     }
 }
 
