@@ -1,0 +1,51 @@
+# `id` is in the path and in the query: each -P fills the next one, and one too
+# many for a path is refused. A path that has a query or a fragment of its own
+# takes the parameters all the same, and the headers OpenAPI says to ignore are
+# not asked for.
+id = "api_operation_sends_each_value_to_a_place_of_its_own"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+
+[input]
+args = ["api", "ci", "items/get", "-P", "id=a", "-P", "id=2"]
+then_run = [
+  ["api", "ci", "users/search", "-P", "q=b c"],
+  ["api", "ci", "ListUsers", "-P", "Action=ListUsers"],
+  ["api", "ci", "items/get", "-P", "id=a"],
+  ["api", "ci", "runs/list", "-P", "workflow_id=1", "-P", "workflow_id=2"],
+]
+config = """
+[api.ci]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter workflow_id: a path parameter takes one value, and -P gives it another"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/items/a?id=2" }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/search?kind=user&q=b+c" }] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/?Action=ListUsers" }] }
+
+[[expect.runs]]
+run = 3
+error = { code = "API_PARAMETER_MISSING", exit = 2 }
+stderr_contains = ["operation items/get needs -P id=<value>"]
+api_calls = { count = 0 }

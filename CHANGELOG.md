@@ -554,6 +554,9 @@ Before you upgrade:
 
 ### Fixed
 
+- An operation of an API description whose path has a `?` or a `#`, such as
+  `/search?kind=a` or `/#Action=ListUsers`, is called with its query parameters. They
+  went into the value of `kind`, or were not sent at all, with exit 0.
 - `kurama api <API> <OP> -P` takes a value of any type the parameter allows. It was
   held to the first alternative: `workflow_id` in GitHub's description, an integer or
   a string, refused `ci.yml` with "is not an integer".

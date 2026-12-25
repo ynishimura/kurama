@@ -9,3 +9,21 @@ paths:
           in: path
           required: true
           schema: {oneOf: [{type: integer}, {type: string}]}
+  /search?kind=user:
+    get:
+      operationId: users/search
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string}}
+  /#Action=ListUsers:
+    get:
+      operationId: ListUsers
+      parameters:
+        - {name: Action, in: query, required: true, schema: {type: string, enum: [ListUsers]}}
+  /items/{id}:
+    get:
+      operationId: items/get
+      parameters:
+        - {name: id, in: query, required: true, schema: {type: integer}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: Authorization, in: header, required: true, schema: {type: string}}
+        - {name: Accept, in: header, required: true, schema: {type: string}}

@@ -96,7 +96,10 @@ pub fn build_operation_request(
             inputs: operation.unsupported.clone(),
         });
     }
-    let mut path = operation.path.clone();
+    // What stands after `#` only tells templates apart (`/#Action=ListUsers`):
+    // the operation has a parameter for it.
+    let template = operation.path.split('#').next().unwrap_or_default();
+    let mut path = template.to_string();
     let mut query: Vec<(String, String)> = Vec::new();
     let mut headers: Vec<(String, String)> = Vec::new();
     // Whether each parameter of the operation has a value.
@@ -141,7 +144,7 @@ pub fn build_operation_request(
         for (name, value) in &query {
             serializer.append_pair(name, value);
         }
-        url.push('?');
+        url.push(if url.contains('?') { '&' } else { '?' });
         url.push_str(&serializer.finish());
     }
     let mut request = HttpRequest::new(operation.method.clone(), url);
@@ -618,6 +621,32 @@ mod tests {
                     "parameter {name}: a {place} parameter takes one value, and -P gives it another"
                 )
             );
+        }
+    }
+
+    /// Descriptions that tell operations apart by a fixed query or, as those
+    /// converted from AWS models, by a fragment (`/#Action=ListUsers`).
+    #[test]
+    fn a_query_in_the_template_goes_on_and_a_fragment_is_not_sent() {
+        for (path, url) in [
+            ("/search?kind=a", "https://x/v1/search?kind=a&q=b+c"),
+            ("/search?kind={kind}", "https://x/v1/search?kind=k&q=b+c"),
+            ("/#Action=ListUsers", "https://x/v1/?q=b+c"),
+            ("/{kind}#uploads", "https://x/v1/k?q=b+c"),
+        ] {
+            let operation = Operation {
+                path: path.into(),
+                parameters: vec![
+                    parameter("kind", ParameterLocation::Path, true, schema("string")),
+                    parameter("q", ParameterLocation::Query, true, schema("string")),
+                ],
+                request_body: None,
+                ..create_issue()
+            };
+            let values = params(&[("kind", "k"), ("q", "b c")]);
+            let request =
+                build_operation_request("https://x/v1", &operation, &values, None).unwrap();
+            assert_eq!(request.url, url);
         }
     }
 }

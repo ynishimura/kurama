@@ -116,6 +116,8 @@ Each `-P` of one name goes to the next parameter of that name without a value, i
 the order `--describe` lists them, those of the path first: with an `id` in the path
 and one in the query, `-P id=1 -P id=2` fills both. Only a query parameter takes more
 values than one; a second one for the path or a header is `API_ARGUMENT_INVALID`.
+A path with a query of its own (`/search?kind=a`) keeps it before the parameters, and
+what a path has after `#` (`/#Action=ListUsers`) is not sent.
 A header parameter named `Authorization`, `Accept` or `Content-Type` is not one, as
 OpenAPI says: the credential, `-H` and the body set these.
 
