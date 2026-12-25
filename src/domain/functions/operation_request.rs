@@ -1,6 +1,7 @@
 //! An operation of the description plus `-P name=value` parameters and a
 //! body, turned into the request `kurama api` sends.
 
+use crate::domain::functions::agent_policy::has_dot_segment;
 use crate::domain::functions::api_request::join_base_path;
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::parameter_value::{
@@ -133,6 +134,8 @@ pub fn name_values(
 /// into the template (percent-encoded), query parameters appended, header
 /// parameters set, the body with the operation's media type. `values` has
 /// each value with the place of its parameter in `operation.parameters`.
+/// A path parameter has to stay one part of the path, or the request would be
+/// that of another operation ([`place_path_value`]).
 /// A GraphQL operation has no parameters, and is its query document with the
 /// default selection.
 pub fn build_operation_request(
@@ -179,7 +182,7 @@ pub fn build_operation_request(
         match parameter.location {
             ParameterLocation::Path => {
                 let value = read_plain_value(parameter, &given).map_err(refuse)?;
-                path = fill_path_parameter(&path, &parameter.name, value);
+                path = place_path_value(&path, &parameter.name, value).map_err(refuse)?;
             }
             ParameterLocation::Query => {
                 query.extend(write_query_pairs(parameter, &given).map_err(|refused| {
@@ -265,9 +268,31 @@ pub fn fill_path_parameter(path: &str, name: &str, value: &str) -> String {
         .replace(&format!("{{+{name}}}"), &encode_path_segment(value, true))
 }
 
+/// [`fill_path_parameter`] for a value that leaves the path that of the
+/// operation: nothing in it is empty, as with an unset shell variable, and no
+/// part reads as `.` or `..`, which a server resolves.
+fn place_path_value(path: &str, name: &str, value: &str) -> Result<String, String> {
+    let filled = fill_path_parameter(path, name, value);
+    let empty_parts = |path: &str| path.split('/').filter(|part| part.is_empty()).count();
+    let before_a_verb = path.contains(&format!("{{+{name}}}:"));
+    if value.is_empty()
+        || (before_a_verb && value.ends_with('/'))
+        || empty_parts(&filled) > empty_parts(path)
+    {
+        return Err(
+            "the value leaves a part of the path empty; if that is meant, write the path itself as TARGET"
+                .into(),
+        );
+    }
+    if has_dot_segment(&filled) {
+        return Err("the value makes a `.` or `..` segment of the path".into());
+    }
+    Ok(filled)
+}
+
 /// A path parameter value with everything but unreserved characters
 /// percent-encoded; with `reserved` (`{+name}`) the reserved characters too
-/// are kept as they are.
+/// are kept as they are, but for `?` and `#`, which would end the path.
 fn encode_path_segment(value: &str, reserved: bool) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
@@ -276,8 +301,8 @@ fn encode_path_segment(value: &str, reserved: bool) -> String {
                 encoded.push(byte as char)
             }
             // RFC 6570 reserved expansion (`{+name}`) keeps the reserved set.
-            b':' | b'/' | b'?' | b'#' | b'[' | b']' | b'@' | b'!' | b'$' | b'&' | b'\'' | b'('
-            | b')' | b'*' | b'+' | b',' | b';' | b'='
+            b':' | b'/' | b'[' | b']' | b'@' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*'
+            | b'+' | b',' | b';' | b'='
                 if reserved =>
             {
                 encoded.push(byte as char)

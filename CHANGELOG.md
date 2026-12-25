@@ -265,6 +265,16 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** `kurama mcp` refuses an argument that the tool does not have, or of
+  another type, and names it. It made the call without the argument, so a filter
+  written as text (`"params": "{\"status\": \"sold\"}"`) answered the whole list. Every
+  `inputSchema` says `additionalProperties: false`.
+- **Breaking:** A value of a path parameter that leaves a part of the path empty
+  (`-P id=`) or makes a `.` or `..` segment is refused. The request was that of another
+  operation. A `?` or `#` in the value stays part of the path. Where the shorter path is
+  meant, write it as TARGET.
+- **Breaking:** A TARGET with a `#` is refused. What follows it was dropped in silence, as
+  in `/search?q=C#`; write `%23`.
 - **Breaking:** `kurama api` refuses a `multipart/...` body whose `Content-Type` has no
   `boundary`, with exit 2. It was sent, and no API can read it. The hint, the example of
   `--describe` and the command the explorer copies have the `-H` that names one; the

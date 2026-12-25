@@ -295,6 +295,13 @@ fn build_request(
     body: Option<Vec<u8>>,
 ) -> Result<HttpRequest, ApiError> {
     let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
+    let (TargetLocation::Path(location) | TargetLocation::Url(location)) = &target.location;
+    if location.contains('#') {
+        return Err(ApiError::ArgumentInvalid(
+            "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value"
+                .to_owned(),
+        ));
+    }
     let base_url = request_base_url(api, spec)?;
     let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
     let method = method_or_default(target.method, body.is_some());

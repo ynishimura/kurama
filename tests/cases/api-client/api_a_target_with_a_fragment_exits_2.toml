@@ -1,0 +1,47 @@
+# A URL keeps what follows a `#` to itself, so `/search?q=C#` would search for
+# `C`. Such a TARGET is refused by that name, in every form a path has. It is
+# no operationId, so a path alone fetches no description to look it up.
+id = "api_a_target_with_a_fragment_exits_2"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+
+[input]
+args = ["api", "svc", "/search?q=C#"]
+then_run = [
+  ["api", "described", "/search?q=C#"],
+  ["api", "described", "GET /search?q=C#", "--dry-run"],
+  ["api", "svc", "/search?q=C%23"],
+]
+config = """
+[api.svc]
+base_url = "{server}/api"
+
+[api.described]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+"""
+
+[expect]
+
+[[expect.runs]]
+run = 0
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value" }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value" }
+api_calls = { count = 0 }
+spec_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+api_calls = { count = 1, calls = [{ path = "/api/search?q=C%23" }] }
