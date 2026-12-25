@@ -39,6 +39,8 @@ jobs:
     name: cargo xtask check
     runs-on: ${{ matrix.os }}
     strategy:
+      # A failure on Ubuntu says nothing about macOS, whose runner is hard to get.
+      fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platform == 'all' && '["ubuntu-24.04", "macos-latest"]' || inputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-24.04"]') }}
     steps:

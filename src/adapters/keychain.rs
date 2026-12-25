@@ -271,7 +271,7 @@ fn read_text(
 /// The JSON in an entry's password field; unreadable JSON is reported
 /// without echoing the value.
 #[cfg(target_os = "macos")]
-pub fn decode<T: DeserializeOwned>(password: &str) -> Result<T, StoreError> {
+fn decode<T: DeserializeOwned>(password: &str) -> Result<T, StoreError> {
     serde_json::from_str(password).map_err(|_| StoreError::InvalidData)
 }
 
