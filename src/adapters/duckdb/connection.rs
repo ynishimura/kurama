@@ -208,8 +208,9 @@ impl Connection {
     }
 
     /// Bind the statement `tree` was parsed from to the views of the sources.
-    pub fn bind_select(&self, sql: &str, tree: &Value) -> Result<(), DataError> {
-        let statement = self.prepare(sql, |error| refusal::explain_binding(sql, tree, error))?;
+    pub fn bind_select(&self, sql: &str, tree: &Value, tables: &[String]) -> Result<(), DataError> {
+        let explain = |error: &Value| refusal::explain_binding(self, sql, tree, tables, error);
+        let statement = self.prepare(sql, explain)?;
         if unsafe { ffi::duckdb_prepared_statement_type(statement.0) }
             != ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT
         {

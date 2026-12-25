@@ -53,4 +53,4 @@ stderr_excludes = ["PASTED-LITERAL"]
 [[expect.runs]]
 run = 7
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["with api.pets.description set: ", "expected a string"]
+stderr_contains = ["with api.pets.description set to a number ('\"...\"' is a string): ", "expected a string"]

@@ -139,6 +139,16 @@ impl Edit {
         line_diff(&before.text(), &after.text())
     }
 
+    /// What `value` is in TOML where a person may have meant a string.
+    pub fn not_a_string(value: &str) -> Option<&'static str> {
+        match value.parse().ok()? {
+            Value::Integer(_) | Value::Float(_) => Some("a number"),
+            Value::Boolean(_) => Some("a boolean"),
+            Value::Datetime(_) => Some("a date"),
+            _ => None,
+        }
+    }
+
     /// `config set KEY VALUE`: `value` is TOML, or a string where it is none.
     /// An existing value keeps its comment.
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), InputError> {

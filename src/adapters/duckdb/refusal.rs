@@ -6,9 +6,7 @@
 use super::connection::Connection;
 use super::{result, sql};
 use crate::domain::functions::close_names::closest_name;
-use crate::domain::types::dataset::{
-    DataError, DataLimits, SqlFault, SqlFaultKind, SqlPosition, sql_string,
-};
+use crate::domain::types::dataset::{DataLimits, SqlFault, SqlFaultKind, SqlPosition, sql_string};
 use crate::domain::types::{CellValue, NameList, PlainName};
 use serde_json::Value;
 
@@ -48,8 +46,14 @@ pub(super) fn explain_reference(sql: &str, reference: &Value, tables: &[&str]) -
     SqlFault::unknown_table(table, written, at, tables)
 }
 
-/// A statement that parsed and names known tables, but did not bind.
-pub(super) fn explain_binding(sql: &str, tree: &Value, error: &Value) -> SqlFault {
+/// A statement that parsed and reads the known `tables`, but did not bind.
+pub(super) fn explain_binding(
+    connection: &Connection,
+    sql: &str,
+    tree: &Value,
+    tables: &[String],
+    error: &Value,
+) -> SqlFault {
     // Another type can come from reading a source again: its place is one in
     // kurama's own CREATE VIEW.
     if !matches!(
@@ -58,43 +62,36 @@ pub(super) fn explain_binding(sql: &str, tree: &Value, error: &Value) -> SqlFaul
     ) {
         return SqlFault::unexplained();
     }
+    let columns: Vec<_> = tables
+        .iter()
+        .flat_map(|table| {
+            let of_table = columns_of(connection, table).unwrap_or_default();
+            of_table.into_iter().map(move |column| (table, column))
+        })
+        .collect();
     let kind = if error["error_subtype"] == "COLUMN_NOT_FOUND" {
         SqlFaultKind::UnknownColumn {
             name: error["name"]
                 .as_str()
                 .and_then(|name| PlainName::of(&[name])),
-            closest: closest_column(error),
+            closest: closest_column(error, |name| columns.iter().any(|(_, known)| known == name)),
         }
     } else {
         column_at(tree, error).map_or(SqlFaultKind::Unexplained, SqlFaultKind::RefusedColumn)
     };
+    let names = columns.iter().map(|(table, column)| match tables {
+        [_] => PlainName::of(&[column]),
+        _ => PlainName::of(&[table, column]),
+    });
+    let known = match kind {
+        SqlFaultKind::Unexplained => None,
+        _ => NameList::of(names),
+    };
     SqlFault {
         kind,
         at: error_position(sql, error),
-        known: None,
+        known,
     }
-}
-
-/// `error` with the columns of the `tables` the statement reads, when it is
-/// about a column.
-pub(super) fn list_columns(
-    connection: &Connection,
-    tables: &[String],
-    mut error: DataError,
-) -> DataError {
-    if let DataError::Sql(fault) = &mut error
-        && let SqlFaultKind::UnknownColumn { .. } | SqlFaultKind::RefusedColumn(_) = fault.kind
-    {
-        let columns = tables.iter().flat_map(|table| {
-            let of_table = columns_of(connection, table).unwrap_or_default();
-            of_table.into_iter().map(move |column| match tables {
-                [_] => PlainName::of(&[&column]),
-                _ => PlainName::of(&[table, &column]),
-            })
-        });
-        fault.known = NameList::of(columns);
-    }
-    error
 }
 
 /// The first of the columns `wanted` in a preview that `table` does not have.
@@ -131,13 +128,17 @@ fn columns_of(connection: &Connection, table: &str) -> Option<Vec<String>> {
 
 /// The engine joins its candidates with commas, which a header can hold as
 /// well: a whole name is in quotes on the line of the message that lists them.
-fn closest_column(error: &Value) -> Option<PlainName> {
+fn closest_column(error: &Value, is_column: impl Fn(&str) -> bool) -> Option<PlainName> {
     let (_, listed) = error["exception_message"].as_str()?.split_once('\n')?;
     let names = error["candidates"].as_str()?.split(',');
     let whole = names.filter(|name| listed.contains(&format!("\"{name}\"")));
     // One that two tables have comes with its table, which is no part of the
-    // name the person meant.
-    let parts: Vec<Vec<&str>> = whole.map(|name| name.split('.').collect()).collect();
+    // name the person meant; a header can have a dot too.
+    let parts_of = |name| match is_column(name) {
+        true => vec![name],
+        false => name.split('.').collect(),
+    };
+    let parts: Vec<Vec<&str>> = whole.map(parts_of).collect();
     let columns = parts.iter().filter_map(|name| name.last().copied());
     let closest = closest_name(error["name"].as_str()?, columns)?;
     PlainName::of(parts.iter().find(|name| name.last() == Some(&closest))?)
