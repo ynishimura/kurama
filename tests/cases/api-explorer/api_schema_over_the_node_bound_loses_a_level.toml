@@ -1,7 +1,8 @@
 # Few schemas that refer to each other several times are thousands when they are
 # followed to the depth bound. One over `SHAPE.nodes` is cut one level earlier,
 # at the same level everywhere, and each place it is cut at is a `depth_bound`
-# limitation; `--describe` has the same levels in its shape.
+# limitation, also where only a required name is lost (`tags`); `--describe`
+# has the same levels in its shape.
 id = "api_schema_over_the_node_bound_loses_a_level"
 feature = "api-explorer"
 
@@ -11,7 +12,7 @@ openapi = "file"
 output = "schema"
 
 [input]
-args = ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--schema", "wide", "--jq", ".operations[0].limitations | {count: length, kinds: (map(.kind) | unique), first: .[0].at}"]
+args = ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--schema", "wide", "--jq", ".operations[0].limitations | {count: length, kinds: (map(.kind) | unique), first: .[0].at, tags: (map(select(.at | endswith(\"/tags\"))) | length)}"]
 then_run = [
   ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--describe", "wide", "--jq", ".response.shape.e.d.c.b.a"],
 ]
@@ -25,4 +26,4 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout_json = { "/count" = 3125, "/kinds" = ["depth_bound"], "/first" = "/response/schema/properties/a/properties/a/properties/a/properties/a/properties/a" }
+stdout_json = { "/count" = 3750, "/tags" = 625, "/kinds" = ["depth_bound"], "/first" = "/response/schema/properties/a/properties/a/properties/a/properties/a/properties/a" }

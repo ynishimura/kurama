@@ -1,6 +1,7 @@
 //! Tests of the reduced schema: what is followed, where it is cut and how much
 //! is read for it.
 
+use super::super::schema_keywords::READ;
 use super::super::schema_merge::count_nodes;
 use super::*;
 use serde_json::json;
@@ -71,6 +72,65 @@ fn the_copies_a_merge_makes_count_toward_the_node_bound() {
     assert!(!schema.properties[99].schema.properties.is_empty());
     let nodes = count_nodes(&schema);
     assert!(nodes <= SHAPE.nodes, "{nodes} nodes");
+}
+
+/// `value` read on the last level, where nothing nested is.
+fn cut(value: &Value) -> Schema {
+    let around = |inner, _| json!({"properties": {"in": inner}});
+    let mut schema = reduced(&(0..MAX_SCHEMA_DEPTH).fold(value.clone(), around));
+    for _ in 0..MAX_SCHEMA_DEPTH {
+        schema = schema.properties.remove(0).schema;
+    }
+    schema
+}
+
+/// Each keyword that kurama reads, in a schema that says something with it.
+#[test]
+fn a_rule_that_is_lost_on_the_last_level_is_named() {
+    let samples = [
+        json!({"$ref": "#/none"}),
+        json!({"type": ["string", "null"]}),
+        json!({"type": "string", "nullable": true}),
+        json!({"enum": ["a", "b"], "nullable": true}),
+        json!({"enum": ["a", "b"]}),
+        json!({"const": "a"}),
+        json!({"default": 1}),
+        json!({"example": 1}),
+        json!({"examples": [1]}),
+        json!({"properties": {"a": {}}}),
+        json!({"type": "object", "required": ["a"], "additionalProperties": true}),
+        json!({"type": "object", "additionalProperties": false}),
+        json!({"additionalProperties": {"type": "string"}}),
+        json!({"items": {"type": "string"}}),
+        json!({"items": [{"type": "string"}]}),
+        json!({"allOf": [{"type": "string"}]}),
+        json!({"oneOf": [{"type": "string"}]}),
+        json!({"anyOf": [{"type": "string"}], "nullable": true}),
+        json!({"maxLength": 3, "not": {"$ref": "#/a"}}),
+    ];
+    for keyword in READ {
+        let has_sample = |sample: &Value| sample.get(keyword).is_some();
+        assert!(samples.iter().any(has_sample), "{keyword} has a sample");
+    }
+    for sample in samples {
+        let (whole, cut) = (reduced(&sample), cut(&sample));
+        assert!(
+            cut == whole || cut.limitations.contains(&SchemaLimitation::DepthBound),
+            "{sample}: {cut:?}"
+        );
+    }
+}
+
+#[test]
+fn a_schema_that_loses_nothing_on_the_last_level_is_whole() {
+    for sample in [
+        json!({"type": "object", "additionalProperties": true}),
+        json!({"type": "object", "required": []}),
+        json!({"type": "string", "required": false}),
+        json!({"type": "string", "enum": ["a"], "maxLength": 3, "description": "a"}),
+    ] {
+        assert!(cut(&sample).limitations.is_empty(), "{sample}");
+    }
 }
 
 fn innermost(mut schema: &Schema) -> &Schema {

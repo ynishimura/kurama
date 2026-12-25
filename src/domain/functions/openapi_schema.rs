@@ -11,8 +11,9 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use super::openapi::{MAX_SCHEMA_DEPTH, sanitize_text, sanitize_value};
-use super::schema_alternatives::COMBINATORS;
-use super::schema_keywords::{implied_type, read_rules, required_names, type_names};
+use super::schema_keywords::{
+    has_nested_rule, implied_type, read_rules, required_names, type_names,
+};
 use super::schema_merge::merge_schemas;
 use crate::domain::types::api_spec::{Property, Schema, SchemaLimitation};
 use crate::domain::types::limits::SHAPE;
@@ -221,24 +222,34 @@ impl<'d> Document<'d> {
             };
             schema = merge_schemas(schema, fixed, &mut self.nodes);
         }
+        // Past the bound nothing nested is read, a combinator's parts
+        // included: each part may be a `$ref` that adds no object level.
+        if depth < self.depth_bound {
+            schema = self.add_nested_rules(schema, object, depth, stack);
+        } else if has_nested_rule(object) {
+            schema.limitations.push(SchemaLimitation::DepthBound);
+        }
+        if is_nullable_without_type(object) {
+            allow_null(&mut schema);
+        }
+        schema
+    }
+
+    /// `schema` with the rules of `object` for what is in a value, and those
+    /// of its combinators.
+    fn add_nested_rules(
+        &mut self,
+        mut schema: Schema,
+        object: &'d Map<String, Value>,
+        depth: usize,
+        stack: &mut Vec<String>,
+    ) -> Schema {
         let parts = |keyword: &str| -> &'d [Value] {
             object
                 .get(keyword)
                 .and_then(Value::as_array)
                 .map_or(&[], Vec::as_slice)
         };
-        // Past the bound nothing nested is read, a combinator's parts
-        // included: each part may be a `$ref` that adds no object level.
-        if depth >= self.depth_bound {
-            let is_nested = ["items", "additionalProperties", "properties"]
-                .iter()
-                .filter_map(|keyword| object.get(*keyword))
-                .any(|value| value.is_object() || value == &Value::Bool(false));
-            if is_nested || COMBINATORS.iter().any(|keyword| !parts(keyword).is_empty()) {
-                schema.limitations.push(SchemaLimitation::DepthBound);
-            }
-            return schema;
-        }
         let mut nested = |keyword: &str| {
             let value = object.get(keyword).filter(|value| !value.is_array())?;
             Some(Box::new(self.schema(value, depth + 1, stack)))
@@ -279,9 +290,6 @@ impl<'d> Document<'d> {
                 let part = self.alternatives(keyword, parts(keyword), depth + 1, stack);
                 schema = merge_schemas(schema, part, &mut self.nodes);
             }
-        }
-        if is_nullable_without_type(object) {
-            allow_null(&mut schema);
         }
         schema
     }

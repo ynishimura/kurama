@@ -962,6 +962,8 @@ Before you upgrade:
   and gigabytes to read. A parameter, a body or a response of more than 5000 schemas is
   followed one level less deep, until it fits; each place where it is cut is a
   `depth_bound` of `kurama api <API> --schema`.
+- `kurama api <API> --schema` names a `depth_bound` also where all it did not read are
+  required names, and an `enum` with `nullable` has `null` on the last level too.
 - Every method of a Google Discovery Document is an operation, also where several have
   one path template, as `GET v2/{+name}` in Cloud Run. Only the first of them was, with
   a warning for each of the others. `--ops` lists the methods in the order of the document.

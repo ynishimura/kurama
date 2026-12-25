@@ -4,10 +4,11 @@
 use serde_json::{Map, Value};
 
 use super::openapi::{sanitize_text, sanitize_value};
+use super::schema_alternatives::COMBINATORS;
 use crate::domain::types::api_spec::{Schema, SchemaLimitation};
 
 /// The keywords with a field of `Schema` to go to.
-const READ: [&str; 15] = [
+pub(super) const READ: [&str; 15] = [
     "$ref",
     "type",
     "nullable",
@@ -89,6 +90,32 @@ fn has_reference(value: &Value) -> bool {
         Value::Array(items) => items.iter().any(has_reference),
         _ => false,
     }
+}
+
+/// The schemas right below a schema: those of its values and the parts of its
+/// combinators. The list that `items` can be is a rule of its own.
+pub(super) fn nested_schemas(object: &Map<String, Value>) -> impl Iterator<Item = &Value> {
+    let properties = object.get("properties").and_then(Value::as_object);
+    let parts = COMBINATORS
+        .iter()
+        .filter_map(|keyword| object.get(*keyword).and_then(Value::as_array));
+    let others = ["items", "additionalProperties"]
+        .iter()
+        .filter_map(|keyword| object.get(*keyword))
+        .filter(|value| !value.is_array());
+    properties
+        .into_iter()
+        .flat_map(Map::values)
+        .chain(parts.flatten())
+        .chain(others)
+}
+
+/// Whether `object` has a rule for what is in a value, which is not read past
+/// the depth bound. `true` allows everything.
+pub(super) fn has_nested_rule(object: &Map<String, Value>) -> bool {
+    let limits = |schema: &Value| schema.is_object() || schema == &Value::Bool(false);
+    let has_properties = object.get("properties").is_some_and(Value::is_object);
+    has_properties || nested_schemas(object).any(limits) || !required_names(object).is_empty()
 }
 
 /// The `required` list of a schema object.
