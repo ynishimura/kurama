@@ -14,6 +14,34 @@ skips it.
 
 ## Unreleased
 
+### Fixed
+
+- A small API description whose schemas refer to each other is read within a bound. A
+  parameter, a body or a response of more than 5000 schemas is followed one level less
+  deep, until it fits; each place where it is cut is a `depth_bound` of `kurama api <API>
+  --schema`. In a debug build `--ops` of a file of 43 KB with 60 operations took 117
+  seconds and 14 GB, and takes 4 seconds and 70 MB.
+- `kurama api <API> --schema` names a `depth_bound` also where all it did not read are
+  required names, and none where it is an empty schema. An `enum` with `nullable` has
+  `null` on the last level too.
+- The warning for a `$ref` that does not resolve comes for every one an operation leads
+  to, also deeper than a schema is read and in an alternative that is not.
+- Every method of a Google Discovery Document is an operation, also where several have
+  one path template, as `GET v2/{+name}` in Cloud Run. Only the first of them was, with
+  a warning for each of the others. `--ops` lists the methods in the order of the document.
+- `kurama api <API> query.viewer` on a GraphQL API such as GitHub's is answered. Without
+  `--select` it asked for the fields that need an argument too, such as
+  `isSponsoredBy(accountLogin:)`, and the server refused the whole query. They are left
+  out; `--select` names one with its argument, and the error for a type that has only
+  such fields says how: `price(currency: String!)`.
+- Completion of `--jq` offers the fields of the operation that is named, also where
+  another one has its method and path: `query.viewer` offered those of the first query of
+  the schema. For a GraphQL operation they begin where the answer has them, at
+  `.data.viewer`, and the endpoint itself has none.
+- A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
+  `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
+  than 20 digits as `1.2345678901234568e+22`.
+
 ## 0.5.0 - 2026-12-26
 
 In short:
@@ -968,30 +996,6 @@ Before you upgrade:
   and SQLite, also through a `WITH`, a foreign key, a trigger or a function. It was held
   against the number the statement itself reports. Under such a bound a deferred trigger
   of PostgreSQL runs behind the last statement, and so in a `--rollback` too.
-- A small API description whose schemas refer to each other is read within a bound. A
-  parameter, a body or a response of more than 5000 schemas is followed one level less
-  deep, until it fits; each place where it is cut is a `depth_bound` of `kurama api <API>
-  --schema`. In a debug build `--ops` of a file of 43 KB with 60 operations took 117
-  seconds and 14 GB, and takes 4 seconds and 70 MB.
-- `kurama api <API> --schema` names a `depth_bound` also where all it did not read are
-  required names, and an `enum` with `nullable` has `null` on the last level too.
-- The warning for a `$ref` that does not resolve comes for every one an operation leads
-  to, also deeper than a schema is read and in an alternative that is not.
-- Every method of a Google Discovery Document is an operation, also where several have
-  one path template, as `GET v2/{+name}` in Cloud Run. Only the first of them was, with
-  a warning for each of the others. `--ops` lists the methods in the order of the document.
-- `kurama api <API> query.viewer` on a GraphQL API such as GitHub's is answered. Without
-  `--select` it asked for the fields that need an argument too, such as
-  `isSponsoredBy(accountLogin:)`, and the server refused the whole query. They are left
-  out; `--select` names one with its argument, and the error for a type that has only
-  such fields says how: `price(currency: String!)`.
-- Completion of `--jq` offers the fields of the operation that is named, also where
-  another one has its method and path: `query.viewer` offered those of the first query of
-  the schema. For a GraphQL operation they begin where the answer has them, at
-  `.data.viewer`.
-- A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
-  `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
-  than 20 digits as `1.2345678901234568e+22`.
 
 ### Security
 
