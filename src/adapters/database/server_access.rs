@@ -84,6 +84,11 @@ impl ServerAccess {
                 DbTls::Disable => MySqlSslMode::Disabled,
             })
             .enable_cleartext_plugin(takes_cleartext_token(&database.auth))
+            // The statement means what it means to any other client: the driver
+            // would make `||` join texts, and NOW() the time of UTC.
+            .pipes_as_concat(false)
+            .no_engine_substitution(false)
+            .timezone(None)
             .disable_statement_logging();
         if self.tunnel_port.is_some() {
             options = options

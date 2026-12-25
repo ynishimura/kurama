@@ -314,6 +314,39 @@ async fn db_real_reads_every_value_as_the_server_stored_it() {
     }
 }
 
+/// The answer of one statement as `(type, value)` of each cell of its first
+/// row, to a user of the MySQL server.
+async fn mysql_cells(sql: &str) -> Vec<(String, Option<String>)> {
+    let mut session = connect(Server::MySql).await;
+    let result = session.query(sql, &[], &DbLimits::default()).await;
+    let result = result.unwrap_or_else(|error| panic!("{sql}: {error}"));
+    session.close().await;
+    let types = result.columns.iter().map(|column| {
+        let encoding = column.encoding.map_or("", |_| " base64");
+        let data_type = column.data_type.as_deref().unwrap_or_default();
+        format!("{data_type}{encoding}")
+    });
+    let cells = result.rows[0].iter().map(|cell| cell.as_str());
+    types
+        .zip(cells.map(|cell| cell.map(str::to_owned)))
+        .collect()
+}
+
+/// `||` is OR unless the server says otherwise, and NOW() is its own time. The
+/// driver sets both another way, so a DELETE with `a || b` reached every row.
+#[tokio::test]
+async fn db_real_mysql_reads_a_statement_as_the_server_is_set_up() {
+    if !enabled("db_real_mysql_reads_a_statement_as_the_server_is_set_up") {
+        return;
+    }
+    let settings = "SELECT 1 || 0, @@time_zone = @@global.time_zone, \
+                    REPLACE(@@sql_mode, 'IGNORE_SPACE,', '') = @@global.sql_mode, \
+                    TIMESTAMPDIFF(HOUR, UTC_TIMESTAMP(), NOW())";
+    let values: Vec<_> = mysql_cells(settings).await;
+    let values: Vec<_> = values.iter().map(|(_, value)| value.as_deref()).collect();
+    assert_eq!(values, [Some("1"), Some("1"), Some("1"), Some("0")]);
+}
+
 #[tokio::test]
 async fn db_real_postgres_keeps_the_values_no_decimal_type_holds() {
     if !enabled("db_real_postgres_keeps_the_values_no_decimal_type_holds") {

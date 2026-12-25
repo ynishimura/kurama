@@ -114,6 +114,11 @@ real = "db_real_a_wrong_number_of_parameters_changes_and_locks_nothing"
 mock = ["db_sqlite_a_missing_param_changes_nothing"]
 
 [[database.real.contracts]]
+real = "db_real_mysql_reads_a_statement_as_the_server_is_set_up"
+mock = []
+note = "what `||` and NOW() mean is the server's answer to the settings of a session"
+
+[[database.real.contracts]]
 real = "db_real_catalog_lists_what_the_database_has"
 mock = ["db_listing_pages_continue_only_their_own_listing"]
 

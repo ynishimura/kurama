@@ -307,6 +307,7 @@ names before it was listed.
 | A second interrupt ends the wait at once | `db_a_second_interrupt_ends_the_wait_at_once` |
 | A wrong number of parameters changes nothing and holds no lock, on the three engines | `db_real_a_wrong_number_of_parameters_changes_and_locks_nothing` |
 | Nor does it on SQLite, where the driver binds NULL | `db_sqlite_refuses_parameters_that_do_not_fit_the_placeholders` |
+| A MySQL statement means what it means to any other client | `db_real_mysql_reads_a_statement_as_the_server_is_set_up` |
 | A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
@@ -340,6 +341,12 @@ undeclared column), and `columns[].encoding` is there, as `base64`, when at leas
 cell of that column came back binary. A column SQLite declares `NUMERIC` or `DECIMAL` was already
 stored as a float by SQLite before kurama read it; the lost digits are lost in
 the file, not in the client.
+
+A MySQL session keeps the `sql_mode` and the time zone of its server. The driver would
+set `PIPES_AS_CONCAT`, which makes `a || b` a text and not a condition, and UTC, which
+makes `NOW()` another time than the one every other client stores. It also sets
+`IGNORE_SPACE` in its handshake, which cannot be turned off there: a table or a column
+named like a function is a syntax error where another client takes it.
 
 ## Writing
 

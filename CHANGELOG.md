@@ -268,6 +268,11 @@ Before you upgrade:
   now, with both numbers, and nothing is changed. A placeholder with a name, such as
   `:id`, is refused with the form that works, where it was "the database connection
   ended" or a syntax error.
+- **Breaking:** a MySQL session of `kurama db` keeps the `sql_mode` and the time zone of
+  its server. `a || b` is OR again, unless the server says otherwise: it joined two
+  texts, so `DELETE ... WHERE status = 2 || status = 0` deleted every row. Use `CONCAT`
+  to join. `NOW()` and a `TIMESTAMP` are in the time zone of the server and no longer in
+  UTC.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as
