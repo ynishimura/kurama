@@ -32,8 +32,12 @@ fn start(force: bool) -> (LoginState, Vec<LoginEffect>) {
 }
 
 fn sent(source: MfaCodeSource, rejected_before: u8) -> LoginState {
+    sent_by(input(false), source, rejected_before)
+}
+
+fn sent_by(input: LoginInput, source: MfaCodeSource, rejected_before: u8) -> LoginState {
     LoginState::GettingSessionToken {
-        input: input(false),
+        input,
         code: SentCode {
             source,
             rejected_before,
@@ -132,6 +136,25 @@ fn reject(state: LoginState) -> (LoginState, Vec<LoginEffect>) {
 #[test]
 fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
     let (state, effects) = reject(sent(MfaCodeSource::Provider, 0));
+    assert!(matches!(
+        effects.as_slice(),
+        [
+            LoginEffect::WaitForNextTotpWindow,
+            LoginEffect::LoadSession { .. }
+        ]
+    ));
+    let (state, effects) = step(state, LoginEvent::SessionLoaded { session: None });
+    assert!(matches!(
+        effects.as_slice(),
+        [LoginEffect::GetMfaToken { rejected: true, .. }]
+    ));
+    assert!(matches!(
+        state,
+        LoginState::WaitingForMfa { rejected: 1, .. }
+    ));
+
+    let forced = sent_by(input(true), MfaCodeSource::Provider, 0);
+    let (state, effects) = reject(forced);
     assert!(matches!(
         effects.as_slice(),
         [

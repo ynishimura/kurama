@@ -2060,7 +2060,9 @@ it, a new session is tried once too, as a role may ask for a recent one; the
 cached one stays for other roles until a new one replaces it, and without a
 code the error is the denial. If STS rejects a code from 1Password on either path, kurama
 waits for the next 30-second window (plus one second of slack), fetches a new
-code and retries once. A code you typed is asked for again at once, and the
+code and retries once. Commands started together read the same code, which AWS
+takes once: the others read the cache again after the wait and use the session
+the first one stored (`kurama login --force` does not). A code you typed is asked for again at once, and the
 question says that AWS did not accept it, up to three codes in all; AWS takes
 each code only once, so wait for one you have not used. Cache-hit and wait
 messages go to stderr, so JSON on stdout stays clean.

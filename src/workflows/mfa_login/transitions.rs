@@ -9,13 +9,7 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
     use LoginState as State;
     match (state, event) {
         (State::Initial, Event::Start { input }) if input.force => wait_for_mfa(input, 0),
-        (State::Initial, Event::Start { input }) => {
-            let mfa_serial = input.mfa_serial.clone();
-            (
-                State::LoadingSession { input },
-                vec![LoginEffect::LoadSession { mfa_serial }],
-            )
-        }
+        (State::Initial, Event::Start { input }) => load_session(input, 0),
         (
             State::LoadingSession { .. },
             Event::SessionLoaded {
@@ -30,8 +24,8 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
             },
             vec![],
         ),
-        (State::LoadingSession { input }, Event::SessionLoaded { session: None }) => {
-            wait_for_mfa(input, 0)
+        (State::LoadingSession { input, rejected }, Event::SessionLoaded { session: None }) => {
+            wait_for_mfa(input, rejected)
         }
         (State::WaitingForMfa { input, rejected }, Event::MfaTokenReceived { token, source }) => {
             let effect = LoginEffect::GetSessionToken {
@@ -81,14 +75,30 @@ fn mfa_rejected(
     code: SentCode,
     error: String,
 ) -> (LoginState, Vec<LoginEffect>) {
-    let first = match code.after_rejection() {
-        None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
-        Some(NextCode::AskedAgain) => vec![],
-        Some(NextCode::InTheNextWindow) => vec![LoginEffect::WaitForNextTotpWindow],
-    };
-    let (state, mut effects) = wait_for_mfa(input, code.rejected_before + 1);
-    effects.splice(0..0, first);
-    (state, effects)
+    let rejected = code.rejected_before + 1;
+    match code.after_rejection() {
+        None => failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
+        Some(NextCode::AskedAgain) => wait_for_mfa(input, rejected),
+        Some(NextCode::InTheNextWindow) => {
+            // A run beside this one that sent the same code has stored a
+            // session by then; `--force` wants one of its own.
+            let (state, mut effects) = if input.force {
+                wait_for_mfa(input, rejected)
+            } else {
+                load_session(input, rejected)
+            };
+            effects.insert(0, LoginEffect::WaitForNextTotpWindow);
+            (state, effects)
+        }
+    }
+}
+
+fn load_session(input: LoginInput, rejected: u8) -> (LoginState, Vec<LoginEffect>) {
+    let mfa_serial = input.mfa_serial.clone();
+    (
+        LoginState::LoadingSession { input, rejected },
+        vec![LoginEffect::LoadSession { mfa_serial }],
+    )
 }
 
 fn wait_for_mfa(input: LoginInput, rejected: u8) -> (LoginState, Vec<LoginEffect>) {

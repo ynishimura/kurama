@@ -153,6 +153,8 @@ pub enum LoginState {
     Initial,
     LoadingSession {
         input: LoginInput,
+        /// How many codes AWS rejected so far.
+        rejected: u8,
     },
     WaitingForMfa {
         input: LoginInput,

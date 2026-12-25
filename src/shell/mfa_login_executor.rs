@@ -228,6 +228,34 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_rejected_code_ends_the_login_with_the_session_another_run_stored() {
+        let mut cache = MockSessionCache::new();
+        let mut loads = 0;
+        cache.expect_load().times(2).returning(move |_| {
+            loads += 1;
+            Ok((loads == 2).then(|| CachedSession {
+                access_key_id: "ASIASESSION".into(),
+                secret_access_key: "secret".into(),
+                session_token: "token".into(),
+                expiration: crate::adapters::clock::now()
+                    + crate::domain::types::TimeDelta::hours(12),
+            }))
+        });
+        let mut mfa = MockMfaProvider::new();
+        mfa.expect_get_token()
+            .times(1)
+            .returning(|_, _| Ok(Some("111111".into())));
+        let mut sts = MockStsOperations::new();
+        sts.expect_get_session_token()
+            .times(1)
+            .returning(|_| Err(StsError::InvalidMfaToken));
+        let output = execute_mfa_login(&runtime(sts, mfa, cache), input(false))
+            .await
+            .unwrap();
+        assert!(output.reused);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn login_asks_again_for_a_typed_code_without_a_wait() {
         let start = tokio::time::Instant::now();
         let mut typed = MockMfaProvider::new();

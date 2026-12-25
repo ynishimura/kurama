@@ -47,38 +47,38 @@ pub fn step(
                         source: MfaCodeSource::Person,
                         rejected_before: 0,
                     };
-                    mfa_received(input, token, typed)
+                    mfa_received(input, token, typed, CacheAnswer::Unusable)
                 } else if input.session_cache.enabled {
-                    let mfa_serial = serial(&input);
-                    (
-                        State::LoadingSession { input },
-                        vec![AssumeRoleEffect::LoadSession { mfa_serial }],
-                    )
+                    load_session(input, 0)
                 } else {
-                    wait_for_mfa(input, 0)
+                    wait_for_mfa(input, 0, CacheAnswer::Unusable)
                 }
             } else {
                 assume(input, token, CredentialSource::Default)
             };
             (state, effects)
         }
-        (State::LoadingSession { input }, Event::SessionLoaded { session }) => match session {
-            Some(session) if !input.profile.can_assume_role() => {
-                complete_without_assuming(&input, session_credentials(&session))
+        (State::LoadingSession { input, rejected }, Event::SessionLoaded { session }) => {
+            match session {
+                Some(session) if !input.profile.can_assume_role() => {
+                    complete_without_assuming(&input, session_credentials(&session))
+                }
+                Some(session) => assume(
+                    input,
+                    None,
+                    CredentialSource::Session {
+                        session,
+                        fresh: false,
+                    },
+                ),
+                None => wait_for_mfa(input, rejected, CacheAnswer::Empty),
             }
-            Some(session) => assume(
-                input,
-                None,
-                CredentialSource::Session {
-                    session,
-                    fresh: false,
-                },
-            ),
-            None => wait_for_mfa(input, 0),
-        },
+        }
         (
             State::WaitingForMfa {
-                input, rejected, ..
+                input,
+                rejected,
+                cache,
             },
             Event::MfaTokenReceived { token, source },
         ) => {
@@ -86,7 +86,7 @@ pub fn step(
                 source,
                 rejected_before: rejected,
             };
-            mfa_received(input, token, code)
+            mfa_received(input, token, code, cache)
         }
         (State::WaitingForMfa { .. }, Event::MfaTokenFailed { error }) => failed(
             format!("Failed to get MFA token: {error}"),
@@ -116,12 +116,12 @@ pub fn step(
             (state, effects)
         }
         (
-            State::GettingSessionToken { input, code },
+            State::GettingSessionToken { input, code, cache },
             Event::SessionTokenFailed {
                 kind: StsErrorKind::InvalidMfaToken,
                 error,
             },
-        ) => mfa_rejected(input, code, error),
+        ) => mfa_rejected(input, code, cache, error),
         (State::GettingSessionToken { .. }, Event::SessionTokenFailed { error, kind }) => {
             failed(error, FailureKind::Sts(kind))
         }
@@ -158,7 +158,7 @@ pub fn step(
                 kind: StsErrorKind::InvalidMfaToken,
                 error,
             },
-        ) => mfa_rejected(input, code, error),
+        ) => mfa_rejected(input, code, CacheAnswer::Unusable, error),
         (
             State::Assuming {
                 input,
@@ -173,7 +173,7 @@ pub fn step(
             let invalidate = AssumeRoleEffect::InvalidateSession {
                 mfa_serial: serial(&input),
             };
-            let (state, mut effects) = wait_for_mfa(input, 0);
+            let (state, mut effects) = wait_for_mfa(input, 0, CacheAnswer::Unusable);
             effects.insert(0, invalidate);
             effects.insert(
                 0,
@@ -197,23 +197,16 @@ pub fn step(
                 error,
             },
         ) => {
-            let mfa_serial = serial(&input);
-            (
-                State::WaitingForMfa {
-                    input,
-                    rejected: 0,
-                    denied: Some(error),
+            let (state, mut effects) = wait_for_mfa(input, 0, CacheAnswer::Denied(error));
+            effects.insert(
+                0,
+                AssumeRoleEffect::Log {
+                    level: LogLevel::Warn,
+                    message: "# AWS denied the role to the cached MFA session, trying a new one"
+                        .into(),
                 },
-                vec![
-                    AssumeRoleEffect::Log {
-                        level: LogLevel::Warn,
-                        message:
-                            "# AWS denied the role to the cached MFA session, trying a new one"
-                                .into(),
-                    },
-                    AssumeRoleEffect::GetMfaToken { mfa_serial },
-                ],
-            )
+            );
+            (state, effects)
         }
         (State::Assuming { .. }, Event::AssumeRoleFailed { error, kind }) => {
             failed(error, FailureKind::Sts(kind))
@@ -231,13 +224,25 @@ fn serial(input: &AssumeRoleInput) -> String {
         .to_string()
 }
 
-fn wait_for_mfa(input: AssumeRoleInput, rejected: u8) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
+fn load_session(input: AssumeRoleInput, rejected: u8) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
+    let mfa_serial = serial(&input);
+    (
+        AssumeRoleState::LoadingSession { input, rejected },
+        vec![AssumeRoleEffect::LoadSession { mfa_serial }],
+    )
+}
+
+fn wait_for_mfa(
+    input: AssumeRoleInput,
+    rejected: u8,
+    cache: CacheAnswer,
+) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     let mfa_serial = serial(&input);
     (
         AssumeRoleState::WaitingForMfa {
             input,
             rejected,
-            denied: None,
+            cache,
         },
         vec![AssumeRoleEffect::GetMfaToken { mfa_serial }],
     )
@@ -247,22 +252,35 @@ fn wait_for_mfa(input: AssumeRoleInput, rejected: u8) -> (AssumeRoleState, Vec<A
 fn mfa_rejected(
     input: AssumeRoleInput,
     code: SentCode,
+    cache: CacheAnswer,
     error: String,
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
-    let first = match code.after_rejection() {
-        None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
-        Some(NextCode::AskedAgain) => vec![],
-        Some(NextCode::InTheNextWindow) => vec![AssumeRoleEffect::WaitForNextTotpWindow],
-    };
-    let (state, mut effects) = wait_for_mfa(input, code.rejected_before + 1);
-    effects.splice(0..0, first);
-    (state, effects)
+    let rejected = code.rejected_before + 1;
+    match code.after_rejection() {
+        None => failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
+        Some(NextCode::AskedAgain) => wait_for_mfa(input, rejected, cache),
+        Some(NextCode::InTheNextWindow) => {
+            let (state, mut effects) = match cache {
+                // A run beside this one that sent the same code has stored a
+                // session by then.
+                CacheAnswer::Empty => load_session(input, rejected),
+                // To load the session AWS did not accept once more would lead
+                // back here, without an end.
+                CacheAnswer::Unusable | CacheAnswer::Denied(_) => {
+                    wait_for_mfa(input, rejected, cache)
+                }
+            };
+            effects.insert(0, AssumeRoleEffect::WaitForNextTotpWindow);
+            (state, effects)
+        }
+    }
 }
 
 fn mfa_received(
     input: AssumeRoleInput,
     token: String,
     code: SentCode,
+    cache: CacheAnswer,
 ) -> (AssumeRoleState, Vec<AssumeRoleEffect>) {
     // An IAM user profile has no AssumeRole to hand the code to: its MFA
     // session is the credential, cached or not.
@@ -273,7 +291,7 @@ fn mfa_received(
             duration_seconds: input.session_cache.duration_seconds,
         };
         (
-            AssumeRoleState::GettingSessionToken { input, code },
+            AssumeRoleState::GettingSessionToken { input, code, cache },
             vec![effect],
         )
     } else {

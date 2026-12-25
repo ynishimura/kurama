@@ -18,7 +18,8 @@
 use crate::domain::Credentials;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::workflows::assume_role::{
-    AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState, step,
+    AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState,
+    CacheAnswer, step,
 };
 use crate::workflows::common::{LogLevel, MfaCodeSource};
 
@@ -270,7 +271,7 @@ pub async fn execute_assume_role(
             AssumeRoleState::WaitingForMfa {
                 input,
                 rejected,
-                denied,
+                cache,
             } => {
                 // Get MFA serial and fetch token
                 let mfa_serial = input
@@ -283,9 +284,13 @@ pub async fn execute_assume_role(
                     }
                     Ok(None) => {
                         let serial = mfa_serial.to_string();
-                        return Err(match denied.clone() {
-                            Some(message) => ExecutorError::SessionDenied { serial, message },
-                            None => ExecutorError::MfaRequired { serial },
+                        return Err(match cache.clone() {
+                            CacheAnswer::Denied(message) => {
+                                ExecutorError::SessionDenied { serial, message }
+                            }
+                            CacheAnswer::Empty | CacheAnswer::Unusable => {
+                                ExecutorError::MfaRequired { serial }
+                            }
                         });
                     }
                     Err(MfaError::SigningKeys(error)) => return Err(error.into()),

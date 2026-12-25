@@ -112,6 +112,7 @@ fn cache_hit_assumes_with_redacted_session_and_no_totp() {
     let (state, effects) = step(
         AssumeRoleState::LoadingSession {
             input: input(true, true),
+            rejected: 0,
         },
         AssumeRoleEvent::SessionLoaded {
             session: Some(session()),
@@ -140,6 +141,7 @@ fn cache_miss_requests_mfa() {
     let (state, effects) = step(
         AssumeRoleState::LoadingSession {
             input: input(true, true),
+            rejected: 0,
         },
         AssumeRoleEvent::SessionLoaded { session: None },
     );
@@ -161,7 +163,7 @@ fn received_mfa_routes_to_sts_operation(#[case] cache: bool) {
         AssumeRoleState::WaitingForMfa {
             input: input(true, cache),
             rejected: 1,
-            denied: None,
+            cache: CacheAnswer::Unusable,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "654321".into(),
@@ -213,6 +215,7 @@ fn fresh_session_is_stored_before_assuming() {
         AssumeRoleState::GettingSessionToken {
             input: input(true, true),
             code: SECOND,
+            cache: CacheAnswer::Empty,
         },
         AssumeRoleEvent::SessionTokenReceived { session: session() },
     );
@@ -273,6 +276,7 @@ fn session_token_failure_is_bounded(
         AssumeRoleState::GettingSessionToken {
             input: input(true, true),
             code,
+            cache: CacheAnswer::Unusable,
         },
         AssumeRoleEvent::SessionTokenFailed {
             error: "STS failure".into(),
@@ -291,6 +295,38 @@ fn session_token_failure_is_bounded(
             assert!(matches!(effects.as_slice(), [AssumeRoleEffect::Log { .. }]));
         }
     }
+}
+
+/// What another run stored is of use to a run that found nothing.
+#[test]
+fn a_rejected_code_after_an_empty_cache_looks_there_again() {
+    let (state, effects) = step(
+        AssumeRoleState::GettingSessionToken {
+            input: input(true, true),
+            code: FIRST,
+            cache: CacheAnswer::Empty,
+        },
+        AssumeRoleEvent::SessionTokenFailed {
+            error: "STS failure".into(),
+            kind: StsErrorKind::InvalidMfaToken,
+        },
+    );
+    assert!(matches!(
+        effects.as_slice(),
+        [
+            AssumeRoleEffect::WaitForNextTotpWindow,
+            AssumeRoleEffect::LoadSession { .. }
+        ]
+    ));
+    let (state, effects) = step(state, AssumeRoleEvent::SessionLoaded { session: None });
+    assert!(matches!(
+        state,
+        AssumeRoleState::WaitingForMfa { rejected: 1, .. }
+    ));
+    assert!(matches!(
+        effects.as_slice(),
+        [AssumeRoleEffect::GetMfaToken { .. }]
+    ));
 }
 
 fn session_source(fresh: bool) -> CredentialSource {
@@ -341,7 +377,7 @@ fn assume_failure_is_bounded(
         "second look" => {
             assert!(matches!(
                 state,
-                AssumeRoleState::WaitingForMfa { rejected: 0, denied: Some(error), .. } if error == "last STS error"
+                AssumeRoleState::WaitingForMfa { rejected: 0, cache: CacheAnswer::Denied(error), .. } if error == "last STS error"
             ));
             assert!(matches!(
                 effects.as_slice(),
@@ -393,7 +429,7 @@ fn mfa_provider_failure_is_terminal() {
         AssumeRoleState::WaitingForMfa {
             input: input(true, true),
             rejected: 0,
-            denied: None,
+            cache: CacheAnswer::Unusable,
         },
         AssumeRoleEvent::MfaTokenFailed {
             error: "provider unavailable".into(),
@@ -533,6 +569,7 @@ fn an_iam_user_with_a_cached_session_uses_it_without_any_call() {
     let (state, effects) = step(
         AssumeRoleState::LoadingSession {
             input: iam_user(true, true),
+            rejected: 0,
         },
         AssumeRoleEvent::SessionLoaded {
             session: Some(session()),
@@ -561,7 +598,7 @@ fn an_iam_user_with_mfa_gets_a_session_token_and_stores_it_only_with_the_cache(
         AssumeRoleState::WaitingForMfa {
             input: iam_user(true, cache),
             rejected: 0,
-            denied: None,
+            cache: CacheAnswer::Unusable,
         },
         AssumeRoleEvent::MfaTokenReceived {
             token: "123456".into(),

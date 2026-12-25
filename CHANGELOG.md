@@ -741,6 +741,9 @@ Before you upgrade:
   earlier token with each refresh, some of them ended with `API_HTTP_ERROR` (HTTP 401).
 - A command with a good stored token does not wait for a `kurama login --force` that
   a person has open in another terminal. It waited for up to five minutes.
+- Of several commands of one MFA profile started together with no session cached, all but
+  one or two ended with `STS_INVALID_MFA_TOKEN`: they read the same code from 1Password,
+  and AWS takes a code once. They now use the session the first one stored.
 
 ### Security
 

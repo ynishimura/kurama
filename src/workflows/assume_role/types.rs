@@ -53,6 +53,18 @@ pub enum CredentialSource {
     Session { session: CachedSession, fresh: bool },
 }
 
+/// What the session cache gave a run that needs an MFA code.
+#[derive(Debug, Clone)]
+pub enum CacheAnswer {
+    /// No session. A run beside this one may store one before the next code.
+    Empty,
+    /// It was not asked, or AWS did not accept the session it holds.
+    Unusable,
+    /// AWS denied the role to its session, and this is why: the answer of a
+    /// run that gets no code to try again with.
+    Denied(String),
+}
+
 #[derive(Clone)]
 pub enum AssumeRoleEffect {
     GetMfaToken {
@@ -229,18 +241,19 @@ pub enum AssumeRoleState {
     Initial,
     LoadingSession {
         input: AssumeRoleInput,
+        /// How many codes AWS rejected so far.
+        rejected: u8,
     },
     WaitingForMfa {
         input: AssumeRoleInput,
         /// How many codes AWS rejected so far.
         rejected: u8,
-        /// Why AWS denied the role to the cached session, when it did: the
-        /// answer of a run that gets no code to try again with.
-        denied: Option<String>,
+        cache: CacheAnswer,
     },
     GettingSessionToken {
         input: AssumeRoleInput,
         code: SentCode,
+        cache: CacheAnswer,
     },
     Assuming {
         input: AssumeRoleInput,

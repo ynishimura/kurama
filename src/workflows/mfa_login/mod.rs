@@ -3,7 +3,8 @@
 //! `kurama login` runs it. A usable cached session ends the workflow without
 //! asking for a code; otherwise it fetches a code, calls GetSessionToken and
 //! stores the session. What follows a code AWS rejects is the rule the
-//! AssumeRole workflow has too (`common::SentCode::after_rejection`).
+//! AssumeRole workflow has too (`common::SentCode::after_rejection`); before
+//! the next code of 1Password the cache is read once more, unless forced.
 //!
 //! ```text
 //! Start -> LoadSession --usable--> Completed { reused: true }

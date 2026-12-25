@@ -156,7 +156,7 @@ async fn invalid_totp_waits_before_fetching_one_new_code(#[case] cache_enabled: 
     let mut sequence = Sequence::new();
     let mut cache = MockSessionCache::new();
     if cache_enabled {
-        cache.expect_load().times(1).returning(|_| Ok(None));
+        cache.expect_load().times(2).returning(|_| Ok(None));
         cache.expect_store().times(1).returning(|_, _| Ok(()));
     }
     let mut mfa = MockMfaProvider::new();
@@ -201,6 +201,59 @@ async fn invalid_totp_waits_before_fetching_one_new_code(#[case] cache_enabled: 
             .await
             .is_ok()
     );
+}
+
+/// Runs that start together read the same code, which AWS takes once: the one
+/// it took it from has stored a session by the time the next code comes.
+#[tokio::test(start_paused = true)]
+async fn a_rejected_code_gives_way_to_the_session_another_run_stored() {
+    let mut cache = MockSessionCache::new();
+    let mut sequence = Sequence::new();
+    for stored in [None, Some(session(3600))] {
+        cache
+            .expect_load()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(move |_| Ok(stored.clone()));
+    }
+    let mut sts = MockStsOperations::new();
+    sts.expect_get_session_token()
+        .times(1)
+        .returning(|_| Err(StsError::InvalidMfaToken));
+    role_succeeds(&mut sts);
+    let out = execute_assume_role(&runtime(sts, codes(&["111111"]), cache), input(true))
+        .await
+        .unwrap();
+    assert_eq!(out.credentials.access_key_id(), "role-key");
+}
+
+/// The session AWS did not accept is still in the cache: to load it again
+/// would lead to the same answer and to the next code, without an end.
+#[rstest::rstest]
+#[case(StsError::AccessDenied("age condition".into()))]
+#[case(StsError::InvalidCredentials)]
+#[tokio::test(start_paused = true)]
+async fn a_cached_session_aws_did_not_accept_is_not_loaded_again(#[case] error: StsError) {
+    let mut cache = MockSessionCache::new();
+    cache
+        .expect_load()
+        .times(1)
+        .returning(|_| Ok(Some(session(3600))));
+    cache
+        .expect_remove()
+        .returning(|_| Err(SessionCacheError(StoreError::Backend("locked".into()))));
+    let mut sts = MockStsOperations::new();
+    sts.expect_assume_role()
+        .times(1)
+        .returning(move |_| Err(error.clone()));
+    sts.expect_get_session_token()
+        .times(2)
+        .returning(|_| Err(StsError::InvalidMfaToken));
+    let mfa = codes(&["111111", "222222"]);
+    let error = execute_assume_role(&runtime(sts, mfa, cache), input(true))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("Invalid MFA token"), "{error}");
 }
 
 /// Answers each of `codes` once, in order.

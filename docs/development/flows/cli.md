@@ -58,7 +58,8 @@ next source is asked only when one has no code; an error ends the run. A code
 carries its source into the workflow, whose `SentCode::after_rejection`
 (`src/workflows/common.rs`) decides what a rejected one leads to: 1Password
 gives the same code until the next 30-second window, so that is waited for
-once, while a person is asked again at once, for three codes in all; the
+once, and a run whose cache was empty reads it again then (`CacheAnswer`: a
+session AWS did not accept is not loaded twice), while a person is asked again at once, for three codes in all; the
 question and the dialog say why (`CODE_REJECTED`). Before a person is asked the
 prompt reads the keys the request is signed with, so nobody types a code for a
 request nothing can sign; `StsService` reads them once for both. The
