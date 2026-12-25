@@ -4,6 +4,7 @@
 
 pub mod cache;
 mod loader;
+mod yaml;
 
 pub use cache::{CachedSpec, SpecCache};
 pub use loader::{
@@ -19,16 +20,10 @@ pub fn parse_document(bytes: &[u8]) -> Result<serde_json::Value, String> {
         Ok(document) => return Ok(document),
         Err(error) => error,
     };
-    // Trusted API descriptions may be large: no node or event budget.
-    let mut options = serde_saphyr::Options::default();
-    options.budget = None;
-    // The lines around the fault may hold a credential: any file can be named.
-    options.with_snippet = false;
-    let yaml_error =
-        match serde_saphyr::from_slice_with_options::<serde_json::Value>(bytes, options) {
-            Ok(document) => return Ok(document),
-            Err(error) => error,
-        };
+    let yaml_error = match yaml::read_yaml(bytes) {
+        Ok(document) => return Ok(document),
+        Err(error) => error,
+    };
     let looks_like_json = bytes
         .iter()
         .find(|byte| !byte.is_ascii_whitespace())
@@ -72,6 +67,24 @@ mod tests {
         assert_eq!(document["limit"], 20);
         assert_eq!(document["ratio"], 0.5);
         assert_eq!(document["name"], "x");
+    }
+
+    #[test]
+    fn an_integer_of_yaml_outside_64_bits_is_read_as_json_reads_it() {
+        for digits in [
+            "18446744073709551615",
+            "18446744073709551616",
+            "-9223372036854775808",
+            "-9223372036854775809",
+            "-9223372036854776000",
+            "12345678901234567890123456789",
+        ] {
+            assert_eq!(
+                parse_document(format!("- {digits}\n").as_bytes()).unwrap(),
+                parse_document(format!("[{digits}]").as_bytes()).unwrap(),
+                "{digits}"
+            );
+        }
     }
 
     /// Any path may be opened as a description, a file of credentials too.

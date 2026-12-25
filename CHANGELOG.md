@@ -41,6 +41,9 @@ skips it.
 - A number in a GraphQL variable, by `-d` or by `-P`, is sent as it is written.
   `1234567890.1234567890123` arrived as `1234567890.1234567`, and an integer of more
   than 20 digits as `1.2345678901234568e+22`.
+- A description in YAML with an integer outside 64 bits is read, as the same one in JSON
+  is. The one that OpenAI publishes was `API_SPEC_INVALID` (`JSON number out of range`)
+  for its `minimum: -9223372036854776000`.
 
 ## 0.5.1 - 2026-12-26
 
