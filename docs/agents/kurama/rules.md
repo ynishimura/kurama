@@ -111,7 +111,9 @@
   (`CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`). `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
-  patterns does (`*` is any run of characters; the query is never matched).
+  patterns does (`*` is any run of characters; the query is never matched). A
+  method that a header names (`X-HTTP-Method-Override` and its like) is held to
+  `allow_methods` too.
   A path counts as it is sent and as a server may decode it: `deny_paths`
   refuses either, `allow_paths` needs both, and an encoded `..` is refused.
   Each page of `--pages` is held to

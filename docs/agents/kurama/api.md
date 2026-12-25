@@ -158,10 +158,10 @@ these.
 `--schema [OP]` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It
 loads the description the way `--ops` does and calls no operation of the
-API. Keys: `schema_version` (1; raised when a key changes meaning or goes
+API. Keys: `schema_version` (2; raised when a key changes meaning or goes
 away), `api` (`name`, `base_url`), `description` (`title`, `version`,
 `description`, `server`, and `source`: `kind` = `file` with `path`, or
-`fetched` / `cached` / `validated` / `stale` with `url` and, for the cache,
+`fetched` / `cached` / `validated` / `stale` with the origin of its `url` and, for the cache,
 `fetched_at`), `options` (every option of `kurama api`: `name`, `short`,
 `value`, `repeatable`, `help`, read from the parser itself), `operations`
 and `warnings`. Each operation carries what `--describe` does plus whole
@@ -437,7 +437,8 @@ and again after the description changes.
 - A `METHOD /path` that the description does not know is sent as a plain
   request when no `-P` is given, so undocumented paths still work.
 - `headers` under `[api.<name>]` go with every request, over the default
-  `Accept`; `-H` replaces one of the same name (case does not matter).
+  `Accept`; `-H` replaces one of the same name (case does not matter). Beside a
+  credential, `Host` is set here only: `-H 'Host: ...'` is refused.
   `--dry-run` and `-v` omit their values. They are signed like any other header
   on an `aws_profile` API. A recognized credential header or a
   value that is not printable ASCII on one line is

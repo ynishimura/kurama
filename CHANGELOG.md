@@ -265,6 +265,20 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** What a URL or a header in `config.toml` or on the command line may hold:
+  - No URL of an `[api.*]` or `[auth.*]` and no TARGET holds a user name or password, and
+    `base_url` no query or fragment.
+  - A `Host` header beside a credential is set in `headers` of the `[api.<name>]`, not
+    with `-H`.
+  - A message about a URL, about `auth` of an `[api.*]`, or about `format`, `header`,
+    `username` or `env_var` of an `[auth.*]` does not repeat the value.
+  - `kurama config show` and the `--dry-run` of the commands that edit `config.toml` redact
+    what stands before the `@` of a URL and the credential headers of an API.
+- **Breaking:** `source.url` of `api --schema` is the origin of the URL, as in every
+  message, and `schema_version` is 2.
+- **Breaking:** An agent's `X-HTTP-Method-Override`, `X-HTTP-Method` and
+  `X-Method-Override` are held to `allow_methods` of `[agent]`.
+- A description fetched with `kurama api -k` is used by that run and not kept.
 - **Breaking:** `kurama mcp` refuses an argument that the tool does not have, or of
   another type, and names it. It made the call without the argument, so a filter
   written as text (`"params": "{\"status\": \"sold\"}"`) answered the whole list. Every

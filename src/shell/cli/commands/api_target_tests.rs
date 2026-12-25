@@ -98,6 +98,32 @@ fn configured_headers_are_sent_and_an_option_replaces_them_by_name() {
     assert_eq!(request.headers.len(), 2);
 }
 
+/// A front end for several hosts can give the request to the one that `Host`
+/// names, so beside a credential only the configuration names it.
+#[test]
+fn a_host_beside_a_credential_is_the_configurations_to_name() {
+    let mut with_host = options();
+    with_host.headers = vec!["host: other.example".into()];
+    let send = |api: &ApiProfile, options: &ApiRequestOptions| {
+        apply_options(HttpRequest::new("get", "https://x/items"), api, options)
+    };
+    let public = api_with("");
+    let sent = send(&public, &with_host).unwrap();
+    assert_eq!(sent.header("host"), Some("other.example"));
+
+    let mut signed = api_with("aws_profile = \"dev\"");
+    let mut keyed = api_with("");
+    keyed.auth = Some("svc".into());
+    for api in [&signed, &keyed] {
+        let refused = send(api, &with_host).unwrap_err().to_string();
+        assert!(refused.contains("headers of [api.svc]"), "{refused}");
+    }
+    signed.headers =
+        ApiHeaders::new([("Host".to_string(), "abc.example".to_string())].into()).unwrap();
+    let sent = send(&signed, &options()).unwrap();
+    assert_eq!(sent.header("host"), Some("abc.example"));
+}
+
 #[test]
 fn options_on_an_operation_request_replace_its_headers_by_name() {
     let mut with_headers = options();
@@ -209,12 +235,11 @@ const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that n
                          description has, and fetching one takes the API's credential";
 
 /// What the check before the fetch says of `target`, with `id` as its
-/// `petId`: `allowed`, or the error's message. No request can be built from
-/// the rest of the input, which is not for this check to say.
+/// `petId`: `allowed`, or the error's message. No operation takes the rest of
+/// the input, which is not for this check to say.
 fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec>) -> String {
     let config = Config::parse("[agent]\ndeny_paths = [\"/v1/pets/secret*\"]\n").unwrap();
     let mut options = options();
-    options.headers = vec!["NoColon".into()];
     options.select = Some("no selection".into());
     let mut params = vec![("unknown".to_owned(), "1".to_owned())];
     params.extend(id.map(|id| ("petId".to_owned(), id.to_owned())));
@@ -270,6 +295,42 @@ fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
     }
 }
 
+/// The method that a header names is held to the policy before the secret is
+/// read that fetches a private description.
+#[test]
+fn a_method_in_a_header_is_decided_before_the_fetch() {
+    let private = api_with(
+        "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
+    );
+    let policy = Config::parse("").unwrap().agent.policy_for(None);
+    for (method, allowed) in [("GET", true), ("DELETE", false)] {
+        let mut by_option = options();
+        by_option.headers = vec![format!("X-HTTP-Method-Override: {method}")];
+        let by_param = [("X-HTTP-Method-Override".to_owned(), method.to_owned())];
+        for (options, params) in [(&by_option, &[][..]), (&options(), &by_param)] {
+            let input = TargetInput {
+                target: "GET /pets",
+                options,
+                params,
+                body: None,
+            };
+            let checked = check_before_fetch(&private, &input, Some(&policy), None);
+            assert_eq!(checked.is_ok(), allowed, "{method}");
+        }
+        // Beside an option that no request can be built from, nothing is read.
+        by_option.headers.push("NoColon".into());
+        let input = TargetInput {
+            target: "GET /pets",
+            options: &by_option,
+            params: &[],
+            body: None,
+        };
+        let refused = check_before_fetch(&private, &input, Some(&policy), None);
+        let refused = refused.unwrap_err();
+        assert!(refused.is::<ApiError>(), "{method}: {refused}");
+    }
+}
+
 #[test]
 fn a_graphql_operation_is_a_post_of_the_endpoint_without_its_schema() {
     let graphql = api_with("aws_profile = \"dev\"\ngraphql = \"/graphql\"");
@@ -296,7 +357,7 @@ fn a_target_that_needs_no_description_is_foreseen_as_it_is_sent() {
             body,
         };
         let sent = build_target_request(&api, &input, None).unwrap().request;
-        let (foreseen, _) = foresee_request(&api, &input, None).unwrap();
+        let (foreseen, _) = foresee_request(&api, &input, None).unwrap().unwrap();
         assert_eq!((foreseen.method, foreseen.url), (sent.method, sent.url));
     }
 }

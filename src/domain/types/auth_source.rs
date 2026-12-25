@@ -156,9 +156,10 @@ pub fn check_env_var(env_var: &str) -> Result<(), String> {
             .all(|c| c.is_ascii_alphanumeric() || c == '_')
         || env_var.starts_with(|c: char| c.is_ascii_digit())
     {
-        return Err(format!(
-            "env_var must be a shell variable name, got \"{env_var}\""
-        ));
+        return Err(
+            "env_var must be a shell variable name: letters, digits and _, no digit first"
+                .to_string(),
+        );
     }
     Ok(())
 }

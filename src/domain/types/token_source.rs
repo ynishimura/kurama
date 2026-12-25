@@ -74,9 +74,7 @@ impl TokenSourceConfig {
             // RFC 7617: the user-id ends at the first colon, so a colon in
             // it would move part of the username into the password.
             TokenPlacement::Basic { username } if username.is_empty() || username.contains(':') => {
-                Err(format!(
-                    "username must be non-empty and carry no colon, got {username:?}"
-                ))
+                Err("username must be non-empty and carry no colon".to_string())
             }
             TokenPlacement::Basic { .. } => Ok(()),
             TokenPlacement::Query { param } if param.is_empty() => {
@@ -144,20 +142,21 @@ fn with_query_param(url: &str, param: &str, value: &str) -> String {
 
 fn check_header_name(header: &str) -> Result<(), String> {
     if !is_header_name(header) {
-        return Err(format!(
-            "header must be a header name such as Authorization or X-API-Key, got {header:?}"
-        ));
+        return Err("header must be a header name such as Authorization or X-API-Key".to_string());
     }
     Ok(())
 }
 
+/// The messages of these checks repeat no value: a key pasted in the wrong
+/// place would be printed, and `kurama mcp` passes messages on to its client.
+///
 /// `format` carries `{token}` and no other brace: a second placeholder
 /// would be a value kurama has no way to fill in, and leaving it as written
 /// would send `{api_key}` to the API as if it were the credential.
 fn check_format(format: &str) -> Result<(), String> {
     if !format.contains(TOKEN_PLACEHOLDER) {
         return Err(format!(
-            "format must carry the credential as {TOKEN_PLACEHOLDER}, got {format:?}"
+            "format must carry the credential as {TOKEN_PLACEHOLDER}"
         ));
     }
     // What is left once every placeholder is taken out is literal text, and
@@ -166,7 +165,7 @@ fn check_format(format: &str) -> Result<(), String> {
     let literal = format.replace(TOKEN_PLACEHOLDER, "");
     if literal.contains('{') || literal.contains('}') {
         return Err(format!(
-            "format takes no placeholder besides {TOKEN_PLACEHOLDER}, and {format:?} has another"
+            "format takes no placeholder besides {TOKEN_PLACEHOLDER}"
         ));
     }
     Ok(())

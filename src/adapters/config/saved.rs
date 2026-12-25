@@ -14,6 +14,7 @@ use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value};
 use super::line_of;
 use crate::adapters::error::CoreError;
 use crate::domain::types::SecretRef;
+use crate::domain::types::http::is_secret_header;
 
 /// The top-level tables that are units whole.
 pub const FIXED: [&str; 9] = [
@@ -138,6 +139,19 @@ impl Saved {
     /// a value's comments. The file may be one kurama refuses.
     pub fn redact(&mut self) {
         let file: &mut dyn TableLike = self.doc.as_table_mut();
+        redact_user_info(file);
+        let of_a_source: Vec<String> = entries(file, "auth")
+            .filter_map(|source| source.get("header")?.as_str().map(str::to_ascii_lowercase))
+            .collect();
+        for api in entries(file, "api") {
+            let headers = api.get_mut("headers").and_then(as_table);
+            for (name, value) in headers.into_iter().flat_map(|headers| headers.iter_mut()) {
+                let name = name.get();
+                if is_secret_header(name) || of_a_source.contains(&name.to_ascii_lowercase()) {
+                    redact(value);
+                }
+            }
+        }
         for source in entries(file, "auth") {
             redact_key(source, "client_secret");
             redact_key(source, "token");
@@ -241,6 +255,47 @@ fn redact(item: &mut Item) {
         *redacted.decor_mut() = value.decor().clone();
     }
     *item = Item::Value(redacted);
+}
+
+/// Every `user:password@host` below `table`, whatever its key is.
+fn redact_user_info(table: &mut dyn TableLike) {
+    for (_, item) in table.iter_mut() {
+        match item {
+            Item::None => {}
+            Item::Value(value) => redact_urls(value),
+            Item::Table(below) => redact_user_info(below),
+            Item::ArrayOfTables(tables) => {
+                tables.iter_mut().for_each(|below| redact_user_info(below))
+            }
+        }
+    }
+}
+
+fn redact_urls(value: &mut Value) {
+    if let Some(url) = value.as_str().and_then(without_user_info) {
+        let decor = value.decor().clone();
+        *value = Value::from(url);
+        *value.decor_mut() = decor;
+    } else if let Some(values) = value.as_array_mut() {
+        values.iter_mut().for_each(redact_urls);
+    } else if let Some(table) = value.as_inline_table_mut() {
+        table.iter_mut().for_each(|(_, value)| redact_urls(value));
+    }
+}
+
+/// `text` with what stands before its last `@` redacted; `None` for one that
+/// has none, or no `:` before it, and for a secret reference. It is no parser of
+/// URLs: where a mistyped one hides its password is not to be told, so an `@` in
+/// a path hides the host.
+fn without_user_info(text: &str) -> Option<String> {
+    if SecretRef::parse(text).is_ok() {
+        return None;
+    }
+    let (before, host) = text.rsplit_once('@')?;
+    let scheme = before.find("://").map_or("", |end| &before[..end + 3]);
+    before
+        .contains(':')
+        .then(|| format!("{scheme}{REDACTED}@{host}"))
 }
 
 /// `path`, or the tables below it where it has no header of its own.
@@ -394,6 +449,36 @@ token = "op://Agent/catalog/credential"
             saved.json_of("auth.svc.client_secret"),
             Some(Json::from(REDACTED))
         );
+    }
+
+    /// The file is one kurama refuses, which is when somebody looks at it.
+    #[test]
+    fn a_password_in_a_url_and_a_credential_header_are_redacted() {
+        let mut saved = Saved::parse(
+            "[aws]\nsts_proxy = \"http://me:hunter2@proxy.corp:3128\" # the proxy\n\
+             [auth.svc]\ntoken_url = \"https://id:hunter2@as.example/token\"\n\
+             [api.gh]\nbase_url = \"https://api.github.com/a\"\n\
+             headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\", X-Key = \"hunter2\" }\n\
+             [api.bad]\nheaders = [\"Authorization: Bearer hunter2\"]\n\
+             [auth.key]\nheader = \"x-key\"\ntoken = \"op://Agent/me@example.com/key\"\nusername = \"me@example.com/token\"\n\
+             [data.lake]\nsources = [{ location = \"https://u:hunter2@x.example/y\" }]\n\
+             typos = [\"http://http://me:hunter2@h\", \"me:hunter2@h\", \"https:/me:hunter2@h\", \"http://me:hun/ter#hunter2@h\"]\n",
+        )
+        .unwrap();
+        saved.redact();
+        let text = saved.text();
+        assert!(!text.contains("hunter2"), "{text}");
+        for kept in [
+            "sts_proxy = \"http://<redacted>@proxy.corp:3128\" # the proxy",
+            "token_url = \"https://<redacted>@as.example/token\"",
+            "base_url = \"https://api.github.com/a\"",
+            "Accept = \"application/json\", Authorization = \"<redacted>\", X-Key = \"<redacted>\"",
+            "[api.bad]\nheaders = \"<redacted>\"",
+            "username = \"me@example.com/token\"",
+            "token = \"op://Agent/me@example.com/key\"",
+        ] {
+            assert!(text.contains(kept), "{kept}: {text}");
+        }
     }
 
     /// Every value of `[auth.<name>.env]` is a secret of its own: a literal

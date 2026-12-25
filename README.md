@@ -998,7 +998,9 @@ A path is held to the rules as it is sent and as a server may read it, decoded
 and without `//` and `;x`: `deny_paths` refuses either reading, and
 `allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
 prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
-what you deny.
+what you deny. The method a header names in place of the request's
+(`X-HTTP-Method-Override` and its like) is held to `allow_methods` too; one that a
+query or a body names (`_method=DELETE`) is not seen.
 
 In an agent run, `db --execute --commit` needs `--confirm` whatever
 `allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
@@ -1463,7 +1465,8 @@ Use HTTPS with a trusted certificate for APIs with `auth` (including an
 implicit same-name source), `aws_profile` or a recognized credential header.
 The same rule covers authenticated descriptions and every page. Plain HTTP
 is allowed for these calls only on loopback, including `localhost`.
-`-k` / `--insecure` is for anonymous calls only. Anonymous endpoints may
+`-k` / `--insecure` is for anonymous calls only, and a description that such a
+run fetches is not kept. Anonymous endpoints may
 still use HTTP. `-v` also prints one line each time a secret is
 read from its store, never the value, for example
 `< secret read: ssm:GetParameter <id> (<region>)`,

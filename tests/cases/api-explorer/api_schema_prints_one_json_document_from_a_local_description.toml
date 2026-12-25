@@ -36,14 +36,14 @@ spec_calls = { count = 0 }
 op_calls = 0
 token_grants = []
 no_files_written = true
-stdout_json = { "/schema_version" = 1, "/api/name" = "legacy", "/description/title" = "Legacy", "/description/source/kind" = "file", "/operations" = { length = 3 }, "/operations/1/id" = "createItem", "/operations/1/request_body/content_type" = "application/json", "/operations/1/request_body/schema/required" = ["name"], "/operations/1/request_body/schema/properties/ref/$ref" = "https://schemas.example.com/ref.json#/Ref", "/operations/0/parameters/0/schema/default" = 1, "/operations/0/parameters/1/schema/enum" = ["a", "b"], "/warnings" = { length = 2 } }
+stdout_json = { "/schema_version" = 2, "/api/name" = "legacy", "/description/title" = "Legacy", "/description/source/kind" = "file", "/operations" = { length = 3 }, "/operations/1/id" = "createItem", "/operations/1/request_body/content_type" = "application/json", "/operations/1/request_body/schema/required" = ["name"], "/operations/1/request_body/schema/properties/ref/$ref" = "https://schemas.example.com/ref.json#/Ref", "/operations/0/parameters/0/schema/default" = 1, "/operations/0/parameters/1/schema/enum" = ["a", "b"], "/warnings" = { length = 2 } }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stdout_lines = 1
 stderr_empty = true
-stdout_json = { "/schema_version" = 1, "/api/name" = "pets", "/api/base_url" = { contains = "/api" }, "/description/title" = "Petstore", "/description/version" = "1.2.0", "/description/source/kind" = "file", "/description/source/path" = { contains = "petstore.json" }, "/operations" = { length = 5 }, "/operations/0/id" = "pets/list", "/operations/0/method" = "GET", "/operations/0/path" = "/pets", "/operations/0/parameters/1/in" = "query", "/operations/0/parameters/1/required" = false, "/operations/0/parameters/1/schema/enum" = ["available", "sold"], "/operations/0/parameters/0/schema/default" = 20, "/options" = { min_length = 10 }, "/warnings" = [] }
+stdout_json = { "/schema_version" = 2, "/api/name" = "pets", "/api/base_url" = { contains = "/api" }, "/description/title" = "Petstore", "/description/version" = "1.2.0", "/description/source/kind" = "file", "/description/source/path" = { contains = "petstore.json" }, "/operations" = { length = 5 }, "/operations/0/id" = "pets/list", "/operations/0/method" = "GET", "/operations/0/path" = "/pets", "/operations/0/parameters/1/in" = "query", "/operations/0/parameters/1/required" = false, "/operations/0/parameters/1/schema/enum" = ["available", "sold"], "/operations/0/parameters/0/schema/default" = 20, "/options" = { min_length = 10 }, "/warnings" = [] }
 
 [[expect.runs]]
 run = 1

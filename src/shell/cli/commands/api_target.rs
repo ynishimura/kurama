@@ -115,6 +115,16 @@ pub async fn load_target_description(
     load: SpecLoad<'_>,
 ) -> Result<Option<LoadedSpec>> {
     let target = input.target;
+    if let OperationTarget::Id(id) = parse_operation_target(target)
+        && id.contains("://")
+        && parse_target(target).is_err()
+    {
+        return Err(ApiError::ArgumentInvalid(
+            "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
+                .to_owned(),
+        )
+        .into());
+    }
     let (refresh, needed) = match target_kind(api, target) {
         TargetKind::Operation if api.spec.is_none() => {
             return Err(ApiError::ArgumentInvalid(format!(
@@ -159,12 +169,12 @@ pub fn check_before_fetch(
     policy: Option<&AgentPolicy>,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
-    let says_itself = foresee_request(api, input, None).is_some();
+    let says_itself = foresee_request(api, input, None)?.is_some();
     let is_private = matches!(&api.spec, Some(spec) if spec.account.is_some());
     if !says_itself && !is_private {
         return Ok(());
     }
-    let Some((request, route)) = foresee_request(api, input, copy) else {
+    let Some((request, route)) = foresee_request(api, input, copy)? else {
         return Err(ApiError::OperationUndecided {
             api: api.name.clone(),
         }
@@ -190,17 +200,20 @@ pub fn check_request(
     check_api_request(policy, request)
 }
 
-/// The method and the URL the target comes to, with the path template when the
-/// `copy` has the operation: as the copy says, else as the target says itself.
-/// `None` for an operationId the copy does not have.
+/// The method, the URL and the headers the target comes to, with the path
+/// template when the `copy` has the operation: as the copy says, else as the
+/// target says itself. `None` for an operationId the copy does not have.
 fn foresee_request<'a>(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     copy: Option<&'a ApiSpec>,
-) -> Option<(HttpRequest, Option<&'a str>)> {
-    let base_url = request_base_url(api, None).ok()?;
+) -> Result<Option<(HttpRequest, Option<&'a str>)>, ApiError> {
+    let Ok(base_url) = request_base_url(api, None) else {
+        return Ok(None);
+    };
     let format = api.spec.as_ref().map(|spec| &spec.format);
     let mut route = None;
+    let mut headers = Vec::new();
     let (method, url) = match (target_kind(api, input.target), format) {
         (TargetKind::Plain(target), _) => {
             let url = match target.location {
@@ -217,17 +230,21 @@ fn foresee_request<'a>(
             let (method, template) = match (operation, parse_operation_target(input.target)) {
                 (Some(operation), _) => (operation.method.clone(), operation.path.clone()),
                 (None, OperationTarget::MethodPath { method, path }) => (method, path),
-                (None, OperationTarget::Id(_)) => return None,
+                (None, OperationTarget::Id(_)) => return Ok(None),
             };
             route = operation.map(|operation| operation.path.as_str());
             let path = input.params.iter().fold(template, |path, (name, value)| {
                 fill_path_parameter(&path, name, value)
             });
+            // Each may be a header, which only the description says.
+            headers.extend(input.params.iter().cloned());
             (method, join_base_path(&base_url, &path))
         }
     };
     let method = input.options.method.clone().unwrap_or(method);
-    Some((HttpRequest::new(method, url), route))
+    let mut request = HttpRequest::new(method, url);
+    request.headers = headers;
+    Ok(Some((apply_options(request, api, input.options)?, route)))
 }
 
 /// The request of the target, an operation looked up in `spec`: the `-P`
@@ -320,7 +337,9 @@ fn method_or_default(method: Option<String>, has_body: bool) -> String {
 /// `-X`, `-H`, the API's `headers` and the defaults on a request: the
 /// method option wins, `headers` replace the ones of the same name, `-H`
 /// replaces both, `Accept` defaults to JSON and so does `Content-Type` when
-/// there is a body. A `multipart/*` one has to name its boundary.
+/// there is a body. A `multipart/*` one has to name its boundary. A `Host`
+/// beside a credential is the configuration's to name, as it can decide who is
+/// given the request.
 fn apply_options(
     mut request: HttpRequest,
     api: &ApiProfile,
@@ -341,6 +360,15 @@ fn apply_options(
             Ok((name.trim(), value.trim()))
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
+    let names_host = headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("host"));
+    if names_host && (api.auth.is_some() || api.aws_profile.is_some()) {
+        return Err(ApiError::ArgumentInvalid(format!(
+            "a Host header beside a credential can only be set in headers of [api.{}]",
+            api.name
+        )));
+    }
     let request = with_headers(with_headers(request, api.headers.iter()), headers);
     match missing_boundary(&request) {
         Some(media_type) => Err(ApiError::BoundaryRequired { media_type }),

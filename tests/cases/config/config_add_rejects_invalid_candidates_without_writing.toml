@@ -86,7 +86,7 @@ hint = "fix the input; the file was not changed"
 [[expect.runs]]
 run = 1
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["[api.orphan]", "names no [auth.missing]"]
+stderr_contains = ["[api.orphan]", "names no [auth.*] section"]
 hint = "fix the input; the file was not changed"
 
 [[expect.runs]]

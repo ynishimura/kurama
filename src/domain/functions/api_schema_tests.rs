@@ -28,7 +28,7 @@ fn the_document_names_its_version_the_api_and_the_description() {
     )
     .unwrap();
     let value = document(&spec);
-    assert_eq!(value["schema_version"], 1);
+    assert_eq!(value["schema_version"], 2);
     assert_eq!(
         value["api"],
         json!({"name": "pets", "base_url": "https://x/api"})

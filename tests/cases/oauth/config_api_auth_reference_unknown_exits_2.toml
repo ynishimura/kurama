@@ -16,5 +16,5 @@ auth = "nope"
 
 [expect]
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["[api.svc] auth = \"nope\" names no [auth.nope] section"]
+stderr_contains = ["[api.svc] auth names no [auth.*] section"]
 no_files_written = true

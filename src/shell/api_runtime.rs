@@ -83,7 +83,7 @@ pub struct ApiRuntime {
     config: Arc<Config>,
     /// API requests: the only client `kurama api -k` applies to.
     http: Arc<dyn HttpClient>,
-    accept_invalid_certs: bool,
+    pub(crate) accept_invalid_certs: bool,
     /// Discovery and token endpoint requests: certificates are always
     /// verified, whatever `-k` says about the API.
     token_http: Arc<dyn HttpClient>,
@@ -419,9 +419,8 @@ impl ApiRuntime {
                 )
                 .into());
             }
-            check_credential_url("request URL", &request.url).map_err(|_| {
-                ApiError::ArgumentInvalid("credentials require HTTPS or a loopback URL".into())
-            })?;
+            check_credential_url("the URL of a request with a credential", &request.url)
+                .map_err(ApiError::ArgumentInvalid)?;
         }
         let client = match self.credential(api, &request).await? {
             ApiCredential::None => return self.send(request).await,
