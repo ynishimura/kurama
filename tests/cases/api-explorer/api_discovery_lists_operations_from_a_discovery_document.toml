@@ -16,7 +16,7 @@ output = "ops"
 args = ["api", "sheets", "--ops"]
 then_run = [
   ["api", "sheets", "--ops", "values", "--json"],
-  ["api", "sheets", "--describe", "sheets.spreadsheets.get", "--jq", ".parameters[].name"],
+  ["api", "sheets", "sheets.spreadsheets.get", "--describe", "--jq", ".parameters[].name"],
 ]
 config = """
 [api.sheets]

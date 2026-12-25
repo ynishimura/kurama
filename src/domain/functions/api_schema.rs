@@ -1,4 +1,4 @@
-//! What `kurama api <API> --schema [OP]` prints: one versioned JSON contract
+//! What `kurama api <API> [OP] --schema` prints: one versioned JSON contract
 //! of an `[api.*]` profile -- the description's identity, the options of
 //! `kurama api`, and each operation with the full schemas of its parameters
 //! and bodies and every reduction the normalizer made, as a limitation.

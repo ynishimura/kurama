@@ -45,7 +45,7 @@ pub fn every_tool() -> Value {
         {
             "name": "describe_operation",
             "description": "The machine-readable contract of one operation: parameters, body \
-                            schema, limitations (kurama api API --schema OPERATION).",
+                            schema, limitations (kurama api API OPERATION --schema).",
             "inputSchema": object(json!({
                 "api": name("[api.*] profile, or without [mcp] apis a description file"),
                 "operation": name("operationId, or METHOD /path/{param}"),

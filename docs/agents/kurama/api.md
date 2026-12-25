@@ -97,7 +97,19 @@ an introspection result (JSON with `__schema`) and name it with
 `graphql_schema = "<file>"` next to `graphql`; it is read without a request.
 `--ops [QUERY] --json` lists `{id, method, path, summary, tags, scopes,
 deprecated}` for the operations matching QUERY (id, method, path, summary
-or tag; every operation without QUERY). `--describe <OP> --json` returns
+or tag; every operation without QUERY).
+
+`--describe` and `--schema` are flags: the operation is the TARGET, as in a call, and is
+not called. Put one of them on the command that calls it, `-P`, `-X`, `-d` and `--confirm`
+included, and the call is not sent, so an agent's run may do it where it may not make the
+call. The description is loaded as for `--ops`, which can take the API's credential
+(`openapi_auth`, `graphql`). A bare `/path` is the operation that command calls: of GET, of
+`-X`, or of POST with `-d`; what follows its `?` is left out. The endpoint of a GraphQL API
+is no operation. `--describe` without an operation, `--skill` with one, and an option about
+the answer of a call (`-o`, `--include`, `--shape`, `--sample`, `--pages`, `--select`)
+beside any of the three are refused (exit 2).
+
+`kurama api <API> <OP> --describe --json` returns
 the parameters (`name`, `in`, `type` = the schema type, `required`, `enum`,
 empty where it is only that of one of several alternatives, `default`, and
 `example_value`, the JSON to type for an object or a list, `null` where the value is
@@ -160,7 +172,7 @@ A header parameter named `Authorization`, `Accept`, `Content-Type` or `Host` is 
 listed and takes no `-P`: the credential of the section, `-H`, the body and the URL set
 these.
 
-`--schema [OP]` prints the contract to build calls from: one JSON document
+`kurama api <API> [OP] --schema` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It
 loads the description the way `--ops` does and calls no operation of the
 API. Keys: `schema_version` (2; raised when a key changes meaning or goes

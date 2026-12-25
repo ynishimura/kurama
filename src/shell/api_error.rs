@@ -105,7 +105,7 @@ pub enum ApiError {
         location: String,
         message: String,
     },
-    /// No operation of the description matches the TARGET or `--describe`.
+    /// No operation of the description matches the TARGET.
     #[error("operation {target:?} is not in the API description{}", format_candidates(.candidates))]
     OperationNotFound {
         api: String,

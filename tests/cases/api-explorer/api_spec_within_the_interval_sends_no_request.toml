@@ -14,7 +14,7 @@ cache = "fresh"
 args = ["api", "pets", "--ops"]
 then_run = [
   ["api", "pets", "--ops", "-v"],
-  ["api", "pets", "--describe", "pets/list"],
+  ["api", "pets", "pets/list", "--describe"],
   ["api", "pets", "pets/list", "--dry-run"],
   ["api", "pets", "--refresh-spec"],
 ]

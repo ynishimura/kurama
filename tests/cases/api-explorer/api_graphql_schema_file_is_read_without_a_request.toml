@@ -13,7 +13,7 @@ source = "token"
 [input]
 args = ["api", "linear", "--ops", "query."]
 then_run = [
-  ["api", "linear", "--describe", "query.viewer", "--jq", ".response.description"],
+  ["api", "linear", "query.viewer", "--describe", "--jq", ".response.description"],
 ]
 config = """
 [auth.linear]

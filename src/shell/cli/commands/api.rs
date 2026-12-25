@@ -25,9 +25,7 @@ use super::api_command::{
 use super::api_pages::{dry_run_note, fetch_pages};
 use super::api_plan::{AwsProfile, DryRunPlan};
 use super::api_source::{check_sender, decide_for_agent, resolve_api};
-use super::api_spec::{
-    describe_operation, list_operations, print_schema, print_skill, refresh_spec,
-};
+use super::api_spec::{print_reading, refresh_spec};
 use super::api_target::{
     SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
     load_target_description, parse_params,
@@ -75,48 +73,9 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         false => api_policy(&config, &api.name, is_agent_run(), command.request.confirm),
     };
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
-    let json = command.output.json;
-    if let Some(query) = &command.spec.ops {
-        return list_operations(
-            &runtime,
-            &api,
-            query,
-            json,
-            command.spec.refresh,
-            command.output.verbose,
-        )
-        .await;
-    }
-    if let Some(target) = &command.spec.describe {
-        return describe_operation(
-            &runtime,
-            &api,
-            target,
-            json,
-            command.spec.refresh,
-            command.output.verbose,
-        )
-        .await;
-    }
-    if let Some(target) = &command.spec.schema {
-        return print_schema(
-            &runtime,
-            &api,
-            target.as_deref(),
-            command.spec.refresh,
-            command.output.verbose,
-        )
-        .await;
-    }
-    if command.spec.skill {
-        if !api.base_url.is_configured() {
-            return Err(ApiError::ArgumentInvalid(
-                "--skill writes a Skill that calls an [api.*] section; a description file has none"
-                    .to_owned(),
-            )
-            .into());
-        }
-        return print_skill(&runtime, &api, command.spec.refresh, command.output.verbose).await;
+    // Before a TARGET is taken for a call.
+    if let Some(reading) = &command.spec.reading {
+        return print_reading(&runtime, &api, &command, reading).await;
     }
     let Some(target) = command.target.as_deref() else {
         return handle_missing_target(&command.spec, api, runtime, command.output.verbose).await;

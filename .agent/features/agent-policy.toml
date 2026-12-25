@@ -23,6 +23,7 @@ scenarios = [
   "agent_policy_nothing_is_allowed_without_a_yes",
   "agent_policy_a_section_that_cannot_be_added_is_named",
   "agent_policy_refuses_a_write_before_any_call",
+  "agent_policy_describing_an_operation_is_no_call",
   "agent_policy_allows_what_the_api_section_widens",
   "agent_policy_a_dry_run_says_what_an_agent_may_do",
   "agent_policy_exec_attaches_read_only_access",

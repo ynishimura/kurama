@@ -15,9 +15,9 @@ openapi = "url"
 output = "schema"
 
 [input]
-args = ["api", "pets", "--schema", "pets/create"]
+args = ["api", "pets", "pets/create", "--schema"]
 then_run = [
-  ["api", "pets", "--schema", "pets/create", "--jq", "[.description.source.kind, (.operations[0] as $o | [$o.limitations[].at | ltrimstr(\"/\") | split(\"/\") | map(gsub(\"~1\"; \"/\") | gsub(\"~0\"; \"~\") | (tonumber? // .)) as $path | $o | getpath($path) != null] | (length > 0 and all))]"],
+  ["api", "pets", "pets/create", "--schema", "--jq", "[.description.source.kind, (.operations[0] as $o | [$o.limitations[].at | ltrimstr(\"/\") | split(\"/\") | map(gsub(\"~1\"; \"/\") | gsub(\"~0\"; \"~\") | (tonumber? // .)) as $path | $o | getpath($path) != null] | (length > 0 and all))]"],
 ]
 config = """
 [api.pets]
@@ -41,9 +41,9 @@ stdout_json = { "/schema_version" = 2, "/description/source/kind" = "fetched", "
 
 [real]
 requires = []
-args = ["api", "petstore3", "--schema", "addPet"]
+args = ["api", "petstore3", "addPet", "--schema"]
 then_run = [
-  ["api", "petstore3", "--schema", "addPet", "--jq", "[.description.source.kind, (.operations[0] as $o | [$o.limitations[].at | ltrimstr(\"/\") | split(\"/\") | map(gsub(\"~1\"; \"/\") | gsub(\"~0\"; \"~\") | (tonumber? // .)) as $path | $o | getpath($path) != null] | (length > 0 and all))]"],
+  ["api", "petstore3", "addPet", "--schema", "--jq", "[.description.source.kind, (.operations[0] as $o | [$o.limitations[].at | ltrimstr(\"/\") | split(\"/\") | map(gsub(\"~1\"; \"/\") | gsub(\"~0\"; \"~\") | (tonumber? // .)) as $path | $o | getpath($path) != null] | (length > 0 and all))]"],
 ]
 config = """
 [api.petstore3]

@@ -10,11 +10,11 @@ openapi = "file"
 output = "describe"
 
 [input]
-args = ["api", "pets", "--describe", "pets/create"]
+args = ["api", "pets", "pets/create", "--describe"]
 then_run = [
-  ["api", "pets", "--describe", "GET /pets/{petId}", "--json"],
-  ["api", "pets", "--describe", "pets/create", "--json"],
-  ["api", "pets", "--describe", "pets/creat"],
+  ["api", "pets", "GET /pets/{petId}", "--describe", "--json"],
+  ["api", "pets", "pets/create", "--describe", "--json"],
+  ["api", "pets", "pets/creat", "--describe"],
 ]
 config = """
 [api.pets]

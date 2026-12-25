@@ -12,11 +12,11 @@ openapi = "file"
 output = "describe"
 
 [input]
-args = ["api", "sheets", "--describe", "sheets.spreadsheets.get"]
+args = ["api", "sheets", "sheets.spreadsheets.get", "--describe"]
 then_run = [
-  ["api", "sheets", "--describe", "sheets.spreadsheets.get", "--json"],
-  ["api", "sheets", "--describe", "sheets.spreadsheets.batchUpdate", "--json"],
-  ["api", "sheets", "--schema", "sheets.spreadsheets.get", "--jq", ".operations[0].scopes | length"],
+  ["api", "sheets", "sheets.spreadsheets.get", "--describe", "--json"],
+  ["api", "sheets", "sheets.spreadsheets.batchUpdate", "--describe", "--json"],
+  ["api", "sheets", "sheets.spreadsheets.get", "--schema", "--jq", ".operations[0].scopes | length"],
 ]
 config = """
 [api.sheets]

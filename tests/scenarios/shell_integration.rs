@@ -362,19 +362,38 @@ openapi_auth = true
     v.finish();
 }
 #[test]
-fn completion_describe_uses_operation_candidates() {
+fn completion_offers_describe_and_schema_on_either_side_of_the_operation() {
     let mut v = run(Scenario::completion(
-        "completion_describe_uses_operation_candidates",
+        "completion_offers_describe_and_schema_on_either_side_of_the_operation",
         &["--", "kurama", "api", "pets", "--describe", "pets/l"],
         "4",
     )
-    .with_config(COMPLETION_CONFIG));
-    v.expect_stdout_contains("pets/list:GET /pets");
-    let stdout = v.observed.last().stdout.clone();
+    .with_config(COMPLETION_CONFIG)
+    .then_run(&["--", "kurama", "api", "pets", "--schema", "pets/"])
+    .then_run(&["--", "kurama", "api", "pets", "--schema", ""])
+    .then_run(&["--", "kurama", "api", "pets", "pets/list", "--de"])
+    .then_run(&["--", "kurama", "api", "pets", "pets/list", "--sc"]));
+    let offered: Vec<Vec<String>> = v
+        .observed
+        .runs
+        .iter()
+        .map(|run| completion_values(&run.stdout))
+        .map(|values| values.into_iter().map(str::to_owned).collect())
+        .collect();
+    let operations = ["pets/create", "pets/get", "pets/list"];
+    let all = |values: &[String]| {
+        let has = |id: &&str| values.iter().any(|value| value == id);
+        operations.iter().all(has) && !values.iter().any(|value| value.starts_with('-'))
+    };
     v.check(
-        "--describe completes the matching operation",
-        completion_values(&stdout) == ["pets/list"],
-        stdout,
+        "after --describe or --schema the operations are offered, for TARGET",
+        offered[0] == ["pets/list"] && offered[1] == operations && all(&offered[2]),
+        format!("{offered:?}"),
+    );
+    v.check(
+        "after the operation --describe and --schema are",
+        offered[3] == ["--describe"] && offered[4] == ["--schema"],
+        format!("{offered:?}"),
     );
     v.finish();
 }

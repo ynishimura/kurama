@@ -211,13 +211,14 @@ fn called_operation<'a>(spec: &'a ApiSpec, context: &ApiContext) -> Option<&'a O
         }
     };
     let method = context.method.as_ref().unwrap_or(&method);
-    // Every GraphQL operation is at one path, which answers any document.
-    find_operation(spec, &format!("{method} {path}")).filter(|found| found.graphql.is_none())
+    find_operation(spec, &format!("{method} {path}"))
 }
 
 #[derive(Debug)]
 struct ApiContext {
     api: String,
+    /// The TARGET that is called: beside `--describe` or `--schema` the answer
+    /// is another one, and there is nothing to fill in.
     target: Option<String>,
     given: Vec<String>,
     method: Option<String>,
@@ -244,9 +245,13 @@ fn parse_completion_context(args: Vec<OsString>, index: usize) -> Option<ApiCont
     if command != "api" {
         return None;
     }
+    let is_call = !args.get_flag("describe") && !args.get_flag("schema");
     Some(ApiContext {
         api: args.get_one::<String>("api")?.clone(),
-        target: args.get_one::<String>("target").cloned(),
+        target: args
+            .get_one::<String>("target")
+            .filter(|_| is_call)
+            .cloned(),
         method: args.get_one::<String>("method").cloned(),
         has_body: args.get_one::<String>("data").is_some(),
         include: args.get_flag("include"),
@@ -356,6 +361,18 @@ mod parameter_context_tests {
                 6,
                 Some("pets/get"),
                 vec!["petId=42"],
+            ),
+            (
+                vec!["kurama", "api", "pets", "pets/get", "--describe", "-P", ""],
+                6,
+                None,
+                vec![],
+            ),
+            (
+                vec!["kurama", "api", "pets", "--schema", "pets/get", "-P", ""],
+                6,
+                None,
+                vec![],
             ),
             (
                 vec!["kurama", "api", "pets", "--", "GET /pets/{petId}", ""],

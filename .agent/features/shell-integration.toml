@@ -36,7 +36,7 @@ scenarios = [
   "completion_absent_default_config_still_lists_aws_profiles",
   "completion_operations_use_only_files_and_cached_urls",
   "completion_config_sections_come_from_the_saved_file",
-  "completion_describe_uses_operation_candidates",
+  "completion_offers_describe_and_schema_on_either_side_of_the_operation",
   "completion_zsh_api_and_operation_names_bypass_the_wrapper",
   "completion_zsh_preserves_data_file_and_directory_completion",
   "completion_offers_files_where_a_command_opens_one",

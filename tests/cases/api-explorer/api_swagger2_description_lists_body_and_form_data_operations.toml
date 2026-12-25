@@ -13,7 +13,7 @@ openapi = "file-swagger2"
 args = ["api", "legacy", "--ops"]
 then_run = [
   ["api", "legacy", "createItem", "-P", "X-Team=core", "-d", "{\"name\":\"x\"}", "--json"],
-  ["api", "legacy", "--describe", "createItem"],
+  ["api", "legacy", "createItem", "--describe"],
   ["api", "legacy", "upload", "-d", "x"],
 ]
 config = """
