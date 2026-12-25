@@ -120,6 +120,29 @@ fn assume_role_sso_a_sign_in_shares_no_random_value() {
 }
 
 #[test]
+fn assume_role_sso_renews_a_login_that_it_wrote() {
+    // The next morning: the login names the client that signed in, and only
+    // that client gets another token.
+    let mut t = tui::launch_command(
+        sso_scenario("assume_role_sso_renews_a_login_that_it_wrote"),
+        UNWRAPPED,
+        &["login", "corp"],
+    );
+    t.wait_for("is valid until").wait_for_exit();
+    let written = std::fs::read_to_string(t.home_path(in_home(CORP_LOGIN))).unwrap();
+    let mut login: serde_json::Value = serde_json::from_str(&written).unwrap();
+    login["expiresAt"] = "2020-01-01T00:00:00Z".into();
+    t.write_home_file(in_home(CORP_LOGIN), login.to_string());
+    let mut v = t.exit_then_run(&[&["exec", "corp", "--", "true"]]);
+    v.expect_exit_code(0)
+        .expect_oauth_paths(&[TOKEN])
+        .expect_oauth_params(0, &[("grant_type", "refresh_token")])
+        .expect_open_calls(&[]);
+    expect_logins_written(&mut v, &[CORP_LOGIN]);
+    v.finish();
+}
+
+#[test]
 fn assume_role_sso_a_login_that_is_not_renewed_is_replaced() {
     // What every morning brings.
     let mut t = tui::launch_command(
