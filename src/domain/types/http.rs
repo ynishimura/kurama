@@ -155,6 +155,13 @@ pub fn mask_secret_headers_with(
         .collect()
 }
 
+/// Whether a call has this header of its own, so that no `-P` is for it: the
+/// credential, the media types, which `-H` sets, and the host of the URL.
+pub fn is_own_header(name: &str) -> bool {
+    ["authorization", "accept", "content-type", "host"]
+        .contains(&name.to_ascii_lowercase().as_str())
+}
+
 /// Whether a header of this name carries a credential (the fixed list only).
 pub fn is_secret_header(name: &str) -> bool {
     SECRET_HEADERS.contains(&name.to_ascii_lowercase().as_str())

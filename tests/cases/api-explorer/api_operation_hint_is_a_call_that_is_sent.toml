@@ -1,0 +1,51 @@
+# The hint of a value the query has no form for is the call to write by hand: the path
+# with its values, what the pair is called in the query, and JSON as its value.
+id = "api_operation_hint_is_a_call_that_is_sent"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+
+[input]
+args = ["api", "shop", "books/list", "-P", "shelf=a b", "-P", "pageable={\"page\": 1, \"sort\": [\"by\"]}"]
+then_run = [
+  ["api", "shop", "GET /shelves/a%20b/books?sort={\"by\":[\"x\"]}"],
+  ["api", "shop", "books/list", "-P", "pageable={}"],
+  ["api", "{repo}/tests/fixtures/openapi/parameters.yaml", "books/list", "--base-url", "http://127.0.0.1:1/api", "-P", "queries=[]"],
+  ["api", "shop", "GET /shelves/{shelf}/books?sort=1"],
+]
+config = """
+[api.shop]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter pageable: \"sort\" is a list, an object or null, which a query has no form for"]
+hint = "write the query yourself: kurama api shop 'GET /shelves/a%20b/books?sort=<value>'"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/shelves/a%20b/books?sort={%22by%22:[%22x%22]}" }] }
+
+[[expect.runs]]
+run = 2
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+hint = "write the query yourself: kurama api shop 'GET /shelves/<shelf>/books?page=<value>'"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+hint = "write the query yourself: kurama api {repo}/tests/fixtures/openapi/parameters.yaml 'GET /shelves/<shelf>/books?queries=<value>' --base-url http://127.0.0.1:1/api"
+api_calls = { count = 0 }

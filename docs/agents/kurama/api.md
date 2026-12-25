@@ -75,7 +75,8 @@ document (`query($first: Int) { issues(first: $first) { nodes { id } } }`)
 and POSTs `{"query", "variables"}` to the endpoint. `-d` is the variables
 object and each `-P name=value` one variable over it, typed by the
 argument's GraphQL type (`-P first=3` is the number 3, `-P input='{...}'`
-the object); a non-null argument without a value is
+the object), and a second one for a list more of its items, for any other argument
+`API_ARGUMENT_INVALID`; a non-null argument without a value is
 `error[API_PARAMETER_MISSING]` before anything is sent. `--select 'nodes {
 id title }'` is the selection set; without it the return type's scalar and
 enum fields are selected, and a type with none is `API_ARGUMENT_INVALID`
@@ -94,7 +95,9 @@ an introspection result (JSON with `__schema`) and name it with
 deprecated}` for the operations matching QUERY (id, method, path, summary
 or tag; every operation without QUERY). `--describe <OP> --json` returns
 the parameters (`name`, `in`, `type` = the schema type, `required`, `enum`,
-`default`), the `request_body` with its `content_type`, a `skeleton`
+empty where it is only that of one of several alternatives, `default`, and
+`example_value`, the JSON to type for an object or a list, `null` where the value is
+plain text or JSON cannot be sent), the `request_body` with its `content_type`, a `skeleton`
 holding the required properties only (seeded with the document's example,
 default or first enum value: replace them) and `optional`, the paths of the
 properties the skeleton leaves out (`labels`, `reviewer.email`,
@@ -105,9 +108,51 @@ selected response has no schema; otherwise it contains `status`,
 ones, with scalar types at the leaves). Selection is `200`, `201`, the first
 other 2xx, then `default`; `application/json` wins over other media types.
 References stop at depth six and cycles become `{}`; `oneOf` / `anyOf`
-keep only the first branch. `--jq` applies to
+keep only the first branch, except that branches which only name values
+(`const`, `enum`) are one enum of them all. `--jq` applies to
 either JSON document. `--refresh-spec` fetches the description again
 (alone, or with `--ops` / `--describe` / `--schema` / a TARGET).
+
+A `-P` value is checked against the type and the enum of its parameter, but not
+where the parameter takes one of several types (`oneOf`, `anyOf`, a type array):
+`-P workflow_id=ci.yml` is sent though the first alternative is an integer. A type
+or `null` is no such choice, and `null` is right there. Each item of a list is checked
+against the enum of the items: `-P status=new,old` is one item, `-P status=new -P
+status=old` two.
+Each `-P` of one name goes to the next parameter of that name without a value, the
+required ones first and then in the order `--describe` lists them, those of the path
+first: with an `id` in the path and one in the query, `-P id=1 -P id=2` fills both,
+and an error says which one has no value (`-P id=<value> (query)`). Only a query
+parameter takes more values than one; a second one for the path or a header is
+`API_ARGUMENT_INVALID`.
+An object for a query parameter is typed as JSON and sent in the `style` of the
+parameter: `-P 'created={"gte":1}'` is `created[gte]=1` for `deepObject`, `gte=1` for
+`form`, the default, and `created=gte,1` for `form` without `explode`. A list is
+written the same way: `-P 'tags=["a","b"]'` is `tags=a&tags=b`, without `explode`
+`tags=a,b`, and for `deepObject`, which has no form for a list in OpenAPI,
+`tags[]=a&tags[]=b`, as Stripe and other servers with that style read it; a name that
+has the `[]` already (`expand[]`) gets no second one.
+`-P tags=a -P tags=b` is the same list. The values are sent as they are spelled
+(`1.10`, a number of any length). Each is a string, a number or a boolean; anything else is
+`API_ARGUMENT_INVALID`, and so is a key given twice and an empty object or list, which
+would leave the parameter out. To send such a query anyway, write it yourself, JSON
+included: the hint has the call, `kurama api <name> 'GET /items/7?sort=<value>'`, with
+the path values that were given and the name the pair has in the query.
+JSON is sent as it is typed where the description does not say object or array: for a
+parameter with a `content`, with no schema or type, or with a `$ref` outside the
+document, in the query, the path and a header. An object for a list of strings is one of
+its items. A list for the path or a header is plain text, `-P ids=1,2`; JSON is refused
+there.
+A `multipart/...` body is sent as `-d` gives it, its parts and their boundary lines
+included, so name the boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`,
+as the `example_command` does. Without one it is `API_ARGUMENT_INVALID` and nothing is
+sent.
+A path with a query of its own (`/search?kind=a`) keeps it before the parameters, and
+what a path has after `#` (`/#Action=ListUsers`) is not sent. A `{name}` in that query is
+the query parameter of that name, where there is one.
+A header parameter named `Authorization`, `Accept`, `Content-Type` or `Host` is not
+listed and takes no `-P`: the credential of the section, `-H`, the body and the URL set
+these.
 
 `--schema [OP]` prints the contract to build calls from: one JSON document
 on one line (whatever the terminal), for every operation or for OP. It
@@ -119,16 +164,26 @@ away), `api` (`name`, `base_url`), `description` (`title`, `version`,
 `fetched_at`), `options` (every option of `kurama api`: `name`, `short`,
 `value`, `repeatable`, `help`, read from the parser itself), `operations`
 and `warnings`. Each operation carries what `--describe` does plus whole
-JSON Schemas instead of the skeleton and shape: each parameter's `schema`,
-`request_body.schema` and `response.schema` (`type` -- an array such as
-`["string", "null"]` for a 3.1 type array or a 3.0 `nullable` --, `enum`, `default`,
-`example`, `items`, `properties`, `required`, and `$ref` for a reference
-outside the document), and `limitations`: every place the reduction left
-something out, with `at` a JSON pointer into the operation and `kind` one
-of `first_alternative_only` (`keyword`, `alternatives`), `cycle` (`ref`),
-`depth_bound`, `unresolved_ref` (`ref`), `other_content_types` (media types whose schema
-is not read) and `unsupported_parameter` (`detail`; a call is refused). An
-empty `limitations` means the schemas are the document's own. `--jq`
+JSON Schemas instead of the skeleton and shape: each parameter's `schema`
+and `example_value`, `request_body.schema` and `response.schema` (`type` -- an array such as
+`["string", "null"]` for a 3.1 type array, a 3.0 `nullable` or an `anyOf` of a
+schema and `null` --, `enum`, which has one value for a `const` and those of all
+alternatives where they are nothing but values, `default`,
+`example`, `items`, `additionalProperties`, `properties` with `{}` for a name the
+document only requires, `required`, every other keyword that limits a value as the
+document writes it, such as `format`, `pattern`, `maxLength` and `minimum`, and
+`$ref` for a reference outside the document), and `limitations`: every place the
+reduction left something out, with `at` a JSON pointer into the operation and
+`kind` one of `first_alternative_only` (`keyword`, `alternatives`, and the `types`
+of the ones left out, `any` for one that names none), `cycle` (`ref`),
+`depth_bound`, `unresolved_ref` (`ref`), `keyword_not_read` (`keyword`: one that
+points into the document by a `$ref`, or that two parts have with rules no one
+schema says, such as two patterns), `other_content_types` (media types whose
+schema is not read) and `unsupported_parameter` (`detail`; a call is refused). The
+parts of an `allOf`, and what stands beside a `$ref` or a combinator, are one
+schema with the tighter rule of each. An empty `limitations` means the schemas
+have every rule the document gives for a value. kurama checks the
+type and the enum of a `-P` value; the API holds it to the rest. `--jq`
 applies to the document; `--json` changes nothing. For a description file
 `api.name` is the path, and `api.base_url` is `null` when the file names no
 absolute server URL and `--base-url` is not given.
