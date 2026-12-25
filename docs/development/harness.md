@@ -33,8 +33,10 @@ through them; `check` runs all of `mcp`'s.
 `tests/scenarios/<feature>.rs` + `tests/support/mod.rs`: runtime
 verification against the real binary, one file per feature with
 `main.rs` holding only the module list. The harness checks every scenario
-for role credentials on disk and for error logs in successful runs. Each
-scenario writes `target/agent/scenarios/<name>.json`, with the
+for a secret of the fakes on disk, on stderr, on a terminal and on a stdout that
+is not made to print it (`fake_secrets` and `is_printed_by`; a new fake that
+hands one out adds it to the first), for a request that is on no list of its run
+and for error logs in successful runs. Each scenario writes `target/agent/scenarios/<name>.json`, with the
 `combination` the scenario verifies (a TOML case declares one; a Rust
 scenario has none) and the `evidence` it ran against (`fake`).
 

@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::support::cases;
+use crate::support::identity_center::SSO_REFRESH_TOKEN;
 use crate::support::*;
 
 /// A case the binary answers without any credential: an API that names both
@@ -276,6 +277,68 @@ fn verification_harness_secret_scan_fails_closed() {
         "a directory the scan cannot list and a file it cannot read are reported, not passed",
         unlisted == [locked.clone()] && unread == [sealed.clone()],
         format!("unlisted {unlisted:?}, unread {unread:?}"),
+    );
+    v.finish();
+}
+
+/// Every command is held to it, not only those with a JSON error document, and
+/// for each secret a fake hands out, also one a file holds by design.
+#[test]
+fn verification_harness_a_secret_in_the_output_fails() {
+    let mut v = run(Scenario::new(
+        "verification_harness_a_secret_in_the_output_fails",
+        "verification-harness",
+        &["agent", "--skill"],
+    ));
+    let on_stderr = [
+        ("login", GRANTED_ACCESS_TOKEN),
+        ("exec", SOURCE_SECRET),
+        ("mcp", SESSION_SECRET),
+        ("console", SIGNIN_TOKEN),
+        ("logout", SESSION_TOKEN),
+        ("db", TUNNEL_TOKEN),
+        ("status", SSO_REFRESH_TOKEN),
+        ("token", PASTED_KEY),
+    ];
+    // A terminal has both streams, and one that ended well is kept as stdout.
+    let on_stdout = [
+        ("login", FAKE_REFRESH_TOKEN),
+        ("data", RESULT_SECRET),
+        ("console", RESULT_TOKEN),
+        ("api", PASTED_KEY),
+    ];
+    let by_design = [
+        ("token", GRANTED_ACCESS_TOKEN),
+        ("env", RESULT_SECRET),
+        ("console", SIGNIN_TOKEN),
+        ("api", GRANTED_ACCESS_TOKEN),
+    ];
+    let mut sandbox = Sandbox::create(&Scenario::new(
+        "verification_probe_with_secrets_in_the_output",
+        "verification-harness",
+        &[],
+    ));
+    let text = |secret: &str| format!("# the token is {secret}\n");
+    let mut runs = Vec::new();
+    let mut record = |command: &str, stdout: String, stderr: String| {
+        let command = vec!["kurama".to_owned(), command.to_owned()];
+        runs.push(sandbox.record_run(command, Some(0), false, stdout, stderr));
+    };
+    for (command, secret) in on_stderr {
+        record(command, String::new(), text(secret));
+    }
+    for (command, secret) in on_stdout.into_iter().chain(by_design) {
+        record(command, text(secret), String::new());
+    }
+    let probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
+    let failures = probe.failed_checks();
+    let leaks: Vec<String> = (on_stderr.iter().chain(&on_stdout).enumerate())
+        .map(|(index, (command, secret))| format!("run {index} ({command}): {secret:?}"))
+        .collect();
+    v.check(
+        "each secret is named with its run, and none of those printed by design",
+        failures == [format!("no run prints a credential or token: {leaks:?}")],
+        format!("{failures:#?}"),
     );
     v.finish();
 }

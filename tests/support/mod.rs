@@ -97,13 +97,15 @@ pub const SESSION_ACCESS_KEY: &str = "ASIASESSIONKEY00001";
 /// scenario: each call gets a new one, so a run can show which it signed with.
 pub const SECOND_SESSION_ACCESS_KEY: &str = "ASIASESSIONKEY00002";
 pub const SESSION_SECRET: &str = "session-secret-key";
-pub const SESSION_TOKEN: &str = "session-token";
+pub const SESSION_TOKEN: &str = "fake-mfa-session-token";
 /// Role credentials returned by the fake AssumeRole. These must only ever
 /// appear on stdout, never in a file.
 pub const RESULT_ACCESS_KEY: &str = "ASIARESULTKEY000001";
 pub const RESULT_SECRET: &str = "result-secret-key";
 pub const RESULT_TOKEN: &str = "result-session-token";
 pub const SIGNIN_TOKEN: &str = "fake-signin-token";
+/// What Systems Manager opens a tunnel with.
+pub const TUNNEL_TOKEN: &str = "fake-tunnel-token";
 /// Access token the fake authorization server issues for a grant.
 pub const GRANTED_ACCESS_TOKEN: &str = "fake-granted-access-token";
 /// Access token the fake authorization server issues for a refresh.
@@ -147,6 +149,30 @@ pub const LIMITED_KEY: &str = "limited-key-5be20c11";
 pub const THROTTLED_KEY: &str = "throttled-key-90c4e6aa";
 /// Every key a scenario pastes.
 pub const PASTED_KEYS: [&str; 4] = [PASTED_KEY, REFUSED_KEY, LIMITED_KEY, THROTTLED_KEY];
+/// What a file of the sandbox holds by design: the key in `~/.aws/credentials`,
+/// the session in its cache, the sign-in address in the log of the fake browser.
+const FILED_SECRETS: [&str; 4] = [SOURCE_SECRET, SESSION_SECRET, SESSION_TOKEN, SIGNIN_TOKEN];
+/// Every secret the fakes hand out: no stderr and no screen shows one.
+fn fake_secrets() -> impl Iterator<Item = &'static str> {
+    [RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, TUNNEL_TOKEN]
+        .into_iter()
+        .chain(FILED_SECRETS)
+        .chain(OAUTH_SECRETS)
+        .chain(AWS_SECRET_PREFIXES)
+        .chain(OP_SECRETS)
+        .chain(PASTED_KEYS)
+        .chain(identity_center::SECRETS)
+}
+/// Whether a run of `kurama <command>` prints `secret` on stdout by design.
+fn is_printed_by(command: &str, secret: &str) -> bool {
+    match command {
+        "token" | "exec" => true,
+        // The fake API answers with the credential it was sent.
+        "env" | "api" => !PASTED_KEYS.contains(&secret),
+        "console" => secret == SIGNIN_TOKEN,
+        _ => false,
+    }
+}
 /// Code the fake browser sends to the loopback redirect.
 pub const FAKE_AUTH_CODE: &str = "fake-auth-code";
 /// User code of the fake device flow.
@@ -1358,15 +1384,7 @@ impl Sandbox {
         if scenario.corrupt_session_cache {
             std::fs::write(&session_cache_file, "not json").unwrap();
         }
-        let mut secrets: Vec<String> = [RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN]
-            .into_iter()
-            .chain(OAUTH_SECRETS)
-            .chain(AWS_SECRET_PREFIXES)
-            .chain(OP_SECRETS)
-            .chain(PASTED_KEYS)
-            .chain(identity_center::SECRETS)
-            .map(str::to_string)
-            .collect();
+        let mut secrets: Vec<String> = fake_secrets().map(str::to_string).collect();
         if scenario.corrupt_token_store {
             std::fs::write(&token_store_file, "not json").unwrap();
         } else if !scenario.stored_tokens.is_empty() {
@@ -2134,7 +2152,11 @@ impl Sandbox {
                 && !relative(root, path).starts_with(identity_center::LOGINS)
                 && !(self.real_aws && **path == self.session_cache_file)
         });
-        let (secrets_on_disk, unread) = scan_for_secrets(scanned, &self.secrets, self.real_aws);
+        let unfiled: Vec<String> = (self.secrets.iter())
+            .filter(|secret| !FILED_SECRETS.contains(&secret.as_str()))
+            .cloned()
+            .collect();
+        let (secrets_on_disk, unread) = scan_for_secrets(scanned, &unfiled, self.real_aws);
         let unscanned = unlisted
             .iter()
             .chain(&unread)
@@ -2308,26 +2330,21 @@ impl Sandbox {
             secrets.is_empty(),
             format!("files containing secrets: {secrets:?}"),
         );
-        // `token`, `env` and the command of `exec` print a credential on stdout.
-        let prints_a_key = |run: &Run| {
-            let shows = |text: &str| PASTED_KEYS.iter().any(|key| text.contains(key));
-            let by_design = run
-                .command
-                .get(1)
-                .is_some_and(|name| ["token", "env", "exec"].contains(&name.as_str()));
-            shows(&run.stderr) || (!by_design && shows(&run.stdout))
-        };
-        let printed: Vec<_> = verification
-            .observed
-            .runs
-            .iter()
-            .filter(|run| prints_a_key(run))
-            .map(|run| run.command.clone())
+        let printed: Vec<String> = (verification.observed.runs.iter().enumerate())
+            .flat_map(|(index, run)| {
+                let command = run.command.get(1).map_or("", String::as_str);
+                (self.secrets.iter())
+                    .filter(move |secret| {
+                        run.stderr.contains(*secret)
+                            || (run.stdout.contains(*secret) && !is_printed_by(command, secret))
+                    })
+                    .map(move |secret| format!("run {index} ({command}): {secret:?}"))
+            })
             .collect();
         verification.check(
-            "no run prints a pasted key",
+            "no run prints a credential or token",
             printed.is_empty(),
-            format!("runs that did: {printed:?}"),
+            format!("{printed:?}"),
         );
         let audit_problems = audit_log_problems(&self.home.join(".local/state/kurama"));
         verification.check(
@@ -2428,23 +2445,6 @@ impl Sandbox {
             else {
                 continue;
             };
-            let is_data = subcommand == "data";
-            // `env` and `token` print a credential on stdout by design, and
-            // `db` prints what the database holds; stderr never carries one.
-            let checked = if is_data {
-                format!("{}{}", run.stdout, run.stderr)
-            } else {
-                run.stderr.clone()
-            };
-            verification.check(
-                &format!("run {index}: {subcommand} output contains no credentials or tokens"),
-                !self.secrets.iter().any(|secret| checked.contains(secret)),
-                if is_data {
-                    "checked both stdout and stderr against every synthetic credential and token"
-                } else {
-                    "checked stderr against every synthetic credential and token"
-                },
-            );
             // `api --dry-run` and `-v` print on stderr what they were asked for.
             let json = run
                 .command
@@ -2542,7 +2542,7 @@ impl Sandbox {
                 .command
                 .iter()
                 .any(|arg| arg == "--jq" || arg.starts_with("--jq="));
-            if is_data && json && !projected && !run.stdout.is_empty() {
+            if subcommand == "data" && json && !projected && !run.stdout.is_empty() {
                 let document = serde_json::from_str::<serde_json::Value>(&run.stdout);
                 verification.check(
                     &format!("run {index}: data result is one versioned envelope"),
@@ -4338,7 +4338,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
             "StartSession",
             serde_json::json!({
                 "SessionId": "s-kurama",
-                "TokenValue": "fake-ssm-session-token",
+                "TokenValue": TUNNEL_TOKEN,
                 "StreamUrl": "wss://example.invalid/"
             }),
         ),

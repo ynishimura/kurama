@@ -20,8 +20,8 @@ use unicode_width::UnicodeWidthStr;
 
 use super::terminal_replies::{TerminalKind, TerminalReplies};
 use super::{
-    PASTED_KEYS, RESULT_SECRET, RESULT_TOKEN, Run, SESSION_SECRET, SESSION_TOKEN, SOURCE_SECRET,
-    Sandbox, Scenario, ScreenRecord, Verification, agent_dir, is_error_line, png,
+    OP_ACCESS_KEY, PASTED_KEYS, RESULT_ACCESS_KEY, Run, Sandbox, Scenario, ScreenRecord,
+    Verification, agent_dir, fake_secrets, is_error_line, is_printed_by, png,
 };
 
 mod mouse;
@@ -111,20 +111,6 @@ fn load_average() -> String {
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 /// A frame is complete once the screen stayed the same for this long.
 const QUIET_PERIOD: Duration = Duration::from_millis(60);
-
-/// Secrets the fakes hand out; a screen must never show one (the access key
-/// id is not a secret and the success modal shows it).
-const SCREEN_SECRETS: [&str; 9] = [
-    PASTED_KEYS[0],
-    PASTED_KEYS[1],
-    PASTED_KEYS[2],
-    PASTED_KEYS[3],
-    RESULT_SECRET,
-    RESULT_TOKEN,
-    SESSION_SECRET,
-    SESSION_TOKEN,
-    SOURCE_SECRET,
-];
 
 /// Keys a scenario can press, sent as the byte sequences a terminal emits.
 #[derive(Debug, Clone, Copy)]
@@ -1018,14 +1004,13 @@ impl Tui {
             verification.check(&name, ok, detail);
         }
         // What a later redraw wiped off the screen counts too.
-        let shown = PASTED_KEYS
-            .into_iter()
-            .filter(|key| completion_output.contains(key))
-            .count();
+        let command = self.command.get(1).map_or("", String::as_str);
+        let mut shown = leaked_secrets(&completion_output);
+        shown.retain(|secret| PASTED_KEYS.contains(secret) || !is_printed_by(command, secret));
         verification.check(
-            "the terminal never received a pasted key",
-            shown == 0,
-            format!("{shown} of them were written to it"),
+            "the terminal never received a secret",
+            shown.is_empty(),
+            format!("{shown:?}"),
         );
         let errors: Vec<&str> = terminal
             .lines()
@@ -1065,10 +1050,11 @@ pub fn screen_text(screen: &vt100::Screen) -> String {
         .join("\n")
 }
 
-/// The fake secrets that appear in `text`.
+/// The fake secrets that appear in `text`. An access key id is none here: the
+/// success modal shows it.
 fn leaked_secrets(text: &str) -> Vec<&'static str> {
-    SCREEN_SECRETS
-        .into_iter()
+    fake_secrets()
+        .filter(|secret| ![RESULT_ACCESS_KEY, OP_ACCESS_KEY].contains(secret))
         .filter(|secret| text.contains(secret))
         .collect()
 }
@@ -1086,6 +1072,7 @@ pub fn read_screen(dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::support::{GRANTED_ACCESS_TOKEN, RESULT_SECRET};
 
     #[test]
     fn completion_session_real_zsh_always_gets_effect_and_file_checks() {
@@ -1140,9 +1127,8 @@ mod tests {
     #[test]
     fn a_secret_on_the_screen_is_reported_and_the_key_id_is_not() {
         assert!(leaked_secrets("Access key  ASIARESULTKEY000001").is_empty());
-        assert_eq!(
-            leaked_secrets(&format!("Secret {RESULT_SECRET}")),
-            [RESULT_SECRET]
-        );
+        for secret in [RESULT_SECRET, GRANTED_ACCESS_TOKEN] {
+            assert_eq!(leaked_secrets(&format!("Secret {secret}")), [secret]);
+        }
     }
 }
