@@ -3,12 +3,12 @@
 //! the last line on stderr.
 //!
 //! The list goes through `write_output` as the body of a single request does,
-//! so `--json`, `--jq`, `--shape` and `--sample` see all of it. The stop
+//! so `--include`, `--jq`, `--shape` and `--sample` see all of it. The stop
 //! report is `# pages: ...` text, or with `--json` / `--jq` one JSON document
 //! `{"schema_version": 1, "pages": {"fetched", "limit", "list_of", "stopped",
 //! "next", "detail"}}`. A page that fails ends the run with the error of a
 //! single request, its message starting `page N:`, in place of the report; the
-//! pages before it are printed, and with `--json` the answer that failed.
+//! pages before it are printed, and with `--include` the answer that failed.
 
 use anyhow::{Context, Result};
 use serde_json::json;
@@ -49,7 +49,7 @@ pub(super) async fn fetch_pages(
         write_output(&fitted(&HttpResponse { body, ..last }, options), options)
     });
     // Behind a list, what a filter finds here would look like an item of it.
-    let is_shown = options.json && (count == 0 || options.jq.is_none());
+    let is_shown = options.include && (count == 0 || options.jq.is_none());
     if let Some(answer) = refused.filter(|_| is_shown) {
         // The error is about this answer, whatever a filter makes of it.
         let _ = write_output(&fitted(&answer, options), options);
@@ -64,7 +64,7 @@ pub(super) async fn fetch_pages(
         stopped,
         detail,
     };
-    if options.wants_json() {
+    if options.json {
         // Written past the console: a JSON run silences progress lines,
         // and this one is the run's answer about the pages.
         eprintln!("{}", safe_text(&report.to_json().to_string()));
@@ -104,7 +104,7 @@ async fn follow_pages(
         let answer = send_request(runtime, api, options.verbose, request.clone()).await;
         let response = answer.with_context(|| format!("page {page}"))?;
         if !response.is_success() {
-            let mut error = runtime.http_error(api, &response);
+            let mut error = runtime.http_error(api, &response).of_call(options.include);
             if page == 1 && call.route.is_none() {
                 error = error.of_typed_path(api);
             }

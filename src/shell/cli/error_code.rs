@@ -660,13 +660,19 @@ impl ErrorCode {
                 });
             }
             Self::ApiHttpError => {
-                let described = error.downcast_ref::<ApiError>().and_then(ApiError::api);
-                return match described.map(shell_quote) {
-                    Some(api) => Hint::derived(format!(
+                let failure = error.downcast_ref::<ApiError>();
+                if let Some(api) = failure.and_then(ApiError::api).map(shell_quote) {
+                    return Hint::derived(format!(
                         "if the path is a guess: `kurama api {api} --ops` lists the ones there are, each added to base_url as it is written"
-                    )),
-                    None => Hint::None,
+                    ));
+                }
+                let Some(ApiError::HttpStatus {
+                    unprinted: true, ..
+                }) = failure
+                else {
+                    return Hint::None;
                 };
+                "--include prints what the API answered: status, headers and body"
             }
             Self::ApiOperationNotFound => {
                 let api = shell_quote(api_named(error));
@@ -721,7 +727,7 @@ impl ErrorCode {
                 ));
             }
             Self::ApiGraphqlError => {
-                "rerun with --json to see every error and the data that came back with them"
+                "--include prints every error and the data that came back with them"
             }
             Self::AgentInstallFailed => {
                 "name a --dir that is a writable directory; the Skills written before this one stay, and a rerun writes only what differs"
@@ -730,7 +736,7 @@ impl ErrorCode {
                 "choose another [mcp] listen port, or stop the process holding this one (lsof -nP -iTCP -sTCP:LISTEN)"
             }
             Self::ApiPageUnusable => {
-                "the same command with --json, and without --jq or --shape, prints this answer too, with its status and headers, behind the pages before it"
+                "the same command with --include, and without --jq or --shape, prints this answer too, with its status and headers, behind the pages before it"
             }
             Self::ApiResponseTooLong => {
                 "raise the limit with --max-bytes BYTES, or with max_response_bytes in the [api.*] section; if this answered a write, the write was carried out: do not repeat it"
@@ -1495,6 +1501,7 @@ mod tests {
                     reason: "Not Found".into(),
                     refused_key: None,
                     described: None,
+                    unprinted: false,
                 }
                 .into(),
                 ErrorCode::ApiHttpError,

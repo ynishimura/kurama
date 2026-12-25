@@ -10,9 +10,9 @@ source = "none"
 jq = "runtime-error"
 
 [input]
-args = ["api", "public", "/not-found", "--json", "--jq", ".body.items[]"]
+args = ["api", "public", "/not-found", "--include", "--jq", ".body.items[]"]
 then_run = [
-  ["api", "public", "/not-found", "--json", "--jq", "halt"],
+  ["api", "public", "/not-found", "--include", "--jq", "halt"],
   ["api", "public", "/not-found", "--dry-run", "--jq", "\"x\" | halt_error"],
   ["audit", "--jq", ".entries[] | [.target, .status, .error_code] | @csv"],
 ]

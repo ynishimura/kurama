@@ -1,0 +1,46 @@
+# --json is one JSON document whatever the API answers: a text is a string,
+# and no body at all is an empty one, so what reads it needs no second way.
+# A bad argument beside -i is the JSON error document as well.
+id = "api_json_prints_a_text_as_a_string"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+output = "json"
+api_response = "not-json"
+
+[input]
+args = ["api", "public", "/items?html=1", "--json"]
+then_run = [
+  ["api", "public", "/items?blank=1", "--json"],
+  ["api", "public", "/items?html=1"],
+  ["api", "public", "/items", "-i", "--no-such-flag"],
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+json_error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stdout = "empty"
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "\"<p>Sign in</p>\"\n" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "\"\"\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "<p>Sign in</p>" }

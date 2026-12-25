@@ -1,5 +1,5 @@
 //! Pure functions of `kurama api`: the TARGET argument, the URL it resolves
-//! to, the dry-run rendering, the `--json` envelope and the layout of a JSON
+//! to, the dry-run rendering, the `--include` envelope and the layout of a JSON
 //! body for a terminal.
 
 use super::agent_policy::diagnostic_method;
@@ -253,7 +253,7 @@ fn token_end(body: &[u8], start: usize) -> Option<usize> {
     }
 }
 
-/// The `--json` envelope: `{"status", "headers", "body"}`. Header names are
+/// The `--include` envelope: `{"status", "headers", "body"}`. Header names are
 /// lowercased and repeated headers are joined with `, `, except `set-cookie`,
 /// which is always an array with one string per cookie (RFC 6265 §3.1: an
 /// `Expires` date has a comma of its own); the body is JSON when it parses

@@ -1,6 +1,6 @@
-# An HTTP error is exit 4 without echoing the body; with --json the
-# envelope is printed before the exit, without it stdout stays empty.
-id = "api_http_error_exits_4_with_an_excerpt_and_the_json_envelope"
+# An HTTP error is exit 4 without echoing the body, with --json as well;
+# with --include the envelope is printed before the exit.
+id = "api_http_error_exits_4_and_include_prints_the_answer"
 feature = "api-client"
 
 [combination]
@@ -12,8 +12,8 @@ api_response = "not-found"
 
 [input]
 stored_tokens = [{ source = "github", access_token = "stored-access-token", expires_in = 3600 }]
-args = ["api", "github", "/missing", "--json"]
-then_run = [["api", "github", "/missing"]]
+args = ["api", "github", "/missing", "--include"]
+then_run = [["api", "github", "/missing", "--json"], ["api", "github", "/missing"]]
 config = """
 [auth.github]
 kind = "oauth"
@@ -34,9 +34,17 @@ api = "not-found"
 [expect]
 error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_contains = ["HTTP 404 Not Found"]
+hint = "--include prints what the API answered: status, headers and body"
 
 [[expect.runs]]
 run = 0
 exit_code = 4
 stderr_json = { "/error/code" = "API_HTTP_ERROR" }
+stderr_excludes = ["--include"]
 stdout_json = { "/status" = 404, "/body/message" = "Not Found" }
+
+[[expect.runs]]
+run = 1
+json_error = { code = "API_HTTP_ERROR", exit = 4 }
+stdout = "empty"
+stderr_json = { "/error/hint" = "--include prints what the API answered: status, headers and body" }

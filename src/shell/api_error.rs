@@ -28,6 +28,8 @@ pub enum ApiError {
         /// For a 404 of a path that was typed, the API whose description lists
         /// the paths there are.
         described: Option<String>,
+        /// `--include` would have printed the answer, and was not given.
+        unprinted: bool,
     },
     #[error("request failed")]
     RequestFailed(#[source] HttpError),
@@ -210,6 +212,15 @@ impl ApiError {
             && !matches!(spec.format, SpecFormat::GraphQl(_))
         {
             *described = Some(api.name.clone());
+        }
+        self
+    }
+
+    /// The failure of a call of `kurama api`, which prints the answer of a
+    /// refused one with `--include` alone.
+    pub fn of_call(mut self, include: bool) -> Self {
+        if let Self::HttpStatus { unprinted, .. } = &mut self {
+            *unprinted = !include;
         }
         self
     }

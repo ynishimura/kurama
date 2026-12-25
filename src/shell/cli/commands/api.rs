@@ -5,9 +5,10 @@
 //! TARGET is a path, a URL, `METHOD /path`, or an operation of the API's
 //! OpenAPI description (`api_spec`); without one, the explorer opens on a
 //! terminal. stdout carries the response body, the `--jq` results, or the
-//! `--json` envelope `{status, headers, body}` -- or nothing, when
-//! `--output PATH` takes a 2xx body; everything else goes to stderr. A status outside 2xx is `API_HTTP_ERROR` (exit 4); with `--json`
-//! the envelope is still printed first so an agent sees the answer. A
+//! `--include` envelope `{status, headers, body}` -- or nothing, when
+//! `--output PATH` takes a 2xx body; everything else goes to stderr. A status
+//! outside 2xx is `API_HTTP_ERROR` (exit 4); with `--include` the envelope is
+//! still printed first, so the answer can be read. A
 //! GraphQL operation answered with `errors` is `API_GRAPHQL_ERROR` (exit 4)
 //! the same way, whatever the status.
 
@@ -74,7 +75,7 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
         false => api_policy(&config, &api.name, is_agent_run(), command.request.confirm),
     };
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
-    let json = command.output.wants_json();
+    let json = command.output.json;
     if let Some(query) = &command.spec.ops {
         return list_operations(
             &runtime,
@@ -416,7 +417,7 @@ async fn execute_request(
     let response = send_request(runtime, api, options.verbose, request).await?;
     // A GraphQL server answers a failed operation with 200 and `errors`.
     let failure = if !response.is_success() {
-        let failure = runtime.http_error(api, &response);
+        let failure = runtime.http_error(api, &response).of_call(options.include);
         Some(match call.route {
             Some(_) => failure,
             None => failure.of_typed_path(api),
@@ -427,7 +428,7 @@ async fn execute_request(
         None
     };
     let failure = match failure {
-        Some(failure) if !options.json => return Err(failure.into()),
+        Some(failure) if !options.include => return Err(failure.into()),
         failure => failure,
     };
     let written = match &options.output {
@@ -548,11 +549,11 @@ fn save_body(path: &Path, body: &[u8]) -> std::io::Result<()> {
     file.keep()
 }
 
-/// The body, the `--jq` results, or the `--json` envelope on stdout.
+/// The body, the `--jq` results, or the `--include` envelope on stdout.
 ///
 /// A person reading a body on a terminal gets it as text, JSON laid out, with
 /// a final newline; a pipe or a file gets the server's bytes exactly, and
-/// `--json` and `--jq` one line per document.
+/// `--include` and `--jq` one line per document.
 pub(super) fn write_output(response: &HttpResponse, options: &ApiOutputOptions) -> Result<()> {
     if let Some(lines) = result_lines(response, options)? {
         print_lines(lines);
@@ -580,17 +581,22 @@ pub(super) fn fitted(response: &HttpResponse, options: &ApiOutputOptions) -> Htt
     shown
 }
 
-/// The `--json` envelope or the `--jq` results, one line each; `None`
-/// without either, when the body itself is the output.
+/// The `--include` envelope or the `--jq` results, one line each, or with
+/// `--json` the text of a body that is not JSON as a string; `None` when the
+/// body itself is the output.
 fn result_lines(
     response: &HttpResponse,
     options: &ApiOutputOptions,
 ) -> Result<Option<Vec<String>>, JqFailed> {
     let envelope = options
-        .json
+        .include
         .then(|| response_envelope(response).to_string());
     let Some(filter) = options.jq.as_deref() else {
-        return Ok(envelope.map(|text| vec![text]));
+        let text = || serde_json::Value::from(String::from_utf8_lossy(&response.body)).to_string();
+        let is_text = options.json && body_as_json(&response.body).is_none();
+        return Ok(envelope
+            .or_else(|| is_text.then(text))
+            .map(|text| vec![text]));
     };
     let text = match &envelope {
         Some(text) => text.as_bytes(),
@@ -599,7 +605,7 @@ fn result_lines(
         None if body_as_json(&response.body).is_some() => &response.body,
         None => {
             return Err(JqFailed(
-                "the response body is not JSON; drop --jq or add --json".into(),
+                "the response body is not JSON; drop --jq, or filter the text in `body` of --include".into(),
             ));
         }
     };
@@ -719,6 +725,7 @@ mod tests {
         let options = ApiOutputOptions {
             jq: Some("length".into()),
             json: false,
+            include: false,
             dry_run: false,
             verbose: false,
             output: None,
@@ -739,11 +746,13 @@ mod tests {
     }
 
     #[test]
-    fn output_path_is_refused_beside_json_or_jq_except_in_a_dry_run() {
-        let options = |json: bool, jq: Option<&str>, dry_run: bool, output: Option<&str>| {
+    fn output_path_is_refused_beside_what_prints_the_body_except_in_a_dry_run() {
+        let options = |include: bool, jq: Option<&str>, dry_run: bool, output: Option<&str>| {
             ApiOutputOptions {
                 jq: jq.map(str::to_string),
-                json,
+                // Errors are JSON; the body goes to the file all the same.
+                json: true,
+                include,
                 dry_run,
                 verbose: false,
                 output: output.map(std::path::PathBuf::from),

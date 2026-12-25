@@ -180,8 +180,12 @@ pub fn classify_invocation(args: &[OsString]) -> Option<ClientInvocation> {
         .get(1)
         .and_then(|name| name.to_str())
         .and_then(JsonErrorKind::parse)?;
+    let includes = kind == JsonErrorKind::ErrorOnly(ErrorOnlyKind::Api);
     let json = args.iter().any(|arg| {
-        arg == "--json" || arg == "--jq" || arg.to_str().is_some_and(|s| s.starts_with("--jq="))
+        arg == "--json"
+            || arg == "--jq"
+            || arg.to_str().is_some_and(|s| s.starts_with("--jq="))
+            || includes && (arg == "--include" || arg == "-i")
     });
     Some(ClientInvocation { kind, json })
 }

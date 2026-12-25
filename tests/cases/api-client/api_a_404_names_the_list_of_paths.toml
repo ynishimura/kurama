@@ -1,6 +1,6 @@
 # A path that is a guess is the usual reason of a 404: when the section has an
 # API description, the error names the command that lists the paths there are.
-# There is no hint without a description, for a GraphQL endpoint, which has one
+# It is no hint without a description, for a GraphQL endpoint, which has one
 # path, or for an operation, whose path is the one described.
 id = "api_a_404_names_the_list_of_paths"
 feature = "api-client"
@@ -36,7 +36,7 @@ api = "not-found"
 
 [expect]
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_excludes = ["hint:"]
+stderr_excludes = ["--ops"]
 # The description is not fetched for it.
 api_calls = { count = 1 }
 
@@ -54,9 +54,9 @@ hint = "if the path is a guess: `kurama api pets --ops` lists the ones there are
 [[expect.runs]]
 run = 2
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_excludes = ["hint:"]
+stderr_excludes = ["--ops"]
 
 [[expect.runs]]
 run = 3
 error = { code = "API_HTTP_ERROR", exit = 4 }
-stderr_excludes = ["hint:"]
+stderr_excludes = ["--ops"]

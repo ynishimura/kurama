@@ -165,7 +165,7 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
         args(&run),
         [
             "api",
-            "--json",
+            "--include",
             "--method=-k",
             "--param=id=42",
             "--param=q=--confirm",
@@ -265,7 +265,7 @@ fn query_is_percent_encoded_onto_the_target() {
         args(&run),
         [
             "api",
-            "--json",
+            "--include",
             "--",
             "a",
             "/functions/?MaxItems=50&Marker=ab%2Bc%2Fd%3D%3D&n=2&-x=--confirm"
@@ -303,7 +303,7 @@ fn a_string_body_is_sent_as_it_is_and_no_body_reads_no_stdin() {
         &Access::open(),
     )
     .unwrap();
-    assert_eq!(args(&run), ["api", "--json", "--", "a", "/t"]);
+    assert_eq!(args(&run), ["api", "--include", "--", "a", "/t"]);
     assert_eq!(run.stdin, None);
 }
 
@@ -407,7 +407,7 @@ fn a_call_names_its_tool_and_runs_only_what_the_access_admits() {
         panic!("a listed API is called");
     };
     assert_eq!(tool, "call_api");
-    assert_eq!(args(&run), ["api", "--json", "--", "pets", "/pets"]);
+    assert_eq!(args(&run), ["api", "--include", "--", "pets", "/pets"]);
     for (name, arguments) in [
         ("call_api", json!({"api": "private", "target": "/x"})),
         ("list_operations", json!({"api": "private"})),

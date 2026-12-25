@@ -132,16 +132,16 @@ fn write_workflow(out: &mut String, api: &str) {
          document (the request with credentials masked, `auth`, the description source, \
          `effects`) and sends nothing.\n\
          4. Call: `kurama api {api} OP -P name=value [-d @body.json] --json` prints \
-         `{{status, headers, body}}`; `--jq FILTER` filters the body (the envelope with `--json`); `-o PATH` saves a 2xx \
-         body byte for byte (not with `--json` / `--jq` outside `--dry-run`).\n\n\
+         the body; `--jq FILTER` filters it; `--include` prints `{{status, headers, body}}` in its place; `-o PATH` saves a 2xx \
+         body byte for byte (not with `--jq` / `--include` outside `--dry-run`).\n\n\
          With `--json` or `--jq`, a failure is one JSON error document on stderr: read \
          `error.code`, `error.category`, `error.retry` and `error.next_actions` instead of \
          parsing text. Without them it is one `error[CODE]: message` line and an optional \
          `hint:` line. Exit 2: fix the arguments (`API_ARGUMENT_INVALID`, \
          `API_PARAMETER_MISSING`, `API_OPERATION_NOT_FOUND` names the closest ids). \
          Exit 3: a person must act; pass the `hint:` on instead of retrying. Exit 4: the \
-         API answered outside 2xx (`API_HTTP_ERROR`; with `--json` the envelope is still \
-         on stdout). `kurama agent --json` is the machine-readable catalog of the whole CLI.\n\n"
+         API answered outside 2xx (`API_HTTP_ERROR`; `--include` prints \
+         what it answered). `kurama agent --json` is the machine-readable catalog of the whole CLI.\n\n"
     );
 }
 
@@ -579,7 +579,7 @@ mod tests {
                 options: json!([
                     {"name": "TARGET", "short": null, "value": null, "repeatable": false, "help": "the target"},
                     {"name": "--param", "short": "-P", "value": "NAME=VALUE", "repeatable": true, "help": "a parameter"},
-                    {"name": "--json", "short": null, "value": null, "repeatable": false, "help": "the envelope"}
+                    {"name": "--json", "short": null, "value": null, "repeatable": false, "help": "the body as JSON"}
                 ]),
             },
             &operations,

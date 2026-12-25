@@ -69,7 +69,7 @@
     ],
     api: [
       ["kurama api github /user --jq .login", "one request with the bearer token"],
-      ["kurama api github \"POST /repos/o/r/issues\" -d '{\"title\":\"x\"}' --json", "a method, a body, the envelope"],
+      ["kurama api github \"POST /repos/o/r/issues\" -d '{\"title\":\"x\"}' --include", "a method, a body; prints status, headers and body"],
       ["kurama api apigw-dev /items", "SigV4-signed with the aws_profile's role"],
       ["kurama api github", "the OpenAPI explorer, on a terminal"],
       ["kurama api github --ops issues", "operations matching \"issues\""],

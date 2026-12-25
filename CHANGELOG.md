@@ -241,11 +241,18 @@ skips it.
 
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
+- **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as
+  `--json` of every other command prints its answer, and `--include` (`-i`) prints
+  `{status, headers, body}`. `--json` printed those three, so that beside `--jq` the
+  filter read another document: `--json --jq length` was 3 and `--json --jq .name` was
+  `null`. `--jq` filters the body now, and the three with `--include` alone.
+  - What an HTTP error answered is on stdout with `--include` alone.
+  - `--output PATH` can be used with `--json`, which is about the errors there.
 - **Breaking:** `kurama api --pages N` answers with one JSON array: the items where each
   page is an array, otherwise the pages. `--jq` runs once, on all of it. It printed a
   line for each page and ran the filter on each, so `--jq length` was a number for each
   page and looked like an answer. A filter for pages that are objects begins with `.[]`
-  now, as in `.[].items[]`. With `--json` there is one envelope, with the array as its
+  now, as in `.[].items[]`. With `--include` there is one envelope, with the array as its
   `body`. Together the pages have the limit of one response.
   - The report on stderr says whether the list has the `items` or the `pages`
     (`list_of`), and `repeated` where the next page is one already fetched. It said
@@ -272,7 +279,7 @@ skips it.
 - A write to stdout that fails, such as to a file on a full disk, is `OUTPUT_FAILED`
   (exit 1) after the command went to its end. It was a panic and left no audit entry.
 - A command that failed reports its own error, also where `--jq` does not fit the JSON
-  it printed: `kurama api <API> /missing --json --jq '.body.items[]'` is
+  it printed: `kurama api <API> /missing --include --jq '.body.items[]'` is
   `API_HTTP_ERROR`, not `JQ_ERROR`.
 - **Breaking:** the JSON of `config`, `config check` and `preset --json` is one line, as
   that of the other commands.

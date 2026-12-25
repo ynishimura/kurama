@@ -9,7 +9,7 @@
 //! differ are listed as a JSON array of alternatives.
 //! `--sample N` keeps the first N elements of every array, at any depth, and
 //! ends an array it cut with `{"…": {"omitted": M}}`. A body that is not JSON
-//! is a string, as in the `--json` envelope: its shape is `"string"`, and a
+//! is a string, as in the `--include` envelope: its shape is `"string"`, and a
 //! sample leaves it alone.
 
 use serde_json::{Map, Value, json};

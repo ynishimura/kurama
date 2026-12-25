@@ -249,7 +249,7 @@ including paths such as `.content[].name` and quoted expressions such as
 `'.content[] | select(.na'`. The word stays open, so you can keep typing an
 unfinished quoted expression. For a plain path, the response is the one for
 the `-X` method, or for POST when `-d` is given and GET otherwise. With
-`--json`, fields are placed under `.body`. This needs `openapi` on the API
+`--include`, fields are placed under `.body`. This needs `openapi` on the API
 profile. An empty schema, or one that is only a dictionary, has no
 candidates. Response schemas are followed to depth 6, and only the first
 `oneOf` / `anyOf` branch is used. Candidates follow the schema even when the
@@ -1368,9 +1368,10 @@ The response body goes to stdout. On a terminal, a JSON body is indented
 for reading, keeping the values, key order and number notation the server
 sent, and control characters in any answer are written out, such as `\u001b`.
 In a pipe or a file you get the exact bytes, with nothing added.
-`--json` prints `{"status", "headers", "body"}` instead. `--jq` runs a jq
-filter on the body, or on that envelope with `--json`; the filter runs in
-process, through [jaq](https://github.com/01mf02/jaq). Every command with
+`--json` prints the body as JSON, a text as a string, and errors as JSON.
+`--include` (`-i`) prints `{"status", "headers", "body"}` instead of the body, and
+implies `--json`. `--jq` runs a jq filter on the body, or on all three with
+`--include`; the filter runs in process, through [jaq](https://github.com/01mf02/jaq). Every command with
 `--json` takes `--jq`, which implies it: each result is a line, a string raw,
 and `@tsv` and `@csv` work. A string with line breaks keeps them; `tojson` writes it on one line. A filter that does not parse is refused before
 anything is sent.
@@ -1380,7 +1381,7 @@ outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With
 `--json` or `--jq`, a failure of any command is
 reported as one JSON error document on stderr instead of the `error[CODE]`
 and `hint:` lines. It has the fields `code`, `category`, `exit_code`,
-`message`, `hint`, `retry` and `next_actions`. For an HTTP error, the envelope of `--json` still goes to stdout.
+`message`, `hint`, `retry` and `next_actions`. `--include` also prints what an HTTP error answered, on stdout.
 
 `--output PATH` (`-o`) writes a 2xx body to PATH, byte for byte, and leaves
 stdout empty. The body goes to a temporary file in the same directory, which
@@ -1391,7 +1392,7 @@ followed, and the new file has mode 600. A read-only file or a directory at
 PATH is refused before the request is sent. `--output -` means stdout.
 Other rules:
 
-- `--output PATH` with `--json` or `--jq` is refused (`API_ARGUMENT_INVALID`,
+- `--output PATH` with `--include` or `--jq` is refused (`API_ARGUMENT_INVALID`,
   exit 2), except in a dry run, which writes nothing and lists the write in
   its plan.
 - The body is written as it arrives, so its size is only limited by
@@ -1421,7 +1422,7 @@ With `--json` / `--jq` that line is a JSON document. kurama does not read
 flags such as `has_more`, so an API that keeps its cursor on the last page
 costs one extra request. `--pages` takes a GET only and cannot be combined
 with `--output`. A page that fails reports the same error a single request
-would, prefixed with `page N:`; the pages before it are printed, and with `--json`
+would, prefixed with `page N:`; the pages before it are printed, and with `--include`
 and no `--jq` the envelope of the answer that failed. One that is not
 JSON is `API_PAGE_UNUSABLE` (exit 1). Together the
 pages have the limit of one response, `max_response_bytes`.
@@ -1440,7 +1441,7 @@ is not set (no limit with `--output PATH`), ends the call with
 not repeat a write. `--max-bytes BYTES` sets another limit for one call. A body
 that is printed is held in memory, and `--json`, `--jq` and `--pages` take
 several times its size. An error status keeps its own code, `API_HTTP_ERROR`, without an
-envelope on stdout. The limit also covers a description fetched from a URL,
+envelope of `--include` on stdout. The limit also covers a description fetched from a URL,
 where a cached copy is used in its place with a warning.
 
 The remaining options are `--timeout` (default 60 seconds), `-v` and `-k`.

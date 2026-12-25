@@ -31,7 +31,7 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
    Progress, prompts, logs and errors go to stderr. A log record is for those
    who ask for it (`RUST_LOG`): what a person has to know is a `progress!` line
    or the error. No ANSI sequences when
-   piped. A response body `kurama api` prints without `--json` / `--jq` is
+   piped. A response body `kurama api` prints without `--include` / `--jq` is
    the server's bytes in a pipe; on a terminal a JSON body is re-indented
    (`indent_json`), which changes its whitespace and nothing else. Text that
    is not kurama's own (a name, a cell, an answer) steers no terminal:

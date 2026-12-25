@@ -930,17 +930,17 @@ fn completion_jq_matches_a_path_and_explicit_method_post() {
     v.finish();
 }
 #[test]
-fn completion_jq_uses_the_json_response_envelope() {
+fn completion_jq_of_include_uses_the_envelope() {
     let config = COMPLETION_CONFIG.replace("petstore.json", "responses.json");
     let mut v = run(Scenario::completion(
-        "completion_jq_uses_the_json_response_envelope",
+        "completion_jq_of_include_uses_the_envelope",
         &[
             "--",
             "kurama",
             "api",
             "pets",
             "pets/list",
-            "--json",
+            "--include",
             "--jq",
             ".",
         ],
@@ -953,13 +953,13 @@ fn completion_jq_uses_the_json_response_envelope() {
         "api",
         "pets",
         "pets/list",
-        "--json",
+        "--include",
         "--jq",
         ".body.content[].na",
     ]));
     let runs = v.observed.runs.clone();
     v.check(
-        "--json starts at the envelope",
+        "--include starts at the envelope",
         runs[0].stdout == "\t.status:integer\n\t.headers:object\n\t.body:object",
         runs[0].stdout.clone(),
     );
