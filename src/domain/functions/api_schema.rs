@@ -157,7 +157,7 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
 
 /// A reduced schema as JSON Schema keywords; a keyword the document did not
 /// give is left out.
-fn schema_json(schema: &Schema) -> Value {
+pub(super) fn schema_json(schema: &Schema) -> Value {
     if schema.is_never() {
         return Value::Bool(false);
     }

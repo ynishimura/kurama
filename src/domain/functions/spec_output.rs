@@ -4,10 +4,9 @@
 use serde_json::{Value, json};
 use unicode_width::UnicodeWidthStr;
 
-use crate::domain::functions::operation_command::{ApiArgument, example_command};
-use crate::domain::types::api_spec::{
-    Operation, Parameter, RequestBody, Response, Schema, scalar_text,
-};
+use crate::domain::functions::api_schema::schema_json;
+use crate::domain::functions::operation_command::{ApiArgument, example_command, example_json};
+use crate::domain::types::api_spec::{Operation, Parameter, RequestBody, Response, scalar_text};
 
 /// Columns between two table cells.
 const GAP: &str = "  ";
@@ -188,14 +187,14 @@ pub fn render_operation_description<'a>(
                     required,
                     schema,
                     style: _,
-                    description,
+                    description: _,
                 } = parameter;
                 [
                     name.clone(),
                     location.as_str().to_string(),
                     schema.display_type(),
                     if *required { "yes" } else { "no" }.to_string(),
-                    parameter_notes(schema, description.as_deref()),
+                    parameter_notes(parameter),
                 ]
             })
             .collect();
@@ -274,13 +273,18 @@ fn push_indented(out: &mut String, text: &str) {
     }
 }
 
-/// The parameter's description with its default, on one line.
-fn parameter_notes(schema: &Schema, description: Option<&str>) -> String {
+/// The parameter's description with its default and the JSON an object or a
+/// list is typed as, on one line.
+fn parameter_notes(parameter: &Parameter) -> String {
+    let (name, schema) = (&parameter.name, &parameter.schema);
     let mut notes = Vec::new();
     if let Some(default) = &schema.default {
         notes.push(format!("default {}", scalar_text(default)));
     }
-    if let Some(description) = description {
+    if let Some(json) = example_json(name, parameter.location.as_str(), &schema_json(schema)) {
+        notes.push(format!("as JSON: {name}={json}"));
+    }
+    if let Some(description) = &parameter.description {
         notes.push(first_line(description));
     }
     notes.join("; ")

@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use crate::domain::functions::operation_command::shell_quote;
+use crate::domain::functions::operation_command::{example_json, shell_quote};
 use crate::domain::types::TokenPlacement;
 use crate::domain::types::limits::SKILL;
 
@@ -282,7 +282,11 @@ fn write_operation_detail(out: &mut String, api: &str, operation: &Value) {
             if parameter["required"] == true {
                 facts.push("required".into());
             }
-            format!("{} ({})", code(text(&parameter["name"])), facts.join(", "))
+            let name = text(&parameter["name"]);
+            if let Some(json) = example_json(name, text(&parameter["in"]), schema) {
+                facts.push(format!("as JSON: {}", code(&format!("{name}={json}"))));
+            }
+            format!("{} ({})", code(name), facts.join(", "))
         })
         .collect();
     if !parameters.is_empty() {

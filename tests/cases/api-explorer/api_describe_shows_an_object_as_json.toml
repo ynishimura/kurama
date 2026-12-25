@@ -1,0 +1,36 @@
+# An object or a list for -P is JSON: the example of --describe and of --skill can
+# be run once its places are filled, and the parameter's row has the form.
+id = "api_describe_shows_an_object_as_json"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+output = "describe"
+
+[input]
+args = ["api", "pay", "--describe", "events/list"]
+then_run = [
+  ["api", "pay", "--skill"],
+  ["api", "pay", "--describe", "charges/list"],
+]
+config = """
+[api.pay]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout = { contains = ["as JSON: created={\"gte\":\"<gte>\"}", "as JSON: tags=[\"<tags>\"]"] }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { contains = ["as JSON: within={\"gte\":\"<gte>\"}", "kurama api pay events/list -P 'at=<at>' -P 'within={\"gte\":\"<gte>\"}'"] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { contains = ["as JSON: `within={\"gte\":\"<gte>\"}`", "kurama api pay events/list -P 'at=<at>' -P 'within={\"gte\":\"<gte>\"}'"] }

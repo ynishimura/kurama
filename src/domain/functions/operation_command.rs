@@ -1,6 +1,9 @@
 //! Pure presentation helpers for repeating an OpenAPI operation from the CLI.
 
+use serde_json::{Value, json};
+
 use crate::domain::functions::api_request::is_multipart;
+use crate::domain::functions::api_schema::schema_json;
 use crate::domain::types::api_spec::Operation;
 
 /// How a command line names the API: an `[api.*]` section, or a description
@@ -67,15 +70,45 @@ pub fn cli_command<'a>(
     words.join(" ")
 }
 
+/// What to type for a query parameter that is an object or a list, given its
+/// JSON Schema: JSON with places to fill, of an object the properties it
+/// requires or the first one. `None` where the value is plain text.
+pub fn example_json(name: &str, location: &str, schema: &Value) -> Option<Value> {
+    let place = |name: &str| json!(format!("<{name}>"));
+    // Of several types the first is the one the schema describes.
+    let type_name = schema["type"].as_str().or(schema["type"][0].as_str());
+    match type_name {
+        Some("array") if location == "query" => Some(json!([place(name)])),
+        Some("object") if location == "query" => {
+            let required = schema["required"].as_array().into_iter().flatten();
+            let mut shown: Vec<&str> = required.filter_map(Value::as_str).collect();
+            if shown.is_empty() {
+                let first = schema["properties"]
+                    .as_object()
+                    .and_then(|p| p.keys().next());
+                shown.push(first.map_or("key", String::as_str));
+            }
+            let properties = shown.iter().map(|name| (name.to_string(), place(name)));
+            Some(Value::Object(properties.collect()))
+        }
+        _ => None,
+    }
+}
+
 /// The command `--describe` prints: every required parameter as
-/// `-P name=<name>`, and the body when the operation takes one: the JSON
-/// skeleton, or `@<file>` for another media type.
+/// `-P name=<name>`, an object or a list as JSON, and the body when the
+/// operation takes one: the JSON skeleton, or `@<file>` for another media
+/// type.
 pub fn example_command<'a>(api: impl Into<ApiArgument<'a>>, operation: &Operation) -> String {
     let params: Vec<(String, String)> = operation
         .parameters
         .iter()
         .filter(|p| p.required)
-        .map(|p| (p.name.clone(), format!("<{}>", p.name)))
+        .map(|p| {
+            let value = example_json(&p.name, p.location.as_str(), &schema_json(&p.schema))
+                .map_or_else(|| format!("<{}>", p.name), |json| json.to_string());
+            (p.name.clone(), value)
+        })
         .collect();
     let body = operation.request_body.as_ref().map(|body| {
         if is_json(&body.content_type) {
@@ -251,5 +284,31 @@ mod tests {
             option_words("--query", "-- all\nSELECT 1".into()),
             ["--query=-- all\nSELECT 1"]
         );
+    }
+
+    #[test]
+    fn an_object_or_a_list_of_the_query_is_shown_as_json() {
+        let range = json!({"type": "object", "properties": {"gte": {}, "lt": {}}});
+        let mut bounded = range.clone();
+        bounded["required"] = json!(["lt"]);
+        for (location, schema, shown) in [
+            ("query", range.clone(), Some(json!({"gte": "<gte>"}))),
+            ("query", bounded, Some(json!({"lt": "<lt>"}))),
+            (
+                "query",
+                json!({"type": "object"}),
+                Some(json!({"key": "<key>"})),
+            ),
+            (
+                "query",
+                json!({"type": ["array", "null"]}),
+                Some(json!(["<p>"])),
+            ),
+            ("query", json!({"type": "string"}), None),
+            ("query", json!({}), None),
+            ("header", range, None),
+        ] {
+            assert_eq!(example_json("p", location, &schema), shown, "{schema}");
+        }
     }
 }
