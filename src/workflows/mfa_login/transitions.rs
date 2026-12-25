@@ -2,7 +2,7 @@
 
 use super::types::*;
 use crate::domain::functions::error_mapping::StsErrorKind;
-use crate::workflows::common::{FailureKind, LogLevel, NextCode, SentCode};
+use crate::workflows::common::{FailureKind, LogLevel, NextCode, SentCode, WithoutSession};
 
 pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffect>) {
     use LoginEvent as Event;
@@ -10,11 +10,7 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
     match (state, event) {
         (State::Initial, Event::Start { input }) if input.force => wait_for_mfa(input, 0),
         (State::Initial, Event::Start { input }) => {
-            let mfa_serial = input.mfa_serial.clone();
-            (
-                State::LoadingSession { input },
-                vec![LoginEffect::LoadSession { mfa_serial }],
-            )
+            load_session(input, WithoutSession::AskForCode { rejected: 0 })
         }
         (
             State::LoadingSession { .. },
@@ -30,8 +26,8 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
             },
             vec![],
         ),
-        (State::LoadingSession { input }, Event::SessionLoaded { session: None }) => {
-            wait_for_mfa(input, 0)
+        (State::LoadingSession { input, otherwise }, Event::SessionLoaded { session: None }) => {
+            go_on_without_session(input, otherwise)
         }
         (State::WaitingForMfa { input, rejected }, Event::MfaTokenReceived { token, source }) => {
             let effect = LoginEffect::GetSessionToken {
@@ -75,20 +71,56 @@ pub fn step(state: LoginState, event: LoginEvent) -> (LoginState, Vec<LoginEffec
     }
 }
 
-/// AWS rejected `code`: get another one, or fail with what AWS said.
+/// AWS rejected `code`: use the session of a run beside this one that sent the
+/// same code, get another one, or fail with what AWS said.
 fn mfa_rejected(
     input: LoginInput,
     code: SentCode,
     error: String,
 ) -> (LoginState, Vec<LoginEffect>) {
-    let first = match code.after_rejection() {
-        None => return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken)),
-        Some(NextCode::AskedAgain) => vec![],
-        Some(NextCode::InTheNextWindow) => vec![LoginEffect::WaitForNextTotpWindow],
+    let rejected = code.rejected_before + 1;
+    let (wait, otherwise) = match code.after_rejection() {
+        Some(NextCode::AskedAgain) => return wait_for_mfa(input, rejected),
+        Some(NextCode::InTheNextWindow) => (
+            LoginEffect::WaitForNextTotpWindow,
+            WithoutSession::AskForCode { rejected },
+        ),
+        None if input.force => {
+            return failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken));
+        }
+        None => (
+            LoginEffect::WaitForAnotherRun,
+            WithoutSession::Fail { error },
+        ),
     };
-    let (state, mut effects) = wait_for_mfa(input, code.rejected_before + 1);
-    effects.splice(0..0, first);
+    // `--force` wants a session of its own.
+    let (state, mut effects) = if input.force {
+        go_on_without_session(input, otherwise)
+    } else {
+        load_session(input, otherwise)
+    };
+    effects.insert(0, wait);
     (state, effects)
+}
+
+fn load_session(input: LoginInput, otherwise: WithoutSession) -> (LoginState, Vec<LoginEffect>) {
+    let mfa_serial = input.mfa_serial.clone();
+    (
+        LoginState::LoadingSession { input, otherwise },
+        vec![LoginEffect::LoadSession { mfa_serial }],
+    )
+}
+
+fn go_on_without_session(
+    input: LoginInput,
+    otherwise: WithoutSession,
+) -> (LoginState, Vec<LoginEffect>) {
+    match otherwise {
+        WithoutSession::AskForCode { rejected } => wait_for_mfa(input, rejected),
+        WithoutSession::Fail { error } => {
+            failed(error, FailureKind::Sts(StsErrorKind::InvalidMfaToken))
+        }
+    }
 }
 
 fn wait_for_mfa(input: LoginInput, rejected: u8) -> (LoginState, Vec<LoginEffect>) {

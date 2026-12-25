@@ -22,6 +22,7 @@
 # from `--otp` (123456), so a scenario can tell which call the code came from,
 # in the shape the real CLI prints a one-time password field: `type = "OTP"`,
 # no label, the `otpauth://` URI as its value and the current code in `totp`.
+# KURAMA_FAKE_OP_MODE=no-otp fails the same call, and the JSON has no such field.
 # KURAMA_FAKE_OP_MODE=slow-item answers `item get --format json` after 7
 # seconds. The AWS SDK gives a credentials provider 5.
 set -euo pipefail
@@ -91,10 +92,12 @@ case "$*" in
   "item get "*)
     case "$*" in
       *" --otp"*)
-        if [ "${KURAMA_FAKE_OP_MODE:-}" = "otp-fails" ]; then
-          echo "[ERROR] 2026/09/16 12:00:00 \"one-time password\" isn't a field in the \"$3\" item" >&2
-          exit 1
-        fi
+        case "${KURAMA_FAKE_OP_MODE:-}" in
+          otp-fails | no-otp)
+            echo "[ERROR] 2026/09/16 12:00:00 \"one-time password\" isn't a field in the \"$3\" item" >&2
+            exit 1
+            ;;
+        esac
         echo "123456"
         ;;
       *" --format json"*)
@@ -106,7 +109,11 @@ case "$*" in
         # hold the value `op read` prints.
         item="$3"
         secret="$(secret_value)"
-        printf '{"fields":[{"label":"access_key_id","value":"AKIAOPSOURCEKEY"},{"label":"secret_access_key","value":"op-source-secret"},{"id":"TOTP_fake","section":{"id":"add more"},"type":"OTP","value":"otpauth://totp/fake?secret=FAKEOTPSECRET234&issuer=AWS","reference":"op://Agent/%s/TOTP_fake","totp":"654321"},{"id":"username","label":"username","value":"username-of-%s"}' "$item" "$item"
+        printf '{"fields":[{"label":"access_key_id","value":"AKIAOPSOURCEKEY"},{"label":"secret_access_key","value":"op-source-secret"}'
+        if [ "${KURAMA_FAKE_OP_MODE:-}" != "no-otp" ]; then
+          printf ',{"id":"TOTP_fake","section":{"id":"add more"},"type":"OTP","value":"otpauth://totp/fake?secret=FAKEOTPSECRET234&issuer=AWS","reference":"op://Agent/%s/TOTP_fake","totp":"654321"}' "$item"
+        fi
+        printf ',{"id":"username","label":"username","value":"username-of-%s"}' "$item"
         for field in password credential client_secret secret token api-key; do
           printf ',{"id":"%s","label":"%s","value":"%s"}' "$field" "$field" "$secret"
         done

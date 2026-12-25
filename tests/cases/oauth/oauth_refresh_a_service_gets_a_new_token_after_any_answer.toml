@@ -1,0 +1,46 @@
+# A source that needs nobody: whatever the authorization server answers to the
+# refresh, the grant is worth its one request. This server is out of order and
+# answers both the same way, which no login changes.
+id = "oauth_refresh_a_service_gets_a_new_token_after_any_answer"
+feature = "oauth"
+
+[combination]
+command = "api"
+source = "oauth"
+grant = "client_credentials"
+token = "stored"
+token_response = "server-error"
+
+[input]
+args = ["api", "svc", "/status"]
+then_run = [["api", "svc", "/status", "--json"]]
+stored_tokens = [{ source = "svc", access_token = "{stored_access_token}", expires_in = -60, refreshable = true }]
+config = """
+[auth.svc]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "svc-client"
+scopes = ["repo"]
+
+[api.svc]
+base_url = "{server}/api"
+"""
+
+[fakes]
+oauth = "unavailable"
+
+[expect]
+token_store = ["svc"]
+
+[[expect.runs]]
+run = 0
+error = { code = "OAUTH_REJECTED", exit = 4, message = "the authorization server rejected the token request: HTTP 500" }
+hint = "try again later"
+token_grants = ["refresh_token", "client_credentials"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+exit_code = 4
+stderr_json = { "/error/code" = "OAUTH_REJECTED", "/error/category" = "remote", "/error/retry" = "read_only_retry" }

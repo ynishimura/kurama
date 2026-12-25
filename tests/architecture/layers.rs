@@ -375,12 +375,7 @@ fn a_progress_line_is_printed_from_one_place() {
 /// worker, with nothing on screen to say why, so the blocking call lives
 /// only in these files -- each of which offers an `_async` entry point that
 /// moves it to `spawn_blocking` and says something while it waits.
-pub(crate) const BLOCKING_LOCK_FILES: [Allowed; 3] = [
-    (
-        "src/shell/api_runtime.rs",
-        "the token refresh lock, so parallel calls refresh an expired token once",
-        "oauth_refresh_replaces_an_expired_token_once_across_parallel_calls",
-    ),
+pub(crate) const BLOCKING_LOCK_FILES: [Allowed; 2] = [
     (
         "src/shell/sso_login.rs",
         "the renewal and the sign-in of a login of IAM Identity Center, so runs that start together do each once",
