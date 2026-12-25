@@ -14,7 +14,7 @@ args = ["api", "pets", "--ops", "pets/list"]
 then_run = [
   ["api", "pets", "--ops", "pets/list"],
   ["api", "pets", "--refresh-spec"],
-  ["api", "pets", "--describe", "pets/list", "--refresh-spec", "--json"],
+  ["api", "pets", "pets/list", "--describe", "--refresh-spec", "--json"],
 ]
 config = """
 [api.pets]

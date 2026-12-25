@@ -17,7 +17,7 @@ then_run = [
   ["api", "pets", "--ops", "owner"],
   ["api", "pets", "--ops", "nothing-matches", "--json"],
   ["api", "pets", "--ops", "--jq", ".[] | select(.deprecated) | .id"],
-  ["api", "pets", "--describe", "pets/get", "--jq", ".parameters[].name"],
+  ["api", "pets", "pets/get", "--describe", "--jq", ".parameters[].name"],
   ["api", "pets", "--ops", "nothing-matches"],
 ]
 config = """

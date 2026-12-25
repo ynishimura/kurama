@@ -12,7 +12,7 @@ target = "operation"
 [input]
 args = ["api", "pay", "files/upload", "-d=--zz\r\n\r\nx\r\n--zz--", "-H", "Content-Type: multipart/form-data; boundary=zz"]
 then_run = [
-  ["api", "pay", "--describe", "files/upload", "--jq", ".example_command"],
+  ["api", "pay", "files/upload", "--describe", "--jq", ".example_command"],
   ["api", "pay", "/files", "-d", "x", "-H", "Content-Type: multipart/mixed"],
   ["api", "pay", "files/upload", "-d", "x"],
 ]

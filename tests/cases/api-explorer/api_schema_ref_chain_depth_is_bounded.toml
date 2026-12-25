@@ -12,9 +12,9 @@ openapi = "file"
 output = "schema"
 
 [input]
-args = ["api", "chains", "--schema", "longChain", "--jq", ".operations[0].limitations"]
+args = ["api", "chains", "longChain", "--schema", "--jq", ".operations[0].limitations"]
 then_run = [
-  ["api", "chains", "--schema", "shortChain", "--jq", ".operations[0]"],
+  ["api", "chains", "shortChain", "--schema", "--jq", ".operations[0]"],
 ]
 config = """
 [api.chains]

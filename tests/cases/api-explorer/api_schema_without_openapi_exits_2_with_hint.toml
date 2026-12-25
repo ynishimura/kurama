@@ -11,7 +11,7 @@ output = "schema"
 [input]
 args = ["api", "public", "--schema"]
 then_run = [
-  ["api", "public", "--schema", "pets/list"],
+  ["api", "public", "pets/list", "--schema"],
 ]
 config = """
 [api.public]

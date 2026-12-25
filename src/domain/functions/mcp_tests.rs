@@ -176,7 +176,7 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
         &Access::open(),
     )
     .unwrap();
-    assert_eq!(args(&run), ["api", "--schema=-y", "--", "-x"]);
+    assert_eq!(args(&run), ["api", "--schema", "--", "-x", "-y"]);
     let run = tool_run(
         "list_operations",
         &json!({"api": "p", "query": "-z"}),

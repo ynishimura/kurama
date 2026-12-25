@@ -13,10 +13,10 @@ openapi = "file"
 output = "schema"
 
 [input]
-args = ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--schema", "wide", "--jq", ".operations[0].limitations | {count: length, kinds: (map(.kind) | unique), first: .[0].at, tags: (map(select(.at | endswith(\"/tags\"))) | length)}"]
+args = ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "wide", "--schema", "--jq", ".operations[0].limitations | {count: length, kinds: (map(.kind) | unique), first: .[0].at, tags: (map(select(.at | endswith(\"/tags\"))) | length)}"]
 then_run = [
-  ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--schema", "wide", "--jq", "[.operations[0].response.schema | .. | .unit? | .enum? | arrays | length] | {places: length, sizes: unique}"],
-  ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "--describe", "wide", "--jq", ".response.shape.e.d.c.b.a"],
+  ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "wide", "--schema", "--jq", "[.operations[0].response.schema | .. | .unit? | .enum? | arrays | length] | {places: length, sizes: unique}"],
+  ["api", "{repo}/tests/fixtures/openapi/wide-schemas.yaml", "wide", "--describe", "--jq", ".response.shape.e.d.c.b.a"],
 ]
 
 [expect]

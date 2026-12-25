@@ -12,7 +12,7 @@ args = ["api", "public", "--ops"]
 then_run = [
   ["api", "public", "pets/list"],
   ["api", "public", "--refresh-spec"],
-  ["api", "public", "--describe", "pets/list"],
+  ["api", "public", "pets/list", "--describe"],
 ]
 config = """
 [api.public]

@@ -66,7 +66,7 @@ pub fn render_skill(
     let summary = format!(
         "Use when a task calls {title} (version {version}, {count} operations) \
          through the kurama [api.{name}] profile. Build every call with `kurama api {api}` \
-         and read an operation's contract with `kurama api {api} --schema OP` first.",
+         and read an operation's contract with `kurama api {api} OP --schema` first.",
         count = operations.len(),
     );
     // A loader may read `<...>` in the frontmatter as markup.
@@ -125,8 +125,8 @@ fn write_workflow(out: &mut String, api: &str) {
         "## How to call it\n\n\
          1. Find the operation: `kurama api {api} --ops QUERY --json` lists the operations \
          whose id, method, path, summary or tag contains QUERY.\n\
-         2. Read its contract: `kurama api {api} --schema OP` (parameter and body JSON Schemas, \
-         `limitations`) or `kurama api {api} --describe OP --json` (a body skeleton). \
+         2. Read its contract: `kurama api {api} OP --schema` (parameter and body JSON Schemas, \
+         `limitations`) or `kurama api {api} OP --describe --json` (a body skeleton). \
          Do not guess a parameter or a body property.\n\
          3. Preview: `kurama api {api} OP -P name=value --dry-run --json` prints the plan \
          document (the request with credentials masked, `auth`, the description source, \
@@ -188,7 +188,7 @@ fn write_operations(out: &mut String, api: &str, operations: &[Value]) {
     let _ = writeln!(
         out,
         "{} operations: too many to detail here. The first {listed} are one line each \
-         below; `kurama api {api} --schema OP` gives an operation's whole contract.\n",
+         below; `kurama api {api} OP --schema` gives an operation's whole contract.\n",
         operations.len()
     );
     write_tags(out, api, operations);
@@ -343,7 +343,7 @@ fn write_operation_detail(out: &mut String, api: &str, operation: &Value) {
             "- Limitations: {} ({} lists them)",
             limitations.len(),
             code(&format!(
-                "kurama api {api} --schema {}",
+                "kurama api {api} {} --schema",
                 shell_quote(text(&operation["id"]))
             ))
         );
@@ -650,7 +650,7 @@ mod tests {
             "{skill}"
         );
         assert!(skill.contains("\n---\n\n# `pets` Petstore\n"), "{skill}");
-        assert!(skill.contains("contract with `kurama api pets --schema OP` first.\""));
+        assert!(skill.contains("contract with `kurama api pets OP --schema` first.\""));
         assert!(skill.contains("About the API: A small pet store"));
         assert!(skill.contains("- Base URL: `https://x/api`"));
         assert!(skill.contains("OAuth source `[auth.github]`"));
@@ -668,7 +668,7 @@ mod tests {
         assert!(skill.contains("(deprecated)"));
         assert!(
             skill
-                .contains("- Limitations: 1 (`kurama api pets --schema pets/create` lists them)\n")
+                .contains("- Limitations: 1 (`kurama api pets pets/create --schema` lists them)\n")
         );
         assert!(skill.contains("--dry-run --json"));
         assert!(skill.contains("error.next_actions"));

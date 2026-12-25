@@ -14,10 +14,10 @@ openapi = "file"
 output = "describe"
 
 [input]
-args = ["api", "linear", "--describe", "mutation.issueCreate"]
+args = ["api", "linear", "mutation.issueCreate", "--describe"]
 then_run = [
-  ["api", "linear", "--describe", "mutation.issueCreate", "--json"],
-  ["api", "linear", "--schema", "mutation.issueCreate", "--jq", ".operations[0].request_body.content_type"],
+  ["api", "linear", "mutation.issueCreate", "--describe", "--json"],
+  ["api", "linear", "mutation.issueCreate", "--schema", "--jq", ".operations[0].request_body.content_type"],
   ["api", "linear", "POST /graphql", "-d", "{\"query\":\"{ viewer { id } }\"}", "--jq", ".path"],
 ]
 config = """

@@ -1,5 +1,5 @@
 [api-explorer]
-summary = "`kurama api <API> --ops | --describe <OP> | --schema [OP] | --skill | <OP> -P k=v | --refresh-spec` and the explorer TUI: OpenAPI 3.x / Swagger 2.0 descriptions, Google Discovery Documents or GraphQL introspection results (URL cached with ETag / Last-Modified under ~/.cache/kurama/openapi/, or a JSON / YAML file) normalized into operations with parameters, request skeletons, response shapes and scopes. History and favorites omit request and response bodies"
+summary = "`kurama api <API> --ops | <OP> --describe | [OP] --schema | --skill | <OP> -P k=v | --refresh-spec` and the explorer TUI: OpenAPI 3.x / Swagger 2.0 descriptions, Google Discovery Documents or GraphQL introspection results (URL cached with ETag / Last-Modified under ~/.cache/kurama/openapi/, or a JSON / YAML file) normalized into operations with parameters, request skeletons, response shapes and scopes. History and favorites omit request and response bodies"
 entry = "src/shell/cli/commands/api_spec.rs"
 docs = ["docs/development/flows/openapi.md", "docs/development/flows/tui.md"]
 files = [
@@ -69,6 +69,7 @@ scenarios = [
   "api_a_yaml_description_keeps_words_that_look_like_booleans",
   "api_minimal_openapi_lists_and_calls_operations",
   "api_minimal_openapi_describe_without_responses",
+  "api_an_operation_before_describe_and_schema",
   "api_schema_prints_one_json_document_from_a_local_description",
   "api_schema_for_one_operation_carries_its_parameters_and_bodies",
   "api_schema_from_a_cached_description_calls_nothing",

@@ -14,8 +14,8 @@ output = "schema"
 [input]
 args = ["api", "shapes", "--schema"]
 then_run = [
-  ["api", "legacy", "--schema", "upload", "--jq", ".operations[0].limitations"],
-  ["api", "legacy", "--schema", "createItem", "--jq", "[.operations[0].limitations[].kind, .warnings[]]"],
+  ["api", "legacy", "upload", "--schema", "--jq", ".operations[0].limitations"],
+  ["api", "legacy", "createItem", "--schema", "--jq", "[.operations[0].limitations[].kind, .warnings[]]"],
 ]
 config = """
 [api.shapes]

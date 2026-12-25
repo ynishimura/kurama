@@ -114,36 +114,38 @@ pub(crate) struct ApiConnectionOptions {
     pub(crate) max_bytes: Option<u64>,
 }
 
-/// OpenAPI listing, description and cache controls.
+/// What is read off the description, and its cache control.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ApiSpecOptions {
-    /// `--ops [QUERY]`: the query, empty for every operation.
-    pub(crate) ops: Option<String>,
-    /// `--describe <OP>`.
-    pub(crate) describe: Option<String>,
-    /// `--schema [OP]`: `Some(None)` for every operation.
-    pub(crate) schema: Option<Option<String>>,
-    /// `--skill`.
-    pub(crate) skill: bool,
+    /// The run prints this, and calls nothing: a TARGET beside it is the
+    /// operation it is about.
+    pub(crate) reading: Option<SpecReading>,
     /// `--refresh-spec`.
     pub(crate) refresh: bool,
+}
+
+/// What a run prints of the description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SpecReading {
+    /// `--ops [QUERY]`: the query, empty for every operation.
+    Operations(String),
+    /// `--describe`, of the operation TARGET.
+    Description,
+    /// `--schema`, of the operation TARGET or of every one.
+    Schema,
+    /// `--skill`.
+    Skill,
 }
 
 impl ApiCommand {
     /// Whether the run goes to the API: with a request, or with the explorer
     /// on a terminal that shows one. A dry run and what is read off the
-    /// description alone do not.
+    /// description do not.
     pub(crate) fn goes_to_the_api(&self) -> bool {
-        let ApiSpecOptions {
-            ops,
-            describe,
-            schema,
-            skill,
-            refresh,
-        } = &self.spec;
-        let is_listing =
-            ops.is_some() || describe.is_some() || schema.is_some() || *skill || *refresh;
-        !self.output.dry_run && (self.target.is_some() || !is_listing && supports_tui())
+        let ApiSpecOptions { reading, refresh } = &self.spec;
+        reading.is_none()
+            && !self.output.dry_run
+            && (self.target.is_some() || !refresh && supports_tui())
     }
 
     pub(crate) fn parse(api: &ArgMatches) -> Self {
@@ -195,15 +197,17 @@ impl ApiCommand {
                 region: api.get_one::<String>("region").cloned(),
             },
             spec: ApiSpecOptions {
-                // `--ops` alone lists everything; `--ops QUERY` filters.
-                ops: api
-                    .contains_id("ops")
-                    .then(|| api.get_one::<String>("ops").cloned().unwrap_or_default()),
-                describe: api.get_one::<String>("describe").cloned(),
-                schema: api
-                    .contains_id("schema")
-                    .then(|| api.get_one::<String>("schema").cloned()),
-                skill: api.get_flag("skill"),
+                reading: if api.contains_id("ops") {
+                    // `--ops` alone lists everything; `--ops QUERY` filters.
+                    let query = api.get_one::<String>("ops").cloned();
+                    Some(SpecReading::Operations(query.unwrap_or_default()))
+                } else if api.get_flag("describe") {
+                    Some(SpecReading::Description)
+                } else if api.get_flag("schema") {
+                    Some(SpecReading::Schema)
+                } else {
+                    api.get_flag("skill").then_some(SpecReading::Skill)
+                },
                 refresh: api.get_flag("refresh-spec"),
             },
             pages: api.get_one::<u32>("pages").map(|limit| ApiPages {
@@ -227,12 +231,14 @@ pub(crate) fn command() -> Command {
              such as issues/create, or `METHOD /path/{param}` with -P name=value for its\n\
              parameters); the credential never goes to another host, and with openapi_auth\n\
              the description URL must be on that host too. Without a TARGET the\n\
-             explorer opens on a terminal. --ops lists the operations, --describe shows one\n\
-             with its parameters, body skeleton, scopes and an example command, and --schema\n\
-             prints the versioned JSON contract an agent builds calls from (--skill turns it\n\
-             into an Agent Skill, SKILL.md); the\n\
-             description comes from `openapi` under [api.<name>] (a URL, cached under\n\
-             ~/.cache/kurama/openapi/, or a file) and --refresh-spec fetches it again.\n\n\
+             explorer opens on a terminal.\n\n\
+             --ops lists the operations. A TARGET with --describe or --schema is not called:\n\
+             --describe shows the operation with its parameters, body skeleton, scopes and an\n\
+             example command, and --schema prints the versioned JSON contract an agent builds\n\
+             calls from, without a TARGET that of the whole API (--skill turns it into an\n\
+             Agent Skill, SKILL.md). The description comes from `openapi` under [api.<name>]\n\
+             (a URL, cached under ~/.cache/kurama/openapi/, or a file) and --refresh-spec\n\
+             fetches it again.\n\n\
              API may also be the path of a description file (./openapi.yaml), which needs no\n\
              section: --ops, --describe, --schema and the explorer read it, and a request goes\n\
              to --base-url or the first absolute server URL the file names, with no configured\n\
@@ -267,7 +273,7 @@ pub(crate) fn command() -> Command {
             Arg::new("target")
                 .add(ArgValueCandidates::new(completion::operations))
                 .value_name("TARGET")
-                .help("/path, a URL on the origin of base_url, `METHOD /path`, or an operationId of the description"),
+                .help("/path, a URL on the origin of base_url, `METHOD /path`, or an operationId of the description; with --describe or --schema it is not called"),
         )
         .arg(
             Arg::new("param")
@@ -289,27 +295,23 @@ pub(crate) fn command() -> Command {
         )
         .arg(
             Arg::new("describe")
-                .add(ArgValueCandidates::new(completion::operations))
                 .long("describe")
-                .value_name("OP")
-                .help("Describe one operation: parameters, body skeleton, scopes, example command; --json for JSON")
-                .conflicts_with("target"),
+                .help("Describe the operation TARGET and do not call it: parameters, body skeleton, scopes, example command; --json for JSON")
+                .action(ArgAction::SetTrue),
         )
         .arg(
             Arg::new("schema")
-                .add(ArgValueCandidates::new(completion::operations))
                 .long("schema")
-                .value_name("OP")
-                .num_args(0..=1)
-                .help("Print the machine-readable contract of the API (of OP): options, parameter and body schemas, limitations; loads the description like --ops and calls no operation")
-                .conflicts_with_all(["target", "ops", "describe"]),
+                .help("Print the machine-readable contract of the operation TARGET, or without one of the whole API: options, parameter and body schemas, limitations; loads the description like --ops and calls no operation")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["ops", "describe"]),
         )
         .arg(
             Arg::new("skill")
                 .long("skill")
-                .help("Print an Agent Skill (SKILL.md) for the API, written from the --schema contract; loads the description like --ops and calls no operation")
+                .help("Print an Agent Skill (SKILL.md) for the whole API, written from the --schema contract; loads the description like --ops and calls no operation")
                 .action(ArgAction::SetTrue)
-                .conflicts_with_all(["target", "ops", "describe", "schema", "json", "jq"]),
+                .conflicts_with_all(["ops", "describe", "schema", "json", "jq"]),
         )
         .arg(
             Arg::new("refresh-spec")
@@ -555,21 +557,53 @@ mod tests {
         );
     }
 
+    fn parse(args: &[&str]) -> Result<ApiCommand, clap::Error> {
+        let matches = command().try_get_matches_from([&["api", "pets"], args].concat());
+        matches.map(|matches| ApiCommand::parse(&matches))
+    }
+
     #[test]
-    fn schema_alone_means_every_operation_and_conflicts_with_a_target() {
-        let parse = |args: &[&str]| {
-            command()
-                .try_get_matches_from(args)
-                .map(|matches| ApiCommand::parse(&matches).spec.schema)
-        };
-        assert_eq!(parse(&["api", "pets", "--schema"]).unwrap(), Some(None));
-        assert_eq!(
-            parse(&["api", "pets", "--schema", "pets/get"]).unwrap(),
-            Some(Some("pets/get".into()))
-        );
-        assert_eq!(parse(&["api", "pets"]).unwrap(), None);
-        assert!(parse(&["api", "pets", "/x", "--schema"]).is_err());
-        assert!(parse(&["api", "pets", "--schema", "--ops"]).is_err());
+    fn describe_and_schema_are_about_the_target_on_either_side_of_it() {
+        for (option, reading) in [
+            ("--describe", SpecReading::Description),
+            ("--schema", SpecReading::Schema),
+        ] {
+            for args in [&["pets/get", option], &[option, "pets/get"]] {
+                let command = parse(args).unwrap();
+                assert_eq!(command.target.as_deref(), Some("pets/get"), "{args:?}");
+                assert_eq!(command.spec.reading.as_ref(), Some(&reading), "{args:?}");
+            }
+            let command = parse(&[option]).unwrap();
+            assert_eq!(
+                (command.target, command.spec.reading),
+                (None, Some(reading))
+            );
+            // The operation is one of its own, not the option's.
+            assert!(parse(&[&format!("{option}=pets/get")]).is_err());
+            assert!(parse(&["pets/get", option, "pets/list"]).is_err());
+            assert!(parse(&[option, "--ops"]).is_err());
+        }
+        assert_eq!(parse(&["pets/get"]).unwrap().spec.reading, None);
+        assert!(parse(&["pets/get", "--describe", "--schema"]).is_err());
+    }
+
+    #[test]
+    fn a_target_goes_to_the_api_unless_it_is_only_read_about() {
+        let goes = |args: &[&str]| parse(args).unwrap().goes_to_the_api();
+        for call in [&["pets/get"][..], &["/pets"], &["/pets", "--refresh-spec"]] {
+            assert!(goes(call), "{call:?}");
+        }
+        for reading in [
+            &["pets/get", "--describe"][..],
+            &["--describe", "pets/get", "--refresh-spec"],
+            &["pets/get", "--schema"],
+            &["/pets", "-X", "POST", "-d", "{}", "--confirm", "--schema"],
+            &["--ops", "pets"],
+            &["--skill"],
+            &["pets/get", "--dry-run"],
+        ] {
+            assert!(!goes(reading), "{reading:?}");
+        }
     }
 
     #[test]
@@ -577,16 +611,15 @@ mod tests {
         let parse = |args: &[&str]| {
             command()
                 .try_get_matches_from(args)
-                .map(|matches| ApiCommand::parse(&matches).spec.skill)
+                .map(|matches| ApiCommand::parse(&matches).spec.reading == Some(SpecReading::Skill))
         };
         assert!(parse(&["api", "pets", "--skill"]).unwrap());
         assert!(parse(&["api", "pets", "--skill", "--refresh-spec"]).unwrap());
         assert!(!parse(&["api", "pets", "--ops"]).unwrap());
         for conflicting in [
-            &["api", "pets", "/x", "--skill"][..],
-            &["api", "pets", "--skill", "--schema"],
+            &["api", "pets", "--skill", "--schema"][..],
             &["api", "pets", "--skill", "--ops"],
-            &["api", "pets", "--skill", "--describe", "x"],
+            &["api", "pets", "--skill", "--describe"],
             &["api", "pets", "--skill", "--json"],
             &["api", "pets", "--skill", "--jq", "."],
             &["api", "pets", "--skill", "-o", "x"],
@@ -668,8 +701,12 @@ mod tests {
             assert!(options.include && options.json, "{given}");
         }
         assert!(!output(&["api", "pets", "/x", "--json"]).unwrap().include);
-        for other in ["--ops", "--describe=x", "--schema", "--skill"] {
+        for other in ["--ops", "--describe", "--schema", "--skill"] {
             assert!(output(&["api", "pets", other, "-i"]).is_err(), "{other}");
+        }
+        for reading in ["--describe", "--schema"] {
+            let args = ["api", "pets", "/x", reading, "-i"];
+            assert!(output(&args).is_err(), "{reading}");
         }
         assert!(output(&["api", "pets", "-i"]).is_err(), "no TARGET");
     }

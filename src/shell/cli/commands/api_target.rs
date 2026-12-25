@@ -1,12 +1,13 @@
 //! The TARGET of `kurama api <API> <TARGET>`: whether it is an operation of
 //! the API's description, the description it needs, and the request it makes
-//! with `-X`, `-H`, `-P`, `-d` and `--select`.
+//! with `-X`, `-H`, `-P`, `-d` and `--select`. With `--describe` or `--schema`
+//! it is looked up only.
 
 use anyhow::Result;
 
 use super::api_command::ApiRequestOptions;
 use super::api_source::request_base_url;
-use super::api_spec::{not_found, refresh_spec};
+use super::api_spec::refresh_spec;
 use crate::adapters::config::{ApiDescription, ApiProfile};
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_request::{
@@ -14,18 +15,22 @@ use crate::domain::functions::api_request::{
     with_default_headers, with_headers,
 };
 use crate::domain::functions::graphql_call::build_graphql_request;
+use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_lookup::{
-    OperationTarget, find_operation, parse_operation_target,
+    OperationTarget, find_operation, parse_operation_target, suggest_operations,
 };
 use crate::domain::functions::operation_request::{
     build_operation_request, fill_path_parameter, place_values,
 };
-use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
+use crate::domain::types::api_spec::{ApiSpec, Operation, SpecFormat};
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::spec_loader::{LoadedSpec, SpecAccess, load_spec_verbose};
+
+/// Candidates named when an operation is not found.
+const SUGGESTIONS: usize = 3;
 
 /// A TARGET with the options that make it a request.
 pub struct TargetInput<'a> {
@@ -155,6 +160,45 @@ pub async fn load_target_description(
     load_spec_verbose(runtime, api, refresh, &needed, load.access, load.verbose)
         .await
         .map(Some)
+}
+
+/// The operation of a TARGET that is read about and not called. A bare `/path`
+/// names the one the same command calls without the option, which its method
+/// says. A query belongs to the call, unless the description has it in a path.
+pub fn find_target_operation<'a>(
+    api: &ApiProfile,
+    spec: &'a ApiSpec,
+    target: &str,
+    options: &ApiRequestOptions,
+) -> Result<&'a Operation, ApiError> {
+    let named = if target.starts_with('/') {
+        let method = method_or_default(options.method.clone(), options.data.is_some());
+        format!("{method} {target}")
+    } else {
+        target.to_owned()
+    };
+    let path = named.split('?').next().unwrap_or_default();
+    find_operation(spec, &named)
+        .or_else(|| find_operation(spec, path))
+        .ok_or_else(|| match path.contains("://") {
+            // Not repeated: a URL can be an access link.
+            true => ApiError::ArgumentInvalid(format!(
+                "TARGET is a URL, which names no operation; `kurama api {} --ops` lists them",
+                shell_quote(&api.name)
+            )),
+            false => not_found(api, spec, path),
+        })
+}
+
+fn not_found(api: &ApiProfile, spec: &ApiSpec, target: &str) -> ApiError {
+    ApiError::OperationNotFound {
+        api: api.name.clone(),
+        target: target.to_string(),
+        candidates: suggest_operations(spec, target, SUGGESTIONS)
+            .iter()
+            .map(|operation| operation.id.clone())
+            .collect(),
+    }
 }
 
 /// Hold an agent's target to the policy before its description is fetched, so

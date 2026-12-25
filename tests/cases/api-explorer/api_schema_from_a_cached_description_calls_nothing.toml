@@ -17,7 +17,7 @@ output = "schema"
 [input]
 args = ["api", "voices", "--schema"]
 then_run = [
-  ["api", "voices", "--schema", "pets/get"],
+  ["api", "voices", "pets/get", "--schema"],
   ["api", "gh", "--schema", "--jq", ".description.source.kind"],
 ]
 config = """

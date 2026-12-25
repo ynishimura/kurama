@@ -1,0 +1,91 @@
+# The operation is the TARGET, and --describe / --schema say what to do with it: what
+# a call names is described when the option is added to it, on either side of the
+# operation. An id, `METHOD /path` and a GraphQL field name one as they do in a call,
+# and a bare path the one the same command calls: of GET, or of -X. Nothing is sent.
+id = "api_an_operation_before_describe_and_schema"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file"
+output = "describe-and-schema"
+target = "operation-method-path-and-path"
+
+[input]
+args = ["api", "pets", "pets/create", "--describe"]
+then_run = [
+  ["api", "pets", "--describe", "pets/create"],
+  ["api", "pets", "GET /pets/{petId}", "--describe", "--json"],
+  ["api", "pets", "pets/get", "--schema"],
+  ["api", "pets", "--schema", "pets/get"],
+  ["api", "pets", "--schema", "--jq", ".operations | length"],
+  ["api", "pets", "/pets?limit=1", "--describe", "--jq", ".id"],
+  ["api", "pets", "/pets", "-X", "post", "-d", "{}", "--schema", "--jq", ".operations[].id"],
+  ["api", "graph", "query.viewer", "--describe", "--jq", ".id"],
+  ["api", "pets", "/pets/42?key=a-secret", "--describe"],
+]
+config = """
+[api.pets]
+base_url = "{server}/api"
+openapi = "{fixtures}/petstore.json"
+
+[api.graph]
+base_url = "{server}/api"
+graphql = "/graphql"
+graphql_schema = "{fixtures}/graphql-linear.json"
+"""
+
+[expect]
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2, message = "operation \"GET /pets/42\" is not in the API description; did you mean pets/get?" }
+hint = "run `kurama api pets --ops [QUERY]` to list the operations; a path starts with /"
+stdout = "empty"
+stderr_excludes = ["a-secret"]
+api_calls = { count = 0 }
+spec_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_empty = true
+stdout = { starts_with = "pets/create\n  POST /pets\n  Create a pet\n", contains = ["\nExample\n  kurama api pets pets/create -d '{\"name\":\"\"}'\n"] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { starts_with = "pets/create\n  POST /pets\n  Create a pet\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/id" = "pets/get", "/example_command" = "kurama api pets pets/get -P 'petId=<petId>'" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout_json = { "/operations" = { length = 1 }, "/operations/0/id" = "pets/get", "/operations/0/parameters" = { length = 2 } }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout_json = { "/operations" = { length = 1 }, "/operations/0/id" = "pets/get" }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout = { equals = "5\n" }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+stdout = { equals = "pets/list\n" }
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stdout = { equals = "pets/create\n" }
+
+[[expect.runs]]
+run = 8
+exit_code = 0
+stdout = { equals = "query.viewer\n" }

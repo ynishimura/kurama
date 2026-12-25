@@ -10,10 +10,10 @@ output = "describe"
 description = "responses"
 
 [input]
-args = ["api", "pets", "--describe", "pets/list"]
+args = ["api", "pets", "pets/list", "--describe"]
 then_run = [
-  ["api", "pets", "--describe", "pets/list", "--json"],
-  ["api", "pets", "--describe", "fallback", "--json"],
+  ["api", "pets", "pets/list", "--describe", "--json"],
+  ["api", "pets", "fallback", "--describe", "--json"],
 ]
 config = """
 [api.pets]

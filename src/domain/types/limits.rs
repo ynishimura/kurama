@@ -113,7 +113,7 @@ pub const DB_CALL: DbCallLimits = DbCallLimits {
 /// A Skill is read whole by an agent before every task it matches, so it is
 /// a map of the API, not the API: GitHub's description has 1224 operations,
 /// and one line each would be a hundred kilobytes nobody reads. What is cut
-/// here stays one `--schema OP` / `--ops QUERY` away.
+/// here stays one `<OP> --schema` / `--ops QUERY` away.
 pub struct SkillLimits {
     /// Operations up to this count each get their parameters, body and
     /// response; above it every operation is one index line.

@@ -12,9 +12,9 @@ description = "minimal"
 output = "describe"
 
 [input]
-args = ["api", "backlog", "--describe", "issues/get"]
+args = ["api", "backlog", "issues/get", "--describe"]
 then_run = [
-  ["api", "backlog", "--describe", "issues/get", "--json"],
+  ["api", "backlog", "issues/get", "--describe", "--json"],
 ]
 config = """
 [api.backlog]
