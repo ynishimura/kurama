@@ -6,7 +6,7 @@
 //! type and a reduced schema, its OAuth scopes (operation-level `security`
 //! over the document's), tags, summary and description. `$ref`s inside the
 //! document (`#/components/...`, `#/definitions/...`, `#/parameters/...`)
-//! are resolved to a bounded depth, cycles stop at an empty object, and
+//! are resolved to a bounded depth and size, cycles stop at an empty object, and
 //! `oneOf` / `anyOf` keep their first alternative only. A `$ref` that does
 //! not resolve (external, or a dangling local one), a `formData` or a
 //! `cookie` parameter cannot be represented: the schema or operation says
@@ -100,20 +100,19 @@ impl DocumentFormat {
     /// The format from the document's version marker.
     fn detect(root: &Map<String, Value>) -> Result<Self, String> {
         // YAML leaves `swagger: 2.0` and `version: 1.0` as numbers. Anything
-        // larger is no version, and is not repeated in an error.
+        // larger is no version.
         let header = |key: &str| {
             let value = root.get(key)?;
             (value.is_string() || value.is_number()).then(|| scalar_text(value))
         };
+        // Not which one: it is text of the file, which an error does not repeat.
+        let unsupported =
+            |name: &str| format!("unsupported {name} version; {SUPPORTED_VERSIONS} are supported");
         match (header("openapi"), header("swagger")) {
             (Some(version), _) if version.starts_with("3.") => Ok(Self::OpenApi3),
-            (Some(version), _) => Err(format!(
-                "unsupported OpenAPI version {version:?}; {SUPPORTED_VERSIONS} are supported"
-            )),
+            (Some(_), _) => Err(unsupported("OpenAPI")),
             (None, Some(version)) if version == "2.0" => Ok(Self::Swagger2),
-            (None, Some(version)) => Err(format!(
-                "unsupported Swagger version {version:?}; {SUPPORTED_VERSIONS} are supported"
-            )),
+            (None, Some(_)) => Err(unsupported("Swagger")),
             (None, None) => Err(
                 "not an OpenAPI or Swagger document: neither `openapi` nor `swagger` is set".into(),
             ),
@@ -129,6 +128,15 @@ impl DocumentFormat {
 }
 
 pub fn normalize_spec(document: &Value) -> Result<ApiSpec, String> {
+    normalize_items(document, None)
+}
+
+/// The same with path items in place of the `paths` of the document, where
+/// each path has one: here several can have the same.
+pub(super) fn normalize_items(
+    document: &Value,
+    items: Option<&[(String, Value)]>,
+) -> Result<ApiSpec, String> {
     let root = document
         .as_object()
         .ok_or_else(|| "the document is not a JSON object".to_string())?;
@@ -137,7 +145,16 @@ pub fn normalize_spec(document: &Value) -> Result<ApiSpec, String> {
         document: Document::new(document),
         format,
     };
-    let operations = normalizer.operations(root)?;
+    let items = match items {
+        Some(items) => items.iter().map(|(path, item)| (path, item)).collect(),
+        None => root
+            .get("paths")
+            .and_then(Value::as_object)
+            .ok_or_else(|| "the document has no `paths` object".to_string())?
+            .iter()
+            .collect::<Vec<_>>(),
+    };
+    let operations = normalizer.operations(root, items);
     let servers = format.servers(root);
     let info = root.get("info").and_then(Value::as_object);
     let text = |key: &str| {
@@ -173,15 +190,15 @@ struct ParameterInputs<'d> {
 }
 
 impl<'d> Normalizer<'d> {
-    fn operations(&mut self, root: &'d Map<String, Value>) -> Result<Vec<Operation>, String> {
-        let paths = root
-            .get("paths")
-            .and_then(Value::as_object)
-            .ok_or_else(|| "the document has no `paths` object".to_string())?;
+    fn operations(
+        &mut self,
+        root: &'d Map<String, Value>,
+        items: Vec<(&'d String, &'d Value)>,
+    ) -> Vec<Operation> {
         let root_scopes = root.get("security").map(scopes_of);
         let root_consumes = root.get("consumes");
         let mut operations = Vec::new();
-        for (path, item) in paths {
+        for (path, item) in items {
             let Some(item) = self.document.deref(item).and_then(Value::as_object) else {
                 continue;
             };
@@ -209,7 +226,7 @@ impl<'d> Normalizer<'d> {
                 ));
             }
         }
-        Ok(operations)
+        operations
     }
 
     fn operation(

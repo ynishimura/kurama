@@ -4,14 +4,28 @@
 //! endpoint; and the one line that says what a GraphQL answer's `errors`
 //! hold.
 
-use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use serde_json::Value;
+use serde_json::value::{RawValue, to_raw_value};
 
 use super::api_request::body_as_json;
 use super::api_request::join_base_path;
 use super::operation_request::OperationRequestError;
 use super::parameter_value::validate_value;
-use crate::domain::types::api_spec::{GraphQlField, Operation, Schema};
+use crate::domain::types::api_spec::{DefaultSelection, GraphQlField, Operation, Schema};
 use crate::domain::types::http::HttpRequest;
+
+/// The variables by name. Each stays the text it is, so a number keeps its
+/// digits.
+type Variables = BTreeMap<String, Box<RawValue>>;
+
+#[derive(Serialize)]
+struct GraphQlBody<'a> {
+    query: &'a str,
+    variables: &'a Variables,
+}
 
 /// The request that calls `field`: `-d` is the variables object and each
 /// `-P name=value` one variable over it, typed by the argument's schema
@@ -36,20 +50,14 @@ pub fn build_graphql_request(
         known: arguments.iter().map(|a| a.name.clone()).collect(),
     };
     let mut variables = match body {
-        Some(body) => match serde_json::from_slice::<Value>(&body) {
-            Ok(Value::Object(variables)) => variables,
-            Ok(_) => {
-                return Err(OperationRequestError::InvalidBody(
-                    "the variables of a GraphQL operation are one JSON object".into(),
-                ));
-            }
-            Err(error) => {
-                return Err(OperationRequestError::InvalidBody(format!(
-                    "the variables are not JSON: {error}"
-                )));
-            }
-        },
-        None => Map::new(),
+        Some(body) => serde_json::from_slice::<Variables>(&body).map_err(|error| {
+            OperationRequestError::InvalidBody(if error.is_data() {
+                "the variables of a GraphQL operation are one JSON object".into()
+            } else {
+                format!("the variables are not JSON: {error}")
+            })
+        })?,
+        None => Variables::new(),
     };
     if let Some(name) = variables
         .keys()
@@ -66,18 +74,13 @@ pub fn build_graphql_request(
             name: name.clone(),
             message,
         };
-        let value = variable_value(&argument.schema, value).map_err(refuse)?;
-        if !params[..index].iter().any(|(given, _)| given == name) {
-            variables.insert(name.clone(), value);
-        } else if let (Some(Value::Array(items)), Value::Array(more)) =
-            (variables.get_mut(name), value)
-        {
-            items.extend(more);
-        } else {
-            return Err(refuse(
-                "the argument takes one value, and -P gives it another".into(),
-            ));
+        let mut value = variable_value(&argument.schema, value).map_err(refuse)?;
+        if params[..index].iter().any(|(given, _)| given == name) {
+            value = joined_lists(&variables[name], &value).ok_or_else(|| {
+                refuse("the argument takes one value, and -P gives it another".into())
+            })?;
         }
+        variables.insert(name.clone(), value);
     }
     let missing: Vec<String> = arguments
         .iter()
@@ -92,23 +95,35 @@ pub fn build_graphql_request(
     }
     let selection = selection(operation, field, select)?;
     let document = query_document(field, &variables, selection.as_deref());
-    let body = json!({"query": document, "variables": variables});
+    let body = GraphQlBody {
+        query: &document,
+        variables: &variables,
+    };
+    let body = serde_json::to_vec(&body).expect("text and JSON values are JSON");
     Ok(HttpRequest::new(
         operation.method.clone(),
         join_base_path(base_url, &operation.path),
     )
     .with_header("Content-Type", "application/json")
-    .with_body(body.to_string().into_bytes()))
+    .with_body(body))
 }
 
 /// A `-P` value as the JSON the argument's type takes.
-fn variable_value(schema: &Schema, value: &str) -> Result<Value, String> {
+fn variable_value(schema: &Schema, value: &str) -> Result<Box<RawValue>, String> {
     validate_value(schema, value)?;
     match schema.type_name.as_str() {
         "integer" | "number" | "boolean" | "object" | "array" => serde_json::from_str(value)
             .map_err(|error| format!("{value:?} is not a JSON {}: {error}", schema.type_name)),
-        _ => Ok(Value::String(value.to_string())),
+        _ => Ok(to_raw_value(value).expect("a text is JSON")),
     }
+}
+
+/// The items of two lists as one list; `None` where one is no list.
+fn joined_lists(first: &RawValue, second: &RawValue) -> Option<Box<RawValue>> {
+    let items = |list: &RawValue| serde_json::from_str::<Vec<Box<RawValue>>>(list.get()).ok();
+    let mut joined = items(first)?;
+    joined.extend(items(second)?);
+    to_raw_value(&joined).ok()
 }
 
 /// What the document selects on the field: `select`, or the leaf fields of
@@ -118,23 +133,17 @@ fn selection(
     field: &GraphQlField,
     select: Option<&str>,
 ) -> Result<Option<String>, OperationRequestError> {
-    match (&field.leaf_fields, select) {
-        (None, None) => Ok(None),
-        (None, Some(_)) => Err(OperationRequestError::Selection(format!(
+    match (&field.default_selection, select) {
+        (DefaultSelection::Scalar, None) => Ok(None),
+        (DefaultSelection::Scalar, Some(_)) => Err(OperationRequestError::Selection(format!(
             "operation {} returns a scalar, which takes no --select",
             operation.id
         ))),
-        (Some(_), Some(select)) => Ok(Some(select.trim().to_string())),
-        (Some(leaves), None) if !leaves.is_empty() => Ok(Some(leaves.join(" "))),
-        (Some(_), None) => {
-            let fields: Vec<&str> = operation
-                .response
-                .iter()
-                .flat_map(|response| &response.schema.properties)
-                .map(|property| property.name.as_str())
-                .collect();
+        (_, Some(select)) => Ok(Some(select.trim().to_string())),
+        (DefaultSelection::Fields(fields), None) => Ok(Some(fields.join(" "))),
+        (DefaultSelection::Missing { example, fields }, None) => {
             Err(OperationRequestError::Selection(format!(
-                "operation {} returns no scalar field to select by default; name what to select with --select (its fields: {})",
+                "operation {} returns no scalar field that can be selected without an argument; name what to select with --select, such as '{example}' (its fields: {})",
                 operation.id,
                 fields.join(", ")
             )))
@@ -144,11 +153,7 @@ fn selection(
 
 /// `query($first: Int) { issues(first: $first) { nodes { id } } }`: one
 /// variable for each argument given, in the schema's order.
-fn query_document(
-    field: &GraphQlField,
-    variables: &Map<String, Value>,
-    selection: Option<&str>,
-) -> String {
+fn query_document(field: &GraphQlField, variables: &Variables, selection: Option<&str>) -> String {
     let given: Vec<&(String, String)> = field
         .arguments
         .iter()
@@ -190,6 +195,7 @@ mod tests {
     use super::*;
     use crate::domain::functions::graphql::normalize_graphql;
     use crate::domain::types::api_spec::ApiSpec;
+    use serde_json::json;
 
     fn linear() -> ApiSpec {
         let document: Value = serde_json::from_str(include_str!(
@@ -329,6 +335,35 @@ mod tests {
         );
     }
 
+    /// A double has 17 digits, and an integer of 64 bits 19.
+    #[test]
+    fn a_number_is_sent_as_it_is_written() {
+        let input = |number: &str| format!(r#"{{"teamId":"d","estimate":{number}}}"#);
+        for number in [
+            "1234567890.1234567890123",
+            "123456789012345678901234567890",
+            "10.00",
+            "1e400",
+        ] {
+            let variables = format!(r#"{{"input":{}}}"#, input(number));
+            let from_body = call("mutation.issueCreate", &[], Some(&variables), None);
+            let parameter = input(number);
+            let from_parameter = call(
+                "mutation.issueCreate",
+                &[("input", &parameter)],
+                Some(r#"{"input":{}}"#),
+                None,
+            );
+            for request in [from_body, from_parameter] {
+                let body = String::from_utf8(request.unwrap().body.unwrap()).unwrap();
+                assert!(
+                    body.ends_with(&format!(r#","variables":{variables}}}"#)),
+                    "{body}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_second_value_of_an_argument_is_more_of_a_list_or_refused() {
         let mut spec = linear();
@@ -349,6 +384,12 @@ mod tests {
         assert_eq!(
             sent(&call_list(&[r#"["a"]"#, r#"["b", "c"]"#]).unwrap())["variables"],
             json!({"id": ["a", "b", "c"]})
+        );
+        let numbers = call_list(&["[1.10]", "[12345678901234567890123]"]).unwrap();
+        let body = String::from_utf8(numbers.body.unwrap()).unwrap();
+        assert!(
+            body.contains(r#"{"id":[1.10,12345678901234567890123]}"#),
+            "{body}"
         );
 
         let error = call(
@@ -413,7 +454,7 @@ mod tests {
         let error = call("query.issues", &[], None, None).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "operation query.issues returns no scalar field to select by default; name what to select with --select (its fields: nodes)"
+            "operation query.issues returns no scalar field that can be selected without an argument; name what to select with --select, such as 'nodes { __typename }' (its fields: nodes { __typename })"
         );
         let scalar = json!({"__schema": {"queryType": {"name": "Q"}, "types": [
             {"kind": "OBJECT", "name": "Q", "fields": [{"name": "count", "args": [],

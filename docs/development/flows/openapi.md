@@ -25,7 +25,10 @@ format its key names (`SpecFormat`): `openapi` by `functions/openapi.rs`,
 credential, or a `graphql_schema` file) by `functions/graphql.rs`; the
 `ApiSpec` is what
 `--ops`, `--describe`, operation targets with `-P` and the explorer TUI
-read. The files: `cargo xtask map api-explorer`.
+read. A schema is expanded to `SHAPE.depth` levels; one that has more than
+`SHAPE.nodes` schemas then is read again with a level less, until it fits
+(`Document::read_within_bounds`), so it is cut at one level everywhere and in
+the same places each time. The files: `cargo xtask map api-explorer`.
 
 Whose copy it is: `ApiToml::typed` gives a description that is fetched with a
 credential its `account` (`AuthToml::account`, the `[auth.*]` section without

@@ -1,7 +1,7 @@
-# --dry-run prints the request it built -- the query document and the
-# variables as its body -- with the credential masked, and sends nothing:
-# a mutation reaches the server only when it is called for real.
-id = "api_graphql_call_dry_run_prints_the_document"
+# --dry-run builds the request and prints how long its body is, but not the
+# query document or the variables in it, and sends nothing: a mutation reaches
+# the server only when it is called for real.
+id = "api_graphql_call_dry_run_prints_the_size_of_the_body"
 feature = "api-explorer"
 
 [combination]

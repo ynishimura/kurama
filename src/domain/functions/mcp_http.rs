@@ -6,7 +6,7 @@
 //! Only JSON responses and no session: the part of the transport cloud
 //! clients use.
 
-use super::mcp::{Incoming, PROTOCOL_VERSIONS, read_value};
+use super::mcp::{Incoming, PROTOCOL_VERSIONS, read_parsed};
 use super::mcp_access::Access;
 use crate::domain::types::Secret;
 use crate::domain::types::limits::MCP_HTTP;
@@ -159,7 +159,8 @@ pub fn read_body(
     exposed: &[String],
     access: &Access,
 ) -> Result<Incoming, Refusal> {
-    let Ok(message) = serde_json::from_slice::<Value>(body) else {
+    let text = std::str::from_utf8(body).unwrap_or_default();
+    let Ok(message) = serde_json::from_str::<Value>(text) else {
         return Err(Refusal::BadRequest(Some(error(
             -32700,
             "the body is not JSON",
@@ -187,7 +188,7 @@ pub fn read_body(
             ),
         ))));
     }
-    Ok(read_value(&message, exposed, access))
+    Ok(read_parsed(&message, text, exposed, access))
 }
 
 /// The JSON-RPC error a `400` carries.
@@ -216,6 +217,7 @@ fn token_matches(header: &str, token: &McpToken) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::mcp::read_message;
     use super::*;
 
     const TOKEN: &str = "s3cr3t-token-of-the-test";
@@ -468,6 +470,20 @@ mod tests {
             panic!("a request is answered");
         };
         assert_eq!(answer["id"], 1);
+    }
+
+    #[test]
+    fn a_body_runs_the_call_that_its_line_runs_over_stdio() {
+        let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"a","target":"/t","body":{"id":1234567890123456789012345}}}}"#;
+        let read = read_body(call.as_bytes(), None, &every(), &Access::open());
+        let Ok(Incoming::Call { run, .. }) = &read else {
+            panic!("the call runs: {read:?}");
+        };
+        assert_eq!(
+            run.stdin.as_deref(),
+            Some(r#"{"id":1234567890123456789012345}"#)
+        );
+        assert_eq!(read, Ok(read_message(call, &every(), &Access::open())));
     }
 
     #[test]

@@ -1522,7 +1522,8 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 `openapi` under `[api.<name>]` points to the API's OpenAPI 3.0 / 3.1 or
 Swagger 2.0 description. It is either a URL or a local JSON or YAML file
 (an absolute path, or one starting with `~`). Local files are read again
-on every use.
+on every use. YAML has the types of JSON there, as OpenAPI says: `NO` and `on`
+are texts and no booleans, `0123` and `1_000` are texts and no numbers.
 
 A URL is fetched through the API's HTTP client and cached under
 `~/.cache/kurama/openapi/`. The cached copy is reused for one hour without
@@ -1593,7 +1594,7 @@ the description's path template, is an operation call:
 - `-P name=value` fills the path, query and header parameters wherever the
   description puts them.
 - Values are checked against the parameter's type and enum, unless it takes one of
-  several types.
+  several types. An integer of any length is sent as it is typed.
 - A JSON object or list for a query parameter is written in the style the
   description names: `-P 'created={"gte":1}'` as `created[gte]=1` or `gte=1`,
   `-P 'tags=["a","b"]'` as `tags=a&tags=b`, the same as two `-P`. `--describe`
@@ -1641,9 +1642,10 @@ of giving sample values. The response shown is the first of `200`, `201`,
 any other 2xx, then `default`. Its media type is `application/json`, or
 else the first one listed. A response without a schema has no shape.
 
-Local references are followed up to six levels deep, a cycle ends as an
-empty object, and `oneOf` / `anyOf` show their first branch only, or every
-value where the branches only name values.
+Local references are followed up to six levels deep, fewer where a schema
+would have more than 5000 parts. A cycle ends as an empty object, and `oneOf`
+/ `anyOf` show their first branch only, or every value where the branches only
+name values.
 `formData` and `cookie` parameters, and `$ref`s that do not resolve, are not
 supported: the operation says so, and a call to it is refused.
 

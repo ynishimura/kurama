@@ -1,0 +1,37 @@
+# A number that a client writes into a `call_api` goes out with its digits, in
+# the `body`, in `params` and in `query`: an id of 25 digits and the last zero of
+# a price are nothing a double has. The body is the text the client wrote.
+id = "mcp_a_long_number_in_a_body_is_sent_as_it_is_written"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+agent = "api-section"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"shop","target":"/items","body":{"id":1234567890123456789012345, "price":1.10}}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"shop","target":"stores/get","params":{"id":1234567890123456789012345,"country":"NO"}}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"shop","target":"/items","query":{"after":1234567890123456789012345,"price":1.10}}}}
+"""
+config = """
+[api.shop]
+base_url = "{server}/api"
+openapi = "{fixtures}/words.yaml"
+
+[api.shop.agent]
+allow_methods = ["GET", "POST"]
+"""
+
+[expect]
+exit_code = 0
+stderr_empty = true
+api_calls = { count = 3, calls = [
+  { method = "POST", path = "/api/items", body = "{\"id\":1234567890123456789012345, \"price\":1.10}", headers = { content-type = "application/json" } },
+  { method = "GET", path = "/api/stores/1234567890123456789012345?country=NO" },
+  { method = "GET", path = "/api/items?after=1234567890123456789012345&price=1.10" },
+] }
+stdout = { line_count = 3, line_containing = [["\"id\":1", "\"isError\":false"], ["\"id\":2", "\"isError\":false"], ["\"id\":3", "\"isError\":false"]] }
+files_written = ["home/.local/state/kurama/audit.jsonl"]

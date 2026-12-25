@@ -1,22 +1,38 @@
 //! The reduced `Schema` of a JSON Schema object inside an OpenAPI document:
-//! local `$ref`s and their chains followed to a bounded depth, a cycle
-//! ended in a bare object, `allOf` merged (`schema_merge`) and `oneOf` /
-//! `anyOf` made one schema (`schema_alternatives`). Every reference that does
-//! not resolve leaves one warning line, and every other reduction a
-//! `SchemaLimitation` on the schema it reduced.
+//! local `$ref`s and their chains followed to a bounded depth, a level less
+//! where that makes too many schemas, a cycle ended in a bare object, `allOf`
+//! merged (`schema_merge`) and `oneOf` / `anyOf` made one schema
+//! (`schema_alternatives`). Every reference that does not resolve leaves one
+//! warning line, and every other reduction a `SchemaLimitation` on the schema
+//! it reduced.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
 use super::openapi::{MAX_SCHEMA_DEPTH, sanitize_text, sanitize_value};
-use super::schema_alternatives::COMBINATORS;
-use super::schema_keywords::{implied_type, read_rules, required_names, type_names};
+use super::schema_alternatives::Alternatives;
+use super::schema_keywords::{
+    has_nested_rule, implied_type, nested_schemas, read_rules, required_names, type_names,
+};
 use super::schema_merge::merge_schemas;
 use crate::domain::types::api_spec::{Property, Schema, SchemaLimitation};
+use crate::domain::types::limits::SHAPE;
 
 /// The document references resolve in, and the warnings reading it left.
 pub(super) struct Document<'d> {
     value: &'d Value,
     pub(super) warnings: Vec<String>,
+    /// The alternatives at an address of the document, which is read at every
+    /// place that refers to it.
+    pub(super) alternatives: HashMap<*const Value, Rc<Alternatives>>,
+    /// The schemas whose references were looked at for the warnings.
+    reported: HashSet<*const Map<String, Value>>,
+    /// The level at which nothing nested is read, for the schema being read.
+    depth_bound: usize,
+    /// The schemas it is made of so far.
+    pub(super) nodes: usize,
     /// How many references were followed: the work of a test.
     #[cfg(test)]
     pub(super) lookups: std::cell::Cell<usize>,
@@ -27,6 +43,10 @@ impl<'d> Document<'d> {
         Self {
             value,
             warnings: Vec::new(),
+            alternatives: HashMap::new(),
+            reported: HashSet::new(),
+            depth_bound: MAX_SCHEMA_DEPTH,
+            nodes: 0,
             #[cfg(test)]
             lookups: Default::default(),
         }
@@ -72,17 +92,52 @@ impl<'d> Document<'d> {
 
     /// The reduced schema of a schema object at the top of an operation.
     pub(super) fn root_schema(&mut self, value: &'d Value) -> Schema {
-        let mut schema = self.schema(value, 0, &mut Vec::new());
-        name_implied_types(&mut schema);
-        schema
+        self.report_unresolved(value.as_object());
+        self.read_within_bounds(|document| document.schema(value, 0, &mut Vec::new()))
     }
 
     /// The same of an object that is a schema and more: a Swagger 2.0
     /// parameter keeps its type and rules beside its name and place.
     pub(super) fn root_fields(&mut self, object: &'d Map<String, Value>) -> Schema {
-        let mut schema = self.schema_fields(object, 0, &mut Vec::new());
+        self.report_unresolved(Some(object));
+        let mut schema =
+            self.read_within_bounds(|document| document.schema_fields(object, 0, &mut Vec::new()));
         for field in PARAMETER_FIELDS {
             schema.constraints.remove(field);
+        }
+        schema
+    }
+
+    /// Warn of each reference below a schema that does not resolve. This walk
+    /// comes to every schema of the document once, so the warnings do not
+    /// depend on how much of a large one is read.
+    fn report_unresolved(&mut self, root: Option<&'d Map<String, Value>>) {
+        let mut found = VecDeque::from_iter(root);
+        while let Some(object) = found.pop_front() {
+            if !self.reported.insert(object) {
+                continue;
+            }
+            found.extend(nested_schemas(object).filter_map(Value::as_object));
+            if let Some(reference) = object.get("$ref").and_then(Value::as_str) {
+                match self.lookup(reference) {
+                    Some(target) => found.extend(target.as_object()),
+                    None => self.warn(format!("$ref {reference} is not resolved")),
+                }
+            }
+        }
+    }
+
+    /// What `read` makes of a schema at the depth bound, or at the first level
+    /// above it with no more than `SHAPE.nodes`. So a large one is cut at one
+    /// level everywhere, whatever the order of its properties.
+    fn read_within_bounds(&mut self, read: impl Fn(&mut Self) -> Schema) -> Schema {
+        let mut schema = Schema::default();
+        for depth_bound in (0..=MAX_SCHEMA_DEPTH).rev() {
+            (self.depth_bound, self.nodes) = (depth_bound, 0);
+            schema = read(self);
+            if self.nodes <= SHAPE.nodes {
+                break;
+            }
         }
         name_implied_types(&mut schema);
         schema
@@ -92,13 +147,18 @@ impl<'d> Document<'d> {
     /// references being followed, so a cycle ends in a bare object. A chain
     /// of references is followed in a loop and counts toward the depth
     /// bound on its own, so a long acyclic chain that adds no object level
-    /// ends in a limitation instead of recursing without a bound.
+    /// ends in a limitation instead of recursing without a bound. Over the
+    /// bound of nodes nothing more is read: what there is will be dropped.
     pub(super) fn schema(
         &mut self,
         value: &'d Value,
         depth: usize,
         stack: &mut Vec<String>,
     ) -> Schema {
+        self.nodes += 1;
+        if self.nodes > SHAPE.nodes {
+            return Schema::default();
+        }
         let outer = stack.len();
         let mut current = value;
         let mut beside = Vec::new();
@@ -133,7 +193,6 @@ impl<'d> Document<'d> {
                     current = target;
                 }
                 None => {
-                    self.warn(format!("$ref {reference} is not resolved"));
                     break Schema {
                         unresolved_ref: Some(sanitize_text(reference)),
                         ..Schema::default()
@@ -143,7 +202,11 @@ impl<'d> Document<'d> {
         };
         // What stands beside a `$ref` holds together with what it points at.
         for object in beside.into_iter().rev().filter(|object| object.len() > 1) {
-            schema = merge_schemas(self.schema_fields(object, depth, stack), schema);
+            schema = merge_schemas(
+                self.schema_fields(object, depth, stack),
+                schema,
+                &mut self.nodes,
+            );
             if is_nullable_without_type(object) {
                 allow_null(&mut schema);
             }
@@ -182,26 +245,36 @@ impl<'d> Document<'d> {
                 enum_values: vec![sanitize_value(value)],
                 ..Schema::default()
             };
-            schema = merge_schemas(schema, fixed);
+            schema = merge_schemas(schema, fixed, &mut self.nodes);
         }
+        // Past the bound nothing nested is read, a combinator's parts
+        // included: each part may be a `$ref` that adds no object level.
+        if depth < self.depth_bound {
+            schema = self.add_nested_rules(schema, object, depth, stack);
+        } else if has_nested_rule(object) {
+            schema.limitations.push(SchemaLimitation::DepthBound);
+        }
+        if is_nullable_without_type(object) {
+            allow_null(&mut schema);
+        }
+        schema
+    }
+
+    /// `schema` with the rules of `object` for what is in a value, and those
+    /// of its combinators.
+    fn add_nested_rules(
+        &mut self,
+        mut schema: Schema,
+        object: &'d Map<String, Value>,
+        depth: usize,
+        stack: &mut Vec<String>,
+    ) -> Schema {
         let parts = |keyword: &str| -> &'d [Value] {
             object
                 .get(keyword)
                 .and_then(Value::as_array)
                 .map_or(&[], Vec::as_slice)
         };
-        // Past the bound nothing nested is read, a combinator's parts
-        // included: each part may be a `$ref` that adds no object level.
-        if depth >= MAX_SCHEMA_DEPTH {
-            let is_nested = ["items", "additionalProperties", "properties"]
-                .iter()
-                .filter_map(|keyword| object.get(*keyword))
-                .any(|value| value.is_object() || value == &Value::Bool(false));
-            if is_nested || COMBINATORS.iter().any(|keyword| !parts(keyword).is_empty()) {
-                schema.limitations.push(SchemaLimitation::DepthBound);
-            }
-            return schema;
-        }
         let mut nested = |keyword: &str| {
             let value = object.get(keyword).filter(|value| !value.is_array())?;
             Some(Box::new(self.schema(value, depth + 1, stack)))
@@ -232,18 +305,16 @@ impl<'d> Document<'d> {
             }
         }
         // Without a property of its own its value is an additional one.
-        schema = merge_schemas(schema, unlisted);
+        schema = merge_schemas(schema, unlisted, &mut self.nodes);
         for part in parts("allOf") {
-            schema = merge_schemas(schema, self.schema(part, depth + 1, stack));
+            let part = self.schema(part, depth + 1, stack);
+            schema = merge_schemas(schema, part, &mut self.nodes);
         }
         for keyword in ["oneOf", "anyOf"] {
             if !parts(keyword).is_empty() {
                 let part = self.alternatives(keyword, parts(keyword), depth + 1, stack);
-                schema = merge_schemas(schema, part);
+                schema = merge_schemas(schema, part, &mut self.nodes);
             }
-        }
-        if is_nullable_without_type(object) {
-            allow_null(&mut schema);
         }
         schema
     }
@@ -312,201 +383,5 @@ fn name_implied_types(schema: &mut Schema) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// `wrap` applied `levels` times around an object with one property.
-    fn nested(levels: usize, wrap: impl Fn(Value) -> Value) -> Value {
-        (0..levels).fold(
-            json!({"type": "object", "properties": {"deep": {"type": "string"}}}),
-            |inner, _| wrap(inner),
-        )
-    }
-
-    fn reduced(value: &Value) -> Schema {
-        let document = json!({});
-        Document::new(&document).root_schema(value)
-    }
-
-    fn innermost(mut schema: &Schema) -> &Schema {
-        while let Some(items) = &schema.items {
-            schema = items;
-        }
-        schema
-    }
-
-    /// A document whose `components/schemas/s0` is a chain of `hops`
-    /// references ending in an object with one property.
-    fn ref_chain(hops: usize) -> Value {
-        let mut schemas = Map::new();
-        for hop in 0..hops {
-            schemas.insert(
-                format!("s{hop}"),
-                json!({"$ref": format!("#/components/schemas/s{}", hop + 1)}),
-            );
-        }
-        schemas.insert(
-            format!("s{hops}"),
-            json!({"type": "object", "properties": {"deep": {"type": "string"}}}),
-        );
-        json!({"components": {"schemas": schemas}})
-    }
-
-    fn reduced_chain(hops: usize) -> Schema {
-        let document = ref_chain(hops);
-        let start = json!({"$ref": "#/components/schemas/s0"});
-        Document::new(&document).root_schema(&start)
-    }
-
-    #[test]
-    fn a_reference_chain_up_to_the_depth_bound_is_followed_to_its_end() {
-        // `start` itself is the first hop.
-        let schema = reduced_chain(MAX_SCHEMA_DEPTH - 1);
-        assert_eq!(schema.type_name, "object");
-        assert_eq!(schema.properties[0].name, "deep");
-        assert!(schema.limitations.is_empty(), "{schema:?}");
-    }
-
-    #[test]
-    fn a_reference_chain_past_the_depth_bound_ends_as_a_limitation() {
-        let schema = reduced_chain(MAX_SCHEMA_DEPTH);
-        assert!(schema.properties.is_empty(), "{schema:?}");
-        assert_eq!(schema.limitations, [SchemaLimitation::DepthBound]);
-    }
-
-    #[test]
-    fn a_very_long_reference_chain_does_not_exhaust_the_stack() {
-        let schema = reduced_chain(200_000);
-        assert_eq!(schema.limitations, [SchemaLimitation::DepthBound]);
-    }
-
-    #[test]
-    fn a_very_long_chain_through_combinators_does_not_exhaust_the_stack() {
-        for keyword in ["allOf", "oneOf", "anyOf"] {
-            let mut schemas = Map::new();
-            for hop in 0..200_000 {
-                schemas.insert(
-                    format!("s{hop}"),
-                    json!({keyword: [{"$ref": format!("#/components/schemas/s{}", hop + 1)}]}),
-                );
-            }
-            let document = json!({"components": {"schemas": schemas}});
-            let start = json!({"$ref": "#/components/schemas/s0"});
-            let schema = Document::new(&document).root_schema(&start);
-            assert_eq!(
-                schema.limitations,
-                [SchemaLimitation::DepthBound],
-                "{keyword}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_cycle_inside_a_reference_chain_is_still_a_cycle() {
-        let document = json!({"components": {"schemas": {
-            "a": {"$ref": "#/components/schemas/b"},
-            "b": {"$ref": "#/components/schemas/a"},
-        }}});
-        let start = json!({"$ref": "#/components/schemas/a"});
-        let schema = Document::new(&document).root_schema(&start);
-        assert_eq!(
-            schema.limitations,
-            [SchemaLimitation::Cycle {
-                reference: "#/components/schemas/a".into()
-            }]
-        );
-    }
-
-    #[test]
-    fn schema_reading_stops_at_the_depth_bound_through_every_kind_of_nesting() {
-        let past_the_bound = MAX_SCHEMA_DEPTH + 2;
-        for wrap in [
-            |inner| json!({"allOf": [inner]}),
-            |inner| json!({"oneOf": [inner]}),
-            |inner| json!({"anyOf": [inner]}),
-        ] {
-            let schema = reduced(&nested(past_the_bound, wrap));
-            assert!(schema.properties.is_empty(), "{schema:?}");
-            assert!(!reduced(&nested(1, wrap)).properties.is_empty());
-        }
-        let schema = reduced(&nested(
-            past_the_bound,
-            |inner| json!({"type": "array", "items": inner}),
-        ));
-        let deepest = innermost(&schema);
-        assert!(deepest.properties.is_empty(), "{schema:?}");
-        assert_eq!(deepest.type_name, "array");
-    }
-
-    /// Subtypes that name their base, which lists them, and alternatives that
-    /// refer to each other: the usual polymorphic forms.
-    #[test]
-    fn each_reference_is_followed_once_for_the_types_of_the_alternatives() {
-        let count = 8;
-        let reference = |name: String| json!({"$ref": format!("#/components/schemas/{name}")});
-        let mut subtypes = Map::new();
-        let listed: Vec<Value> = (0..count).map(|n| reference(format!("s{n}"))).collect();
-        subtypes.insert("base".into(), json!({"oneOf": listed}));
-        let mut mutual = Map::new();
-        for n in 0..count {
-            subtypes.insert(
-                format!("s{n}"),
-                json!({"allOf": [reference("base".into()), {"properties": {"a": {}}}]}),
-            );
-            let others: Vec<Value> = (0..count)
-                .filter(|other| *other != n)
-                .map(|other| reference(format!("s{other}")))
-                .collect();
-            mutual.insert(format!("s{n}"), json!({"oneOf": others}));
-        }
-        mutual.insert("base".into(), json!({"oneOf": listed}));
-        for schemas in [subtypes, mutual] {
-            let value = json!({"components": {"schemas": schemas}});
-            let mut document = Document::new(&value);
-            document.root_schema(&value["components"]["schemas"]["base"]);
-            let levels = MAX_SCHEMA_DEPTH + 1;
-            assert!(
-                document.lookups.get() <= levels * (count + 2),
-                "{} references followed",
-                document.lookups.get()
-            );
-        }
-    }
-
-    /// `{"required": [...]}` alone tightens the other parts of an `allOf`, in
-    /// any order, and a part that names a property again says no less of it.
-    #[test]
-    fn the_parts_of_an_all_of_add_up() {
-        let base = json!({"type": "object", "properties": {
-            "id": {"type": "integer"}, "name": {"type": "string"}
-        }});
-        let tightened = json!({"required": ["id"], "properties": {"id": {}}});
-        for parts in [
-            json!([base, tightened]),
-            json!([tightened, base]),
-            json!([base, {"required": ["id"]}]),
-            json!([{"required": ["id"]}, base]),
-        ] {
-            let schema = reduced(&json!({"allOf": parts}));
-            let properties: Vec<_> = schema
-                .properties
-                .iter()
-                .map(|p| (p.name.as_str(), p.schema.type_name.as_str(), p.required))
-                .collect();
-            assert_eq!(
-                properties,
-                [("id", "integer", true), ("name", "string", false)],
-                "{parts}"
-            );
-        }
-        let schema = reduced(&json!({
-            "allOf": [{"type": "string", "maxLength": 9, "pattern": "^a"}, {"maxLength": 5}],
-            "minLength": 1
-        }));
-        assert_eq!(
-            Value::Object(schema.constraints),
-            json!({"maxLength": 5, "pattern": "^a", "minLength": 1})
-        );
-    }
-}
+#[path = "openapi_schema_tests.rs"]
+mod tests;

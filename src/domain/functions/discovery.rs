@@ -15,7 +15,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::openapi::normalize_spec;
+use super::openapi::normalize_items;
 use crate::domain::types::api_spec::ApiSpec;
 
 const KIND: &str = "discovery#restDescription";
@@ -25,16 +25,9 @@ pub fn is_discovery(document: &Value) -> bool {
     document.get("kind").and_then(Value::as_str) == Some(KIND)
 }
 
+/// The operations are in document order. Several can have one HTTP method and
+/// one path template (`GET v2/{+name}`), so each is a path item of its own.
 pub fn normalize_discovery(document: &Value) -> Result<ApiSpec, String> {
-    let (openapi, duplicates) = discovery_to_openapi(document)?;
-    let mut spec = normalize_spec(&openapi)?;
-    spec.warnings.extend(duplicates);
-    Ok(spec)
-}
-
-/// The OpenAPI 3 document a Discovery Document describes, and one warning
-/// for each method whose path and HTTP method an earlier one already took.
-fn discovery_to_openapi(document: &Value) -> Result<(Value, Vec<String>), String> {
     let root = document
         .as_object()
         .ok_or_else(|| "the document is not a JSON object".to_string())?;
@@ -45,37 +38,16 @@ fn discovery_to_openapi(document: &Value) -> Result<(Value, Vec<String>), String
     }
     let mut methods = Vec::new();
     collect_methods(root, &mut methods);
-    let mut paths = Map::new();
-    let mut duplicates = Vec::new();
-    for method in methods {
-        let (Some(path), Some(http_method)) = (
-            method.get("path").and_then(Value::as_str),
-            method.get("httpMethod").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        let path = format!("/{}", path.trim_start_matches('/'));
-        let http_method = http_method.to_ascii_lowercase();
-        let item = paths
-            .entry(path.clone())
-            .or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut()
-            .expect("every path item is an object");
-        if item.contains_key(&http_method) {
-            let id = method.get("id").and_then(Value::as_str).unwrap_or_default();
-            duplicates.push(format!(
-                "{id}: {} {path} is already another method's; it is not listed",
-                http_method.to_ascii_uppercase()
-            ));
-            continue;
-        }
-        item.insert(http_method, operation(method));
-    }
+    let items: Vec<(String, Value)> = methods.into_iter().filter_map(path_item).collect();
+    normalize_items(&openapi_document(root), Some(&items))
+}
+
+/// The OpenAPI 3 document a Discovery Document describes, without its paths.
+fn openapi_document(root: &Map<String, Value>) -> Value {
     let text = |key: &str| root.get(key).cloned().unwrap_or(Value::Null);
     let mut openapi = json!({
         "openapi": "3.0.3",
         "info": {"title": text("title"), "version": text("version")},
-        "paths": paths,
         "components": {"schemas": rewrite_refs(&text("schemas"))},
     });
     if let Some(description) = root.get("description") {
@@ -88,7 +60,16 @@ fn discovery_to_openapi(document: &Value) -> Result<(Value, Vec<String>), String
             .unwrap_or_default();
         openapi["servers"] = json!([{"url": format!("{root_url}{service_path}")}]);
     }
-    Ok((openapi, duplicates))
+    openapi
+}
+
+/// A method as its path and the OpenAPI path item with it alone.
+fn path_item(method: &Map<String, Value>) -> Option<(String, Value)> {
+    let path = method.get("path")?.as_str()?;
+    let http_method = method.get("httpMethod")?.as_str()?.to_ascii_lowercase();
+    let item = Map::from_iter([(http_method, operation(method))]);
+    let path = format!("/{}", path.trim_start_matches('/'));
+    Some((path, Value::Object(item)))
 }
 
 /// The methods of `resource` and of every resource under it, in document
@@ -370,20 +351,37 @@ mod tests {
         assert!(normalize_discovery(&json!([])).is_err());
     }
 
+    /// The newer Google APIs have `v2/{+name}` for the `get` of every resource.
     #[test]
-    fn a_second_method_on_the_same_path_and_method_is_a_warning() {
-        let method = |id: &str| json!({"id": id, "path": "v1/x", "httpMethod": "GET"});
-        let document = json!({
-            "kind": KIND,
-            "title": "X",
-            "methods": {"a": method("x.a"), "b": method("x.b")},
-        });
+    fn every_method_of_one_path_template_is_an_operation() {
+        let document: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/openapi/discovery-run-v2.json"
+        ))
+        .unwrap();
         let spec = normalize_discovery(&document).unwrap();
-        assert_eq!(spec.operations.len(), 1);
-        assert_eq!(spec.operations[0].id, "x.a");
+        let listed: Vec<(&str, String)> = spec
+            .operations
+            .iter()
+            .map(|op| (op.id.as_str(), op.label()))
+            .collect();
         assert_eq!(
-            spec.warnings,
-            ["x.b: GET /v1/x is already another method's; it is not listed"]
+            listed,
+            [
+                ("run.projects.locations.jobs.get", "GET /v2/{+name}"),
+                ("run.projects.locations.jobs.list", "GET /v2/{+parent}/jobs"),
+                (
+                    "run.projects.locations.services.delete",
+                    "DELETE /v2/{+name}"
+                ),
+                ("run.projects.locations.services.get", "GET /v2/{+name}"),
+            ]
+            .map(|(id, label)| (id, label.to_string()))
+        );
+        assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
+        let service = spec.operations[3].response.as_ref().unwrap();
+        assert_eq!(
+            service.schema.shape(),
+            json!({"name": "string", "uri": "string"})
         );
     }
 }

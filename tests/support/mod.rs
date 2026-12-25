@@ -4281,6 +4281,13 @@ impl Respond for ApiEndpoint {
 /// `ApiFake::GraphQl`: the answer to the document and variables received.
 fn graphql_response(request: &Request) -> ResponseTemplate {
     let sent: serde_json::Value = serde_json::from_slice(&request.body).unwrap_or_default();
+    // A field of `graphql-github.json` as GitHub refuses it without its argument.
+    let query = sent["query"].as_str().unwrap_or_default();
+    if query.split_whitespace().any(|word| word == "isSponsoredBy") {
+        let message = "Field 'isSponsoredBy' is missing required arguments: accountLogin";
+        return ResponseTemplate::new(200)
+            .set_body_json(serde_json::json!({"errors": [{ "message": message }]}));
+    }
     let missing = sent["variables"]["id"]
         .as_str()
         .or(sent["variables"]["input"]["teamId"].as_str())

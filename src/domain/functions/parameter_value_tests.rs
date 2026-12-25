@@ -314,7 +314,18 @@ fn a_value_fits_the_type_of_its_schema() {
         ("boolean", "true", true),
         ("number", "1.5", true),
         ("number", "x", false),
+        ("integer", "-7", true),
+        ("integer", "+7", true),
+        ("integer", "18446744073709551616", true),
+        ("integer", "-9223372036854776000", true),
         ("integer", "1.5", false),
+        ("integer", "1e3", false),
+        ("integer", "abc", false),
+        ("integer", "", false),
+        ("integer", "-", false),
+        ("integer", "--1", false),
+        ("integer", "1_000", false),
+        ("integer", "\u{661}", false),
     ] {
         let schema = parameter("p", &[type_name], None).schema;
         assert_eq!(validate_value(&schema, value).is_ok(), fits, "{value}");

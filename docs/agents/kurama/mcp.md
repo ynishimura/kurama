@@ -33,7 +33,8 @@ An argument that the tool does not have, or of another type (an object
 written as text), is refused with its name before anything runs; `null` is
 an argument left out, in `params` and `query` too. An object or a list in
 `params` is the JSON of a GraphQL variable, or of a parameter that is an object
-or an array. `query_data` refuses `args.export` and `query_db` the `execute` operation
+or an array. A number in `params`, `query` or `body` is sent with the digits it is
+written with. `query_data` refuses `args.export` and `query_db` the `execute` operation
 before anything runs. A call ends after `[mcp] call_timeout` seconds (600 by
 default). `[mcp] tools` names the tools offered; a tool it leaves out is
 absent from `tools/list`, and a call of it is a refused tool result. The

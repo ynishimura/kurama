@@ -479,7 +479,7 @@ pub(crate) fn command() -> Command {
                 .value_hint(clap::ValueHint::Other)
                 .requires("target")
                 .conflicts_with_all(["ops", "describe", "schema", "skill"])
-                .help("The selection set of a GraphQL operation target, without its braces ('nodes { id title }'); without it, the scalar and enum fields of the return type"),
+                .help("The selection set of a GraphQL operation target, without its braces ('nodes { id title }'); without it, the scalar and enum fields of the return type that need no argument"),
         )
         .arg(
             Arg::new("base-url")

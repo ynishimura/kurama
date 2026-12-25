@@ -932,6 +932,70 @@ fn completion_jq_matches_a_path_and_explicit_method_post() {
     v.finish();
 }
 #[test]
+fn completion_jq_of_an_id_uses_the_operation_it_names() {
+    // In both descriptions another operation with the same method and path
+    // comes first: `jobs.get` and `query.attachmentIssue`.
+    let config = "\
+[api.run]
+base_url = \"{server}\"
+discovery = \"{fixtures}/discovery-run-v2.json\"
+
+[api.linear]
+base_url = \"{server}\"
+graphql = \"/graphql\"
+graphql_schema = \"{fixtures}/graphql-linear.json\"
+";
+    let mut v = run(Scenario::completion(
+        "completion_jq_of_an_id_uses_the_operation_it_names",
+        &[
+            "--",
+            "kurama",
+            "api",
+            "run",
+            "run.projects.locations.services.get",
+            "--jq",
+            ".",
+        ],
+        "5",
+    )
+    .with_config(config)
+    .then_run(&[
+        "--",
+        "kurama",
+        "api",
+        "linear",
+        "query.viewer",
+        "--jq",
+        ".data.viewer.em",
+    ])
+    .then_run(&[
+        "--",
+        "kurama",
+        "api",
+        "linear",
+        "POST /graphql",
+        "--jq",
+        ".data.",
+    ]));
+    let runs = v.observed.runs.clone();
+    v.check(
+        "a Discovery method offers its own fields, not those of the first method of its path",
+        runs[0].stdout == "\t.name:string\n\t.uri:string",
+        runs[0].stdout.clone(),
+    );
+    v.check(
+        "a GraphQL field offers its own fields, below the `data` of the answer",
+        runs[1].stdout == "\t.data.viewer.email:string",
+        runs[1].stdout.clone(),
+    );
+    v.check(
+        "the endpoint answers a document of one's own, whose fields nobody knows",
+        runs[2].stdout.is_empty(),
+        runs[2].stdout.clone(),
+    );
+    v.finish();
+}
+#[test]
 fn completion_jq_of_include_uses_the_envelope() {
     let config = COMPLETION_CONFIG.replace("petstore.json", "responses.json");
     let mut v = run(Scenario::completion(
