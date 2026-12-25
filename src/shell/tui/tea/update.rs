@@ -328,8 +328,9 @@ pub fn update_key(mut model: TuiModel, key: crossterm::event::KeyEvent) -> Updat
     let q_quits = match model.screen {
         Screen::Home => !model.list.searching,
         Screen::Help | Screen::Error(_) | Screen::Explanation(_) => false,
-        Screen::AddProvider(_) | Screen::ConnectAws(_) => false,
-        Screen::MfaInput | Screen::Assuming(_) | Screen::Success(_) => true,
+        // It may be in a text that is pasted.
+        Screen::MfaInput | Screen::AddProvider(_) | Screen::ConnectAws(_) => false,
+        Screen::Assuming(_) | Screen::Success(_) => true,
     };
     if q_quits && (key.code, key.modifiers) == (KeyCode::Char('q'), KeyModifiers::NONE) {
         return update_quit(model);

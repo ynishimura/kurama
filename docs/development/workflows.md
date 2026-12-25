@@ -17,8 +17,9 @@ Before starting, when another branch is already running:
 5. `cargo test --features test-fakes -- <filters>`, then
    `cargo xtask verify affected`. On a feature branch `cargo xtask branch-check`
    is the gate: the pre-push hook runs its quick part (`--quick`: static checks,
-   architecture rules and tests), the PR checks the rest; `cargo xtask check` runs on `main`
-   when a release tag is pushed from it.
+   architecture rules and tests), and you run all of it before the pull request,
+   whose checks run few of the scenarios. `cargo xtask check` runs in CI
+   before a release and on `main` when its tag is pushed.
 6. Update `.agent/features/` when you add files, tests or scenarios; the
    architecture test and `doctor` name the missing entries. A dependency on
    another feature's code needs no entry: `impact` reads it off the imports.

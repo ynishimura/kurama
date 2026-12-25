@@ -9,7 +9,7 @@ files = [
   "src/shell/cli/commands/unset.rs",
   "tests/env_script_test.rs",
 ]
-tests = ["export"]
+tests = ["export", "credential_json"]
 scenarios = [
   "oauth_secrets_kind_env_prints_every_variable",
   "oauth_secrets_kind_unset_lists_every_variable",

@@ -68,8 +68,9 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask branch-check --quick` instead -- the static checks, the
 architecture rules and the tests of the affected features, nothing outside the machine -- so parallel branches
 do not each pay for the full gate. The rest of `branch-check`
-(`cargo xtask verify affected`) runs in the PR checks on macOS, where it
-blocks no push and is not a required check. Mutation testing
+(`cargo xtask verify affected`) is for its author to run before the pull
+request, whose checks run few of the scenarios, on Ubuntu; every scenario
+runs in the full gate before a release. Mutation testing
 (`cargo xtask mutate`) runs only when asked for: locally, or on a pull
 request with the `mutants` label. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge
@@ -100,11 +101,13 @@ mise exec -- lefthook run pre-push
 ### Manual GitHub Actions
 
 Every pull request and every push to `main` runs `.github/workflows/pr.yml`
-(rustfmt, clippy, the unit tests and the architecture rules on Ubuntu; the
-`main` ruleset requires both jobs). The full gate below is manual. For another OS, the minimum
-Rust version, or coverage, open **Actions > CI > Run workflow**, select the branch,
-and choose `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the
-coverage checkbox only when needed; it runs an additional Ubuntu job.
+on Ubuntu: rustfmt, clippy, the unit tests, the architecture rules and the few
+scenarios of `.github/scripts/linux-runtime.sh`, in the two jobs the `main`
+ruleset requires, and the development builds in a third that it does not. The
+full gate below is manual. For another OS, the minimum Rust version, or
+coverage, open **Actions > CI > Run workflow**, select the branch, and choose
+`ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the coverage
+checkbox only when needed; it runs an additional Ubuntu job.
 
 `.github/workflows/audit.yml` runs `cargo audit` against `Cargo.lock` (one
 lockfile: `fuzz/` is a workspace member outside `default-members`) on the same
@@ -151,9 +154,9 @@ decided on; fill a row in when the run is made.
 
 | Run | Date | Commit | Result | Duration |
 | --- | --- | --- | --- | --- |
-| `platform=ubuntu`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | not run yet | | | |
+| `platform=ubuntu`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | 2026-12-25 | dcd1cc2c | passed, after six fixes to tests written for macOS (#324) | 21 minutes |
 | `platform=ubuntu`, warm cache | not run yet | | | |
-| `platform=macos`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | not run yet | | | |
+| `platform=macos`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | 2026-12-25 | 8c65e5e2 | `check` passed; the real evidence of `oauth` was out of date | 42 minutes |
 | `platform=macos`, warm cache | not run yet | | | |
 
 ### Runtime scenarios
@@ -170,13 +173,13 @@ the redirect) inside a temporary HOME. The real keychain is never touched:
 scenarios that need a session cache or a token store use the file backends
 compiled in with `--features test-fakes` (`cargo xtask check` and
 `cargo xtask verify` pass the flag; without it `cargo test` reports those
-scenarios as ignored). Every scenario is also checked for role credentials
-written to disk and for error logs in successful runs. Each scenario records
-what it observed under `target/agent/scenarios/`, and `cargo xtask check` or
-`cargo xtask verify` turns those files into
-`target/agent/verification-report.md`. A CLI command
-that needs a terminal (an OAuth `login`) runs on the pseudo terminal through
-`tests/support/tui.rs` (`launch_command`).
+scenarios as ignored). Every scenario is also checked for a secret of the fakes
+on disk or in the output and for error logs in successful runs. Each scenario
+records what it observed under `target/agent/scenarios/`, and `cargo xtask
+check` or `cargo xtask verify` turns those files into
+`target/agent/verification-report.md`. A CLI command that needs a terminal (an
+OAuth `login`) runs on the pseudo terminal through `tests/support/tui.rs`
+(`launch_command`).
 
 ### TUI checks
 

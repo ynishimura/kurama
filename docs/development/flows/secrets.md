@@ -73,8 +73,9 @@ before it asks (`name_recipients`); `Config::problems` refuses a section name th
 could change what that line shows. When a
 provider refuses it, `RefusedKey` in the error (`ApiRuntime::refused_key`,
 `OAuthError::PastedSecretRejected`) becomes the hint `kurama login <name> --force`.
-`kurama logout <name>` reads the store and not config.toml, which may name the key
-no more; `config_edit.rs` says so when an edit takes the last reference away.
+`kurama logout <name>` reads the stores and not config.toml, which may name the key
+or the source of a token no more; `config_edit.rs` says so when an edit takes the
+last reference away.
 
 `PastedKeyError` (`src/ports/pasted_key.rs`) says why a key is not at hand, each
 with what to do, and is `SECRET_UNAVAILABLE` (exit 3) on every path.

@@ -4,7 +4,11 @@
 //! fixture. `tests/scenarios/main.rs` holds the naming rule and what each
 //! scenario writes.
 
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, Executor};
+
 use crate::support::stand_in_postgres::{Answer, CANCEL, StandIn};
+use crate::support::terminal_replies::TerminalKind;
 use crate::support::tls_database::{LOGIN_REFUSED, Protocol, TlsDatabase};
 use crate::support::tui::{self, Key};
 use crate::support::{JsonExpect, OnePassword, Sandbox, Scenario, run};
@@ -225,6 +229,54 @@ fn tui_db_esc_stops_a_running_statement_and_the_next_one_still_runs() {
         .expect_sts_actions(&[])
         .expect_op_calls(0)
         .expect_no_files_written();
+    v.finish();
+}
+
+/// The list is asked for once as the screen opens. Another program that has
+/// the file for itself holds it up, from the moment kurama has connected and
+/// asks the terminal for its colors: this one lets it wait for them.
+#[test]
+fn tui_db_a_stopped_listing_can_be_asked_for_again() {
+    let id = "tui_db_a_stopped_listing_can_be_asked_for_again";
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("app.sqlite3");
+    std::fs::copy("tests/fixtures/db/app.sqlite3", &path).unwrap();
+    // SQLite waits for the file until this deadline, and stops only then.
+    let config = format!(
+        "[db.shared]\nengine = \"sqlite\"\nquery_timeout_secs = 4\npath = \"{}\"\n",
+        path.display()
+    );
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("database")
+            .with_extra_config(&config)
+            .in_terminal(TerminalKind::Silent),
+        tui::STANDARD,
+        &["db", "shared"],
+    );
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let file = SqliteConnectOptions::new().filename(&path);
+    let mut other = runtime.block_on(file.connect()).unwrap();
+    t.wait_for_output("\x1b[5n");
+    runtime
+        .block_on(other.execute("BEGIN EXCLUSIVE"))
+        .expect("nobody else has the file yet");
+    t.wait_for("listing tables… 1 s")
+        .expect_text("Listing the tables…")
+        .key(Key::Esc)
+        .wait_for("the database file stayed locked")
+        .key(Key::Esc)
+        .wait_for("The tables were not listed.")
+        .expect_text("Enter lists them.")
+        .expect_footer_contains("Enter list tables")
+        .snapshot("not-listed");
+    runtime.block_on(other.execute("COMMIT")).unwrap();
+    t.key(Key::Enter)
+        .wait_for("Tables (3)")
+        .expect_row_with(&["▸", "customers"])
+        .snapshot("listed");
+    let mut v = t.quit();
+    v.expect_exit_code(0).expect_no_files_written();
     v.finish();
 }
 

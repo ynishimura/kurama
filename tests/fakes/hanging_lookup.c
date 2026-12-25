@@ -15,8 +15,9 @@ static int never_answer(const char *name, const char *service,
     fprintf(log, "%s\n", name ? name : "");
     fclose(log);
   }
-  for (;;)
-    pause();
+  while (pause())
+    ;
+  return EAI_AGAIN;
 }
 
 #ifdef __APPLE__

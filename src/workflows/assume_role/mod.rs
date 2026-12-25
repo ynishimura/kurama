@@ -25,5 +25,5 @@ mod types;
 pub use transitions::step;
 pub use types::{
     AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState,
-    SessionCacheSettings,
+    CacheAnswer, SessionCacheSettings,
 };

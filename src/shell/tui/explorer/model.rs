@@ -2,8 +2,6 @@
 //! the form of one operation and the result of a call, and what the view
 //! reads off them. No I/O, no clock.
 
-use std::borrow::Cow;
-
 use crate::domain::types::Timestamp;
 use std::sync::Arc;
 
@@ -13,6 +11,7 @@ use super::json_tree::TreeState;
 use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::operation_command::{ApiArgument, cli_command, is_json};
 use crate::domain::functions::operation_lookup::search_operation_indices;
+use crate::domain::functions::operation_request::name_values;
 use crate::domain::types::ApiHeaders;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::domain::types::base_url::BaseUrl;
@@ -113,7 +112,8 @@ pub struct FormModel {
 pub struct ResultModel {
     /// The form to go back to.
     pub form: FormModel,
-    pub params: Vec<(String, String)>,
+    /// The values sent, each with the place of its parameter.
+    pub values: Vec<(usize, String)>,
     pub body_sent: Option<String>,
     pub status: u16,
     /// What to do about it, over the body.
@@ -122,8 +122,9 @@ pub struct ResultModel {
     pub headers: Vec<(String, String)>,
     pub raw_body: Vec<u8>,
     pub parsed_body: Option<Arc<serde_json::Value>>,
-    /// The body pretty-printed when it is JSON, as received otherwise.
-    pub body: String,
+    /// The lines of the body, pretty-printed when it is JSON, as received
+    /// otherwise.
+    pub body: Vec<String>,
     pub show_headers: bool,
     pub scroll: usize,
     pub jq: Option<String>,
@@ -163,6 +164,11 @@ impl ExplorerModel {
     /// server, opened without `--base-url`.
     pub fn base_url(&self) -> Option<&str> {
         self.api.base_url.resolve(self.spec.as_deref())
+    }
+
+    /// Whether something on screen moves with the clock alone.
+    pub fn shows_time(&self) -> bool {
+        self.token_expires_at.is_some() || matches!(self.modal, Some(ExplorerModal::Sending { .. }))
     }
 
     /// Whether an input is open.
@@ -215,43 +221,45 @@ pub fn new_form(index: usize, operation: &Operation) -> FormModel {
     }
 }
 
-/// The `-P name=value` pairs of a form: the non-empty values.
-pub fn form_params(operation: &Operation, form: &FormModel) -> Vec<(String, String)> {
-    operation
-        .parameters
+/// The non-empty values of a form, each with the place of its parameter.
+pub fn form_values(form: &FormModel) -> Vec<(usize, String)> {
+    form.values
         .iter()
-        .zip(&form.values)
+        .enumerate()
         .filter(|(_, value)| !value.is_empty())
-        .map(|(parameter, value)| (parameter.name.clone(), value.as_str().to_owned()))
+        .map(|(index, value)| (index, value.as_str().to_owned()))
         .collect()
 }
 
-/// The lines the result pane shows: what to do about a refused key, the
-/// headers when asked for, then the
-/// jq output (or its error, or that it is still running) or the body. Borrowed where possible: a large
-/// body is not copied for every key press.
-pub fn result_lines(result: &ResultModel) -> Vec<Cow<'_, str>> {
-    let mut lines: Vec<Cow<'_, str>> = Vec::new();
+/// The lines the result pane shows. First the few over the answer: what to do
+/// about a refused key, the headers when asked for, or how the jq filter
+/// stands. Then the lines of its output, or of the body: an answer may have
+/// millions, so they are neither copied nor walked.
+pub fn result_lines(result: &ResultModel) -> (Vec<String>, &[String]) {
+    let mut head = Vec::new();
     if let Some(hint) = &result.hint {
-        lines.push(Cow::Owned(format!("hint: {hint}")));
-        lines.push(Cow::Borrowed(""));
+        head.push(format!("hint: {hint}"));
+        head.push(String::new());
     }
     if result.show_headers {
-        for (name, value) in &result.headers {
-            lines.push(Cow::Owned(format!("{name}: {value}")));
+        let headers = result.headers.iter();
+        head.extend(headers.map(|(name, value)| format!("{name}: {value}")));
+        head.push(String::new());
+    }
+    let lines: &[String] = match (&result.jq_output, &result.jq) {
+        (Some(Ok(output)), _) => output,
+        (Some(Err(error)), _) => {
+            head.push(format!("jq: {error}"));
+            &[]
         }
-        lines.push(Cow::Borrowed(""));
-    }
-    match &result.jq_output {
-        Some(Ok(output)) => lines.extend(output.iter().map(|line| Cow::Borrowed(line.as_str()))),
-        Some(Err(error)) => lines.push(Cow::Owned(format!("jq: {error}"))),
         // A filter with no output yet is still running.
-        None => match &result.jq {
-            Some(filter) => lines.push(Cow::Owned(format!("jq: running {filter}…"))),
-            None => lines.extend(result.body.lines().map(Cow::Borrowed)),
-        },
-    }
-    lines
+        (None, Some(filter)) => {
+            head.push(format!("jq: running {filter}…"));
+            &[]
+        }
+        (None, None) => &result.body,
+    };
+    (head, lines)
 }
 
 /// The body text a form sends and copies: `None` when there is none or it
@@ -260,16 +268,30 @@ pub(super) fn form_body(form: &FormModel) -> Option<&str> {
     form.body.as_deref().filter(|text| !text.is_empty())
 }
 
+/// The CLI command that makes the call of `values`, or why there is none.
+pub(super) fn command_of(
+    api: ApiArgument<'_>,
+    operation: &Operation,
+    values: &[(usize, String)],
+    body: Option<&str>,
+    jq: Option<&str>,
+) -> Result<String, String> {
+    let params = name_values(operation, values).map_err(|name| {
+        format!("no command makes this call: -P {name} is for the other {name} first")
+    })?;
+    Ok(cli_command(api, operation, &params, body, jq))
+}
+
 /// The CLI command that repeats the result's call.
 pub fn result_command<'a>(
     api: impl Into<ApiArgument<'a>>,
     operation: &Operation,
     result: &ResultModel,
-) -> String {
-    cli_command(
-        api,
+) -> Result<String, String> {
+    command_of(
+        api.into(),
         operation,
-        &result.params,
+        &result.values,
         result.body_sent.as_deref(),
         result.jq.as_deref(),
     )

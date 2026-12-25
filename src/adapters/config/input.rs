@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::path::PathBuf;
 
-use super::saved::{FIXED, Saved};
+use super::saved::{FIXED, NAMED, Saved};
 use crate::adapters::error::CoreError;
 use crate::domain::functions::operation_command::shell_quote;
 
@@ -44,10 +44,7 @@ pub enum InputError {
     #[error("{} not in {}; nothing was changed", bracketed(units), path.display())]
     Absent { path: PathBuf, units: Vec<String> },
     /// A key under no section: not a fixed table, not an entry of a named one.
-    #[error(
-        "{key} is not in a section: a section is core, aws, onepassword, openapi, \
-         or auth.<name>, api.<name>, data.<name>, db.<name>, s3.<name>"
-    )]
+    #[error("{key} is not in a section: a section is {}", every_unit())]
     NotAUnit { key: String },
     /// `set` or `unset` given a whole section.
     #[error(
@@ -105,6 +102,12 @@ impl InputError {
         };
         text.into()
     }
+}
+
+/// `core, aws, or auth.<name>, api.<name>`, of the tables there are.
+fn every_unit() -> String {
+    let named = NAMED.map(|table| format!("{table}.<name>"));
+    format!("{}, or {}", FIXED.join(", "), named.join(", "))
 }
 
 fn overlap(outer: &str, inner: &str) -> String {

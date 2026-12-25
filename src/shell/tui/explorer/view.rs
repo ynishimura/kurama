@@ -320,6 +320,7 @@ fn detail_entries(
                 location,
                 required,
                 schema,
+                style: _,
                 description: _,
             } = parameter;
             format!(
@@ -509,6 +510,7 @@ fn render_result(
         return TextView {
             title: &title,
             title_style: theme::status_style(result.status),
+            head: &[],
             lines: &lines,
             scroll: tree.first,
             selected: Some(tree.selected.min(lines.len().saturating_sub(1))),
@@ -516,11 +518,12 @@ fn render_result(
         .render(frame, area);
     }
     let title = panel_title(title, area);
-    let lines = result_lines(result);
+    let (head, lines) = result_lines(result);
     TextView {
         title: &title,
         title_style: theme::status_style(result.status),
-        lines: &lines,
+        head: &head,
+        lines,
         scroll: result.scroll,
         selected: None,
     }

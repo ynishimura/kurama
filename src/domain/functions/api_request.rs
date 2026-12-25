@@ -4,6 +4,7 @@
 
 use super::agent_policy::diagnostic_method;
 use crate::domain::types::http::{HttpRequest, HttpResponse};
+use crate::domain::types::oauth_client::check_no_user_info;
 
 /// Where a TARGET points.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +54,7 @@ pub fn resolve_url(base_url: &str, location: &TargetLocation) -> Result<String, 
     };
     let parsed =
         url::Url::parse(&url).map_err(|error| format!("request URL is invalid: {error}"))?;
+    check_no_user_info("the URL of a request", &parsed)?;
     if matches!(location, TargetLocation::Url(_)) {
         let base =
             url::Url::parse(base_url).map_err(|error| format!("base_url is invalid: {error}"))?;
@@ -100,6 +102,24 @@ pub fn with_default_headers(mut request: HttpRequest) -> HttpRequest {
         request = request.with_header("Content-Type", "application/json");
     }
     request
+}
+
+/// The `multipart/*` media type of a request that names no `boundary`, without
+/// which no server can tell the parts of the body apart.
+pub fn missing_boundary(request: &HttpRequest) -> Option<String> {
+    let content_type = request.header("content-type")?.to_ascii_lowercase();
+    if !is_multipart(&content_type) || content_type.contains("boundary=") {
+        return None;
+    }
+    content_type
+        .split(';')
+        .next()
+        .map(|media_type| media_type.trim().to_owned())
+}
+
+/// Whether a media type carries several parts (`multipart/form-data`).
+pub fn is_multipart(content_type: &str) -> bool {
+    content_type.to_ascii_lowercase().starts_with("multipart/")
 }
 
 /// Only the origin is suitable for a request summary. Paths and queries
@@ -388,6 +408,15 @@ mod tests {
             .contains("origin")
         );
         assert!(resolve_url("nope", &TargetLocation::Path("/x".into())).is_err());
+        // It would be sent beside the credential of the API, or in place of one.
+        let refused = resolve_url(
+            "https://api.example.com",
+            &TargetLocation::Url("https://me:hunter2@api.example.com/x".into()),
+        );
+        assert_eq!(
+            refused,
+            Err("the URL of a request must hold no user name or password".to_owned())
+        );
     }
 
     #[test]
@@ -540,6 +569,30 @@ mod tests {
         let request = with_default_headers(HttpRequest::new("GET", "https://x"));
         assert_eq!(request.header("accept"), Some("application/json"));
         assert!(request.header("content-type").is_none());
+    }
+
+    #[test]
+    fn a_multipart_body_without_its_boundary_is_found() {
+        let missing = |content_type: &str| {
+            let request =
+                HttpRequest::new("POST", "https://x").with_header("content-type", content_type);
+            missing_boundary(&request)
+        };
+        assert_eq!(
+            missing("multipart/form-data").as_deref(),
+            Some("multipart/form-data")
+        );
+        assert_eq!(
+            missing("Multipart/Mixed; charset=utf-8").as_deref(),
+            Some("multipart/mixed")
+        );
+        assert_eq!(missing("multipart/form-data; Boundary=x"), None);
+        assert_eq!(missing("application/json"), None);
+        assert!(is_multipart("Multipart/Mixed") && !is_multipart("text/plain"));
+        assert_eq!(
+            missing_boundary(&HttpRequest::new("GET", "https://x")),
+            None
+        );
     }
 
     #[test]

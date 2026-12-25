@@ -1,0 +1,50 @@
+# Atlassian answers a refresh token that is over with `unauthorized_client`. A
+# person has to log in, and the token the API rejected goes.
+id = "oauth_refresh_token_of_no_more_use_asks_for_a_login"
+feature = "oauth"
+
+[combination]
+command = "api"
+source = "oauth"
+grant = "authorization_code"
+token = "stored"
+api_response = "unauthorized"
+token_response = "rejected"
+
+[input]
+args = ["api", "github", "/user"]
+then_run = [["status", "github", "--json"]]
+stored_tokens = [{ source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true }]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+scopes = ["repo"]
+env_var = "GITHUB_TOKEN"
+
+[api.github]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "unauthorized"
+oauth = { rejected = "unauthorized_client" }
+
+[expect]
+token_store = []
+
+[[expect.runs]]
+run = 0
+error = { code = "OAUTH_LOGIN_REQUIRED", exit = 3 }
+hint = "run `kurama login github` in a terminal"
+token_grants = ["refresh_token"]
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
+open_calls = []
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/0/token" = "missing", "/0/logged_in" = false }

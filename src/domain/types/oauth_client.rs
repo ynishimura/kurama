@@ -146,6 +146,7 @@ impl OAuthClientConfig {
 pub fn check_credential_url(key: &str, value: &str) -> Result<(), String> {
     check_http_url(key, value)?;
     let url = url::Url::parse(value).expect("check_http_url parsed it");
+    check_no_user_info(key, &url)?;
     let loopback = match url.host() {
         Some(url::Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
@@ -156,20 +157,27 @@ pub fn check_credential_url(key: &str, value: &str) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "{key} must be an https URL (http is allowed only for localhost or a loopback address), got '{value}'"
+        "{key} must be an https URL (http is allowed only for localhost or a loopback address)"
     ))
+}
+
+/// `url` holds no user name or password, which would be sent as a credential
+/// that no reference names.
+pub fn check_no_user_info(key: &str, url: &url::Url) -> Result<(), String> {
+    if url.username().is_empty() && url.password().is_none() {
+        return Ok(());
+    }
+    Err(format!("{key} must hold no user name or password"))
 }
 
 /// `value` is an `http://` or `https://` URL. `http://` is allowed so local
 /// fakes and development servers work; the scheme is still checked so a bare
-/// host name fails early.
+/// host name fails early. No message repeats the value: what was put in the
+/// wrong place may be a secret.
 pub fn check_http_url(key: &str, value: &str) -> Result<(), String> {
     match url::Url::parse(value) {
         Ok(url) if url.scheme() == "https" || url.scheme() == "http" => Ok(()),
-        Ok(url) => Err(format!(
-            "{key} must be an http(s) URL, got scheme '{}'",
-            url.scheme()
-        )),
+        Ok(_) => Err(format!("{key} must be an http(s) URL")),
         Err(error) => Err(format!("{key} is not a URL ({error})")),
     }
 }
@@ -234,6 +242,43 @@ mod tests {
         );
     }
 
+    /// The password would be sent as a credential beside the client's own.
+    #[test]
+    fn no_endpoint_holds_a_user_name_or_password() {
+        let endpoints = |auth_url: &str, token_url: &str, device_auth_url: &str| OAuthEndpoints {
+            auth_url: Some(auth_url.into()),
+            token_url: token_url.into(),
+            device_auth_url: Some(device_auth_url.into()),
+        };
+        let (plain, secret) = (
+            "https://as.example.com/a",
+            "https://id:hunter2@as.example.com/a",
+        );
+        let mut issuer = explicit(GrantType::DeviceCode, endpoints(plain, plain, plain));
+        assert_eq!(issuer.validate(), Ok(()));
+        issuer.endpoints = EndpointSource::Issuer(secret.into());
+        for (key, client) in [
+            ("issuer", issuer),
+            (
+                "auth_url",
+                explicit(GrantType::DeviceCode, endpoints(secret, plain, plain)),
+            ),
+            (
+                "token_url",
+                explicit(GrantType::DeviceCode, endpoints(plain, secret, plain)),
+            ),
+            (
+                "device_auth_url",
+                explicit(GrantType::DeviceCode, endpoints(plain, plain, secret)),
+            ),
+        ] {
+            assert_eq!(
+                client.validate(),
+                Err(format!("{key} must hold no user name or password"))
+            );
+        }
+    }
+
     #[test]
     fn urls_must_be_http_or_https() {
         let bad = OAuthEndpoints {
@@ -283,7 +328,7 @@ mod tests {
     fn credential_urls_refuse_remote_http(#[case] url: &str) {
         let error = check_credential_url("token_url", url).unwrap_err();
         assert!(
-            error.starts_with("token_url must be an https URL") && error.contains(url),
+            error.starts_with("token_url must be an https URL") && !error.contains(url),
             "{error}"
         );
     }

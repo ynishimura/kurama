@@ -32,8 +32,12 @@ fn start(force: bool) -> (LoginState, Vec<LoginEffect>) {
 }
 
 fn sent(source: MfaCodeSource, rejected_before: u8) -> LoginState {
+    sent_by(input(false), source, rejected_before)
+}
+
+fn sent_by(input: LoginInput, source: MfaCodeSource, rejected_before: u8) -> LoginState {
     LoginState::GettingSessionToken {
-        input: input(false),
+        input,
         code: SentCode {
             source,
             rejected_before,
@@ -136,6 +140,25 @@ fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
         effects.as_slice(),
         [
             LoginEffect::WaitForNextTotpWindow,
+            LoginEffect::LoadSession { .. }
+        ]
+    ));
+    let (state, effects) = step(state, LoginEvent::SessionLoaded { session: None });
+    assert!(matches!(
+        effects.as_slice(),
+        [LoginEffect::GetMfaToken { rejected: true, .. }]
+    ));
+    assert!(matches!(
+        state,
+        LoginState::WaitingForMfa { rejected: 1, .. }
+    ));
+
+    let forced = sent_by(input(true), MfaCodeSource::Provider, 0);
+    let (state, effects) = reject(forced);
+    assert!(matches!(
+        effects.as_slice(),
+        [
+            LoginEffect::WaitForNextTotpWindow,
             LoginEffect::GetMfaToken { .. }
         ]
     ));
@@ -144,7 +167,13 @@ fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
         LoginState::WaitingForMfa { rejected: 1, .. }
     ));
 
-    let (state, _) = reject(sent(MfaCodeSource::Provider, 1));
+    let last = sent_by(input(true), MfaCodeSource::Provider, 1);
+    let (state, effects) = reject(last);
+    assert_invalid_code(state);
+    assert!(matches!(effects.as_slice(), [LoginEffect::Log { .. }]));
+}
+
+fn assert_invalid_code(state: LoginState) {
     assert!(matches!(
         state,
         LoginState::Failed {
@@ -152,6 +181,32 @@ fn first_invalid_code_waits_for_the_next_window_and_retries_once() {
             ..
         }
     ));
+}
+
+/// The last code goes to a run beside this one too, which has a session then.
+#[test]
+fn the_last_rejected_code_is_an_error_only_where_no_session_came() {
+    for last in [
+        sent(MfaCodeSource::Provider, 1),
+        sent(MfaCodeSource::Person, 2),
+    ] {
+        let (looking, effects) = reject(last);
+        assert!(matches!(
+            effects.as_slice(),
+            [
+                LoginEffect::WaitForAnotherRun,
+                LoginEffect::LoadSession { .. }
+            ]
+        ));
+        let loaded = |session| step(looking.clone(), LoginEvent::SessionLoaded { session }).0;
+        assert_invalid_code(loaded(None));
+        assert!(matches!(
+            loaded(Some(session())),
+            LoginState::Completed {
+                output: LoginOutput { reused: true, .. }
+            }
+        ));
+    }
 }
 
 #[test]
@@ -167,15 +222,6 @@ fn a_typed_code_aws_rejects_is_asked_for_again_without_a_wait() {
     assert!(matches!(
         state,
         LoginState::WaitingForMfa { rejected: 1, .. }
-    ));
-
-    let (state, _) = reject(sent(MfaCodeSource::Person, 2));
-    assert!(matches!(
-        state,
-        LoginState::Failed {
-            kind: FailureKind::Sts(StsErrorKind::InvalidMfaToken),
-            ..
-        }
     ));
 }
 

@@ -486,8 +486,12 @@ fn on_preview_key(model: &mut S3Model, key: KeyEvent) -> Vec<S3Effect> {
 }
 
 /// Enter on a row: a bucket or a prefix opens that level, an object or a
-/// match is previewed.
+/// match is previewed. Where the rows never came it asks for them again.
 fn enter(model: &mut S3Model) -> Vec<S3Effect> {
+    if model.listing.is_unlisted() {
+        let location = model.listing.location.clone();
+        return open(model, location);
+    }
     let Some(row) = model.selected_row().cloned() else {
         return Vec::new();
     };

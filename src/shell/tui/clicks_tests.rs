@@ -136,7 +136,7 @@ fn a_click_in_the_api_explorer_selects_the_row_under_it() {
         explorer::view::render,
         |model, target| {
             let message = explorer::messages::ExplorerMessage::Clicked(target);
-            let (model, effects) = explorer::update::update(model, message);
+            let (model, effects) = explorer::testing::update(model, message);
             assert!(effects.is_empty());
             model
         },
@@ -353,10 +353,10 @@ fn a_clicked_list_shows_its_first_rows_again_once_the_selection_was_there() {
     }
 
     let click = |model, target| {
-        explorer::update::update(model, explorer::messages::ExplorerMessage::Clicked(target)).0
+        explorer::testing::update(model, explorer::messages::ExplorerMessage::Clicked(target)).0
     };
     let press = |model, key| {
-        explorer::update::update(model, explorer::messages::ExplorerMessage::Key(key)).0
+        explorer::testing::update(model, explorer::messages::ExplorerMessage::Key(key)).0
     };
     for (fixture, size) in [
         (explorer::testing::fixtures::loaded as fn() -> _, small),

@@ -1,0 +1,44 @@
+# Only a schema that says object or array changes how JSON is written: a parameter
+# without a schema or with one outside the document goes out as it is typed, and an
+# object for a list of strings is one of its items. A name that has the `[]` of a list
+# gets no second one, and the items of a list are held to their enum.
+id = "api_operation_sends_what_no_schema_describes_as_typed"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+
+[input]
+args = ["api", "shop", "books/list", "-P", "shelf=[7]", "-P", "where={\"a\":[1]}", "-P", "X-Where=[3]"]
+then_run = [
+  ["api", "shop", "books/list", "-P", "shelf=7", "-P", "queries={\"method\":\"limit\"}", "-P", "queries=x"],
+  ["api", "shop", "books/list", "-P", "shelf=7", "-P", "expand[]=[\"a\", \"b\"]", "-P", "status=[\"new\"]", "-P", "status=old", "-P", "kind=essay", "-P", "size=3"],
+  ["api", "shop", "books/list", "-P", "shelf=7", "-P", "status=[\"new\", \"odd\"]"],
+]
+config = """
+[api.shop]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["parameter status: \"odd\" is not one of new, old"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/shelves/%5B7%5D/books?where=%7B%22a%22%3A%5B1%5D%7D", headers = { x-where = "[3]" } }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/shelves/7/books?queries=%7B%22method%22%3A%22limit%22%7D&queries=x" }] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/shelves/7/books?expand%5B%5D=a&expand%5B%5D=b&status=new&status=old&kind=essay&size=3" }] }

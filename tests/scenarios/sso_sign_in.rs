@@ -2,12 +2,14 @@
 //! run lacks it and with `kurama login`, driven on a pseudo terminal. The
 //! cases of a run nobody can sign in for are under `tests/cases/assume-role/`.
 
+use std::collections::BTreeSet;
+
 use crate::support::identity_center::{
     AWS_CONFIG, CORP_LOGIN, DEVICE_CODE, ENDED_LOGIN, LEGACY_LOGIN, SSO_USER_CODE, WAITING_LOGIN,
     expect_logins_written, in_home, paths, sso_scenario,
 };
 use crate::support::tui::{self, Key};
-use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Scenario, run};
+use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Scenario, pkce_challenge_of, query_of, run};
 
 /// Wide enough for a hint.
 const UNWRAPPED: tui::Size = tui::Size {
@@ -71,6 +73,71 @@ fn assume_role_sso_signs_in_and_goes_on() {
         first.open_calls.len() == 1 && parts.iter().all(|part| first.open_calls[0].contains(part)),
         format!("{:?}", first.open_calls),
     );
+    // IAM Identity Center refuses a code that comes with anything else.
+    let page = query_of(&first.open_calls[0]);
+    let redeemed = &first.oauth_calls[1].params;
+    let verifier = redeemed.get("code_verifier").map_or("", String::as_str);
+    v.check(
+        "the code is redeemed with the verifier, the client and the redirect of that page",
+        page.get("code_challenge") == Some(&pkce_challenge_of(verifier))
+            && ["client_id", "redirect_uri"]
+                .iter()
+                .all(|name| page.get(*name) == redeemed.get(*name)),
+        format!("page {page:?} redeemed {redeemed:?}"),
+    );
+    expect_logins_written(&mut v, &[CORP_LOGIN]);
+    v.finish();
+}
+
+#[test]
+fn assume_role_sso_a_sign_in_shares_no_random_value() {
+    // The state is in the page and the browser's history: a verifier that can
+    // be told from it, or from another sign-in, protects nothing.
+    let mut t = tui::launch_shell(
+        sso_scenario("assume_role_sso_a_sign_in_shares_no_random_value"),
+        UNWRAPPED,
+        "\"$KURAMA\" login corp && \"$KURAMA\" login corp --force && echo TWICE",
+    );
+    t.wait_for("TWICE");
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_oauth_paths(&[REGISTER, TOKEN, REGISTER, TOKEN]);
+    let run = v.observed.runs[0].clone();
+    let states = run
+        .open_calls
+        .iter()
+        .map(|page| query_of(page)["state"].clone());
+    let tokens = run.oauth_calls.iter().filter(|call| call.path == TOKEN);
+    let verifiers = tokens.map(|call| call.params["code_verifier"].clone());
+    let values: BTreeSet<String> = states.chain(verifiers).collect();
+    v.check(
+        "two states and two verifiers are four values",
+        values.len() == 4 && values.iter().all(|value| value.len() == 43),
+        format!("{values:?}"),
+    );
+    expect_logins_written(&mut v, &[CORP_LOGIN]);
+    v.finish();
+}
+
+#[test]
+fn assume_role_sso_renews_a_login_that_it_wrote() {
+    // The next morning: the login names the client that signed in, and only
+    // that client gets another token.
+    let mut t = tui::launch_command(
+        sso_scenario("assume_role_sso_renews_a_login_that_it_wrote"),
+        UNWRAPPED,
+        &["login", "corp"],
+    );
+    t.wait_for("is valid until").wait_for_exit();
+    let written = std::fs::read_to_string(t.home_path(in_home(CORP_LOGIN))).unwrap();
+    let mut login: serde_json::Value = serde_json::from_str(&written).unwrap();
+    login["expiresAt"] = "2020-01-01T00:00:00Z".into();
+    t.write_home_file(in_home(CORP_LOGIN), login.to_string());
+    let mut v = t.exit_then_run(&[&["exec", "corp", "--", "true"]]);
+    v.expect_exit_code(0)
+        .expect_oauth_paths(&[TOKEN])
+        .expect_oauth_params(0, &[("grant_type", "refresh_token")])
+        .expect_open_calls(&[]);
     expect_logins_written(&mut v, &[CORP_LOGIN]);
     v.finish();
 }
@@ -182,6 +249,21 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
     );
     t.wait_for("error[AWS_CREDENTIALS_MISSING]: the browser did not open")
         .wait_for("hint: run `kurama login corp --no-browser` in a terminal");
+    let mut v = t.exit();
+    v.expect_exit_code(3).expect_oauth_paths(&[REGISTER]);
+    expect_logins_written(&mut v, &[]);
+    v.finish();
+
+    // A page that kurama did not open sends a code.
+    let mut t = tui::launch_command(
+        sso_scenario("assume_role_sso_a_sign_in_that_ends_early_says_what_to_do")
+            .with_env("KURAMA_FAKE_OPEN_STATE", "of-another-page"),
+        UNWRAPPED,
+        &["env", "corp"],
+    );
+    t.wait_for(
+        "error[AWS_CREDENTIALS_MISSING]: the browser did not sign in to IAM Identity Center",
+    );
     let mut v = t.exit();
     v.expect_exit_code(3).expect_oauth_paths(&[REGISTER]);
     expect_logins_written(&mut v, &[]);

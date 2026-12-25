@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::deps::dependencies;
+use crate::deps::{dependencies, production_code};
 use crate::features::{Feature, load_features};
 use crate::impact::test_filters;
 use crate::verify::{list_scenarios, scenario_name};
@@ -152,8 +152,9 @@ pub(crate) fn search(pattern: Option<&str>) -> Result<(), String> {
 }
 
 fn declared_symbols(path: &Path) -> Vec<Symbol> {
-    let content = std::fs::read_to_string(path).unwrap_or_default();
-    let production = &content[..content.find("#[cfg(test)]").unwrap_or(content.len())];
+    let Some(production) = production_code(path) else {
+        return Vec::new();
+    };
     let relative = path
         .strip_prefix(root())
         .unwrap_or(path)
@@ -188,8 +189,14 @@ fn declaration(line: &str) -> Option<(&'static str, String)> {
     let rest = line
         .strip_prefix("pub(crate) ")
         .or_else(|| line.strip_prefix("pub "))?;
-    let rest = rest.strip_prefix("async ").unwrap_or(rest);
-    let rest = rest.strip_prefix("unsafe ").unwrap_or(rest);
+    let unqualified = ["const ", "async ", "unsafe "]
+        .iter()
+        .fold(rest, |rest, word| rest.strip_prefix(word).unwrap_or(rest));
+    let rest = if unqualified.starts_with("fn ") {
+        unqualified
+    } else {
+        rest
+    };
     for (keyword, kind) in [
         ("fn ", "fn"),
         ("struct ", "struct"),
@@ -197,6 +204,7 @@ fn declaration(line: &str) -> Option<(&'static str, String)> {
         ("trait ", "trait"),
         ("type ", "type"),
         ("const ", "const"),
+        ("static ", "static"),
     ] {
         if let Some(after) = rest.strip_prefix(keyword) {
             let name: String = after
@@ -239,8 +247,39 @@ mod tests {
             declaration("pub(crate) struct Foo {"),
             Some(("struct", "Foo".to_string()))
         );
+        assert_eq!(
+            declaration("pub const fn as_secs(self) -> i64 {"),
+            Some(("fn", "as_secs".to_string()))
+        );
+        assert_eq!(
+            declaration("pub const LIMIT: usize = 3;"),
+            Some(("const", "LIMIT".to_string()))
+        );
+        assert_eq!(
+            declaration("pub static TABS: [Tab; 6] = ["),
+            Some(("static", "TABS".to_string()))
+        );
         assert_eq!(declaration("fn private() {}"), None);
         assert_eq!(declaration("pub use foo::bar;"), None);
+    }
+
+    /// A `#[cfg(test)]` on one item in the middle of a file is not where its
+    /// production code ends.
+    #[test]
+    fn symbols_after_a_test_only_item_are_listed() {
+        for (file, symbol) in [
+            ("src/domain/types/database.rs", "DbOperation"),
+            ("src/shell/api_runtime.rs", "ensure_token"),
+            // Below `#[cfg(test)] mod name;`, which another file holds.
+            ("src/shell/tui/activity/mod.rs", "watch_audit_log"),
+            ("src/shell/cli/commands/data_contract.rs", "DataStatusRow"),
+        ] {
+            let symbols = declared_symbols(&root().join(file));
+            assert!(
+                symbols.iter().any(|found| found.name == symbol),
+                "{file} declares {symbol}: {symbols:?}"
+            );
+        }
     }
 
     /// A document a feature lists under `docs` is announced by the sentence

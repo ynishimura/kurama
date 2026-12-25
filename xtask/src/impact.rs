@@ -293,7 +293,10 @@ pub(crate) fn derived_filter(file: &str) -> Option<String> {
         return None;
     }
     let source = std::fs::read_to_string(&path).ok()?;
-    if !source.contains("#[test]") && !source.contains("#[tokio::test]") {
+    if !["#[test]", "#[tokio::test", "#[rstest"]
+        .iter()
+        .any(|attribute| source.contains(attribute))
+    {
         return None;
     }
     if source.contains("#![cfg(target_os = \"linux\")]") && !cfg!(target_os = "linux") {
@@ -688,8 +691,8 @@ mod tests {
     }
 
     /// Read against this repository's own files: a sidecar test file answers
-    /// to the module that includes it, a file whose only tests are async still
-    /// has tests, and a file with none gets no filter.
+    /// to the module that includes it, a file whose only tests are async or
+    /// tables still has tests, and a file with none gets no filter.
     #[test]
     fn a_file_derives_the_filter_of_the_module_its_tests_run_in() {
         assert_eq!(
@@ -704,6 +707,11 @@ mod tests {
         assert_eq!(
             derived_filter("src/shell/oauth_executor.rs").as_deref(),
             Some("shell::oauth_executor::")
+        );
+        // Every test of it is an `#[rstest]`.
+        assert_eq!(
+            derived_filter("src/domain/functions/totp_window.rs").as_deref(),
+            Some("domain::functions::totp_window::")
         );
         assert_eq!(derived_filter("src/domain/constants.rs"), None);
         // A module of Linux has no tests elsewhere.

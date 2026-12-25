@@ -1,12 +1,13 @@
 //! Tests for the explorer state transitions and their effects.
 
 use super::*;
-use crate::domain::types::ApiHeaders;
 use crate::domain::types::base_url::BaseUrl;
+use crate::domain::types::{ApiHeaders, TimeDelta, Timestamp};
 use crate::shell::tui::components::LineInput;
 use crate::shell::tui::explorer::model::ApiSummary;
 use crate::shell::tui::explorer::model::status_text;
-use crate::shell::tui::explorer::testing::fixtures::{api, file_without_a_server, spec};
+use crate::shell::tui::explorer::testing::fixtures::{self, api, file_without_a_server, spec};
+use crate::shell::tui::explorer::testing::{render_buffer, update};
 use crossterm::event::{KeyEventKind, KeyEventState};
 
 fn key(code: KeyCode) -> ExplorerMessage {
@@ -39,6 +40,12 @@ fn type_text(mut model: ExplorerModel, text: &str) -> ExplorerModel {
         model = press(model, KeyCode::Char(c)).0;
     }
     model
+}
+
+/// Every line of the result pane, on screen or not.
+fn shown_lines(result: &ResultModel) -> Vec<String> {
+    let (head, lines) = result_lines(result);
+    [&head, lines].concat()
 }
 
 fn selected_id(model: &ExplorerModel) -> &str {
@@ -277,18 +284,15 @@ fn the_form_takes_values_validates_and_sends_the_request() {
     };
     assert_eq!(result.status, 200);
     assert_eq!(
-        result.params,
-        [
-            ("petId".to_string(), "p 1".to_string()),
-            ("X-Trace".to_string(), "t1".to_string())
-        ]
+        result.values,
+        [(0, "p 1".to_string()), (1, "t1".to_string())]
     );
     assert_eq!(
-        result.body,
+        result.body.join("\n"),
         "{\n  \"path\": \"/v1/pets/p%201\",\n  \"login\": \"octocat\"\n}"
     );
     assert_eq!(
-        result_command("pets", model.operation(2).unwrap(), result),
+        result_command("pets", model.operation(2).unwrap(), result).unwrap(),
         "kurama api pets pets/get -P 'petId=p 1' -P X-Trace=t1"
     );
     assert_eq!(status_text(200), "HTTP 200 OK");
@@ -369,14 +373,14 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    assert_eq!(result.scroll, result_lines(result).len() - 1);
+    assert_eq!(result.scroll, shown_lines(result).len() - 1);
     let (model, _) = press(model, KeyCode::Char('h'));
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
     assert!(result.show_headers && result.scroll == 0);
-    assert_eq!(result_lines(result)[0], "x-a: 1");
-    assert_eq!(result_lines(result)[1], "");
+    assert_eq!(shown_lines(result)[0], "x-a: 1");
+    assert_eq!(shown_lines(result)[1], "");
 
     let (model, _) = press(model, KeyCode::Char('j'));
     assert!(
@@ -395,7 +399,7 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
         panic!()
     };
     assert_eq!(result.jq.as_deref(), Some(".[0]"));
-    assert_eq!(result_lines(result)[2], "line1");
+    assert_eq!(shown_lines(result)[2], "line1");
     let (failed, _) = update(
         running,
         ExplorerMessage::JqApplied(Err("unexpected token".into())),
@@ -403,7 +407,7 @@ fn the_result_scrolls_toggles_headers_filters_with_jq_and_goes_back() {
     let Screen::Result(result) = &failed.screen else {
         panic!()
     };
-    assert_eq!(result_lines(result)[2], "jq: unexpected token");
+    assert_eq!(shown_lines(result)[2], "jq: unexpected token");
     let (_, effects) = press(model.clone(), KeyCode::Char('c'));
     assert_eq!(
         effects,
@@ -499,24 +503,24 @@ fn the_body_is_edited_and_copied_from_the_form() {
     let (model, _) = press(model, KeyCode::Enter);
 
     // A body emptied in the editor is no body: the required-body check
-    // refuses the send and the copied command carries no -d.
+    // refuses the send, and the command, which would be refused too.
     let (model, _) = update(model, ExplorerMessage::BodyEdited(Ok("\n".into())));
-    let (model, effects) = update(model, key_with(KeyCode::Char('y'), KeyModifiers::CONTROL));
-    assert_eq!(
-        effects,
-        [ExplorerEffect::CopyToClipboard {
-            text: "kurama api pets pets/create".into()
-        }]
-    );
-    let (model, effects) = press(model, KeyCode::Enter);
-    assert!(effects.is_empty());
-    let Screen::Form(form) = &model.screen else {
-        panic!()
-    };
-    assert_eq!(
-        form.error.as_deref(),
-        Some("operation pets/create needs a request body (-d)")
-    );
+    let mut model = model;
+    for message in [
+        key_with(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        key(KeyCode::Enter),
+    ] {
+        let effects;
+        (model, effects) = update(model, message);
+        assert!(effects.is_empty(), "{effects:?}");
+        let Screen::Form(form) = &mut model.screen else {
+            panic!()
+        };
+        assert_eq!(
+            form.error.take().as_deref(),
+            Some("operation pets/create needs a request body (-d)")
+        );
+    }
 
     // A failing editor is an error modal; the form keeps its body.
     let (model, _) = update(
@@ -583,7 +587,7 @@ fn an_applied_filter_shows_it_runs_until_its_lines_arrive() {
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    assert_eq!(result_lines(result), ["jq: running .tags[]…"]);
+    assert_eq!(shown_lines(result), ["jq: running .tags[]…"]);
     // Keys still act meanwhile.
     let (model, _) = press(model, KeyCode::Char('h'));
     let (model, _) = update(model, ExplorerMessage::JqApplied(Ok(vec!["dog".into()])));
@@ -606,6 +610,24 @@ fn lines_of_a_filter_that_was_cleared_meanwhile_are_dropped() {
     };
     assert_eq!(result.jq, None);
     assert_eq!(result.jq_output, None);
+}
+
+/// A tick is drawn where it moves something: a frame costs, and what is at
+/// rest writes nothing.
+#[test]
+fn a_state_whose_frame_a_tick_changes_says_that_it_shows_the_time() {
+    let mut moving = 0;
+    for (state, model) in fixtures::all() {
+        let before = render_buffer(&model, 120, 40);
+        let later = model.now + TimeDelta::seconds(61);
+        let (model, _) = update(model, ExplorerMessage::Tick(later));
+        if render_buffer(&model, 120, 40) != before {
+            moving += 1;
+            assert!(model.shows_time(), "{state}");
+        }
+    }
+    assert!(moving > 1, "a token and a request");
+    assert!(!fixtures::result().shows_time());
 }
 
 /// A form's values stay under a box that `q` closes.
@@ -794,7 +816,6 @@ fn no_key_acts_on_a_description_that_loads() {
 
 #[test]
 fn the_token_is_read_after_the_description_and_after_every_call_only_with_auth() {
-    use crate::domain::types::{TimeDelta, Timestamp};
     let (model, effects) = update(
         crate::shell::tui::explorer::testing::fixtures::loading(),
         ExplorerMessage::SpecLoaded(Ok(spec())),
@@ -1063,4 +1084,104 @@ fn a_form_of_a_description_without_a_server_sends_nothing() {
     };
     assert_eq!(form.error.as_deref(), Some(NO_SERVER_URL));
     assert!(model.modal.is_none() && model.history.is_empty());
+}
+
+#[test]
+fn a_form_of_a_multipart_operation_sends_nothing_and_copies_its_header() {
+    let mut spec = (*spec()).clone();
+    let body = spec.operations[1].request_body.as_mut().unwrap();
+    body.content_type = "multipart/form-data".into();
+    let loaded = ExplorerMessage::SpecLoaded(Ok(Arc::new(spec)));
+    let (model, _) = update(ExplorerModel::new(api()), loaded);
+    let (model, _) = press(model, KeyCode::Down);
+    let (model, _) = press(model, KeyCode::Enter);
+    let (model, _) = update(model, ExplorerMessage::BodyEdited(Ok("--zz".into())));
+    let (model, effects) = press(model, KeyCode::Enter);
+    assert!(effects.is_empty(), "{effects:?}");
+    let Screen::Form(form) = &model.screen else {
+        panic!()
+    };
+    assert_eq!(
+        form.error.as_deref(),
+        Some("multipart/form-data needs a boundary: Ctrl-Y copies the command, whose -H names it")
+    );
+    let (_, effects) = update(model, key_with(KeyCode::Char('y'), KeyModifiers::CONTROL));
+    assert_eq!(
+        effects,
+        [ExplorerEffect::CopyToClipboard {
+            text: "kurama api pets pets/create -H 'Content-Type: multipart/form-data; boundary=<boundary>' -d=--zz".into()
+        }]
+    );
+}
+
+/// A form row is one parameter: with the path row empty the value of the
+/// query is not the path's, and nothing is sent or copied.
+#[test]
+fn a_value_stays_with_the_row_it_was_typed_in() {
+    let document = serde_json::json!({
+        "openapi": "3.0.3",
+        "servers": [{"url": "https://x.example"}],
+        "paths": {"/items/{id}": {"delete": {"operationId": "items/delete", "parameters": [
+            {"name": "id", "in": "query", "schema": {"type": "string"}},
+            {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+            {"name": "id", "in": "header", "schema": {"type": "string"}}
+        ]}}}
+    });
+    let spec = crate::domain::functions::openapi::normalize_spec(&document).unwrap();
+    let (model, _) = update(
+        ExplorerModel::new(api()),
+        ExplorerMessage::SpecLoaded(Ok(Arc::new(spec))),
+    );
+    let (model, _) = press(model, KeyCode::Enter);
+    let copy = || key_with(KeyCode::Char('y'), KeyModifiers::CONTROL);
+    let error = |model: &ExplorerModel| match &model.screen {
+        Screen::Form(form) => form.error.clone(),
+        _ => None,
+    };
+
+    let (model, _) = press(model, KeyCode::Tab);
+    let model = type_text(model, "99");
+    for message in [key(KeyCode::Enter), copy()] {
+        let (model, effects) = update(model.clone(), message);
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(
+            error(&model).as_deref(),
+            Some("operation items/delete needs -P id=<value> (path)")
+        );
+    }
+
+    let (model, _) = press(model, KeyCode::BackTab);
+    let model = type_text(model, "7");
+    let (model, effects) = update(model, copy());
+    assert_eq!(
+        effects,
+        [ExplorerEffect::CopyToClipboard {
+            text: "kurama api pets items/delete -P id=7 -P id=99".into()
+        }]
+    );
+    let (sent, effects) = press(model.clone(), KeyCode::Enter);
+    let ExplorerEffect::SendRequest(request) = &effects[0] else {
+        panic!("{effects:?}");
+    };
+    assert!(request.url.ends_with("/items/7?id=99"), "{}", request.url);
+    assert_eq!(sent.history.len(), 1);
+
+    // Only the header has a second value, and -P would fill the query.
+    let (model, _) = press(model, KeyCode::Tab);
+    let (model, _) = press(model, KeyCode::Backspace);
+    let (model, _) = press(model, KeyCode::Backspace);
+    let (model, _) = press(model, KeyCode::Tab);
+    let model = type_text(model, "h");
+    let (refused, effects) = update(model.clone(), copy());
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(
+        error(&refused).as_deref(),
+        Some("no command makes this call: -P id is for the other id first")
+    );
+    let (sent, effects) = press(model, KeyCode::Enter);
+    let [ExplorerEffect::SendRequest(request)] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(request.header("id"), Some("h"));
+    assert!(sent.history.is_empty(), "its names would fill other rows");
 }

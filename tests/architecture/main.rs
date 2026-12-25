@@ -45,7 +45,7 @@
 //! ARCH-023 xtask's integration tests start the binary only through
 //!          `xtask/tests/support/`, which points HOME, CARGO_HOME and every
 //!          kurama override into the test's scratch directory.
-//! ARCH-024 The TUI's view, update, layout, theme and components are pure.
+//! ARCH-024 Every file of the TUI is pure but the named ones that do its I/O.
 //! ARCH-025 A child process is started only in the named files.
 //! ARCH-026 Only `console.rs` rewrites a line in place.
 //! ARCH-027 xtask starts cargo only through its cargo helper.
@@ -106,4 +106,5 @@ mod support;
 mod syntax;
 mod test_hooks;
 mod test_index;
+mod tui_layers;
 mod xtask;

@@ -5,6 +5,7 @@ use crate::ports::aws_credentials::MockAwsProfileCredentials;
 use crate::ports::http::MockHttpClient;
 use crate::ports::secret::MockSecretResolver;
 use crate::ports::token_store::MockTokenStore;
+use crate::shell::oauth_executor::OAuthError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn config_with_client_credentials() -> Config {
@@ -361,7 +362,10 @@ async fn a_401_without_a_terminal_removes_the_dead_token_and_asks_for_a_login() 
         )
         .await
         .unwrap_err();
-    assert!(is_login_required(&error), "{error:#}");
+    assert!(
+        matches!(error.downcast_ref(), Some(OAuthError::LoginRequired { .. })),
+        "{error:#}"
+    );
 }
 
 #[tokio::test]

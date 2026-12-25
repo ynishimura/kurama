@@ -1,0 +1,38 @@
+# `config unset` takes a table or a key with the comment right above it. What
+# is above a blank line is not its comment: the opening comment of the file and
+# a setting somebody commented out stay, as they do for `config remove`.
+id = "config_unset_keeps_the_comments_of_others"
+feature = "config"
+
+[combination]
+command = "config-unset"
+config = "commented"
+
+[input]
+args = ["config", "unset", "aws.session_cache", "onepassword.timeout"]
+then_run = [["config", "show"]]
+replace_config = """
+# My settings. The team has a copy.
+
+# short, for the demo
+[aws.session_cache]
+duration = 900
+
+[onepassword]
+# vault = "Private"
+
+# the office is slow
+timeout = 60
+"""
+
+[expect]
+exit_code = 0
+stdout = { equals = "# My settings. The team has a copy.\n\n[onepassword]\n# vault = \"Private\"\n" }
+sts_actions = []
+op_calls = 0
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stderr_contains = ["unset aws.session_cache", "onepassword.timeout"]

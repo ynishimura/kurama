@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::adapters::config::{ApiDescription, ApiProfile, SpecSource};
 use crate::console::progress;
+use crate::domain::functions::api_request::diagnostic_origin;
 use crate::domain::functions::api_schema::{SchemaContract, schema_document};
 use crate::domain::functions::api_skill::{SkillAuth, SkillDescriptionSource, render_skill};
 use crate::domain::functions::operation_lookup::{
@@ -217,17 +218,18 @@ pub async fn render_api_skill(
     Ok(render_skill(&document, &auth, description_source))
 }
 
-/// Where the description came from, for the contract's `source`.
+/// Where the description came from, for the contract's `source`: of a URL the
+/// origin, as the rest can be an access link.
 pub(crate) fn source_json(origin: &SpecOrigin) -> serde_json::Value {
     use serde_json::json;
     match origin {
         SpecOrigin::File(path) => json!({"kind": "file", "path": path.display().to_string()}),
-        SpecOrigin::Fetched { url } => json!({"kind": "fetched", "url": url}),
+        SpecOrigin::Fetched { url } => json!({"kind": "fetched", "url": diagnostic_origin(url)}),
         SpecOrigin::Cached { url, fetched_at } => {
-            json!({"kind": "cached", "url": url, "fetched_at": fetched_at.to_rfc3339()})
+            json!({"kind": "cached", "url": diagnostic_origin(url), "fetched_at": fetched_at.to_rfc3339()})
         }
         SpecOrigin::Validated { url, fetched_at } => {
-            json!({"kind": "validated", "url": url, "fetched_at": fetched_at.to_rfc3339()})
+            json!({"kind": "validated", "url": diagnostic_origin(url), "fetched_at": fetched_at.to_rfc3339()})
         }
         SpecOrigin::Stale {
             url,
@@ -235,12 +237,12 @@ pub(crate) fn source_json(origin: &SpecOrigin) -> serde_json::Value {
             reason,
         } => json!({
             "kind": "stale",
-            "url": url,
+            "url": diagnostic_origin(url),
             "fetched_at": fetched_at.to_rfc3339(),
             "reason": reason,
         }),
         SpecOrigin::Unchecked { url, fetched_at } => {
-            json!({"kind": "unchecked", "url": url, "fetched_at": fetched_at.to_rfc3339()})
+            json!({"kind": "unchecked", "url": diagnostic_origin(url), "fetched_at": fetched_at.to_rfc3339()})
         }
     }
 }

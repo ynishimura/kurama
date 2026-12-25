@@ -72,11 +72,6 @@ fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
     }
 }
 
-/// The first request of the screen: the first page of the table list.
-pub fn start(model: &mut DbModel) -> Vec<DbEffect> {
-    ask(model, DbAsk::Tables { after: None })
-}
-
 fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
     model.running = None;
     let Answer {
@@ -222,7 +217,14 @@ fn on_modal_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     if closes_box(key.code) {
         model.modal = None;
     }
-    Vec::new()
+    match &model.modal {
+        Some(DbModal::Cell(cell)) if key.code == KeyCode::Char('y') => {
+            vec![DbEffect::CopyToClipboard {
+                text: cell.value.clone().unwrap_or_default(),
+            }]
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn stop(model: &mut DbModel) -> Vec<DbEffect> {
@@ -506,7 +508,12 @@ fn on_grid_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
     Vec::new()
 }
 
+/// The columns of the selected table, or the list of the tables where its
+/// first page never came.
 fn describe(model: &mut DbModel) -> Vec<DbEffect> {
+    if !model.tables_loaded {
+        return ask(model, DbAsk::Tables { after: None });
+    }
     let Some(table) = model.selected_table() else {
         return Vec::new();
     };

@@ -1,7 +1,7 @@
 # `--dry-run` checks the candidate and prints the lines it would append,
 # each with `+`, and writes nothing: the file keeps its bytes and its mtime
-# (the harness compares both) and no temporary file is left. The JSON form
-# says it was not applied.
+# (the harness compares both) and no temporary file is left. What looks like the
+# password of a URL is not printed. The JSON form says it was not applied.
 id = "config_add_dry_run_keeps_files_and_mtime_unchanged"
 feature = "config"
 
@@ -16,6 +16,7 @@ then_run = [["config", "add", "--file", "-", "--dry-run", "--json"]]
 stdin = """
 [api.docs]
 base_url = "https://docs.example.com"
+description = "https://me:hunter2@docs.example.com"
 """
 
 [expect]
@@ -29,5 +30,5 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout = { lines_start_with = ["+"], contains = ["+[api.docs]\n+base_url = \"https://docs.example.com\"\n"] }
+stdout = { lines_start_with = ["+"], contains = ["+[api.docs]\n+base_url = \"https://docs.example.com\"\n+description = \"https://<redacted>@docs.example.com\"\n"] }
 stderr_contains = ["# dry run: [api.docs] would be added to", "nothing was written"]

@@ -49,6 +49,18 @@ pub fn is_description_path(value: &str) -> bool {
     value.contains('/') || has_description_extension(value)
 }
 
+/// Whether the first argument of `kurama db` is a SQLite file and not the name
+/// of a `[db.*]`, which none like this has.
+pub fn is_sqlite_path(value: &str) -> bool {
+    value.contains('/') || has_sqlite_extension(value)
+}
+
+/// Whether the first argument of `kurama data` is an input and not the name of
+/// a `[data.*]`, which none like this has.
+pub fn is_data_path(value: &str) -> bool {
+    value.contains('/') || DataFormat::from_path(value).is_some()
+}
+
 /// Whether a path ends as an API description does, case-insensitively.
 fn has_description_extension(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
@@ -63,7 +75,7 @@ pub fn is_pattern(path: &str) -> bool {
 }
 
 /// Whether a path ends as a SQLite file does, case-insensitively.
-pub fn has_sqlite_extension(path: &str) -> bool {
+fn has_sqlite_extension(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
     [".db", ".sqlite", ".sqlite3"]
         .iter()
@@ -123,6 +135,26 @@ mod tests {
         }
         for name in ["json", "a.json5", "a.yaml.bak", "pets"] {
             assert!(!is_description_path(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_slash_or_the_extension_of_a_database_makes_a_path() {
+        for path in ["./app", "/tmp/app.db", "app.SQLITE", "dir/app"] {
+            assert!(is_sqlite_path(path), "{path}");
+        }
+        for name in ["app", "orders-dev", "app_pg", "app.csv"] {
+            assert!(!is_sqlite_path(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_slash_or_the_extension_of_a_data_file_makes_a_path() {
+        for path in ["s3://bucket/logs/", "t.CSV", "a.ndjson.gz", "x.parquet"] {
+            assert!(is_data_path(path), "{path}");
+        }
+        for name in ["lake", "sales-2026", "app.db", "t.csv.bak"] {
+            assert!(!is_data_path(name), "{name}");
         }
     }
 

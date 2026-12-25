@@ -224,6 +224,15 @@ pub mod fixtures {
         model
     }
 
+    /// `Esc` stopped the bucket list before it arrived.
+    pub fn buckets_stopped() -> S3Model {
+        let mut model = S3Model::new(summary(), None);
+        super::super::update::start(&mut model);
+        send(&mut model, key(KeyCode::Esc));
+        answer(&mut model, Err(stopped_failure()));
+        model
+    }
+
     /// `/` typed `csv`: only the rows here are read.
     pub fn filtering() -> S3Model {
         let mut model = loaded();
@@ -283,17 +292,45 @@ pub mod fixtures {
         model
     }
 
+    /// A key search that ended at its bound before it found a key.
+    pub fn key_search_cut() -> S3Model {
+        let mut model = loaded();
+        send(&mut model, key(KeyCode::Char('s')));
+        typed(&mut model, "invoice");
+        send(&mut model, key(KeyCode::Enter));
+        send(
+            &mut model,
+            S3Message::Found(Found {
+                objects: vec![],
+                matches: vec![],
+                scanned: 1000,
+                read: 0,
+            }),
+        );
+        answer(
+            &mut model,
+            Ok(Answered::Searched {
+                complete: false,
+                stop_reason: Some(S3StopReason::MaxObjects),
+                skipped: 0,
+            }),
+        );
+        model
+    }
+
+    /// What a request that `Esc` stopped answers.
+    pub fn stopped_failure() -> Failure {
+        Failure {
+            message: "stopped".into(),
+            stopped: true,
+        }
+    }
+
     /// `Esc` stopped the key search: the rows found stay.
     pub fn stopped() -> S3Model {
         let mut model = key_search_running();
         send(&mut model, key(KeyCode::Esc));
-        answer(
-            &mut model,
-            Err(Failure {
-                message: "stopped".into(),
-                stopped: true,
-            }),
-        );
+        answer(&mut model, Err(stopped_failure()));
         model
     }
 
@@ -508,12 +545,14 @@ pub mod fixtures {
             ("loaded", loaded()),
             ("selected", selected()),
             ("buckets", buckets()),
+            ("buckets_stopped", buckets_stopped()),
             ("filtering", filtering()),
             ("empty", empty()),
             ("form", form()),
             ("location_form", location_form()),
             ("buckets_denied", buckets_denied()),
             ("key_search_running", key_search_running()),
+            ("key_search_cut", key_search_cut()),
             ("stopped", stopped()),
             ("content_search", content_search()),
             ("preview", preview()),

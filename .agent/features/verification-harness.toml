@@ -24,13 +24,17 @@ files = [
   "mise.toml",
 ]
 # `cargo test -- --list` prints test function names without the target name,
-# so integration tests are matched by function name.
-tests = ["adapters_do_not_depend_on_the_shell", "do_no_io", "ports_hold", "feature_map", "belongs_to_a_feature", "claimed_by_a_feature", "pinned_by_a_scenario", "error_code_repeated_causes", "xtask_files_say", "xtask_tests_start_the_binary", "xtask_starts_cargo_only", "name_the_same_rules"]
+# so integration tests are matched by function name. `support::` is the tests of
+# the harness itself, which are compiled into the `scenarios` binary.
+tests = ["support::", "adapters_do_not_depend_on_the_shell", "do_no_io", "ports_hold", "feature_map", "belongs_to_a_feature", "claimed_by_a_feature", "pinned_by_a_scenario", "xtask_files_say", "xtask_tests_start_the_binary", "xtask_starts_cargo_only", "name_the_same_rules"]
 scenarios = [
   "verification_cases_execute_real_binary_and_compare_contract",
   "verification_matrix_records_profile_role_region_and_side_effects",
   "verification_harness_stdin_delivery_is_timeout_bounded",
   "verification_harness_secret_scan_fails_closed",
+  "verification_harness_a_secret_in_the_output_fails",
+  "verification_harness_a_role_asked_for_twice_fails",
+  "verification_harness_a_request_on_no_list_fails",
   "verification_harness_rejects_cases_without_expectations",
   "verification_harness_architecture_rejects_invalid_error_code_exemptions",
 ]

@@ -66,6 +66,28 @@ fn s3_left_goes_up_a_level_then_to_the_bucket_list() {
     assert_eq!(model.listing.view, View::Buckets);
 }
 
+/// No other key asks for the first rows again.
+#[test]
+fn s3_enter_lists_what_was_not_listed() {
+    let level = S3Ask::Level {
+        location: fixtures::at("reports/"),
+        start: S3Position::default(),
+    };
+    let mut stopped = fixtures::loading();
+    answer(&mut stopped, Err(fixtures::stopped_failure()));
+    let mut failed = fixtures::error();
+    send(&mut failed, key(KeyCode::Esc));
+    for (mut model, ask) in [
+        (fixtures::buckets_stopped(), S3Ask::Buckets),
+        (stopped, level.clone()),
+        (failed, level),
+    ] {
+        let effects = send(&mut model, key(KeyCode::Enter));
+        assert_eq!(asked(&effects), Some(ask));
+        assert_eq!(model.listing.end, None);
+    }
+}
+
 #[test]
 fn s3_the_next_page_is_asked_for_at_the_last_row_only() {
     let mut model = fixtures::loaded();

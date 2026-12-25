@@ -63,6 +63,7 @@ scenarios = [
   "tui_quits_while_a_host_name_is_looked_up",
   "tui_sigterm_gives_the_terminal_back",
   "tui_every_frame_is_one_synchronized_update",
+  "tui_queued_keys_are_drawn_once",
   "tui_mouse_selects_a_row_and_a_tab",
   "tui_mouse_false_leaves_the_mouse_to_the_terminal",
   "tui_mouse_is_released_while_the_editor_is_open",

@@ -1,0 +1,50 @@
+# `kurama db app.db` opens the file of that name in the working directory, so
+# a `[db."app.db"]` was valid and never read, and neither was a
+# `[data."t.csv"]`. Both are refused, and the section is taken out again with
+# `config remove`. The file itself opens without a section, and an `[api.*]`
+# may be called like one, as `kurama api` looks for the section first.
+id = "config_refuses_a_section_name_that_is_read_as_a_file"
+feature = "config"
+
+[combination]
+command = "config-check"
+config = "rejected"
+
+[input]
+args = ["config", "check"]
+then_run = [
+  ["config", "remove", "db.\"app.db\"", "data.\"t.csv\""],
+  ["config", "check"],
+]
+replace_config = """
+[db."app.db"]
+engine = "sqlite"
+path = "/tmp/other.db"
+
+[[data."t.csv".sources]]
+name = "t"
+path = "/tmp/other.csv"
+
+[api."pets.yaml"]
+base_url = "https://pets.example.com"
+"""
+
+[expect]
+exit_code = 0
+stdout = { contains = ["0 errors, 0 warnings"] }
+sts_actions = []
+op_calls = 0
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+error = { code = "CONFIG_INVALID", exit = 2 }
+stdout = { contains = [
+  "error[CONFIG_INVALID] line 1: Configuration error: the name of [db.\"app.db\"]: `kurama db` opens a file of that name and never reads this section",
+  "error[CONFIG_INVALID] line 5: Configuration error: the name of [data.\"t.csv\"]: `kurama data` opens a file of that name and never reads this section",
+  "2 errors, 0 warnings",
+] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0

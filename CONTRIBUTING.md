@@ -9,9 +9,8 @@ tests. This page is the path from a clone to a pull request.
 - **Platform.** kurama targets macOS and zsh, and that is where the gate is
   run. Linux (glibc, x86_64 and aarch64) is a supported build target without
   the keychain-backed caches (MFA sessions, OAuth tokens, the 1Password
-  service account entry), but no Linux run of the gate is recorded yet (see
-  the [manual CI record](docs/development/setup.md#manual-ci-record)); a
-  report of what fails there is welcome. Windows and musl are not supported.
+  service account entry). The full gate passes on Ubuntu too, where it is run
+  by hand (see the [manual CI record](docs/development/setup.md#manual-ci-record)). Windows and musl are not supported.
 - **Talk first for anything large.** Open an issue with the template before a
   change that adds a command, a configuration key or a dependency.
 - **Security issues** do not go in a public issue: see [SECURITY.md](SECURITY.md).
@@ -29,8 +28,8 @@ You need:
 - `git`, `curl` and network access for the first build, which downloads
   DuckDB's `httpfs` extension and checks its SHA-256 (set
   `KURAMA_HTTPFS_ARCHIVE` to a downloaded archive to build offline);
-- `zsh`, for the shell integration tests (`cargo xtask doctor` says when they
-  will be skipped).
+- `zsh`, for the scenarios of the zsh integration (`cargo xtask doctor` says when
+  it is missing).
 
 Then, once per clone:
 
@@ -121,11 +120,11 @@ fail is in [docs/development/prevention-layers.md](docs/development/prevention-l
 
 CI runs in two parts. Every pull request, forks included, and every push to
 `main` runs `.github/workflows/pr.yml`: `cargo fmt --check`, clippy with
-`-D warnings`, the unit tests (the library and xtask) and the architecture
-rules, on Ubuntu. The `main` ruleset requires both of its jobs, so they have
-to pass before a merge. They are a subset of the local gate, not a
-replacement: most scenarios and the TUI checks run only there and in the full
-gate.
+`-D warnings`, the unit tests (the library and xtask), the architecture rules
+and a few scenarios, on Ubuntu, in the two jobs the `main` ruleset requires
+before a merge. A third job tries the development builds and is not required.
+They are a subset of the local gate, not a replacement: the other scenarios and
+the TUI checks run only there and in the full gate.
 
 The full gate (`.github/workflows/ci.yml`) runs **only on manual dispatch**
 (`workflow_dispatch`): on macOS and Ubuntu before every release

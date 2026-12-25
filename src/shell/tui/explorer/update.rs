@@ -16,13 +16,13 @@ use super::jq_input::{InputAction, JqInputModel, PREVIEW_LIMIT, Preview};
 use super::json_tree::{TreeState, handle_tree_key, selected_path};
 use super::messages::{ExplorerMessage, ResponseInfo};
 use super::model::{
-    ExplorerModal, ExplorerModel, ResultModel, Screen, form_body, form_params, new_form,
-    result_command, result_lines,
+    ExplorerModal, ExplorerModel, ResultModel, Screen, command_of, form_body, form_values,
+    new_form, result_command, result_lines,
 };
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, with_default_headers, with_headers,
+    body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
 };
-use crate::domain::functions::operation_command::{cli_command, example_command, is_json};
+use crate::domain::functions::operation_command::{example_command, is_json};
 use crate::domain::functions::operation_request::build_operation_request;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
@@ -56,17 +56,12 @@ fn read_token_expiry(model: &ExplorerModel) -> Vec<ExplorerEffect> {
     }
 }
 
-pub fn update(
-    mut model: ExplorerModel,
-    message: ExplorerMessage,
-) -> (ExplorerModel, Vec<ExplorerEffect>) {
+pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<ExplorerEffect> {
     let effects = match message {
-        ExplorerMessage::Key(key) => on_key(&mut model, key),
-        ExplorerMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => {
-            on_key(&mut model, arrow.into())
-        }
+        ExplorerMessage::Key(key) => on_key(model, key),
+        ExplorerMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => on_key(model, arrow.into()),
         ExplorerMessage::Clicked(target) => {
-            on_click(&mut model, target);
+            on_click(model, target);
             Vec::new()
         }
         ExplorerMessage::Resize => Vec::new(),
@@ -80,7 +75,7 @@ pub fn update(
         }
         ExplorerMessage::SpecLoaded(result) => {
             model.loading = false;
-            let mut effects = read_token_expiry(&model);
+            let mut effects = read_token_expiry(model);
             match result {
                 Ok(spec) => {
                     if model.api.base_url.is_configured() {
@@ -90,7 +85,7 @@ pub fn update(
                     model.spec = Some(spec);
                     model.apply_search();
                     if let Some(start) = model.start.take() {
-                        open_entry(&mut model, &start);
+                        open_entry(model, &start);
                     }
                     if warnings > 0 {
                         model.notice = Some(format!(
@@ -105,11 +100,11 @@ pub fn update(
         ExplorerMessage::ResponseReceived(result) => {
             model.modal = None;
             match result {
-                Ok(info) => on_response(&mut model, info),
+                Ok(info) => on_response(model, info),
                 Err(message) => model.modal = Some(ExplorerModal::Error(message)),
             }
             // The call may have refreshed or replaced the token.
-            read_token_expiry(&model)
+            read_token_expiry(model)
         }
         ExplorerMessage::BodyEdited(result) => {
             match (result, &mut model.screen) {
@@ -170,8 +165,8 @@ pub fn update(
             Vec::new()
         }
     };
-    follow_selections(&mut model);
-    (model, effects)
+    follow_selections(model);
+    effects
 }
 
 /// See `layout::first_shown`.
@@ -195,16 +190,14 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
     let Screen::Form(form) = &model.screen else {
         return;
     };
-    let Some(operation) = model.operation(form.operation) else {
-        return;
-    };
     let parsed_body = body_as_json(&info.body).map(Arc::new);
     // The screen and `kurama api` on a terminal lay a body out the same way,
     // and neither shows a number the server did not send.
     let body =
         indent_json(&info.body).unwrap_or_else(|| String::from_utf8_lossy(&info.body).into_owned());
+    let body = body.lines().map(str::to_owned).collect();
     model.screen = Screen::Result(Box::new(ResultModel {
-        params: form_params(operation, form),
+        values: form_values(form),
         body_sent: form_body(form).map(str::to_string),
         form: form.clone(),
         status: info.status,
@@ -411,36 +404,53 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                 Vec::new()
             }
         },
+        // A command that would be refused is not copied, wherever it goes.
         FormAction::Copy => {
-            let params = form_params(operation, form);
-            vec![ExplorerEffect::CopyToClipboard {
-                text: cli_command(
-                    model.api.argument(),
-                    operation,
-                    &params,
-                    form_body(form),
-                    None,
-                ),
-            }]
+            let values = form_values(form);
+            let body = form_body(form).map(|text| text.as_bytes().to_vec());
+            let command = build_operation_request("", operation, &values, body)
+                .map_err(|error| error.to_string())
+                .and_then(|_| {
+                    let api = model.api.argument();
+                    command_of(api, operation, &values, form_body(form), None)
+                });
+            match command {
+                Ok(text) => {
+                    form.error = None;
+                    vec![ExplorerEffect::CopyToClipboard { text }]
+                }
+                Err(error) => {
+                    form.error = Some(error);
+                    Vec::new()
+                }
+            }
         }
         FormAction::Send => {
             let Some(base_url) = model.api.base_url.resolve(Some(&spec)) else {
                 form.error = Some(NO_SERVER_URL.into());
                 return Vec::new();
             };
-            let params = form_params(operation, form);
+            let values = form_values(form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
-            match build_operation_request(base_url, operation, &params, body) {
+            match build_operation_request(base_url, operation, &values, body) {
                 Ok(request) => {
                     let request =
                         with_default_headers(with_headers(request, model.api.headers.iter()));
+                    if let Some(media_type) = missing_boundary(&request) {
+                        form.error = Some(format!(
+                            "{media_type} needs a boundary: Ctrl-Y copies the command, whose -H names it"
+                        ));
+                        return Vec::new();
+                    }
                     form.error = None;
                     model.modal = Some(ExplorerModal::Sending {
                         request: format!("{} {}", request.method, request.url),
                         started: model.now,
                     });
                     let mut effects = vec![ExplorerEffect::SendRequest(request)];
-                    effects.extend(keep_in_history(model, entry_for(operation, &params)));
+                    if let Some(entry) = entry_for(operation, &values) {
+                        effects.extend(keep_in_history(model, entry));
+                    }
                     effects
                 }
                 Err(error) => {
@@ -489,7 +499,8 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
         return Vec::new();
     };
     let operation = &spec.operations[result.form.operation];
-    let last = result_lines(result).len().saturating_sub(1);
+    let (head, lines) = result_lines(result);
+    let last = (head.len() + lines.len()).saturating_sub(1);
     match key.code {
         KeyCode::Char('q') => return quit(model),
         KeyCode::Esc | KeyCode::Backspace => {
@@ -525,9 +536,10 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
             return effects;
         }
         KeyCode::Char('c') | KeyCode::Char('Y') => {
-            return vec![ExplorerEffect::CopyToClipboard {
-                text: result_command(model.api.argument(), operation, result),
-            }];
+            match result_command(model.api.argument(), operation, result) {
+                Ok(text) => return vec![ExplorerEffect::CopyToClipboard { text }],
+                Err(reason) => model.notice = Some(reason),
+            }
         }
         code if opens_help(code) => model.modal = Some(ExplorerModal::Help),
         _ => {}

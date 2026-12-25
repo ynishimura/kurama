@@ -51,6 +51,8 @@ pub enum Event {
 /// Event handler for the TUI
 pub struct EventHandler {
     rx: mpsc::Receiver<Event>,
+    /// What `peek` has taken from `rx`.
+    ahead: Option<Event>,
     _tx: mpsc::Sender<Event>,
     /// Ends the reader thread.
     closed: Arc<AtomicBool>,
@@ -116,6 +118,7 @@ impl EventHandler {
 
         Self {
             rx,
+            ahead: None,
             _tx: tx,
             closed,
         }
@@ -127,8 +130,34 @@ impl EventHandler {
         self._tx.clone()
     }
 
+    /// One that reads no terminal: `waiting` is all there is.
+    #[cfg(test)]
+    pub fn with_waiting(waiting: impl IntoIterator<Item = Event>) -> Self {
+        let (tx, rx) = mpsc::channel();
+        for event in waiting {
+            tx.send(event).unwrap();
+        }
+        Self {
+            rx,
+            ahead: None,
+            _tx: tx,
+            closed: Arc::default(),
+        }
+    }
+
+    /// The event `next` will return, if it is here already.
+    pub fn peek(&mut self) -> Option<&Event> {
+        if self.ahead.is_none() {
+            self.ahead = self.rx.try_recv().ok();
+        }
+        self.ahead.as_ref()
+    }
+
     /// Get the next event
     pub async fn next(&mut self) -> Result<Option<Event>, CoreError> {
+        if let Some(event) = self.ahead.take() {
+            return Ok(Some(event));
+        }
         match self.rx.try_recv() {
             Ok(event) => Ok(Some(event)),
             Err(mpsc::TryRecvError::Empty) => Ok(None),
@@ -175,6 +204,18 @@ mod tests {
         let typed: Vec<KeyEvent> = type_paste(&pasted).collect();
         let keys = "one\ntwo\u{1b}\t3".chars().map(KeyCode::Char);
         assert_eq!(typed, keys.map(KeyEvent::from).collect::<Vec<_>>());
+    }
+
+    /// The loop looks ahead; no event is lost or passes another by that.
+    #[tokio::test]
+    async fn a_look_ahead_leaves_the_events_in_their_order() {
+        let mut events = EventHandler::with_waiting([Event::Resize, Event::Answered]);
+        assert!(matches!(events.peek(), Some(Event::Resize)));
+        assert!(matches!(events.peek(), Some(Event::Resize)));
+        assert!(matches!(events.next().await, Ok(Some(Event::Resize))));
+        assert!(matches!(events.next().await, Ok(Some(Event::Answered))));
+        assert!(events.peek().is_none());
+        assert!(matches!(events.next().await, Ok(None)));
     }
 
     /// A thread still in `poll` would take the first key of the next screen.

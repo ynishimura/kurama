@@ -181,7 +181,7 @@ impl DryRunPlan<'_> {
             "request": self.request_json(),
             "auth": auth_json(self.credential),
             "description": description.map(|(origin, facts)| json!({
-                "source": description_summary(origin),
+                "source": source_json(origin),
                 "cache_hit": facts.cache_hit,
                 "network": facts.network,
             })),
@@ -213,14 +213,6 @@ impl DryRunPlan<'_> {
             "body": body,
         })
     }
-}
-
-fn description_summary(origin: &SpecOrigin) -> Value {
-    let mut source = source_json(origin);
-    if let Some(url) = origin_url(origin) {
-        source["url"] = diagnostic_origin(url).into();
-    }
-    source
 }
 
 /// `--pages`: the limit and how the next page is found.

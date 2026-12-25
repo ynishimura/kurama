@@ -58,7 +58,7 @@ Linux and macOS, and uploads `target/agent/tui/` and any
 | `src/shell/tui/tea/view.rs` | What to show for a home model: composes layout and components. Pure. |
 | `src/shell/tui/tea/requests.rs` | What Enter and `o` ask AWS for, one request at a time. Pure. |
 | `src/shell/tui/request_thread.rs` | The thread a request of the home screen or the API explorer runs on beside the event loop. `Esc` drops it; a panic of one that is waited for ends the screen. |
-| `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle. |
+| `src/shell/tui/tea/runtime.rs` | Effects and the event loop: draws once after every event and once more after its effects, never while idle or while a further event waits. |
 | `src/shell/tui/explorer/update.rs`, `view.rs` | The same for `kurama api <API>`: the list with search and detail, the form, the result with headers and a jq filter, the help / error / sending / jq-input modals. Pure. |
 | `src/shell/tui/explorer/jq_input.rs`, `jq_view.rs` | Pure jq completion/examples/history state and rendering. Preview effects reuse the parsed response through `Arc<Value>`; `layout::jq_modal_rows` caps choice and preview rows. |
 | `src/shell/tui/explorer/history.rs`, `history_view.rs` | The request history: which parameter values are left out (a secret header or name), the order favorites and sent requests are listed in, the modal's keys and rendering. Pure; `adapters/request_history.rs` reads and appends the file. |
@@ -130,12 +130,13 @@ than rows), `result_jq`,
 `notice`.
 
 The database explorer (`src/shell/tui/database/view_snapshot_tests.rs`,
-`tests/tui_snapshots/db_<state>_<size>.txt`) renders `loading`, `loaded`,
+`tests/tui_snapshots/db_<state>_<size>.txt`) renders `loading`, `unlisted`
+(the first listing was stopped), `loaded`,
 `columns`, `preview` (same-named columns, NULL and an empty string, a long
 cell, full-width text, a control character, a big integer and a DECIMAL, a
 base64 column, JSON, cut at `max_rows`), `sql`, `running`, `result`,
 `stopped` (an `Esc` kept the SQL and the last result), `no_rows`, `cell`,
-`binary_cell`, `error`, `help`, `searching`, `no_match`, `chart` (bars on both
+`long_cell` (longer than its box), `binary_cell`, `error`, `help`, `searching`, `no_match`, `chart` (bars on both
 sides of zero, NULL, an infinity, a full-width name, a control character),
 `chart_counts` (rows per value, cut at `max_rows`), `chart_line` (a point
 selected, a row without a number), `chart_nothing` and `summary` (the columns
@@ -143,8 +144,11 @@ of `preview`). Its contract adds the `READ ONLY` badge in its on style.
 
 The S3 explorer (`src/shell/tui/s3/view_snapshot_tests.rs`,
 `tests/tui_snapshots/s3_<state>_<size>.txt`) renders `loading`, `loaded`,
-`selected`, `buckets`, `filtering`, `empty`, `form` (a content search form
-with a refused bound), `key_search_running` (rows arrived, more on the way),
+`selected`, `buckets`, `buckets_stopped` (before they arrived), `filtering`,
+`empty`, `form` (a content search form with a refused bound), `location_form`
+(a refused name), `buckets_denied` (its error box, over that form),
+`key_search_running` (rows arrived, more on the way), `key_search_cut` (stopped
+at its bound without a row),
 `stopped` (`Esc` kept the partial result), `content_search` (stopped at a
 bound, an escape sequence in an excerpt), `preview`, `preview_binary`,
 `handoff` (the `kurama data` request), `error`, `help` and `long_text`. Its
@@ -230,8 +234,9 @@ the list and the detail pane fill the width, and every fixture of every screen
 is drawn at any size, without a row or a column too.
 `testing.rs` corrupts one cell (the marker's style, a modal corner's color, a
 badge) and expects the contract to report it, so the checks are known to
-bite. `tests/architecture/` keeps `view.rs`, `update.rs`, `layout.rs`,
-`theme.rs` and `components/` free of I/O, clocks and logging.
+bite. `tests/architecture/tui_layers.rs` keeps every file under `src/shell/tui`
+free of I/O, threads, clocks and logging, but for the ones it names with a
+reason.
 
 What the machine does not judge: whether the screen is pleasant and whether
 the emphasis lands on the right elements. That is what `screen.png` and the
@@ -355,8 +360,10 @@ system font, no tmux, no external tool, so the image is identical everywhere.
   ratatui upgrade drops the API, wrap each body line with
   `components::take_width` and count the pieces instead.
 - **The runtime draws after events only** (`tea/runtime.rs`): once after
-  every dispatched event and once more after its effects. An idle TUI writes
-  nothing, so the harness treats an unchanged screen as a finished frame.
+  every dispatched event and once more after its effects, unless the next event
+  is here already and the frame on screen is young (`session.rs`, whose tests
+  drive the loop with a fake screen). An idle TUI writes nothing, so the harness
+  treats an unchanged screen as a finished frame; `Tui::frames_drawn` counts them.
   While a request runs, its elapsed seconds change the screen once a second.
 - **Snapshots: plain `.txt` files with a small comparison helper** instead
   of `insta`. The files are the screens; an agent reads them without a tool,

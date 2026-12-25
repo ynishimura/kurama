@@ -38,17 +38,30 @@ impl Modal<'_> {
     /// Draw the box over `area`; says where its text is.
     pub fn render(self, frame: &mut Frame, area: Rect) -> Rect {
         let text = Paragraph::new(self.body).wrap(Wrap { trim: false });
-        draw_box(self.title, self.tone, text, frame, area, DEFAULT_WIDTH)
+        draw_box(self.title, self.tone, text, frame, area, DEFAULT_WIDTH).0
+    }
+
+    /// A box of a text that may have more lines than there is room for: its
+    /// last row is then `when_cut`.
+    pub fn render_text(self, frame: &mut Frame, area: Rect, when_cut: &str) {
+        let text = Paragraph::new(self.body).wrap(Wrap { trim: false });
+        let (inner, rows) = draw_box(self.title, self.tone, text, frame, area, DEFAULT_WIDTH);
+        if rows > inner.height as usize {
+            let last = inner.rows().next_back().unwrap_or_default();
+            frame.render_widget(Clear, last);
+            frame.render_widget(Line::styled(when_cut, Tone::Warning.style()), last);
+        }
     }
 
     /// A box of up to `max_width` columns for a list: a line too long for it
     /// is cut, so that each keeps its row.
     pub fn render_list(self, frame: &mut Frame, area: Rect, max_width: u16) -> Rect {
         let text = Paragraph::new(self.body);
-        draw_box(self.title, self.tone, text, frame, area, max_width)
+        draw_box(self.title, self.tone, text, frame, area, max_width).0
     }
 }
 
+/// Where the text is drawn, and how many rows all of it has.
 fn draw_box(
     title: &str,
     tone: Tone,
@@ -56,13 +69,13 @@ fn draw_box(
     frame: &mut Frame,
     area: Rect,
     max_width: u16,
-) -> Rect {
+) -> (Rect, usize) {
     let width = max_width.min(area.width.saturating_sub(2 * MARGIN));
     let inner_width = Modal::content_width_within(area, max_width) as u16;
     // The box is exactly as tall as the text, wrapped or not.
-    let content_rows = text.line_count(inner_width) as u16;
-    let height = content_rows + 2 + 2 * VERTICAL_PADDING;
-    let rect = modal_area(area, width, height);
+    let content_rows = text.line_count(inner_width);
+    let height = content_rows + 2 + 2 * VERTICAL_PADDING as usize;
+    let rect = modal_area(area, width, height.min(area.height as usize) as u16);
 
     frame.render_widget(Clear, rect);
     // The right half of a wide glyph would cover the border.
@@ -90,7 +103,7 @@ fn draw_box(
         ));
     let inner = block.inner(rect);
     frame.render_widget(text.block(block), rect);
-    inner
+    (inner, content_rows)
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ sso_region = eu-west-1
 """
 
 [input.home_files]
-".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"going-on","clientId":"i","clientSecret":"s","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"old","expiresAt":"2020-01-01T00:00:00Z","refreshToken":"going-on","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
 
 [expect]
 exit_code = 0

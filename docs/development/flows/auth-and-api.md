@@ -7,7 +7,9 @@ AWS profile or an `[auth.*]` source (one namespace; a shared name is
 `CONFIG_INVALID`). `ApiRuntime` (`src/shell/api_runtime.rs`) runs
 `src/workflows/oauth_token` through `src/shell/oauth_executor.rs` for
 `login` / `token` / `env` / `exec` on an `oauth` source and for `api`;
-`ApiRuntime::call` adds the bearer token and retries once after a 401. A
+`ApiRuntime::call` adds the bearer token and retries once after a 401
+(`TokenMode::Replace` holds the rejected token: another one that is stored by
+then was got by a run beside this one and is used without a refresh). A
 `kind = "token"` source (`src/domain/types/token_source.rs`) has no grant
 and no token store: `ApiRuntime::ensure_credential` reads its `token` reference
 (`keychain://<name>` is a key a person pasted, `docs/development/flows/secrets.md`),
@@ -34,7 +36,14 @@ neither reused nor refreshed, and the grant
 starts over. `status` reads the same binding (`auth_status`), so it reports
 no token where a call would find none. Nothing removes such an entry but a
 new grant's store or `logout`.
-`ensure_token` runs the workflow in a task of its own, with the lock: when
+`ensure_token` takes the lock of the source first. A run that finds it held
+waits: a refresh is about to end the stored token, however good it looks. Once the
+other run waits for a person, which the workflow says with a second lock
+(`ProfileLock::mark_login`), it uses a good stored token instead. `logout` waits the
+same way, or the refresh would store its token after the removal. Beside a login
+that waits for a person the token goes at once, and one the person finishes later
+stores a new one.
+The workflow runs in a task of its own, with the lock: when
 Ctrl-C or a key that leaves the screen drops the caller, the task stops where
 it waits, but a refresh that was sent is awaited and its answer stored. The
 server may have replaced the refresh token by then.

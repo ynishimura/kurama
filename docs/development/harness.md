@@ -9,8 +9,9 @@ derived from `files`, because a substring over test *names* cannot be checked
 against a list of *paths*, and one that selects a single test of a file reads
 exactly like one that selects them all. `tests` holds only the filters no
 path can imply -- an integration-test binary under `tests/` names its tests
-at the top level -- and `doctor` fails a declared filter the paths already
-cover. xtask's own tests need none: `xtask/src/<module>.rs` is `<module>::`,
+at the top level, and the harness's own (`support::`) are compiled into
+`scenarios` -- and `doctor` fails a declared filter the paths already
+cover, and a test no filter selects. xtask's own tests need none: `xtask/src/<module>.rs` is `<module>::`,
 `main.rs` is `main_tests::`, and every test of `xtask/tests/<name>.rs` starts
 with `<name>_`, which a test enforces; it declares only ARCH-039's test, which
 fails when an xtask test `rules.toml` names is renamed. The features a feature depends on are not
@@ -26,16 +27,21 @@ scenario, because every scenario runs on it. So a change to a leaf selects
 its neighbours, and a change to shared code still selects every scenario
 that goes through it. Code a feature reaches only through the dispatch
 table is not seen: `mcp` runs `db` and `data` by starting the binary again,
-and a change to the database code alone does not select `mcp`'s scenarios;
-`check` runs them all.
+so `database` and `local-analytics` name the two scenarios of `mcp` that query
+through them; `check` runs all of `mcp`'s.
 
-`tests/scenarios/<feature>.rs` + `tests/support/mod.rs`: runtime
-verification against the real binary, one file per feature with
-`main.rs` holding only the module list. The harness checks every scenario
-for role credentials on disk and for error logs in successful runs. Each
-scenario writes `target/agent/scenarios/<name>.json`, with the
-`combination` the scenario verifies (a TOML case declares one; a Rust
-scenario has none) and the `evidence` it ran against (`fake`).
+`tests/scenarios/<feature>.rs` + `tests/support/mod.rs`: runtime verification
+against the real binary, one file per feature with `main.rs` holding only the
+module list. The harness checks every scenario for a secret of the fakes on
+disk, on stderr, on a terminal and on a stdout that is not made to print it
+(`fake_secrets` and `is_printed_by`; a new fake that hands one out adds it to
+the first, and one that a file holds by design to `FILED_SECRETS` with that
+file), for a request that is on no list of its run, for a role whose
+credentials a run asks for twice (a run of several commands states its
+`sso_role_calls` instead), and for error logs in successful runs. Each scenario
+writes `target/agent/scenarios/<name>.json`, with the `combination` the
+scenario verifies (a TOML case declares one; a Rust scenario has none) and the
+`evidence` it ran against (`fake`).
 
 `tests/cases/<feature>/<id>.toml`: a scenario declared as data
 (`tests/support/cases.rs`): what the user gives (`[input]`), how the fakes
