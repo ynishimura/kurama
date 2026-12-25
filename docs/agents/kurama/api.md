@@ -78,13 +78,13 @@ and POSTs `{"query", "variables"}` to the endpoint. `-d` is the variables
 object and each `-P name=value` one variable over it, typed by the
 argument's GraphQL type (`-P first=3` is the number 3, `-P input='{...}'`
 the object), and a second one for a list more of its items, for any other argument
-`API_ARGUMENT_INVALID`. A number is sent with the digits it is written with. A non-null argument without a value is
-`error[API_PARAMETER_MISSING]` before anything is sent. `--select 'nodes {
-id title }'` is the selection set; without it the scalar and enum fields of the
-return type are selected, except the ones with a required argument, and a type
-with none is `API_ARGUMENT_INVALID` naming its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]`
-(exit 4), whatever the status;
-with `--json` the answer, `data` included, is printed first. `--dry-run`
+`API_ARGUMENT_INVALID`. A number is sent with the digits it is written with. A
+non-null argument without a value is `error[API_PARAMETER_MISSING]` before
+anything is sent. `--select 'nodes { id title }'` is the selection set; without
+it the scalar and enum fields of the return type are selected, except the ones
+with a required argument, and a type with none is `API_ARGUMENT_INVALID` naming
+its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]` (exit 4),
+whatever the status; with `--json` the answer, `data` included, is printed first. `--dry-run`
 prints the document and variables it would send. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy
 every GraphQL call is a POST to the endpoint. `kurama api <name> POST
