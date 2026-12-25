@@ -128,8 +128,16 @@ pub fn api_policy(
     })
 }
 
-/// Whether `request` may be sent under `policy`; the path is the URL's,
-/// without its query.
+/// The headers in which a request names the method a server takes it for. A
+/// server behind CGI reads `_` in a name as `-`.
+const METHOD_HEADERS: [&str; 3] = [
+    "x-http-method-override",
+    "x-http-method",
+    "x-method-override",
+];
+
+/// Whether `request` may be sent under `policy`: its method, and one that a
+/// header names in its place; the path is the URL's, without its query.
 pub fn check_api_request(
     policy: Option<&AgentPolicy>,
     request: &HttpRequest,
@@ -138,12 +146,21 @@ pub fn check_api_request(
         return Ok(());
     };
     let path = path_of(&request.url);
-    policy
-        .check(&request.method, &path)
-        .map_err(|refusal| AgentPolicyDenied {
+    let check = |method: &str, said: &str| {
+        let checked = policy.check(method, &path);
+        checked.map_err(|refusal| AgentPolicyDenied {
             what: "this call".to_owned(),
-            why: describe_refusal(&refusal, &request.method),
+            why: format!("{}{said}", describe_refusal(&refusal, method)),
         })
+    };
+    check(&request.method, "")?;
+    for (name, method) in &request.headers {
+        let name = name.to_ascii_lowercase().replace('_', "-");
+        if METHOD_HEADERS.contains(&name.as_str()) {
+            check(method, &format!(" (the method its {name} header names)"))?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether `db --commit` may run: an agent's run needs `--confirm`, whatever
@@ -224,6 +241,25 @@ mod tests {
         assert!(check(&config, "pets", &get, true, false).is_ok());
         let admin = HttpRequest::new("GET", "https://pets.example/v1/admin/users");
         assert!(check(&config, "pets", &admin, true, false).is_err());
+    }
+
+    /// A server that reads such a header deletes on this POST.
+    #[test]
+    fn a_method_named_in_a_header_is_held_to_the_rules_too() {
+        let config = Config::parse(CONFIG).unwrap();
+        for (name, method, allowed) in [
+            ("X-HTTP-Method-Override", "GET", true),
+            ("X-HTTP-Method-Override", "DELETE", false),
+            ("x-http-method", "delete", false),
+            ("X-Method-Override", "MERGE", false),
+            ("X_HTTP_Method-Override", "DELETE", false),
+            ("X-Trace", "DELETE", true),
+        ] {
+            let request = post("https://open.example/x").with_header(name, method);
+            let checked = check(&config, "open", &request, true, false);
+            assert_eq!(checked.is_ok(), allowed, "{name}: {method}");
+            assert!(check(&config, "open", &request, true, true).is_ok());
+        }
     }
 
     #[test]

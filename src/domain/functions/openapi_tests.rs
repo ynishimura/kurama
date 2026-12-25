@@ -774,7 +774,8 @@ fn every_reduction_leaves_a_limitation_where_it_happened() {
         property("pick").limitations,
         [SchemaLimitation::FirstAlternativeOnly {
             keyword: "oneOf",
-            alternatives: 3
+            alternatives: 3,
+            types: vec!["integer".into(), "boolean".into()]
         }]
     );
     let mut deepest = property("deep");
@@ -788,7 +789,8 @@ fn every_reduction_leaves_a_limitation_where_it_happened() {
         response.schema.limitations,
         [SchemaLimitation::FirstAlternativeOnly {
             keyword: "anyOf",
-            alternatives: 2
+            alternatives: 2,
+            types: vec!["integer".into()]
         }]
     );
     let nullable = normalize_spec(&json!({
@@ -880,4 +882,176 @@ fn text_of_an_answer_keeps_what_a_terminal_shows() {
         sanitize_text("W\u{1b}[31mX\nY\u{202e}-Z \u{e9}"),
         "W[31mXY-Z \u{e9}"
     );
+}
+
+/// kurama fills these itself, from the credential of the section, the body,
+/// `-H` and the URL, so it takes no `-P` for them, in any version.
+#[test]
+fn a_header_that_a_call_has_of_its_own_is_no_parameter() {
+    for version in [json!({"openapi": "3.0.3"}), json!({"swagger": "2.0"})] {
+        let mut document = version;
+        document["paths"] = json!({"/me": {"get": {"parameters": [
+            {"name": "Authorization", "in": "header", "required": true, "type": "string"},
+            {"name": "accept", "in": "header", "required": true, "type": "string"},
+            {"name": "Content-Type", "in": "header", "required": true, "type": "string"},
+            {"name": "Host", "in": "header", "required": true, "type": "string"},
+            {"name": "X-Trace", "in": "header", "type": "string"},
+            {"name": "accept", "in": "query", "type": "string"}
+        ]}}});
+        let spec = normalize_spec(&document).unwrap();
+        let kept: Vec<_> = spec.operations[0]
+            .parameters
+            .iter()
+            .map(|p| (p.name.as_str(), p.location))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("X-Trace", ParameterLocation::Header),
+                ("accept", ParameterLocation::Query)
+            ]
+        );
+        assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
+    }
+}
+
+/// The path is what every call needs.
+#[test]
+fn path_parameters_are_listed_first() {
+    let spec = normalize_spec(&json!({"openapi": "3.0.3", "paths": {"/a/{id}/{sub}": {"get": {
+        "parameters": [
+            {"name": "id", "in": "query"}, {"name": "q", "in": "query"}, {"name": "id", "in": "path"}
+        ]
+    }}}}))
+    .unwrap();
+    let listed: Vec<_> = spec.operations[0]
+        .parameters
+        .iter()
+        .map(|p| (p.name.as_str(), p.location.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("id", "path"),
+            ("sub", "path"),
+            ("id", "query"),
+            ("q", "query")
+        ]
+    );
+}
+
+#[test]
+fn a_parameter_has_the_style_it_names_or_the_default() {
+    use crate::domain::types::api_spec::ValueStyle;
+    let style_of = |mut document: Value, parameter: &Value| {
+        let mut raw = json!({"name": "created", "in": "query"});
+        raw.as_object_mut()
+            .unwrap()
+            .extend(parameter.as_object().unwrap().clone());
+        document["paths"] = json!({"/x": {"get": {"parameters": [raw]}}});
+        normalize_spec(&document).unwrap().operations[0].parameters[0].style
+    };
+    let object = json!({"type": "object"});
+    for (parameter, style) in [
+        (json!({"schema": object}), Some(ValueStyle::Exploded)),
+        (
+            json!({"schema": object, "explode": false}),
+            Some(ValueStyle::Joined(",")),
+        ),
+        (
+            json!({"schema": object, "style": "spaceDelimited"}),
+            Some(ValueStyle::Joined("%20")),
+        ),
+        (
+            json!({"schema": object, "style": "pipeDelimited"}),
+            Some(ValueStyle::Joined("%7C")),
+        ),
+        (
+            json!({"schema": object, "style": "deepObject", "explode": true}),
+            Some(ValueStyle::Brackets),
+        ),
+        (
+            json!({"schema": {"anyOf": [{"type": "integer"}, object]}, "style": "deepObject"}),
+            Some(ValueStyle::Brackets),
+        ),
+        (
+            json!({"schema": {"type": ["string", "object"]}}),
+            Some(ValueStyle::Exploded),
+        ),
+        (json!({}), Some(ValueStyle::Exploded)),
+        (
+            json!({"schema": {"type": "string"}, "style": "deepObject"}),
+            Some(ValueStyle::Brackets),
+        ),
+        (
+            json!({"schema": {"type": "array"}, "style": "pipeDelimited", "explode": true}),
+            Some(ValueStyle::Exploded),
+        ),
+        (
+            json!({"schema": {"anyOf": [{"type": "string"}, {"type": "array"}]}, "explode": false}),
+            Some(ValueStyle::Joined(",")),
+        ),
+        (json!({"type": "array"}), Some(ValueStyle::Exploded)),
+        (
+            json!({"content": {"application/json": {"schema": object}}}),
+            None,
+        ),
+        (
+            json!({"schema": object, "in": "header"}),
+            Some(ValueStyle::Joined(",")),
+        ),
+    ] {
+        let document = json!({"openapi": "3.0.3"});
+        assert_eq!(style_of(document, &parameter), style, "{parameter}");
+    }
+    for (parameter, style) in [
+        (json!({"type": "array"}), ValueStyle::Joined(",")),
+        (json!({"items": {}}), ValueStyle::Joined(",")),
+        (
+            json!({"type": "array", "collectionFormat": "multi"}),
+            ValueStyle::Exploded,
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "pipes"}),
+            ValueStyle::Joined("%7C"),
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "ssv"}),
+            ValueStyle::Joined("%20"),
+        ),
+        (
+            json!({"type": "array", "collectionFormat": "tsv"}),
+            ValueStyle::Joined("%09"),
+        ),
+    ] {
+        let document = json!({"swagger": "2.0"});
+        assert_eq!(style_of(document, &parameter), Some(style), "{parameter}");
+    }
+}
+
+#[test]
+fn a_name_in_the_template_is_the_parameter_that_declares_it() {
+    for (path, declared, listed) in [
+        ("/a/{id}", json!([]), &["path id"][..]),
+        ("/a?kind={kind}", json!([]), &["path kind"]),
+        (
+            "/a?kind={kind}&day={day}",
+            json!([{"name": "kind", "in": "query"}]),
+            &["path day", "query kind"],
+        ),
+        (
+            "/a/{kind}?kind={kind}",
+            json!([{"name": "kind", "in": "query"}]),
+            &["path kind", "query kind"],
+        ),
+        ("/#Action={action}", json!([]), &[]),
+    ] {
+        let paths = json!({path: {"get": {"parameters": declared}}});
+        let spec = normalize_spec(&json!({"openapi": "3.0.3", "paths": paths})).unwrap();
+        let parameters = spec.operations[0].parameters.iter();
+        let found: Vec<String> = parameters
+            .map(|p| format!("{} {}", p.location.as_str(), p.name))
+            .collect();
+        assert_eq!(found, listed, "{path}");
+    }
 }

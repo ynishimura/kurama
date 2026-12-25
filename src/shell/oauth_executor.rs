@@ -36,6 +36,15 @@ pub enum OAuthError {
     /// The authorization server refused.
     #[error("{0}")]
     Rejected(String),
+    /// It is busy or out of order, and the same request can work later.
+    #[error("{0}")]
+    Unavailable(String),
+    /// It did not renew the stored token, which stays, and will not later.
+    #[error("{message}")]
+    NotRenewed { profile: String, message: String },
+    /// It refused the client: its id or its secret is wrong.
+    #[error("{message}")]
+    ClientRejected { profile: String, message: String },
     /// It refused the client, whose secret a person pasted.
     #[error("{message}")]
     PastedSecretRejected { key: RefusedKey, message: String },
@@ -71,10 +80,14 @@ pub async fn execute_token_workflow(
     let mut event = TokenEvent::Start { input };
     let mut listener: Option<CallbackListener> = None;
     let mut cache_error: Option<TokenStoreError> = None;
+    let mut _open_login = None;
 
     loop {
         let (next_state, effects) = step(state, event);
 
+        if effects.iter().any(TokenEffect::asks_a_person) {
+            _open_login = runtime.mark_login(&profile);
+        }
         let finishes = matches!(next_state, TokenState::Refreshing { .. })
             || effects
                 .iter()
@@ -109,9 +122,10 @@ pub async fn execute_token_workflow(
                             message,
                         }
                     }
-                    TokenFailure::Rejected | TokenFailure::ClientRejected => {
-                        OAuthError::Rejected(message)
-                    }
+                    TokenFailure::NotRenewed => OAuthError::NotRenewed { profile, message },
+                    TokenFailure::ClientRejected => OAuthError::ClientRejected { profile, message },
+                    TokenFailure::Rejected => OAuthError::Rejected(message),
+                    TokenFailure::Unavailable => OAuthError::Unavailable(message),
                     TokenFailure::Transport => OAuthError::Failed(message),
                     TokenFailure::Config => OAuthError::Config(message),
                 }
@@ -261,6 +275,10 @@ async fn execute_effects(
                         Some(error)
                     }
                 };
+            }
+            // The error of the run is the login that is needed.
+            TokenEffect::RemoveToken { key } => {
+                let _ = runtime.token_store.remove(&key).await;
             }
         }
     }
@@ -498,7 +516,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             error.downcast_ref::<OAuthError>(),
-            Some(OAuthError::Rejected(message)) if message.contains("invalid_client")
+            Some(OAuthError::ClientRejected { message, .. }) if message.contains("invalid_client")
         ));
     }
 

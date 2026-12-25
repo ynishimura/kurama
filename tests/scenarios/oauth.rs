@@ -5,8 +5,8 @@
 
 use crate::support::tui::{self, Key};
 use crate::support::{
-    AUTH_CODE_CONFIG, FAKE_AUTH_CODE, FAKE_USER_CODE, GRANTED_ACCESS_TOKEN, OAuthFake,
-    REFRESHED_ACCESS_TOKEN, Sandbox, Scenario, run, stored_token_json,
+    AUTH_CODE_CONFIG, ApiFake, FAKE_AUTH_CODE, FAKE_USER_CODE, GRANTED_ACCESS_TOKEN, OAuthFake,
+    REFRESHED_ACCESS_TOKEN, Sandbox, Scenario, pkce_challenge_of, query_of, run, stored_token_json,
 };
 
 /// Endpoints from OpenID Connect discovery, device code grant.
@@ -72,25 +72,13 @@ fn oauth_login_authorization_code_opens_the_browser_and_stores_the_token() {
             }),
         format!("{exchange:?}"),
     );
-    let authorization: std::collections::BTreeMap<String, String> = opened
-        .first()
-        .and_then(|url| url::Url::parse(url).ok())
-        .map(|url| url.query_pairs().into_owned().collect())
-        .unwrap_or_default();
-    let expected_challenge = {
-        use base64::Engine;
-        use sha2::Digest;
-        let verifier = exchange
-            .params
-            .get("code_verifier")
-            .cloned()
-            .unwrap_or_default();
-        base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(sha2::Sha256::digest(verifier.as_bytes()))
-    };
+    let authorization = query_of(&opened[0]);
+    let verifier = exchange.params.get("code_verifier");
+    let expected_challenge = pkce_challenge_of(verifier.map_or("", String::as_str));
     v.check(
         "run 0: the authorization URL carries a state and the S256 challenge of the exchanged verifier",
         authorization.get("state").is_some_and(|state| state.len() == 43)
+            && authorization.get("state") != verifier
             && authorization.get("code_challenge") == Some(&expected_challenge)
             && !exchange.params.contains_key("state"),
         format!("url params {authorization:?} exchange {exchange:?}"),
@@ -246,6 +234,135 @@ fn oauth_refresh_replaces_an_expired_token_once_across_parallel_calls() {
         format!("stdout {:?}", runs[1].stdout),
     );
     v.finish();
+}
+/// The API rejects the same token for ten calls at one moment. One of them
+/// refreshes; another refresh would end the token the others go on with.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_parallel_rejected_calls_refresh_once() {
+    let mut v = run(Scenario::new(
+        "oauth_parallel_rejected_calls_refresh_once",
+        "oauth",
+        &["status", "github", "--json"],
+    )
+    .with_extra_config(AUTH_CODE_CONFIG)
+    .with_stored_token("github", &stored_token_json("rejected-token", 3600, true))
+    .api(ApiFake::OnlyRefreshedToken)
+    .with_parallel_runs(10, &["api", "github", "/user", "--jq", ".login"]));
+    v.expect_exit_code(0)
+        .expect_token_grants(&["refresh_token"]);
+    let run = v.observed.runs[1].clone();
+    let calls_with = |token: &str| {
+        let authorization = format!("Bearer {token}");
+        let sent = run.api_calls.iter();
+        sent.filter(|call| call.authorization.as_ref() == Some(&authorization))
+            .count()
+    };
+    let rejected = calls_with("rejected-token");
+    let renewed = calls_with(REFRESHED_ACCESS_TOKEN);
+    // On a busy machine one can start after the refresh.
+    v.check(
+        "each call is sent once with the new token, and at most once with the rejected one",
+        renewed == 10
+            && (1..=10).contains(&rejected)
+            && run.api_calls.len() == rejected + renewed
+            && run.stdout == "octocat\n".repeat(10),
+        format!("{rejected} rejected, {renewed} renewed: {:?}", run.stdout),
+    );
+    v.finish();
+}
+/// A person has the login page of `kurama login --force` open in another
+/// terminal, which holds the lock of the source until they are done.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_a_good_token_waits_for_no_login() {
+    let id = "oauth_a_good_token_waits_for_no_login";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .with_extra_config(AUTH_CODE_CONFIG)
+            .with_stored_token("github", &stored_token_json("good-token", 3600, true)),
+        tui::STANDARD,
+        &["login", "github", "--force", "--no-browser"],
+    );
+    t.wait_for("# Waiting for the browser")
+        .run_beside(&["api", "github", "/user", "--jq", ".login"])
+        .key(Key::Ctrl('c'));
+    let mut v = t.exit();
+    v.expect_run_token_grants(0, &[]);
+    let beside = v.observed.runs[0].clone();
+    v.check(
+        "run 0: the call beside the login is sent with the stored token",
+        beside.exit_code == Some(0)
+            && beside.api_calls.len() == 1
+            && beside.api_calls[0].authorization.as_deref() == Some("Bearer good-token")
+            && !beside.stderr.contains("Waiting for the run of kurama"),
+        format!("stderr {:?} api {:?}", beside.stderr, beside.api_calls),
+    );
+    v.finish();
+}
+/// The refresh stores its new token when the server has answered, which is
+/// after the removal unless `logout` waits for it.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_logout_beside_a_refresh_leaves_no_token() {
+    let id = "oauth_logout_beside_a_refresh_leaves_no_token";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .with_extra_config(AUTH_CODE_CONFIG)
+            .with_stored_token("github", &stored_token_json("stale-token", -60, true))
+            .oauth(OAuthFake::SlowRefresh),
+        tui::STANDARD,
+        &["api", "github", "/user", "--jq", ".login"],
+    );
+    t.wait_for("# Refreshing the stored token")
+        .run_beside(&["logout", "github"]);
+    let mut v = t.exit();
+    v.expect_exit_code(0).expect_token_store(&[]);
+    let logout = v.observed.runs[0].clone();
+    v.check(
+        "run 0: logout says that the token is gone",
+        logout.exit_code == Some(0) && logout.stderr.contains("# Cleared token: github"),
+        format!("stderr {:?}", logout.stderr),
+    );
+    v.finish();
+}
+/// A login may stay open for minutes. The token goes at once, by its name and
+/// with `--all`, and the next call has none.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_logout_beside_an_open_login_removes_the_token_at_once() {
+    let id = "oauth_logout_beside_an_open_login_removes_the_token_at_once";
+    let good = stored_token_json("good-token", 3600, true);
+    let expired = stored_token_json("stale-token", -60, false);
+    let logins: [(&[&str], _, _); 3] = [
+        (&["--force"], &good, ["logout", "github"]),
+        (&["--force"], &good, ["logout", "--all"]),
+        (&[], &expired, ["logout", "github"]),
+    ];
+    for (options, stored, logout) in logins {
+        let mut t = tui::launch_command(
+            Scenario::tui(id)
+                .with_session_cache()
+                .with_extra_config(AUTH_CODE_CONFIG)
+                .with_stored_token("github", stored),
+            tui::STANDARD,
+            &[&["login", "github", "--no-browser"], options].concat(),
+        );
+        t.wait_for("# Waiting for the browser")
+            .run_beside(&logout)
+            .key(Key::Ctrl('c'));
+        let mut v = t.exit();
+        v.expect_token_store(&[]);
+        let beside = v.observed.runs[0].clone();
+        v.check(
+            "run 0: logout waits for no login",
+            beside.exit_code == Some(0)
+                && beside.stderr.contains("# Cleared token: github")
+                && !beside.stderr.contains("Waiting for the run of kurama"),
+            format!("{logout:?}: stderr {:?}", beside.stderr),
+        );
+        v.finish();
+    }
 }
 /// The server has taken the old refresh token back when it answers: a run that
 /// is stopped before the answer stores the new one all the same, or the next

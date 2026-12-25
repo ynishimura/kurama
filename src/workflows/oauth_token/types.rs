@@ -9,15 +9,16 @@ use crate::ports::TokenStoreError;
 use crate::workflows::common::LogLevel;
 
 /// How the stored token is treated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum TokenMode {
     /// Keep a usable stored token; refresh or run the grant otherwise.
     Reuse,
     /// Ignore the stored token and run the grant (`login --force`).
     ForceGrant,
-    /// The API rejected the stored token: refresh it when a refresh token
-    /// exists, otherwise run the grant.
-    ForceRefresh,
+    /// The API rejected this access token. Another one that is stored by now,
+    /// which a run beside this one got, is used as it is; otherwise refresh
+    /// or run the grant.
+    Replace { rejected: Secret },
 }
 
 #[derive(Clone)]
@@ -107,10 +108,20 @@ pub enum TokenEffect {
         key: String,
         token: OAuthToken,
     },
+    RemoveToken {
+        key: String,
+    },
     Log {
         level: LogLevel,
         message: String,
     },
+}
+
+impl TokenEffect {
+    /// Whether the run waits for a person from here on, which can take minutes.
+    pub fn asks_a_person(&self) -> bool {
+        matches!(self, Self::Authorize { .. } | Self::ShowDeviceCode { .. })
+    }
 }
 
 impl std::fmt::Debug for TokenEffect {
@@ -160,6 +171,7 @@ impl std::fmt::Debug for TokenEffect {
                 .field("key", key)
                 .field("token", token)
                 .finish(),
+            Self::RemoveToken { key } => f.debug_struct("RemoveToken").field("key", key).finish(),
             Self::Log { level, message } => f
                 .debug_struct("Log")
                 .field("level", level)
@@ -262,6 +274,11 @@ pub enum TokenFailure {
     /// It rejected the client, its id or its secret: `invalid_client`, or
     /// HTTP 401 alone.
     ClientRejected,
+    /// It is busy or out of order, and the same request can work later.
+    Unavailable,
+    /// It did not renew the stored token and said nothing against its refresh
+    /// token, which stays. A person has to find out why, or log in again.
+    NotRenewed,
     /// The server could not be reached or answered nonsense.
     Transport,
     /// The endpoints do not cover the grant.

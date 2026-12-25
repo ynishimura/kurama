@@ -26,12 +26,16 @@
 //! - `signing_target` - the SigV4 service and region of an `[api.*]` with `aws_profile`
 //! - `start_url` - the start URL of an IAM Identity Center, as a person pastes it
 //! - `openapi` - OpenAPI 3.x / Swagger 2.0 documents normalized into an `ApiSpec`
+//! - `schema_alternatives` - the alternatives of `oneOf` / `anyOf` as one schema
+//! - `schema_keywords` - what becomes of each keyword of a schema object
+//! - `schema_merge` - two schemas that both hold for one value, as one
 //! - `discovery` - Google Discovery Documents normalized into an `ApiSpec`
 //! - `graphql` - GraphQL introspection results normalized into an `ApiSpec`
 //! - `skill_install` - where `agent install` puts each Agent Skill and whether it rewrites one
 //! - `graphql_call` - a GraphQL root field, `-P` and `-d` as a query document request; the first error of an answer
 //! - `operation_lookup` - find, search and suggest operations of an `ApiSpec`
 //! - `operation_request` - an operation plus `-P` parameters and a body as a request
+//! - `parameter_value` - the `-P` values of one parameter as the query or the text of the request
 //! - `operation_command` - CLI command rendering for an OpenAPI operation
 //! - `spec_output` - the `--ops` and `--describe` output
 //! - `api_schema` - the `--schema` contract
@@ -39,6 +43,7 @@
 //! - `mcp` - the messages, tools and command lines of `kurama mcp`
 //! - `mcp_access` - the sections `[mcp]` lets a client name, and its query limits
 //! - `mcp_answer` - the fields of a tool's answer that reach the client
+//! - `mcp_tools` - the tools it offers, and the check of a call's arguments
 //! - `mcp_http` - what an HTTP request to `kurama mcp --listen` is answered with
 //! - `cell_key` - the kind of a result column, and what orders and places its cells
 //! - `declared_type` - what the name of a column's type says of its values
@@ -70,6 +75,7 @@ pub mod mcp;
 pub mod mcp_access;
 pub mod mcp_answer;
 pub mod mcp_http;
+pub mod mcp_tools;
 pub mod oauth;
 pub mod obsidian;
 pub mod onepassword;
@@ -79,6 +85,7 @@ mod openapi_servers;
 pub mod operation_command;
 pub mod operation_lookup;
 pub mod operation_request;
+pub mod parameter_value;
 pub mod parquet_advice;
 pub mod pasted_key;
 pub mod preset_inputs;
@@ -87,6 +94,9 @@ pub mod profile_status;
 pub mod s3_handoff;
 pub mod s3_scan;
 pub mod s3_text;
+mod schema_alternatives;
+mod schema_keywords;
+mod schema_merge;
 pub mod session;
 pub mod signing_target;
 pub mod skill_install;

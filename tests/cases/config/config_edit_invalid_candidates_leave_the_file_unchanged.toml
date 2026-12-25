@@ -79,7 +79,7 @@ hint = "fix the input; the file was not changed"
 [[expect.runs]]
 run = 1
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["[api.svc]", "names no [auth.missing]"]
+stderr_contains = ["[api.svc]", "names no [auth.*] section"]
 hint = "fix the input; the file was not changed"
 
 [[expect.runs]]
@@ -103,7 +103,7 @@ stderr_excludes = ["plain-token-value"]
 [[expect.runs]]
 run = 5
 error = { code = "CONFIG_INVALID", exit = 2 }
-stderr_contains = ["names no [auth.nope]"]
+stderr_contains = ["names no [auth.*] section"]
 hint = "fix the input; the file was not changed"
 
 [[expect.runs]]

@@ -11,6 +11,7 @@ use super::json_tree::TreeState;
 use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::operation_command::{ApiArgument, cli_command, is_json};
 use crate::domain::functions::operation_lookup::search_operation_indices;
+use crate::domain::functions::operation_request::name_values;
 use crate::domain::types::ApiHeaders;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::domain::types::base_url::BaseUrl;
@@ -111,7 +112,8 @@ pub struct FormModel {
 pub struct ResultModel {
     /// The form to go back to.
     pub form: FormModel,
-    pub params: Vec<(String, String)>,
+    /// The values sent, each with the place of its parameter.
+    pub values: Vec<(usize, String)>,
     pub body_sent: Option<String>,
     pub status: u16,
     /// What to do about it, over the body.
@@ -219,14 +221,13 @@ pub fn new_form(index: usize, operation: &Operation) -> FormModel {
     }
 }
 
-/// The `-P name=value` pairs of a form: the non-empty values.
-pub fn form_params(operation: &Operation, form: &FormModel) -> Vec<(String, String)> {
-    operation
-        .parameters
+/// The non-empty values of a form, each with the place of its parameter.
+pub fn form_values(form: &FormModel) -> Vec<(usize, String)> {
+    form.values
         .iter()
-        .zip(&form.values)
+        .enumerate()
         .filter(|(_, value)| !value.is_empty())
-        .map(|(parameter, value)| (parameter.name.clone(), value.as_str().to_owned()))
+        .map(|(index, value)| (index, value.as_str().to_owned()))
         .collect()
 }
 
@@ -267,16 +268,30 @@ pub(super) fn form_body(form: &FormModel) -> Option<&str> {
     form.body.as_deref().filter(|text| !text.is_empty())
 }
 
+/// The CLI command that makes the call of `values`, or why there is none.
+pub(super) fn command_of(
+    api: ApiArgument<'_>,
+    operation: &Operation,
+    values: &[(usize, String)],
+    body: Option<&str>,
+    jq: Option<&str>,
+) -> Result<String, String> {
+    let params = name_values(operation, values).map_err(|name| {
+        format!("no command makes this call: -P {name} is for the other {name} first")
+    })?;
+    Ok(cli_command(api, operation, &params, body, jq))
+}
+
 /// The CLI command that repeats the result's call.
 pub fn result_command<'a>(
     api: impl Into<ApiArgument<'a>>,
     operation: &Operation,
     result: &ResultModel,
-) -> String {
-    cli_command(
-        api,
+) -> Result<String, String> {
+    command_of(
+        api.into(),
         operation,
-        &result.params,
+        &result.values,
         result.body_sent.as_deref(),
         result.jq.as_deref(),
     )

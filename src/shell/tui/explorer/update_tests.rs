@@ -284,18 +284,15 @@ fn the_form_takes_values_validates_and_sends_the_request() {
     };
     assert_eq!(result.status, 200);
     assert_eq!(
-        result.params,
-        [
-            ("petId".to_string(), "p 1".to_string()),
-            ("X-Trace".to_string(), "t1".to_string())
-        ]
+        result.values,
+        [(0, "p 1".to_string()), (1, "t1".to_string())]
     );
     assert_eq!(
         result.body.join("\n"),
         "{\n  \"path\": \"/v1/pets/p%201\",\n  \"login\": \"octocat\"\n}"
     );
     assert_eq!(
-        result_command("pets", model.operation(2).unwrap(), result),
+        result_command("pets", model.operation(2).unwrap(), result).unwrap(),
         "kurama api pets pets/get -P 'petId=p 1' -P X-Trace=t1"
     );
     assert_eq!(status_text(200), "HTTP 200 OK");
@@ -506,24 +503,24 @@ fn the_body_is_edited_and_copied_from_the_form() {
     let (model, _) = press(model, KeyCode::Enter);
 
     // A body emptied in the editor is no body: the required-body check
-    // refuses the send and the copied command carries no -d.
+    // refuses the send, and the command, which would be refused too.
     let (model, _) = update(model, ExplorerMessage::BodyEdited(Ok("\n".into())));
-    let (model, effects) = update(model, key_with(KeyCode::Char('y'), KeyModifiers::CONTROL));
-    assert_eq!(
-        effects,
-        [ExplorerEffect::CopyToClipboard {
-            text: "kurama api pets pets/create".into()
-        }]
-    );
-    let (model, effects) = press(model, KeyCode::Enter);
-    assert!(effects.is_empty());
-    let Screen::Form(form) = &model.screen else {
-        panic!()
-    };
-    assert_eq!(
-        form.error.as_deref(),
-        Some("operation pets/create needs a request body (-d)")
-    );
+    let mut model = model;
+    for message in [
+        key_with(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        key(KeyCode::Enter),
+    ] {
+        let effects;
+        (model, effects) = update(model, message);
+        assert!(effects.is_empty(), "{effects:?}");
+        let Screen::Form(form) = &mut model.screen else {
+            panic!()
+        };
+        assert_eq!(
+            form.error.take().as_deref(),
+            Some("operation pets/create needs a request body (-d)")
+        );
+    }
 
     // A failing editor is an error modal; the form keeps its body.
     let (model, _) = update(
@@ -1087,4 +1084,104 @@ fn a_form_of_a_description_without_a_server_sends_nothing() {
     };
     assert_eq!(form.error.as_deref(), Some(NO_SERVER_URL));
     assert!(model.modal.is_none() && model.history.is_empty());
+}
+
+#[test]
+fn a_form_of_a_multipart_operation_sends_nothing_and_copies_its_header() {
+    let mut spec = (*spec()).clone();
+    let body = spec.operations[1].request_body.as_mut().unwrap();
+    body.content_type = "multipart/form-data".into();
+    let loaded = ExplorerMessage::SpecLoaded(Ok(Arc::new(spec)));
+    let (model, _) = update(ExplorerModel::new(api()), loaded);
+    let (model, _) = press(model, KeyCode::Down);
+    let (model, _) = press(model, KeyCode::Enter);
+    let (model, _) = update(model, ExplorerMessage::BodyEdited(Ok("--zz".into())));
+    let (model, effects) = press(model, KeyCode::Enter);
+    assert!(effects.is_empty(), "{effects:?}");
+    let Screen::Form(form) = &model.screen else {
+        panic!()
+    };
+    assert_eq!(
+        form.error.as_deref(),
+        Some("multipart/form-data needs a boundary: Ctrl-Y copies the command, whose -H names it")
+    );
+    let (_, effects) = update(model, key_with(KeyCode::Char('y'), KeyModifiers::CONTROL));
+    assert_eq!(
+        effects,
+        [ExplorerEffect::CopyToClipboard {
+            text: "kurama api pets pets/create -H 'Content-Type: multipart/form-data; boundary=<boundary>' -d=--zz".into()
+        }]
+    );
+}
+
+/// A form row is one parameter: with the path row empty the value of the
+/// query is not the path's, and nothing is sent or copied.
+#[test]
+fn a_value_stays_with_the_row_it_was_typed_in() {
+    let document = serde_json::json!({
+        "openapi": "3.0.3",
+        "servers": [{"url": "https://x.example"}],
+        "paths": {"/items/{id}": {"delete": {"operationId": "items/delete", "parameters": [
+            {"name": "id", "in": "query", "schema": {"type": "string"}},
+            {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+            {"name": "id", "in": "header", "schema": {"type": "string"}}
+        ]}}}
+    });
+    let spec = crate::domain::functions::openapi::normalize_spec(&document).unwrap();
+    let (model, _) = update(
+        ExplorerModel::new(api()),
+        ExplorerMessage::SpecLoaded(Ok(Arc::new(spec))),
+    );
+    let (model, _) = press(model, KeyCode::Enter);
+    let copy = || key_with(KeyCode::Char('y'), KeyModifiers::CONTROL);
+    let error = |model: &ExplorerModel| match &model.screen {
+        Screen::Form(form) => form.error.clone(),
+        _ => None,
+    };
+
+    let (model, _) = press(model, KeyCode::Tab);
+    let model = type_text(model, "99");
+    for message in [key(KeyCode::Enter), copy()] {
+        let (model, effects) = update(model.clone(), message);
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(
+            error(&model).as_deref(),
+            Some("operation items/delete needs -P id=<value> (path)")
+        );
+    }
+
+    let (model, _) = press(model, KeyCode::BackTab);
+    let model = type_text(model, "7");
+    let (model, effects) = update(model, copy());
+    assert_eq!(
+        effects,
+        [ExplorerEffect::CopyToClipboard {
+            text: "kurama api pets items/delete -P id=7 -P id=99".into()
+        }]
+    );
+    let (sent, effects) = press(model.clone(), KeyCode::Enter);
+    let ExplorerEffect::SendRequest(request) = &effects[0] else {
+        panic!("{effects:?}");
+    };
+    assert!(request.url.ends_with("/items/7?id=99"), "{}", request.url);
+    assert_eq!(sent.history.len(), 1);
+
+    // Only the header has a second value, and -P would fill the query.
+    let (model, _) = press(model, KeyCode::Tab);
+    let (model, _) = press(model, KeyCode::Backspace);
+    let (model, _) = press(model, KeyCode::Backspace);
+    let (model, _) = press(model, KeyCode::Tab);
+    let model = type_text(model, "h");
+    let (refused, effects) = update(model.clone(), copy());
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(
+        error(&refused).as_deref(),
+        Some("no command makes this call: -P id is for the other id first")
+    );
+    let (sent, effects) = press(model, KeyCode::Enter);
+    let [ExplorerEffect::SendRequest(request)] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(request.header("id"), Some("h"));
+    assert!(sent.history.is_empty(), "its names would fill other rows");
 }

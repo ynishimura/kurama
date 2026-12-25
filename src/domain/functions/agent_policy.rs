@@ -115,6 +115,15 @@ fn denies_served(pattern: &str, served: &str) -> bool {
     path_matches(&pattern, &served) || path_matches(&pattern, served.trim_end_matches('/'))
 }
 
+/// Whether a server that decodes `path` finds a segment it resolves, `.` or
+/// `..`, with `;` parameters or without.
+pub fn has_dot_segment(path: &str) -> bool {
+    percent_decode_str(path)
+        .decode_utf8_lossy()
+        .split('/')
+        .any(|segment| matches!(segment.split(';').next(), Some("." | "..")))
+}
+
 /// Whether decoding `path` gives a `..` segment, with `;` parameters or
 /// without. A URL has none left (its own are resolved when it is parsed), and
 /// where one leads depends on the order in which a server decodes and resolves.
@@ -293,6 +302,16 @@ mod tests {
         }
         for path in ["/v1/items", "/v1/items/a%20b/", "/v1/items/7;v=2"] {
             assert_eq!(allowed.check("GET", path), Ok(()), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_dot_segment_is_one_after_decoding() {
+        for path in ["/a/..", "/a/.", "/a/..%2Fb", "/a/%2E%2e/b", "/a/..;v=1/b"] {
+            assert!(has_dot_segment(path), "{path}");
+        }
+        for path in ["/", "/a/..b", "/a/%252e%252e", "/a.b/...", "/a;v=../b"] {
+            assert!(!has_dot_segment(path), "{path}");
         }
     }
 

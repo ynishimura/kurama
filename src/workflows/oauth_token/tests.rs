@@ -63,6 +63,13 @@ fn expired_refreshable_token() -> OAuthToken {
     token
 }
 
+/// The mode after the API rejected `access_token`.
+fn replace(access_token: &str) -> TokenMode {
+    TokenMode::Replace {
+        rejected: access_token.into(),
+    }
+}
+
 fn start(input: TokenInput) -> (TokenState, Vec<TokenEffect>) {
     step(TokenState::Initial, TokenEvent::Start { input })
 }
@@ -251,12 +258,12 @@ fn edited_configurations() -> Vec<(&'static str, OAuthClientConfig, OAuthClientC
 #[test]
 fn a_token_issued_under_an_edited_configuration_is_neither_reused_nor_refreshed() {
     for (what, was, now) in edited_configurations() {
-        for mode in [TokenMode::Reuse, TokenMode::ForceRefresh] {
+        for mode in [TokenMode::Reuse, replace("stored-access")] {
             for stored in [valid_token(), expired_refreshable_token()] {
                 let mut stored = stored;
                 stored.refresh_token = Some("stored-refresh".into());
                 stored.binding = Some(was.binding());
-                let (state, _) = start(input(now.clone(), mode, false));
+                let (state, _) = start(input(now.clone(), mode.clone(), false));
                 let (state, effects) = load(state, stored);
                 // The grant starts over: at the token endpoint, or at
                 // discovery when the endpoints come from an issuer.
@@ -379,23 +386,140 @@ fn a_stored_token_names_the_configuration_it_was_issued_under() {
     assert_eq!(token.binding, Some(refreshed.binding()));
 }
 
-#[test]
-fn a_bare_status_during_refresh_fails_without_a_grant() {
+/// A refresh that is answered with `status` and `body`, for a run that could
+/// ask a person.
+fn answer_refresh(status: u16, body: &str) -> (TokenState, Vec<TokenEffect>) {
     let (state, _) = start(input(
         client(GrantType::AuthorizationCode),
         TokenMode::Reuse,
         true,
     ));
     let (state, _) = load_issued(state, expired_refreshable_token());
-    let (state, effects) = step(state, responded(503, "<html>Service Unavailable</html>"));
+    step(state, responded(status, body))
+}
+
+/// Only the server's word on the refresh token ends it: a new grant for any
+/// other answer would ask a person for a login nobody needs.
+/// `incorrect_client_credentials` is GitHub's.
+#[rstest::rstest]
+#[case(503, "<html>Service Unavailable</html>", TokenFailure::Unavailable)]
+#[case(429, "", TokenFailure::Unavailable)]
+#[case(503, r#"{"error":"a code of its own"}"#, TokenFailure::Unavailable)]
+#[case(400, r#"{"error":"server_error"}"#, TokenFailure::Unavailable)]
+#[case(400, r#"{"error":"slow_down"}"#, TokenFailure::Unavailable)]
+#[case(400, r#"{"error":"a code of its own"}"#, TokenFailure::NotRenewed)]
+#[case(400, r#"{"error":"invalid_scope"}"#, TokenFailure::NotRenewed)]
+#[case::of_hubspot(400, r#"{"status":"BAD_REFRESH_TOKEN"}"#, TokenFailure::NotRenewed)]
+#[case(403, "<html>Forbidden</html>", TokenFailure::NotRenewed)]
+#[case(302, "", TokenFailure::NotRenewed)]
+#[case(200, "<html>Sign in</html>", TokenFailure::Transport)]
+#[case(401, r#"{"error":"invalid_client"}"#, TokenFailure::ClientRejected)]
+#[case(
+    200,
+    r#"{"error":"incorrect_client_credentials"}"#,
+    TokenFailure::ClientRejected
+)]
+#[case(401, "", TokenFailure::ClientRejected)]
+fn an_answer_that_does_not_end_the_refresh_token_starts_no_grant(
+    #[case] status: u16,
+    #[case] body: &str,
+    #[case] expected: TokenFailure,
+) {
+    let (state, effects) = answer_refresh(status, body);
     let (kind, message) = failure(&state);
-    assert_eq!(*kind, TokenFailure::Rejected);
-    assert!(message.contains("HTTP 503"), "{message}");
+    assert_eq!(*kind, expected);
+    if expected != TokenFailure::Transport {
+        let start = "token refresh failed, the stored token stays: ";
+        assert!(message.starts_with(start), "{message}");
+    }
     assert!(
         effects
             .iter()
             .all(|effect| matches!(effect, TokenEffect::Log { .. }))
     );
+}
+
+#[rstest::rstest]
+#[case::of_the_standard("invalid_grant")]
+#[case::of_github("bad_refresh_token")]
+#[case::of_atlassian("unauthorized_client")]
+#[case::nothing_is_refreshed_here("unsupported_grant_type")]
+fn a_refresh_token_that_is_over_starts_the_grant_again(#[case] error: &str) {
+    let (state, _) = answer_refresh(400, &format!(r#"{{"error":"{error}"}}"#));
+    assert!(matches!(state, TokenState::ListeningForCallback(_)));
+}
+
+/// Nobody is asked for anything, so the grant is worth its one request.
+#[rstest::rstest]
+#[case(400, r#"{"error":"invalid_client"}"#)]
+#[case(400, r#"{"error":"a code of its own"}"#)]
+#[case(400, r#"{"status":"BAD_REFRESH_TOKEN"}"#)]
+#[case(401, "<html>Unauthorized</html>")]
+#[case(429, "")]
+#[case(503, r#"{"error":"temporarily_unavailable"}"#)]
+#[case(200, r#"{"message":"no token"}"#)]
+fn any_answer_without_a_token_starts_a_grant_that_needs_nobody(
+    #[case] status: u16,
+    #[case] body: &str,
+) {
+    let service = client(GrantType::ClientCredentials);
+    let (state, _) = start(input(service, TokenMode::Reuse, false));
+    let (state, _) = load_issued(state, expired_refreshable_token());
+    let (state, _) = step(state, responded(status, body));
+    assert!(matches!(state, TokenState::RequestingClientCredentials(_)));
+}
+
+/// The answer decides it, not the request it is for.
+#[rstest::rstest]
+#[case(429, "", TokenFailure::Unavailable)]
+#[case(500, "upstream down", TokenFailure::Unavailable)]
+#[case(
+    400,
+    r#"{"error":"temporarily_unavailable"}"#,
+    TokenFailure::Unavailable
+)]
+#[case(400, r#"{"error":"invalid_scope"}"#, TokenFailure::Rejected)]
+#[case(404, "", TokenFailure::Rejected)]
+fn a_refused_grant_says_whether_it_can_work_later(
+    #[case] status: u16,
+    #[case] body: &str,
+    #[case] expected: TokenFailure,
+) {
+    let service = client(GrantType::ClientCredentials);
+    let (state, _) = start(input(service, TokenMode::ForceGrant, false));
+    let (state, _) = step(state, responded(status, body));
+    assert_eq!(*failure(&state).0, expected);
+}
+
+/// `status` must not call a token valid that the API rejected. Another one is
+/// not this run's to remove.
+#[test]
+fn a_run_that_needs_a_login_removes_the_token_the_api_rejected() {
+    let removes = |mode: TokenMode, stored: OAuthToken| {
+        let (state, _) = start(input(client(GrantType::AuthorizationCode), mode, false));
+        let (state, effects) = match load_issued(state, stored) {
+            (state @ TokenState::Refreshing { .. }, _) => {
+                step(state, responded(400, r#"{"error":"invalid_grant"}"#))
+            }
+            loaded => loaded,
+        };
+        assert_eq!(failure(&state).0, &TokenFailure::LoginRequired);
+        effects
+            .iter()
+            .any(|effect| matches!(effect, TokenEffect::RemoveToken { key } if key == "github"))
+    };
+    let expired = || {
+        let mut token = expired_refreshable_token();
+        token.refresh_token = None;
+        token
+    };
+    assert!(removes(replace("stored-access"), valid_token()));
+    assert!(removes(
+        replace("stored-access"),
+        expired_refreshable_token()
+    ));
+    assert!(!removes(replace("an older one"), expired()));
+    assert!(!removes(TokenMode::Reuse, expired()));
 }
 
 #[test]
@@ -578,10 +702,14 @@ fn authorization_code_flow_opens_the_browser_and_exchanges_the_code_with_pkce() 
 #[test]
 fn a_redirect_with_the_wrong_state_or_an_error_is_a_rejection() {
     let queries = [
-        "code=auth-code&state=other",
-        "error=access_denied&state=state-1",
+        ("code=auth-code&state=other", TokenFailure::Rejected),
+        ("error=access_denied&state=state-1", TokenFailure::Rejected),
+        (
+            "error=server_error&state=state-1",
+            TokenFailure::Unavailable,
+        ),
     ];
-    for query in queries {
+    for (query, expected) in queries {
         let (state, _) = start(input(
             client(GrantType::AuthorizationCode),
             TokenMode::ForceGrant,
@@ -599,7 +727,7 @@ fn a_redirect_with_the_wrong_state_or_an_error_is_a_rejection() {
                 query: query.into(),
             },
         );
-        assert_eq!(failure(&state).0, &TokenFailure::Rejected, "{query}");
+        assert_eq!(failure(&state).0, &expected, "{query}");
     }
 }
 
@@ -677,7 +805,7 @@ fn device_flow_shows_the_code_polls_and_honors_slow_down() {
     );
     assert_eq!(failure(&denied).0, &TokenFailure::Rejected);
     let (gateway, _) = step(state.clone(), responded(502, "<html>Bad gateway</html>"));
-    assert_eq!(failure(&gateway).0, &TokenFailure::Rejected);
+    assert_eq!(failure(&gateway).0, &TokenFailure::Unavailable);
     let (offline, _) = step(
         state.clone(),
         TokenEvent::RequestFailed {
@@ -935,7 +1063,7 @@ fn rejected_invalid_and_bare_status_token_responses_are_classified() {
     assert_eq!(failure(&unauthorized).0, &TokenFailure::ClientRejected);
     let (gateway, _) = step(state, responded(503, "upstream down"));
     let (kind, message) = failure(&gateway);
-    assert_eq!(*kind, TokenFailure::Rejected);
+    assert_eq!(*kind, TokenFailure::Unavailable);
     assert!(
         message.contains("HTTP 503") && !message.contains("upstream down"),
         "{message}"
@@ -943,10 +1071,10 @@ fn rejected_invalid_and_bare_status_token_responses_are_classified() {
 }
 
 #[test]
-fn force_refresh_refreshes_a_refreshable_token_and_regrants_otherwise() {
+fn a_rejected_token_is_refreshed_where_it_can_be_and_granted_again_otherwise() {
     let (state, _) = start(input(
         client(GrantType::ClientCredentials),
-        TokenMode::ForceRefresh,
+        replace("stored-access"),
         false,
     ));
     let (refreshing, effects) = load_issued(state.clone(), expired_refreshable_token());
@@ -961,6 +1089,25 @@ fn force_refresh_refreshes_a_refreshable_token_and_regrants_otherwise() {
         form_of(&effects)
             .1
             .starts_with("grant_type=client_credentials")
+    );
+}
+
+/// Another refresh would end the token the run beside this one just got.
+#[test]
+fn a_rejected_token_gives_way_to_the_one_another_run_stored_without_a_request() {
+    let (state, _) = start(input(
+        client(GrantType::AuthorizationCode),
+        replace("rejected-access"),
+        false,
+    ));
+    let mut stored = valid_token();
+    stored.refresh_token = Some("stored-refresh".into());
+    let (state, effects) = load_issued(state, stored);
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(
+        matches!(&state, TokenState::Completed { output }
+            if output.reused && output.token.access_token == "stored-access"),
+        "{state:?}"
     );
 }
 

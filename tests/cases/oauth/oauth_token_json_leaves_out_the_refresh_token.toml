@@ -1,0 +1,31 @@
+# `token --json` prints the access token of a source and says nothing of the
+# refresh token that is stored with it.
+id = "oauth_token_json_leaves_out_the_refresh_token"
+feature = "oauth"
+
+[combination]
+command = "token"
+output = "json"
+source = "oauth"
+grant = "authorization_code"
+token = "stored"
+
+[input]
+args = ["token", "github", "--json"]
+stored_tokens = [{ source = "github", access_token = "{stored_access_token}", expires_in = 3600, refreshable = true }]
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+scopes = ["repo"]
+"""
+
+[expect]
+exit_code = 0
+stdout_json = { "/access_token" = "{stored_access_token}", "/expires_at" = "<string>", "/refresh_token" = "<null>" }
+stdout_excludes = ["refresh"]
+token_grants = []
+open_calls = []

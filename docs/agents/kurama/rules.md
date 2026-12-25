@@ -18,7 +18,8 @@
   `{"schema_version": 1, "error": {"code", "category", "exit_code",
   "message", "hint", "retry", "next_actions": [{"message"}]}}`. `category`
   is `tool`, `usage`, `human` or `remote` (exit code 1 to 4); `retry` is
-  `never` or `after_human` (and `read_only_retry` for `db` and `diagnose`).
+  `never`, `after_human`, or `read_only_retry` where nothing was done and the same
+  call can work later (`db`, `diagnose`, and an `OAUTH_REJECTED` whose server is busy).
   Branch on `code` and `retry`, never on the message. With stderr not a terminal
   those runs print no progress line or log either, so stderr is empty or
   that one document (`api --pages` after its last page: the stop report
@@ -110,7 +111,9 @@
   (`CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`). `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
-  patterns does (`*` is any run of characters; the query is never matched).
+  patterns does (`*` is any run of characters; the query is never matched). A
+  method that a header names (`X-HTTP-Method-Override` and its like) is held to
+  `allow_methods` too.
   A path counts as it is sent and as a server may decode it: `deny_paths`
   refuses either, `allow_paths` needs both, and an encoded `..` is refused.
   Each page of `--pages` is held to

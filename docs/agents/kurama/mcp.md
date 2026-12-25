@@ -29,7 +29,11 @@ passed on. A number of a row is a JSON number with every digit, in both. A query
 it had, `truncated: true`, and that `error` beside them. Nothing waits for
 a person, because the call has no terminal. MCP offers no `--confirm`:
 a call the policy refuses is made by a person on the command line.
-`query_data` refuses `args.export` and `query_db` the `execute` operation
+An argument that the tool does not have, or of another type (an object
+written as text), is refused with its name before anything runs; `null` is
+an argument left out, in `params` and `query` too. An object or a list in
+`params` is the JSON of a GraphQL variable, or of a parameter that is an object
+or an array. `query_data` refuses `args.export` and `query_db` the `execute` operation
 before anything runs. A call ends after `[mcp] call_timeout` seconds (600 by
 default). `[mcp] tools` names the tools offered; a tool it leaves out is
 absent from `tools/list`, and a call of it is a refused tool result. The

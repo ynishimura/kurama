@@ -117,16 +117,20 @@ fn mfa_question_stays_out_of_stdout() {
     // `$(...)` takes stdout, so what `eval` runs is the export script and
     // nothing of the question. An empty line then ends a run with the error
     // of a run that could not ask.
+    let script = format!(
+        "eval \"$(\"$KURAMA\" env ops-mfa)\" && \
+         [ \"$AWS_ACCESS_KEY_ID\" = {RESULT_ACCESS_KEY} ] && echo \"the key is exported\"; \
+         \"$KURAMA\" env ops-mfa"
+    );
     let mut t = tui::launch_shell(
         Scenario::tui("mfa_question_stays_out_of_stdout").for_feature("mfa-login"),
         UNWRAPPED,
-        "eval \"$(\"$KURAMA\" env ops-mfa)\"; echo \"eval=$? key=$AWS_ACCESS_KEY_ID\"; \
-         \"$KURAMA\" env ops-mfa",
+        &script,
     );
     t.wait_for(QUESTION.trim_end())
         .type_text("839205")
         .key(Key::Enter)
-        .wait_for(&format!("eval=0 key={RESULT_ACCESS_KEY}"))
+        .wait_for("the key is exported")
         .wait_until("the second run asks", |screen| {
             screen.matches(QUESTION.trim_end()).count() == 2
         })

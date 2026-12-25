@@ -1,0 +1,27 @@
+# `[core] log_level = "warn"` shows, of a role that AWS refuses, the answer AWS gave, and not the request.
+id = "cli_log_level_warn_of_a_refused_role"
+feature = "cli-entry"
+
+[combination]
+command = "env"
+"core.log_level" = "warn"
+sts_response = "access-denied"
+
+[input]
+args = ["env", "dev"]
+config = """
+[core]
+log_level = "warn"
+"""
+
+[fakes]
+sts = { error = { code = "AccessDenied", message = "User is not authorized to perform: sts:AssumeRole" } }
+
+[expect]
+error = { code = "STS_ACCESS_DENIED", exit = 4 }
+stderr_contains = [" WARN "]
+stderr_excludes = [" INFO ", "DEBUG", " TRACE "]
+stdout = "empty"
+sts_actions = ["AssumeRole"]
+op_calls = 0
+no_files_written = true

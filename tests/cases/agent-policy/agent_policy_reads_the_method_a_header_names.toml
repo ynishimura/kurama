@@ -1,0 +1,37 @@
+# `X-HTTP-Method-Override: DELETE` on a POST deletes where a server reads it,
+# so the method in the header is held to allow_methods as the one of the
+# request is. A header that names an allowed method is sent.
+id = "agent_policy_reads_the_method_a_header_names"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "none"
+agent = "api-section"
+
+[input]
+args = ["api", "open", "/items", "-X", "POST", "-H", "X-HTTP-Method-Override: DELETE"]
+then_run = [
+  ["api", "open", "/items", "-X", "POST", "-H", "X-HTTP-Method-Override: GET"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[api.open]
+base_url = "{server}/api"
+
+[api.open.agent]
+allow_methods = ["GET", "POST"]
+"""
+
+[expect]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods (the method its x-http-method-override header names)" }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", path = "/api/items", headers = { "x-http-method-override" = "GET" } }] }

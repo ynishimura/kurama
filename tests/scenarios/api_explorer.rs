@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use crate::support::tui::{self, Key};
 use crate::support::{
-    ApiFake, COMPLETION_CONFIG, FAKE_EDITOR, GRANTED_ACCESS_TOKEN, REFRESHED_ACCESS_TOKEN,
-    STORED_ACCESS_TOKEN, Scenario, SpecFake, completion_values, run, stored_token_json,
+    ApiFake, COMPLETION_CONFIG, FAKE_EDITOR, OP_ACCESS_KEY, RESULT_ACCESS_KEY, STORED_ACCESS_TOKEN,
+    Scenario, SpecFake, completion_values, run, stored_token_json,
 };
 
 /// A public API described by a local file.
@@ -1448,11 +1448,63 @@ fn tui_explorer_history_refills_the_form() {
     v.finish();
 }
 
+/// `id` is in the path and in the query of this DELETE. With the path row
+/// empty the value of the query row is not the path's: the form names the row,
+/// and nothing is sent or copied until it has a value.
+#[test]
+fn tui_explorer_a_value_stays_with_its_row() {
+    let id = "tui_explorer_a_value_stays_with_its_row";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-explorer")
+            .with_fake_tools()
+            .with_extra_config(&PETSTORE_FILE_CONFIG.replace("petstore.json", "parameters.yaml")),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("Operations (")
+        .key(Key::Char('/'))
+        .type_text("items/delete")
+        .wait_for("Operations 1/")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("┏ items/delete  DELETE /items/{id} ")
+        .key(Key::Tab)
+        .type_text("99")
+        .key(Key::Ctrl('y'))
+        .wait_for("operation items/delete needs -P id=<value> (path)")
+        .key(Key::Enter)
+        .expect_row_with(&["▸ id", "query", "99"])
+        .key(Key::Tab)
+        .type_text("7")
+        .key(Key::Ctrl('y'))
+        .wait_for("command copied to the clipboard")
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK");
+    let mut v = t.quit();
+    v.expect_exit_code(0);
+    let run = v.observed.last().clone();
+    v.check(
+        "one request was sent, with each value in the place of its row",
+        run.api_calls.len() == 1
+            && run.api_calls[0].method == "DELETE"
+            && run.api_calls[0].path == "/api/items/7?id=99",
+        format!("{:?}", run.api_calls),
+    );
+    v.check(
+        "the one command copied makes that request",
+        run.clipboard_calls == ["kurama api pets items/delete -P id=7 -P id=99"],
+        format!("{:?}", run.clipboard_calls),
+    );
+    v.finish();
+}
+
 /// A credential typed into a header or a query parameter is sent, and never
 /// written to the history; the other values are.
 #[test]
 fn tui_explorer_history_keeps_no_secret() {
     let id = "tui_explorer_history_keeps_no_secret";
+    // The person types two key ids: a screen may show one, and no file may hold it.
     let mut t = tui::launch_command(
         Scenario::tui(id).for_feature("api-explorer").with_extra_config(
             "[api.keys]\nbase_url = \"{server}/api\"\nopenapi = \"{fixtures}/secret-params.json\"\n",
@@ -1465,9 +1517,9 @@ fn tui_explorer_history_keeps_no_secret() {
         .wait_for("┏ keys/get  GET /keys/{keyId} ")
         .type_text("k1")
         .key(Key::Tab)
-        .type_text(GRANTED_ACCESS_TOKEN)
+        .type_text(RESULT_ACCESS_KEY)
         .key(Key::Tab)
-        .type_text(REFRESHED_ACCESS_TOKEN)
+        .type_text(OP_ACCESS_KEY)
         .key(Key::Tab)
         .type_text("find")
         .key(Key::Enter)
@@ -1486,8 +1538,8 @@ fn tui_explorer_history_keeps_no_secret() {
         "the history line keeps the plain values and neither credential",
         history.contains("\"keyId\"")
             && history.contains("\"find\"")
-            && !history.contains(GRANTED_ACCESS_TOKEN)
-            && !history.contains(REFRESHED_ACCESS_TOKEN)
+            && !history.contains(RESULT_ACCESS_KEY)
+            && !history.contains(OP_ACCESS_KEY)
             && !history.contains("X-Api-Key")
             && !history.contains("access_token"),
         history.clone(),
@@ -1501,8 +1553,8 @@ fn tui_explorer_history_keeps_no_secret() {
     v.check(
         "the request itself carried both credentials",
         calls.len() == 1
-            && calls[0].path.contains(REFRESHED_ACCESS_TOKEN)
-            && calls[0].headers.get("x-api-key").map(String::as_str) == Some(GRANTED_ACCESS_TOKEN),
+            && calls[0].path.contains(OP_ACCESS_KEY)
+            && calls[0].headers.get("x-api-key").map(String::as_str) == Some(RESULT_ACCESS_KEY),
         format!("{calls:?}"),
     );
     v.finish();

@@ -488,6 +488,30 @@ env_var = "GITHUB_TOKEN"
         );
     }
 
+    /// A key pasted in the wrong place is not printed, nor passed on to the
+    /// client of `kurama mcp`.
+    #[test]
+    fn no_refusal_repeats_the_value() {
+        let token = "kind = \"token\"\ntoken = \"op://A/x/credential\"\n";
+        let oauth = "kind = \"oauth\"\ngrant_type = \"client_credentials\"\nclient_id = \"id\"\n";
+        for (kind, key, value) in [
+            (token, "format", "Bearer hunter2"),
+            (token, "format", "{token}{hunter2}"),
+            (token, "header", "Authorization: Bearer hunter2"),
+            (token, "username", "me:hunter2"),
+            (token, "env_var", "hunter2!"),
+            (oauth, "token_url", "http://as.example/hunter2"),
+            (oauth, "token_url", "https://id:hunter2@as.example/token"),
+            (oauth, "issuer", "https://id:hunter2@as.example"),
+        ] {
+            let message = auth(&format!("{kind}{key} = \"{value}\"\n"))
+                .typed("x")
+                .unwrap_err();
+            assert!(message.contains(key), "{message}");
+            assert!(!message.contains("hunter2"), "{message}");
+        }
+    }
+
     /// The credential goes to one place: a header key beside `username` or
     /// `query`, or both of them, is refused by name.
     #[rstest::rstest]

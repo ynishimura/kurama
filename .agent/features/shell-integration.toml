@@ -11,7 +11,7 @@ files = [
   "tests/shell_integration_test.rs",
   "tests/fixtures/shell-integration/",
 ]
-tests = ["init_bash", "init_zsh", "completion"]
+tests = ["init_bash", "init_zsh", "completion", "zsh_is_told"]
 scenarios = [
   "completion_preset_completes_ids_without_reading_config",
   "completion_missing_explicit_config_is_silent",

@@ -6,13 +6,13 @@
 //! pay for the same answer N times, on one CPU and one disk. What a branch can
 //! answer alone is smaller: the architecture rules, the tests of the features
 //! it changed and the scenarios `impact` selects. That is `branch-check`.
-//! `lefthook.yml` runs all but the scenarios (`--quick`) for a push from any
-//! branch but `main`, and the
-//! PR checks run all of it, where the scenarios block no push. Mutation
-//! testing is `cargo xtask mutate`, run when asked for (the `mutants` label
-//! on a pull request), not part of any gate. The full gate
-//! still runs once, on a push from `main`; `wait_for_gate_lock` is what makes two of those queue instead
-//! of competing. `wait_for_branch_slot` does the same for `branch-check` with
+//! `lefthook.yml` runs it without step 4 (`--quick`) for a push from any branch
+//! but `main`. All of it is the author's, before the pull request: the checks of
+//! a pull request run few scenarios, on Ubuntu. Mutation testing is
+//! `cargo xtask mutate`, run when asked for (the `mutants` label on a pull
+//! request), not part of any gate. The full gate runs before a release, in CI
+//! and on the push of its tag from `main`; `wait_for_gate_lock` is what makes
+//! two of those queue instead of competing. `wait_for_branch_slot` does the same for `branch-check` with
 //! N slots rather than one: four gates at once pushed a 12-core machine to a
 //! load of 40-50 and PTY scenarios past their deadline.
 
@@ -41,14 +41,15 @@ and the scenarios run only when everything before them passed:
   4. cargo xtask verify affected
 
 --quick stops after step 3. The pre-push hook (`lefthook.yml`) runs that for a
-push from any branch but `main`; the PR checks run every step. Mutation
-testing is `cargo xtask mutate`, which no gate runs: the `mutants` label on a
-pull request runs it in CI.
+push from any branch but `main`. Run every step before the pull request: its
+checks on GitHub run few of the scenarios, on Ubuntu. Mutation testing is
+`cargo xtask mutate`, which no gate runs: the `mutants` label on a pull request
+runs it in CI.
 
 The filters and the scenarios come from `cargo xtask impact --base REF`, so
 what runs is what this branch changed. `cargo xtask check` -- every test and the
-scenario coverage -- stays on the integration side: `lefthook.yml` runs it for
-a push from `main`.
+scenario coverage -- runs before a release: in CI (`ci.yml`), and `lefthook.yml`
+runs it for the push of the tag from `main`.
 
 At most KURAMA_XTASK_GATE_SLOTS (default 2) branch-checks of this clone run at
 once, the static checks included; another one waits for a slot and says which
@@ -81,7 +82,7 @@ enum Depth {
     /// Steps 1 to 3, for the pre-push hook: nothing outside the machine,
     /// minutes rather than tens of minutes.
     Quick,
-    /// Every step, for CI on the pull request.
+    /// Every step, before the pull request.
     Full,
 }
 
@@ -147,21 +148,27 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         });
     }
 
-    if depth == Depth::Quick {
-        return finish(&gates);
-    }
-
     // 4. The runtime scenarios `impact` selects.
-    if gates.iter().all(|gate| gate.ok) {
-        let result = crate::verify_against(Some("affected"), &base);
-        gates.push(Gate {
-            name: "scenarios".into(),
-            ok: result.is_ok(),
-            detail: format!("affected ({scope})"),
-        });
-    }
+    let scenarios = scenarios_not_run(depth, &gates).unwrap_or_else(|| Gate {
+        name: "scenarios".into(),
+        ok: crate::verify_against(Some("affected"), &base).is_ok(),
+        detail: format!("affected ({scope})"),
+    });
+    gates.push(scenarios);
 
     finish(&gates)
+}
+
+/// Step 4 where it is left out, with the reason.
+fn scenarios_not_run(depth: Depth, gates: &[Gate]) -> Option<Gate> {
+    let reason = if depth == Depth::Quick {
+        "--quick leaves them out: run `cargo xtask branch-check` before the pull request"
+    } else if gates.iter().any(|gate| !gate.ok) {
+        "a step before them failed"
+    } else {
+        return None;
+    };
+    Some(Gate::not_run("scenarios", reason))
 }
 
 fn finish(gates: &[Gate]) -> Result<(), String> {
@@ -594,6 +601,25 @@ mod tests {
         assert!(!summary.contains("NOT_RUN: no"), "{summary}");
     }
 
+    /// Neither way of leaving the scenarios out is silent.
+    #[test]
+    fn the_summary_says_why_the_scenarios_did_not_run() {
+        let ended = |ok| Gate {
+            name: "tests".into(),
+            ok,
+            detail: "conflicts::".into(),
+        };
+        let line = |depth, gates: &[Gate]| {
+            scenarios_not_run(depth, gates).map(|gate| render_summary(&[gate]))
+        };
+
+        let quick = line(Depth::Quick, &[ended(true)]).unwrap();
+        assert!(quick.contains("scenarios  NOT_RUN  --quick"), "{quick}");
+        let failed = line(Depth::Full, &[ended(false)]).unwrap();
+        assert!(failed.contains("scenarios  NOT_RUN  a step"), "{failed}");
+        assert_eq!(line(Depth::Full, &[ended(true)]), None);
+    }
+
     /// Two `check` runs must not compile at the same time. The second caller
     /// here is a second thread, which reaches the lock file exactly the way a
     /// second process does: nothing about it lives in this process.
@@ -737,8 +763,8 @@ mod tests {
 
     /// `dev` is no longer an integration branch: a push from it is a feature
     /// branch's.
-    /// The hook runs the quick gate: the scenarios run in CI on the pull
-    /// request.
+    /// The hook runs the quick gate: the author runs the scenarios before the
+    /// pull request.
     #[test]
     fn a_push_from_a_feature_branch_runs_the_quick_branch_gate() {
         for branch in ["feat/53-two-stage-gate", "dev"] {

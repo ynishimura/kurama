@@ -259,13 +259,22 @@ fn write_operation_detail(out: &mut String, api: &str, operation: &Value) {
     if !description.is_empty() {
         let _ = writeln!(out, "About: {description}\n");
     }
+    let limitations = array(&operation["limitations"]);
+    // The enum of one alternative among several is not what it takes.
+    let is_first_only = |index: usize| {
+        limitations.iter().any(|limitation| {
+            limitation["kind"] == "first_alternative_only"
+                && limitation["at"] == format!("/parameters/{index}/schema")
+        })
+    };
     let parameters: Vec<String> = array(&operation["parameters"])
         .iter()
-        .map(|parameter| {
+        .enumerate()
+        .map(|(index, parameter)| {
             let schema = &parameter["schema"];
             let mut facts = vec![text(&parameter["in"]).to_owned(), type_label(schema)];
             let values = array(&schema["enum"]);
-            if !values.is_empty() {
+            if !values.is_empty() && !is_first_only(index) {
                 let mut shown: Vec<String> = values
                     .iter()
                     .take(SKILL.enum_values)
@@ -282,7 +291,12 @@ fn write_operation_detail(out: &mut String, api: &str, operation: &Value) {
             if parameter["required"] == true {
                 facts.push("required".into());
             }
-            format!("{} ({})", code(text(&parameter["name"])), facts.join(", "))
+            let name = text(&parameter["name"]);
+            let json = &parameter["example_value"];
+            if !json.is_null() {
+                facts.push(format!("as JSON: {}", code(&format!("{name}={json}"))));
+            }
+            format!("{} ({})", code(name), facts.join(", "))
         })
         .collect();
     if !parameters.is_empty() {
@@ -323,11 +337,11 @@ fn write_operation_detail(out: &mut String, api: &str, operation: &Value) {
         let scopes: Vec<String> = scopes.iter().map(|scope| code(text(scope))).collect();
         let _ = writeln!(out, "- Scopes: {}", scopes.join(", "));
     }
-    let limitations = array(&operation["limitations"]).len();
-    if limitations > 0 {
+    if !limitations.is_empty() {
         let _ = writeln!(
             out,
-            "- Limitations: {limitations} ({} lists them)",
+            "- Limitations: {} ({} lists them)",
+            limitations.len(),
             code(&format!(
                 "kurama api {api} --schema {}",
                 shell_quote(text(&operation["id"]))

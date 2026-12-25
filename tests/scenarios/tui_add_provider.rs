@@ -610,11 +610,13 @@ fn tui_only_ctrl_s_writes_what_the_preview_shows() {
         .key(Key::Enter)
         .key(Key::Enter)
         .wait_for("Ctrl-S writes this to")
+        // The reference names an AWS profile, and there is no file to find it in.
+        .expect_text("the AWS profiles that")
         .key(Key::Enter)
         // Drawn after the last Enter was read.
         .key(Key::Down)
         .wait_until("the preview scrolled", |screen| {
-            !screen.contains("Ctrl-S writes this to")
+            !screen.contains("the AWS profiles that")
         })
         .expect_text("[auth.github]");
     let unchanged = t.config_file() == NOTHING_CONFIGURED;

@@ -58,8 +58,13 @@ next source is asked only when one has no code; an error ends the run. A code
 carries its source into the workflow, whose `SentCode::after_rejection`
 (`src/workflows/common.rs`) decides what a rejected one leads to: 1Password
 gives the same code until the next 30-second window, so that is waited for
-once, while a person is asked again at once, for three codes in all; the
-question and the dialog say why (`CODE_REJECTED`). Before a person is asked the
+once. A person is asked again at once, for three codes in all; the question and
+the dialog say why (`CODE_REJECTED`). A run beside this one may have sent the same
+code and got a session for it, so after the wait, and once more after the last
+rejected code, the run reads the cache again (`WithoutSession`), not with `--force`
+or the cache off. It does not use the session AWS refused, as invalid or for this
+role, which it knows by its access key id (`CacheAnswer::Refused`); an invalid one
+is removed only while the cache still holds that one. Before a person is asked the
 prompt reads the keys the request is signed with, so nobody types a code for a
 request nothing can sign; `StsService` reads them once for both. The
 prompt changes no terminal mode, so the terminal hands over one line per read

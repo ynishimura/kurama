@@ -3,7 +3,8 @@
 # without the API's credential), the next ones send no request to the
 # description server or the API, read no secret from 1Password and run no
 # grant, although the API's source is a 1Password reference and another's
-# is an OAuth source with no stored token.
+# is an OAuth source with no stored token. The document names the origin of the
+# URL, whose rest can be a signature.
 id = "api_schema_from_a_cached_description_calls_nothing"
 feature = "api-explorer"
 
@@ -60,6 +61,7 @@ run = 0
 exit_code = 0
 spec_calls = { count = 1, status = 200 }
 stdout_json = { "/description/source/kind" = "fetched", "/operations" = { length = 5 } }
+stdout_excludes = ["petstore.json"]
 op_calls = 0
 api_calls = { count = 0 }
 
@@ -68,6 +70,7 @@ run = 1
 exit_code = 0
 spec_calls = { count = 0 }
 stdout_json = { "/description/source/kind" = "cached", "/description/source/fetched_at" = "<string>", "/operations/0/id" = "pets/get" }
+stdout_excludes = ["petstore.json"]
 op_calls = 0
 api_calls = { count = 0 }
 oauth_paths = []

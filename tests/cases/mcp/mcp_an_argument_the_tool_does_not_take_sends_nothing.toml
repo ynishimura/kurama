@@ -1,0 +1,38 @@
+# An argument that `call_api` cannot use is an error of the tool that names
+# it: a filter written as text, a name the tool does not have, a switch
+# written as text. Without the filter the request would have another answer,
+# and with DELETE another effect, so none of them is sent. The last call
+# has the same filter as an object.
+id = "mcp_an_argument_the_tool_does_not_take_sends_nothing"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus","query":"status=available"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus","parameters":{"status":"available"}}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus","params":"{\\"status\\":\\"available\\"}"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus","sample":"1"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet/findByStatus","query":{"status":"available"}}}}
+"""
+config = """
+[api.pets]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+stderr_empty = true
+api_calls = { count = 1, calls = [{ method = "GET", path = "/api/pet/findByStatus?status=available" }] }
+stdout = { line_count = 5, line_containing = [
+  ["\"id\":1", "\"isError\":true", "`query` is an object, not text that holds one"],
+  ["\"id\":2", "\"isError\":true", "call_api takes no `parameters`; it takes api, target, method, params, query"],
+  ["\"id\":3", "\"isError\":true", "`params` is an object, not text that holds one"],
+  ["\"id\":4", "\"isError\":true", "`sample` is a non-negative integer"],
+  ["\"id\":5", "\"isError\":false"],
+] }
+files_written = ["home/.local/state/kurama/audit.jsonl"]
