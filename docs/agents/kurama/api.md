@@ -83,7 +83,7 @@ non-null argument without a value is `error[API_PARAMETER_MISSING]` before
 anything is sent. `--select 'nodes { id title }'` is the selection set; without
 it the scalar and enum fields of the return type are selected, except the ones
 with a required argument, and a type with none is `API_ARGUMENT_INVALID` naming
-its fields. An answer with `errors` is `error[API_GRAPHQL_ERROR]` (exit 4),
+its fields with the arguments they need (`--select 'price(currency: "EUR")'`). An answer with `errors` is `error[API_GRAPHQL_ERROR]` (exit 4),
 whatever the status; with `--json` the answer, `data` included, is printed first. `--dry-run`
 prints the document and variables it would send. A mutation is sent only
 when its `mutation.<field>` is the TARGET, and under the `[agent]` policy

@@ -38,7 +38,7 @@ fn root_fields_of_query_and_mutation_are_operations_on_the_endpoint() {
 }
 
 #[test]
-fn each_operation_names_its_field_the_argument_types_and_the_leaf_fields() {
+fn each_operation_names_its_field_the_argument_types_and_the_default_selection() {
     let spec = linear();
     let field = |id: &str| operation(&spec, id).graphql.clone().unwrap();
     let issues = field("query.issues");
@@ -53,16 +53,12 @@ fn each_operation_names_its_field_the_argument_types_and_the_leaf_fields() {
             ("includeArchived".to_string(), "Boolean".to_string())
         ]
     );
-    // IssueConnection has `nodes` only, an object list: nothing to select
-    // by default.
-    assert_eq!(issues.leaf_fields, Some(vec![]));
+    let selected = |fields: &[&str]| {
+        DefaultSelection::Fields(fields.iter().map(|name| name.to_string()).collect())
+    };
     assert_eq!(
-        field("query.viewer").leaf_fields,
-        Some(
-            ["id", "createdAt", "name", "email", "admin"]
-                .map(String::from)
-                .to_vec()
-        )
+        field("query.viewer").default_selection,
+        selected(&["id", "createdAt", "name", "email", "admin"])
     );
     let create = field("mutation.issueCreate");
     assert_eq!(create.root, "mutation");
@@ -71,8 +67,8 @@ fn each_operation_names_its_field_the_argument_types_and_the_leaf_fields() {
         [("input".to_string(), "IssueCreateInput!".to_string())]
     );
     assert_eq!(
-        create.leaf_fields,
-        Some(["lastSyncId", "success"].map(String::from).to_vec())
+        create.default_selection,
+        selected(&["lastSyncId", "success"])
     );
     let scalar = json!({"__schema": {"queryType": {"name": "Q"}, "types": [
         {"kind": "OBJECT", "name": "Q", "fields": [{"name": "count", "args": [],
@@ -81,9 +77,61 @@ fn each_operation_names_its_field_the_argument_types_and_the_leaf_fields() {
     ]}});
     let spec = normalize_graphql(&scalar, "/g").unwrap();
     assert_eq!(
-        spec.operations[0].graphql.as_ref().unwrap().leaf_fields,
-        None
+        spec.operations[0]
+            .graphql
+            .as_ref()
+            .unwrap()
+            .default_selection,
+        DefaultSelection::Scalar
     );
+}
+
+/// Every form that is named can be sent, once a value or a selection is in
+/// the place of the dots.
+#[test]
+fn a_type_without_a_default_selection_names_its_fields_as_a_selection_has_them() {
+    let document: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/openapi/graphql-shop.json"
+    ))
+    .unwrap();
+    let shop = normalize_graphql(&document, "/graphql").unwrap();
+    for (spec, id, form, forms) in [
+        (
+            &shop,
+            "query.product",
+            r#"price(currency: "...")"#,
+            &[
+                "parts { ... }",
+                "price(currency: String!)",
+                "title(languages: [String!]!, form: Form!)",
+                "supplier(id: ID!) { ... }",
+            ][..],
+        ),
+        (
+            &shop,
+            "query.found",
+            "... on Part { ... }",
+            &["... on Part { ... }", "... on Supplier { ... }"],
+        ),
+        (
+            &linear(),
+            "query.issues",
+            "nodes { ... }",
+            &["nodes { ... }"],
+        ),
+    ] {
+        assert_eq!(
+            operation(spec, id)
+                .graphql
+                .clone()
+                .unwrap()
+                .default_selection,
+            DefaultSelection::Missing {
+                example: form.into(),
+                fields: forms.iter().map(|form| form.to_string()).collect(),
+            }
+        );
+    }
 }
 
 /// Without a value for it the server refuses the whole query.
@@ -96,7 +144,10 @@ fn a_field_with_a_required_argument_is_no_default_selection() {
     let selected = |document: &Value| {
         let spec = normalize_graphql(document, "/graphql").unwrap();
         let viewer = operation(&spec, "query.viewer").graphql.clone();
-        viewer.unwrap().leaf_fields.unwrap()
+        match viewer.unwrap().default_selection {
+            DefaultSelection::Fields(fields) => fields,
+            other => panic!("{other:?}"),
+        }
     };
     assert_eq!(selected(&document), ["avatarUrl", "login", "name"]);
     let account = &mut document["data"]["__schema"]["types"][1]["fields"][1]["args"][0];

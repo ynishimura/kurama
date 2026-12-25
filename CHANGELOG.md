@@ -972,7 +972,8 @@ Before you upgrade:
 - `kurama api <API> query.viewer` on a GraphQL API such as GitHub's is answered. Without
   `--select` it asked for the fields that need an argument too, such as
   `isSponsoredBy(accountLogin:)`, and the server refused the whole query. They are left
-  out; `--select` names one with its argument.
+  out; `--select` names one with its argument, and the error for a type that has only
+  such fields says how: `price(currency: String!)`.
 - Completion of `--jq` offers the fields of the operation that is named, also where
   another one has its method and path: `query.viewer` offered those of the first query of
   the schema. For a GraphQL operation they begin where the answer has them, at

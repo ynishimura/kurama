@@ -63,7 +63,7 @@ stderr_contains = ["parameter first: \"three\" is not an integer"]
 [[expect.runs]]
 run = 3
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["operation query.issues returns no scalar field to select by default; name what to select with --select (its fields: nodes)"]
+stderr_contains = ["operation query.issues returns no scalar field that can be selected without an argument; name what to select with --select, such as 'nodes { ... }' (its fields: nodes { ... })"]
 
 [[expect.runs]]
 run = 4

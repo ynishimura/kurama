@@ -16,7 +16,8 @@ use serde_json::{Map, Value, json};
 
 use super::openapi::sanitize_text;
 use crate::domain::types::api_spec::{
-    ApiSpec, GraphQlField, Operation, Property, RequestBody, Response, Schema, SchemaLimitation,
+    ApiSpec, DefaultSelection, GraphQlField, Operation, Property, RequestBody, Response, Schema,
+    SchemaLimitation,
 };
 use crate::domain::types::limits::GRAPHQL;
 
@@ -223,31 +224,72 @@ impl Types<'_> {
                         )
                     })
                     .collect(),
-                leaf_fields: self.leaf_fields(&return_type),
+                default_selection: self.default_selection(&return_type),
             }),
         }
     }
 
-    /// The fields of the type `reference` names whose own type is a scalar
-    /// or an enum and that need no argument; `None` when that type is a scalar
-    /// or an enum itself.
-    fn leaf_fields(&self, reference: &Value) -> Option<Vec<String>> {
-        let kind = self.types.get(named_type(reference))?;
-        if is_leaf(kind) {
-            return None;
+    /// What is selected of the type `reference` names. One the schema does not
+    /// have takes no selection that kurama knows of.
+    fn default_selection(&self, reference: &Value) -> DefaultSelection {
+        let kind = self.types.get(named_type(reference));
+        let Some(kind) = kind.filter(|kind| !is_leaf(kind)) else {
+            return DefaultSelection::Scalar;
+        };
+        let (leaves, others): (Vec<_>, Vec<_>) =
+            fields(kind, "fields").partition(|field| self.has_leaf_type(field));
+        let selected: Vec<String> = leaves
+            .iter()
+            .filter(|field| required_arguments(field).next().is_none())
+            .filter_map(|field| text(field, "name"))
+            .collect();
+        if !selected.is_empty() {
+            return DefaultSelection::Fields(selected);
         }
-        Some(
-            fields(kind, "fields")
-                .filter(|field| {
-                    field
-                        .get("type")
-                        .and_then(|reference| self.types.get(named_type(reference)))
-                        .is_some_and(is_leaf)
-                })
-                .filter(|field| !has_required_argument(field))
-                .filter_map(|field| text(field, "name"))
+        // The type of a union has no fields, and those of its members have.
+        let members = || {
+            fields(kind, "possibleTypes")
+                .filter_map(|member| text(member, "name"))
+                .map(|name| format!("... on {name} {{ ... }}"))
+        };
+        let example = leaves.iter().chain(&others).next();
+        DefaultSelection::Missing {
+            example: example
+                .map(|field| self.selected_field(field, value_place))
+                .or_else(|| members().next())
+                .unwrap_or_default(),
+            fields: fields(kind, "fields")
+                .map(|field| self.selected_field(field, str::to_string))
+                .chain(members())
                 .collect(),
-        )
+        }
+    }
+
+    fn has_leaf_type(&self, field: &Map<String, Value>) -> bool {
+        field
+            .get("type")
+            .and_then(|reference| self.types.get(named_type(reference)))
+            .is_some_and(is_leaf)
+    }
+
+    /// `price(currency: String!)`, `nodes { ... }`: a field as a selection has
+    /// it, with what `value` makes of the type of each argument it needs.
+    fn selected_field(&self, field: &Map<String, Value>, value: fn(&str) -> String) -> String {
+        let mut written = text(field, "name").unwrap_or_default();
+        let arguments: Vec<String> = required_arguments(field)
+            .map(|argument| {
+                let name = text(argument, "name").unwrap_or_default();
+                let kind = argument.get("type").map(type_text).unwrap_or_default();
+                format!("{name}: {}", value(&kind))
+            })
+            .collect();
+        if !arguments.is_empty() {
+            written.push_str(&format!("({})", arguments.join(", ")));
+        }
+        if !self.has_leaf_type(field) {
+            written.push_str(" { ... }");
+        }
+        written
     }
 
     fn input_property(
@@ -406,10 +448,18 @@ fn is_required(value: &Map<String, Value>) -> bool {
         && value.get("defaultValue").is_none_or(Value::is_null)
 }
 
-fn has_required_argument(field: &Map<String, Value>) -> bool {
+fn required_arguments(field: &Map<String, Value>) -> impl Iterator<Item = &Map<String, Value>> {
     let arguments = field.get("args").and_then(Value::as_array);
-    let mut arguments = arguments.into_iter().flatten().filter_map(Value::as_object);
-    arguments.any(is_required)
+    let arguments = arguments.into_iter().flatten().filter_map(Value::as_object);
+    arguments.filter(|argument| is_required(argument))
+}
+
+/// Where the value of an argument of a type goes: a text has quotes.
+fn value_place(kind: &str) -> String {
+    match kind {
+        "String!" | "ID!" => "\"...\"".into(),
+        _ => "...".into(),
+    }
 }
 
 fn is_non_null(reference: &Value) -> bool {

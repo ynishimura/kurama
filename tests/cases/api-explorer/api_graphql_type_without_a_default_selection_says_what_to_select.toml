@@ -1,0 +1,43 @@
+# Every scalar field of `Product` needs an argument, so nothing of it is selected
+# by default. The error names them with their arguments, and what it proposes is
+# sent as it is written once the value is filled in.
+id = "api_graphql_type_without_a_default_selection_says_what_to_select"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+spec = "graphql"
+openapi = "file"
+
+[input]
+args = ["api", "shop", "query.product"]
+then_run = [
+  ["api", "shop", "query.found"],
+  ["api", "shop", "query.product", "--select", "price(currency: \"EUR\")", "--jq", ".data.query"],
+]
+config = """
+[api.shop]
+base_url = "{server}/api"
+graphql = "/graphql"
+graphql_schema = "{fixtures}/graphql-shop.json"
+"""
+
+[fakes]
+api = "graphql"
+
+[expect]
+exit_code = 0
+stdout = { equals = "query { product { price(currency: \"EUR\") } }\n" }
+api_calls = { count = 1 }
+
+[[expect.runs]]
+run = 0
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["operation query.product returns no scalar field that can be selected without an argument; name what to select with --select, such as 'price(currency: \"...\")' (its fields: parts { ... }, price(currency: String!), title(languages: [String!]!, form: Form!), supplier(id: ID!) { ... })"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["name what to select with --select, such as '... on Part { ... }'"]
+api_calls = { count = 0 }

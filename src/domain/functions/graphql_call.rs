@@ -14,7 +14,7 @@ use super::api_request::body_as_json;
 use super::api_request::join_base_path;
 use super::operation_request::OperationRequestError;
 use super::parameter_value::validate_value;
-use crate::domain::types::api_spec::{GraphQlField, Operation, Schema};
+use crate::domain::types::api_spec::{DefaultSelection, GraphQlField, Operation, Schema};
 use crate::domain::types::http::HttpRequest;
 
 /// The variables by name. Each stays the text it is, so a number keeps its
@@ -133,23 +133,17 @@ fn selection(
     field: &GraphQlField,
     select: Option<&str>,
 ) -> Result<Option<String>, OperationRequestError> {
-    match (&field.leaf_fields, select) {
-        (None, None) => Ok(None),
-        (None, Some(_)) => Err(OperationRequestError::Selection(format!(
+    match (&field.default_selection, select) {
+        (DefaultSelection::Scalar, None) => Ok(None),
+        (DefaultSelection::Scalar, Some(_)) => Err(OperationRequestError::Selection(format!(
             "operation {} returns a scalar, which takes no --select",
             operation.id
         ))),
-        (Some(_), Some(select)) => Ok(Some(select.trim().to_string())),
-        (Some(leaves), None) if !leaves.is_empty() => Ok(Some(leaves.join(" "))),
-        (Some(_), None) => {
-            let fields: Vec<&str> = operation
-                .response
-                .iter()
-                .flat_map(|response| &response.schema.properties)
-                .map(|property| property.name.as_str())
-                .collect();
+        (_, Some(select)) => Ok(Some(select.trim().to_string())),
+        (DefaultSelection::Fields(fields), None) => Ok(Some(fields.join(" "))),
+        (DefaultSelection::Missing { example, fields }, None) => {
             Err(OperationRequestError::Selection(format!(
-                "operation {} returns no scalar field to select by default; name what to select with --select (its fields: {})",
+                "operation {} returns no scalar field that can be selected without an argument; name what to select with --select, such as '{example}' (its fields: {})",
                 operation.id,
                 fields.join(", ")
             )))
@@ -460,7 +454,7 @@ mod tests {
         let error = call("query.issues", &[], None, None).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "operation query.issues returns no scalar field to select by default; name what to select with --select (its fields: nodes)"
+            "operation query.issues returns no scalar field that can be selected without an argument; name what to select with --select, such as 'nodes { ... }' (its fields: nodes { ... })"
         );
         let scalar = json!({"__schema": {"queryType": {"name": "Q"}, "types": [
             {"kind": "OBJECT", "name": "Q", "fields": [{"name": "count", "args": [],
