@@ -215,13 +215,29 @@ fn verification_harness_stdin_delivery_is_timeout_bounded() {
 
 /// Each credential the fake 1Password CLI hands out, in a file that is not
 /// UTF-8: the scan reads bytes, and knows every synthetic credential.
-const SEEDED_OP_SECRETS: [(&str, &[u8]); 3] = [
+const SEEDED_SECRETS: [(&str, &[u8]); 9] = [
     (
         ".cache/client-secret.bin",
         b"\xff\xfe fake-client-secret \xff",
     ),
     (".cache/access-key.bin", b"\xff\xfe AKIAOPSOURCEKEY \xff"),
     (".cache/secret-key.bin", b"\xff\xfe op-source-secret \xff"),
+    (
+        ".cache/seed.bin",
+        b"otpauth://totp/a?secret=FAKEOTPSECRET234",
+    ),
+    (".cache/service-account.txt", b"ops_from_the_keychain"),
+    (
+        ".cache/parameter.url",
+        b"apiKey=parameter-of%2Fkurama%2Fkey",
+    ),
+    // Each belongs in one file, and this is another.
+    (".cache/source-key.txt", b"source-secret-key"),
+    (".cache/session.json", b"fake-mfa-session-token"),
+    (
+        ".cache/session-cache.json",
+        b"SigninToken=fake-signin-token",
+    ),
 ];
 
 /// The on-disk secret scan fails closed: a file that holds a synthetic
@@ -238,7 +254,7 @@ fn verification_harness_secret_scan_fails_closed() {
 
     // A scenario with the secrets seeded, run to the same verification but
     // never finished: what it reports is the test.
-    let seeded = SEEDED_OP_SECRETS.iter().fold(
+    let seeded = SEEDED_SECRETS.iter().fold(
         Scenario::new(
             "verification_probe_with_secrets_on_disk",
             "verification-harness",
@@ -250,8 +266,8 @@ fn verification_harness_secret_scan_fails_closed() {
     let found = probe.observed.secrets_on_disk.clone();
     let failures = probe.failed_checks();
     v.check(
-        "every credential the fake op hands out is found on disk, in bytes that are not UTF-8",
-        SEEDED_OP_SECRETS
+        "every credential is found in a file it does not belong in, also in bytes that are not UTF-8",
+        SEEDED_SECRETS
             .iter()
             .all(|(path, _)| found.contains(&format!("home/{path}")))
             && failures
@@ -271,7 +287,7 @@ fn verification_harness_secret_scan_fails_closed() {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
     }
     let (files, unlisted) = snapshot(dir.path());
-    let (_, unread) = scan_for_secrets(files.keys(), &[FAKE_CLIENT_SECRET.to_string()], false);
+    let (_, unread) = scan_for_secrets(files.keys(), |_| vec![FAKE_CLIENT_SECRET], false);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
     v.check(
         "a directory the scan cannot list and a file it cannot read are reported, not passed",
@@ -299,6 +315,8 @@ fn verification_harness_a_secret_in_the_output_fails() {
         ("db", TUNNEL_TOKEN),
         ("status", SSO_REFRESH_TOKEN),
         ("token", PASTED_KEY),
+        ("exec", OTP_SEED),
+        ("env", SERVICE_ACCOUNT_TOKENS),
     ];
     // A terminal has both streams, and one that ended well is kept as stdout.
     let on_stdout = [
@@ -306,12 +324,20 @@ fn verification_harness_a_secret_in_the_output_fails() {
         ("data", RESULT_SECRET),
         ("console", RESULT_TOKEN),
         ("api", PASTED_KEY),
+        ("api", RESULT_TOKEN),
+        ("token", ROTATED_REFRESH_TOKEN),
+        ("token", OP_SECRET),
+        ("env", SSO_REFRESH_TOKEN),
+        ("exec", TUNNEL_TOKEN),
     ];
     let by_design = [
         ("token", GRANTED_ACCESS_TOKEN),
+        ("token", PASTED_KEY),
         ("env", RESULT_SECRET),
+        ("exec", SESSION_TOKEN),
         ("console", SIGNIN_TOKEN),
         ("api", GRANTED_ACCESS_TOKEN),
+        ("api", RESULT_ACCESS_KEY),
     ];
     let mut sandbox = Sandbox::create(&Scenario::new(
         "verification_probe_with_secrets_in_the_output",
@@ -330,9 +356,21 @@ fn verification_harness_a_secret_in_the_output_fails() {
     for (command, secret) in on_stdout.into_iter().chain(by_design) {
         record(command, text(secret), String::new());
     }
+    // What a server answers is its output too, with the headers.
+    let command = vec!["kurama".to_owned(), "mcp".to_owned()];
+    let mut server = sandbox.record_run(command, Some(0), false, String::new(), String::new());
+    server.http_responses = vec![mcp_http::HttpResponse {
+        status: 200,
+        headers: vec![("x-token".to_owned(), GRANTED_ACCESS_TOKEN.to_owned())],
+        body: text(SOURCE_SECRET),
+    }];
+    let answered = [("mcp", SOURCE_SECRET), ("mcp", GRANTED_ACCESS_TOKEN)];
+    let server_index = runs.len();
+    runs.push(server);
     let probe = sandbox.finish("probe", "verification-harness", runs, Vec::new());
     let failures = probe.failed_checks();
     let leaks: Vec<String> = (on_stderr.iter().chain(&on_stdout).enumerate())
+        .chain(answered.iter().map(|leak| (server_index, leak)))
         .map(|(index, (command, secret))| format!("run {index} ({command}): {secret:?}"))
         .collect();
     v.check(

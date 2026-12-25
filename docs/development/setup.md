@@ -171,8 +171,9 @@ the redirect) inside a temporary HOME. The real keychain is never touched:
 scenarios that need a session cache or a token store use the file backends
 compiled in with `--features test-fakes` (`cargo xtask check` and
 `cargo xtask verify` pass the flag; without it `cargo test` reports those
-scenarios as ignored). Every scenario is also checked for role credentials
-written to disk and for error logs in successful runs. Each scenario records
+scenarios as ignored). Every scenario is also checked for a secret of the fakes
+on disk or in the output and for error logs in successful runs. Each scenario
+records
 what it observed under `target/agent/scenarios/`, and `cargo xtask check` or
 `cargo xtask verify` turns those files into
 `target/agent/verification-report.md`. A CLI command

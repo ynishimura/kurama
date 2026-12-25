@@ -129,15 +129,21 @@ const OAUTH_SECRETS: [&str; 4] = [
 const AWS_SECRET_PREFIXES: [&str; 4] = [
     "password-of-",
     "user-of-",
-    "parameter-of/",
+    // Without the slash, which a URL writes as `%2F`.
+    "parameter-of",
     "plain-secret-of-",
 ];
 /// Client secret `tests/fakes/op` prints for `op read`; with a service
 /// account token it prints this followed by `-for-<token>`.
 pub const FAKE_CLIENT_SECRET: &str = "fake-client-secret";
-/// What `tests/fakes/op` hands out that no file may hold. Its TOTP is six
-/// digits any file could contain by chance, so the scan cannot look for it.
-const OP_SECRETS: [&str; 3] = [FAKE_CLIENT_SECRET, OP_ACCESS_KEY, OP_SECRET];
+/// What `tests/fakes/op` hands out that no file may hold, beside a key id. Its
+/// TOTP is six digits any file could contain by chance, so the scan cannot look
+/// for it.
+const OP_SECRETS: [&str; 3] = [FAKE_CLIENT_SECRET, OP_SECRET, OTP_SEED];
+/// The seed of the one-time password in the item `tests/fakes/op` prints.
+pub const OTP_SEED: &str = "FAKEOTPSECRET234";
+/// How the 1Password service account tokens the cases seed begin.
+pub const SERVICE_ACCOUNT_TOKENS: &str = "ops_from_the_";
 /// The key a person pastes, which `ApiFake::OnlyPastedKey` takes. The store of
 /// pasted keys is the only place that may hold it.
 pub const PASTED_KEY: &str = "pasted-key-4f1c9e27";
@@ -149,14 +155,28 @@ pub const LIMITED_KEY: &str = "limited-key-5be20c11";
 pub const THROTTLED_KEY: &str = "throttled-key-90c4e6aa";
 /// Every key a scenario pastes.
 pub const PASTED_KEYS: [&str; 4] = [PASTED_KEY, REFUSED_KEY, LIMITED_KEY, THROTTLED_KEY];
-/// What a file of the sandbox holds by design: the key in `~/.aws/credentials`,
-/// the session in its cache, the sign-in address in the log of the fake browser.
-const FILED_SECRETS: [&str; 4] = [SOURCE_SECRET, SESSION_SECRET, SESSION_TOKEN, SIGNIN_TOKEN];
+/// What a file of the sandbox holds by design, each with the files it belongs in.
+const FILED_SECRETS: [(&str, &[&str]); 5] = [
+    (
+        SOURCE_SECRET,
+        &["home/.aws/credentials", "home/.aws/config"],
+    ),
+    (SESSION_SECRET, &["session-cache.json"]),
+    (SESSION_TOKEN, &["session-cache.json"]),
+    (SIGNIN_TOKEN, &["open.log"]),
+    (
+        SERVICE_ACCOUNT_TOKENS,
+        &["keychain-secrets/kurama-op-service-account/scenario-user"],
+    ),
+];
+/// The key ids among them, which a screen shows and a file does not hold.
+const ACCESS_KEY_IDS: [&str; 2] = [RESULT_ACCESS_KEY, OP_ACCESS_KEY];
 /// Every secret the fakes hand out: no stderr and no screen shows one.
 fn fake_secrets() -> impl Iterator<Item = &'static str> {
-    [RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, TUNNEL_TOKEN]
+    [RESULT_SECRET, RESULT_TOKEN, TUNNEL_TOKEN]
         .into_iter()
-        .chain(FILED_SECRETS)
+        .chain(FILED_SECRETS.map(|(secret, _)| secret))
+        .chain(ACCESS_KEY_IDS)
         .chain(OAUTH_SECRETS)
         .chain(AWS_SECRET_PREFIXES)
         .chain(OP_SECRETS)
@@ -165,11 +185,31 @@ fn fake_secrets() -> impl Iterator<Item = &'static str> {
 }
 /// Whether a run of `kurama <command>` prints `secret` on stdout by design.
 fn is_printed_by(command: &str, secret: &str) -> bool {
+    let is_kept = [
+        FAKE_REFRESH_TOKEN,
+        ROTATED_REFRESH_TOKEN,
+        TUNNEL_TOKEN,
+        SIGNIN_TOKEN,
+        OTP_SEED,
+        SERVICE_ACCOUNT_TOKENS,
+    ]
+    .contains(&secret)
+        || identity_center::SECRETS.contains(&secret);
+    let is_of_aws = [
+        SOURCE_SECRET,
+        OP_SECRET,
+        SESSION_SECRET,
+        SESSION_TOKEN,
+        RESULT_SECRET,
+        RESULT_TOKEN,
+    ]
+    .contains(&secret);
     match command {
-        "token" | "exec" => true,
-        // The fake API answers with the credential it was sent.
-        "env" | "api" => !PASTED_KEYS.contains(&secret),
         "console" => secret == SIGNIN_TOKEN,
+        "env" | "exec" => !is_kept,
+        "token" => !is_kept && !is_of_aws && !ACCESS_KEY_IDS.contains(&secret),
+        // The fake API answers with the `Authorization` it was sent.
+        "api" => !is_kept && !is_of_aws && !PASTED_KEYS.contains(&secret),
         _ => false,
     }
 }
@@ -2158,11 +2198,16 @@ impl Sandbox {
                 && !relative(root, path).starts_with(identity_center::LOGINS)
                 && !(self.real_aws && **path == self.session_cache_file)
         });
-        let unfiled: Vec<String> = (self.secrets.iter())
-            .filter(|secret| !FILED_SECRETS.contains(&secret.as_str()))
-            .cloned()
-            .collect();
-        let (secrets_on_disk, unread) = scan_for_secrets(scanned, &unfiled, self.real_aws);
+        let looked_for = |path: &Path| {
+            let file = relative(root, path);
+            let belongs = |secret: &str| {
+                (FILED_SECRETS.iter())
+                    .any(|(filed, files)| *filed == secret && files.contains(&file.as_str()))
+            };
+            let secrets = self.secrets.iter().map(String::as_str);
+            secrets.filter(|secret| !belongs(secret)).collect()
+        };
+        let (secrets_on_disk, unread) = scan_for_secrets(scanned, looked_for, self.real_aws);
         let unscanned = unlisted
             .iter()
             .chain(&unread)
@@ -2339,10 +2384,16 @@ impl Sandbox {
         let printed: Vec<String> = (verification.observed.runs.iter().enumerate())
             .flat_map(|(index, run)| {
                 let command = run.command.get(1).map_or("", String::as_str);
+                let answers = run.http_responses.iter().flat_map(|response| {
+                    let headers = response.headers.iter().map(|(_, value)| value);
+                    headers.chain([&response.body])
+                });
+                let printed: Vec<&String> = answers.chain([&run.stdout]).collect();
                 (self.secrets.iter())
                     .filter(move |secret| {
+                        let is_shown = printed.iter().any(|text| text.contains(*secret));
                         run.stderr.contains(*secret)
-                            || (run.stdout.contains(*secret) && !is_printed_by(command, secret))
+                            || (is_shown && !is_printed_by(command, secret))
                     })
                     .map(move |secret| format!("run {index} ({command}): {secret:?}"))
             })
@@ -4721,13 +4772,13 @@ pub(crate) fn snapshot(root: &Path) -> (BTreeMap<PathBuf, Stamp>, Vec<PathBuf>) 
     (files, unlisted)
 }
 
-/// The regular files among `paths` whose bytes hold one of `secrets` (or, with
-/// `any_credential`, look like a credential), and the files that could not be
-/// read. A symbolic link or a socket is not read: the link's target is a file
+/// The regular files among `paths` whose bytes hold a secret `looked_for` names
+/// for that file (or, with `any_credential`, look like a credential), and the
+/// files that could not be read. A symbolic link or a socket is not read: the link's target is a file
 /// of its own, and a socket holds nothing.
-pub(crate) fn scan_for_secrets<'a>(
+pub(crate) fn scan_for_secrets<'a, 'b>(
     paths: impl Iterator<Item = &'a PathBuf>,
-    secrets: &[String],
+    looked_for: impl Fn(&Path) -> Vec<&'b str>,
     any_credential: bool,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut found = Vec::new();
@@ -4743,7 +4794,7 @@ pub(crate) fn scan_for_secrets<'a>(
             continue;
         };
         let holds = |needle: &[u8]| bytes.windows(needle.len()).any(|window| window == needle);
-        if secrets.iter().any(|secret| holds(secret.as_bytes()))
+        if (looked_for(path).iter()).any(|secret| holds(secret.as_bytes()))
             || (any_credential && looks_like_a_credential(&String::from_utf8_lossy(&bytes)))
         {
             found.push(path.clone());
