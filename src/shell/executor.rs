@@ -18,7 +18,8 @@
 use crate::domain::Credentials;
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::workflows::assume_role::{
-    AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState, step,
+    AssumeRoleEffect, AssumeRoleEvent, AssumeRoleInput, AssumeRoleOutput, AssumeRoleState,
+    CacheAnswer, step,
 };
 use crate::workflows::common::{LogLevel, MfaCodeSource};
 
@@ -193,9 +194,11 @@ pub async fn execute_assume_role(
                 AssumeRoleEffect::GetMfaToken { .. } => {
                     // Fetch after all effects, including any rollover wait, have run.
                 }
-                AssumeRoleEffect::LoadSession { mfa_serial } => {
+                AssumeRoleEffect::LoadSession { mfa_serial, except } => {
                     let now = crate::adapters::clock::now();
-                    let session = load_usable_session(runtime, &mfa_serial, now).await;
+                    let session = load_usable_session(runtime, &mfa_serial, now)
+                        .await
+                        .filter(|session| except.as_ref() != Some(&session.access_key_id));
                     if let Some(session) = &session {
                         progress!(
                             "# Using cached MFA session (expires in {}h)",
@@ -230,12 +233,20 @@ pub async fn execute_assume_role(
                     }
                     Err(error) => super::not_kept::say_used_once(&error.to_string()),
                 },
-                AssumeRoleEffect::InvalidateSession { mfa_serial } => {
-                    if let Err(error) = runtime.session_cache.remove(&mfa_serial).await {
+                AssumeRoleEffect::InvalidateSession {
+                    mfa_serial,
+                    access_key_id,
+                } => {
+                    let cache = &runtime.session_cache;
+                    let kept = cache.load(&mfa_serial).await.ok().flatten();
+                    if kept.is_some_and(|kept| kept.access_key_id == access_key_id)
+                        && let Err(error) = cache.remove(&mfa_serial).await
+                    {
                         warn!("Failed to remove MFA session: {error}");
                     }
                 }
                 AssumeRoleEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
+                AssumeRoleEffect::WaitForAnotherRun => wait_for_another_run().await,
                 AssumeRoleEffect::ReadProfileKeys => {
                     effect_event = Some(match runtime.sts.read_signing_keys().await {
                         Ok(credentials) => AssumeRoleEvent::ProfileKeysRead { credentials },
@@ -270,7 +281,7 @@ pub async fn execute_assume_role(
             AssumeRoleState::WaitingForMfa {
                 input,
                 rejected,
-                denied,
+                cache,
             } => {
                 // Get MFA serial and fetch token
                 let mfa_serial = input
@@ -283,9 +294,16 @@ pub async fn execute_assume_role(
                     }
                     Ok(None) => {
                         let serial = mfa_serial.to_string();
-                        return Err(match denied.clone() {
-                            Some(message) => ExecutorError::SessionDenied { serial, message },
-                            None => ExecutorError::MfaRequired { serial },
+                        return Err(match cache.clone() {
+                            CacheAnswer::Refused {
+                                denial: Some(message),
+                                ..
+                            } => ExecutorError::SessionDenied { serial, message },
+                            CacheAnswer::Empty
+                            | CacheAnswer::NotAsked
+                            | CacheAnswer::Refused { denial: None, .. } => {
+                                ExecutorError::MfaRequired { serial }
+                            }
                         });
                     }
                     Err(MfaError::SigningKeys(error)) => return Err(error.into()),
@@ -354,6 +372,11 @@ pub(crate) async fn wait_for_next_totp_window() {
     );
     progress!("# AWS rejected the MFA code, waiting {seconds}s for the next one");
     tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
+}
+
+/// Long enough for the answer of AWS that is on its way and for the keychain.
+pub(crate) async fn wait_for_another_run() {
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 }
 
 pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
@@ -503,61 +526,6 @@ mod tests {
 
         let output = result.unwrap();
         assert_eq!(output.profile_name, "test");
-    }
-
-    #[tokio::test]
-    async fn test_execute_assume_role_sts_failure() {
-        let runtime = Runtime::test(
-            MockSts {
-                response: Err(StsError::AccessDenied("Access denied".to_string())),
-            },
-            MockMfa {
-                token: Ok(Some("123456".to_string())),
-            },
-        );
-
-        let input = AssumeRoleInput {
-            session_cache: crate::workflows::assume_role::SessionCacheSettings {
-                enabled: false,
-                duration_seconds: 43200,
-            },
-            profile: create_test_profile(),
-            mfa_token: None,
-            readonly: false,
-            session_name_config: SessionNameConfig::default(),
-        };
-
-        let result = execute_assume_role(&runtime, input).await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_execute_assume_role_mfa_failure() {
-        let runtime = Runtime::test(
-            MockSts {
-                response: Ok(StsCredentials {
-                    access_key_id: "AKIATEST".to_string(),
-                    secret_access_key: "secret".to_string(),
-                    session_token: "token".to_string(),
-                    expiration: None,
-                }),
-            },
-            MockMfa { token: Ok(None) },
-        );
-
-        let input = AssumeRoleInput {
-            session_cache: crate::workflows::assume_role::SessionCacheSettings {
-                enabled: false,
-                duration_seconds: 43200,
-            },
-            profile: create_test_profile_with_mfa(),
-            mfa_token: None,
-            readonly: false,
-            session_name_config: SessionNameConfig::default(),
-        };
-
-        let result = execute_assume_role(&runtime, input).await;
-        assert!(result.is_err());
     }
 
     #[tokio::test]

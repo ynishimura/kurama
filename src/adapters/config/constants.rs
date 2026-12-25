@@ -6,15 +6,6 @@
 //! NOTE: Session name configuration has been consolidated in
 //! domain::functions::session::SessionNameConfig.
 
-/// Application-wide constants
-pub mod app {
-    use crate::domain::types::session_duration::MAX_DURATION_SECS;
-
-    /// AWS federation session duration in seconds (12 hours)
-    /// Uses maximum allowed by AWS for console sessions
-    pub const FEDERATION_SESSION_DURATION: u64 = MAX_DURATION_SECS;
-}
-
 pub mod tui {
     /// Tick rate for TUI event loop in milliseconds
     pub const TICK_RATE_MS: u64 = 250;

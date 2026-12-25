@@ -333,14 +333,17 @@ fixes this; `kurama login <source>` asks for it.
 ### Uninstalling
 
 ```bash
-kurama logout --all      # remove cached MFA sessions and OAuth tokens; it names the keys you pasted
+kurama logout --all      # remove the MFA sessions and OAuth tokens of what is configured; it names the keys you pasted
 kurama logout <source>   # remove a key you pasted, once for each
 brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 ```
 
 Log out before you remove the binary: nothing else removes what is in the
-keychain. `logout --all` names the pasted keys that config.toml uses. One whose
-section is gone is under the service `kurama-secret` in Keychain Access.
+keychain. `logout --all` takes the MFA devices from `~/.aws/config` and the sources
+from config.toml. What is left of a source
+whose section is gone goes with `kurama logout <source>` too; Keychain Access has
+the pasted keys under the service `kurama-secret` and the tokens under
+`kurama-token`.
 
 Then remove the `eval "$(kurama init zsh)"` line from `~/.zshrc`. Your
 configuration stays in `~/.config/kurama/`.
@@ -374,7 +377,7 @@ kurama preset setup github --dry-run  # its TOML, checked with the file; nothing
 kurama preset setup github   # asks for the token, tries and keeps it; add (or keep), check, Claude Code Skill, first read; resumable
 kurama preset setup github --set secret=op://Agent/kurama-github/credential  # with a token 1Password has: nothing is asked
 kurama logout ops            # remove the cached MFA session of the profile's MFA device
-kurama logout --all          # remove every cached MFA session and stored token
+kurama logout --all          # remove the MFA session of every profile and the token of every source
 
 kurama login github          # OAuth source: run the grant and store the token (no-op while valid)
 kurama login github --no-browser   # print the authorization URL instead of opening the browser
@@ -454,7 +457,9 @@ itself with that command. The exit code and signals are the command's own.
 `kurama console` hands the sign-in URL to the browser and prints it nowhere:
 for 15 minutes, whoever opens that URL is signed in with the role. When the
 browser does not open, or it is on another machine, `--no-browser` prints the
-URL on stdout instead; an agent's run is refused it.
+URL on stdout instead; an agent's run is refused it. The console stays signed in
+as long as the role credentials last, an hour by default; `duration_seconds` of the
+profile in `~/.aws/config` makes them last longer, up to what the role allows.
 
 ### Exit codes and error output
 
@@ -1347,7 +1352,14 @@ The question says which hosts get the secret, or which `issuer` names them.
 A stored token is reused while it is valid, and refreshed when a refresh
 token came with it, so `login` usually has nothing to do. Without a
 terminal, a grant that needs a person stops with exit code 3 and
-`hint: run \`kurama login <source>\` in a terminal`.
+`hint: run \`kurama login <source>\` in a terminal`. A refresh asks for a new
+login only when the server says that it refreshes this token no more;
+`client_credentials` gets a new token by itself after any answer without one.
+After any other answer the run stops and the stored token stays: with
+`OAUTH_REJECTED` (exit code 4) and a hint when the server is busy (try again
+later), does not accept the client secret, or refuses for another reason
+(`kurama login <source> --force` gets a new token), and with `OAUTH_FAILED` (exit
+code 1) when it does not answer as an authorization server does.
 
 A stored token belongs to the configuration that got it: the `issuer` (or
 `token_url`), `client_id`, `grant_type` and `scopes` of its `[auth.*]`
@@ -2067,10 +2079,12 @@ it, a new session is tried once too, as a role may ask for a recent one; the
 cached one stays for other roles until a new one replaces it, and without a
 code the error is the denial. If STS rejects a code from 1Password on either path, kurama
 waits for the next 30-second window (plus one second of slack), fetches a new
-code and retries once. A code you typed is asked for again at once, and the
-question says that AWS did not accept it, up to three codes in all; AWS takes
-each code only once, so wait for one you have not used. Cache-hit and wait
-messages go to stderr, so JSON on stdout stays clean.
+code and retries once. Commands started together read the same code, which AWS
+takes once: the others read the cache again after the wait and use the session
+the first one stored (`kurama login --force` does not). A code you typed is
+asked for again at once, and the question says that AWS did not accept it, up to
+three codes in all; AWS takes each code only once, so wait for one you have not
+used. Cache-hit and wait messages go to stderr, so JSON on stdout stays clean.
 
 Cached credentials are MFA-authenticated IAM user credentials, so they can
 assume any role that user can. Their lifetime is separate from the role

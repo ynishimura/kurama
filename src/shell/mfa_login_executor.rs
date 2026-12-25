@@ -9,7 +9,7 @@ use anyhow::Result;
 
 use super::executor::{
     ExecutorError, emit_log, get_mfa_code, load_usable_session, request_session_token,
-    wait_for_next_totp_window,
+    wait_for_another_run, wait_for_next_totp_window,
 };
 use super::runtime::Runtime;
 use crate::ports::mfa::MfaError;
@@ -80,6 +80,7 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                     stored => stored?,
                 },
                 LoginEffect::WaitForNextTotpWindow => wait_for_next_totp_window().await,
+                LoginEffect::WaitForAnotherRun => wait_for_another_run().await,
             }
         }
 
@@ -225,6 +226,34 @@ mod tests {
             .await
             .unwrap();
         assert!(!output.reused);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rejected_code_ends_the_login_with_the_session_another_run_stored() {
+        let mut cache = MockSessionCache::new();
+        let mut loads = 0;
+        cache.expect_load().times(2).returning(move |_| {
+            loads += 1;
+            Ok((loads == 2).then(|| CachedSession {
+                access_key_id: "ASIASESSION".into(),
+                secret_access_key: "secret".into(),
+                session_token: "token".into(),
+                expiration: crate::adapters::clock::now()
+                    + crate::domain::types::TimeDelta::hours(12),
+            }))
+        });
+        let mut mfa = MockMfaProvider::new();
+        mfa.expect_get_token()
+            .times(1)
+            .returning(|_, _| Ok(Some("111111".into())));
+        let mut sts = MockStsOperations::new();
+        sts.expect_get_session_token()
+            .times(1)
+            .returning(|_| Err(StsError::InvalidMfaToken));
+        let output = execute_mfa_login(&runtime(sts, mfa, cache), input(false))
+            .await
+            .unwrap();
+        assert!(output.reused);
     }
 
     #[tokio::test(start_paused = true)]
