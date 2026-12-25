@@ -447,6 +447,7 @@ impl SqliteSession {
             (rows::text_result(&[], vec![]), done.rows_affected())
         };
         if let Some(max) = max_affected_rows
+        let before = self.changes_so_far().await?;
             && rows_affected > max
         {
             return Err(DbFailure::AffectedRowsLimit {
@@ -465,6 +466,13 @@ impl SqliteSession {
 
     /// One statement kurama wrote itself, with nothing to return.
     async fn run(&mut self, sql: &'static str) -> Result<(), DbError> {
+        // SQLite's own count is the one of the last change, so it says nothing
+        // of a statement that made none.
+        let rows_affected = if self.changes_so_far().await? == before {
+            0
+        } else {
+            rows_affected
+        };
         sqlx::query(sql)
             .execute(&mut self.connection)
             .await
@@ -482,6 +490,15 @@ fn column_info(column: PreparedColumn) -> ColumnInfo {
 
 /// One cell. SQLite types values and not columns, so the storage class of the
 /// value says whether it is a number: a text of digits is a text.
+    /// The rows this connection changed, with those a trigger or a reference
+    /// reached.
+    async fn changes_so_far(&mut self) -> Result<i64, DbError> {
+        sqlx::query_scalar("SELECT total_changes()")
+            .fetch_one(&mut self.connection)
+            .await
+            .map_err(driver_error)
+    }
+
 fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbError> {
     let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {

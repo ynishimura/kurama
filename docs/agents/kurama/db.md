@@ -83,7 +83,8 @@ The `[db.*]` section sets it for every write it allows, and the call may only
 be stricter; left out in both, a write is unbounded.
 `statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or
 `SELECT` produced; the SQL and its parameters are never reported, and the
-index is how to refer to them.
+index is how to refer to them. `rows_affected` is 0 for a statement that changes
+no row, except that a server counts the rows a `SELECT` returned.
 `meta.transaction.outcome` says what the change left behind, also when it
 failed: an `execute` that reached the database prints its document on stdout
 either way, without `statements` when there is an error on stderr.

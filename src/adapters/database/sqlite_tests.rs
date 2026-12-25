@@ -622,6 +622,42 @@ async fn db_sqlite_cancellation_ends_a_long_read_and_the_file_stays_readable() {
     session.close().await;
 }
 
+/// SQLite keeps the number of the last change, whatever ran after it.
+#[tokio::test]
+async fn db_sqlite_a_statement_that_changes_no_row_says_zero() {
+    let (_directory, path) = fixture(&[
+        "PRAGMA foreign_keys = ON",
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE items (id INTEGER REFERENCES orders ON DELETE CASCADE)",
+        "INSERT INTO orders VALUES (1), (2), (3)",
+        "INSERT INTO items VALUES (1), (1), (1), (1)",
+    ])
+    .await;
+    let limits = DbLimits::default();
+    let statements = [
+        ("DELETE FROM orders WHERE id > 1", 2),
+        ("CREATE INDEX by_order ON items (id)", 0),
+        ("PRAGMA user_version = 5", 0),
+        ("SELECT id FROM items", 0),
+        // The rows it reaches through the reference are not its own.
+        ("DELETE FROM orders WHERE id = 1 RETURNING id", 1),
+        ("DROP TABLE items", 0),
+    ];
+    let change = statements.map(|(sql, _)| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let done = writer.execute(&change, &limits, false, None).await;
+    let affected: Vec<u64> = done
+        .expect("a rolled back change")
+        .iter()
+        .map(|statement| statement.rows_affected)
+        .collect();
+    assert_eq!(affected, statements.map(|(_, rows)| rows));
+    writer.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
     let (_directory, path) = fixture(ORDERS).await;

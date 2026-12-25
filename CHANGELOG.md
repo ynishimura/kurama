@@ -748,6 +748,9 @@ Before you upgrade:
   was sent, but the database did not confirm the rollback.
 - `kurama db`: a read on a PostgreSQL or MySQL server reports the read-only transaction
   it ran in as `rolled_back`, not as `not_started`.
+- `rows_affected` of an `--execute` is 0 on SQLite for a statement that changes no row,
+  such as `CREATE INDEX`, `PRAGMA` or `SELECT`. It repeated the number of the change
+  before it.
 
 ### Security
 
