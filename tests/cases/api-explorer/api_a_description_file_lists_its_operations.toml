@@ -23,6 +23,7 @@ then_run = [
   ["api", "{repo}/tests/fixtures/openapi/graphql-linear.json", "--ops"],
   ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/gone", "--describe"],
   ["api", "{repo}/tests/fixtures/openapi/petstore.json", "--skill"],
+  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/get", "--skill"],
   ["api", "petstore", "--ops"],
 ]
 env = { KURAMA_AGENT = "1" }
@@ -89,5 +90,10 @@ hint = "run `kurama api {repo}/tests/fixtures/openapi/petstore.json --ops [QUERY
 
 [[expect.runs]]
 run = 9
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "--skill writes a Skill that calls an [api.*] section; a description file has none" }
+stdout_lines = 0
+
+[[expect.runs]]
+run = 10
 error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "--skill writes a Skill that calls an [api.*] section; a description file has none" }
 stdout_lines = 0

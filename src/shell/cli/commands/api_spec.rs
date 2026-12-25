@@ -70,17 +70,15 @@ pub async fn print_reading(
         ))
         .into()),
         (SpecReading::Schema, target) => print_schema(runtime, api, command, target).await,
+        (SpecReading::Skill, _) if !api.base_url.is_configured() => Err(ApiError::ArgumentInvalid(
+            "--skill writes a Skill that calls an [api.*] section; a description file has none"
+                .to_owned(),
+        )
+        .into()),
         (SpecReading::Skill, Some(_)) => Err(ApiError::ArgumentInvalid(format!(
             "--skill is about the whole API: run `kurama api {name} --skill`, or `kurama api {name} <OP> --schema` for the contract of one operation"
         ))
         .into()),
-        (SpecReading::Skill, None) if !api.base_url.is_configured() => {
-            Err(ApiError::ArgumentInvalid(
-                "--skill writes a Skill that calls an [api.*] section; a description file has none"
-                    .to_owned(),
-            )
-            .into())
-        }
         (SpecReading::Skill, None) => print_skill(runtime, api, command).await,
     }
 }
