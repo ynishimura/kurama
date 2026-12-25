@@ -359,8 +359,9 @@ and `kurama config add --file new.toml --json` appends it.
   the file itself names `config.toml` and its line.
 - The file plus the input is checked whole -- keys, types, references
   between sections and to the AWS profiles -- before anything is written;
-  any failure leaves the file untouched. Without an AWS config the
-  `aws_profile` references are not checked, which `warnings` says.
+  any failure leaves the file untouched. An AWS profile is named by an
+  `aws_profile`, or inside an `aws-secrets://` or `aws-ssm://` reference; without
+  an AWS config neither is checked, which `warnings` says.
 - `--dry-run` prints the lines it would append (`+` on each) and writes
   nothing. `--json` prints `{path, changed, applied, changes: [{section,
   action}], warnings}`; `applied` is false for a dry run.
@@ -457,7 +458,7 @@ stdout is one document whatever the run found: `schema_version` (1),
 `valid`, `config` (`path`, `source` -- `KURAMA_CONFIG_PATH` or `default` --
 and `exists`; an absent default file is the default configuration),
 `aws_config` (`path`, `source` -- `AWS_CONFIG_FILE` or `default` -- and
-`exists`; without the file `aws_profile` values are not checked),
+`exists`; without the file the AWS profiles are not checked),
 `verification` (`network`: `not_contacted`, `credentials`:
 `not_resolved`), `openapi` (each `[api.*]` with one: `api`, `location` -- the
 file, or of a URL the origin alone --, `state` -- `read` for a file that normalized, `cached` for a URL whose cached
@@ -465,8 +466,8 @@ copy did, with `fetched_at`, `not_cached` for a URL never fetched, which is
 unverified, `invalid` with a diagnostic -- and `path`, the file read) and
 `diagnostics`, ordered by line: `severity` (`error` or `warning`), `code`
 and `hint` (what the command that reads the setting would print:
-`CONFIG_INVALID`, `PROFILE_NOT_FOUND` for an `aws_profile` that
-names no profile, `AGENT_POLICY_DENIED` for an `[agent.step_functions]` that
+`CONFIG_INVALID`, `PROFILE_NOT_FOUND` for an `aws_profile` or a secret
+reference that names no profile, `AGENT_POLICY_DENIED` for an `[agent.step_functions]` that
 does not fit its profile or this user, `API_SPEC_INVALID` /
 `API_SPEC_UNAVAILABLE` for a description), `section` (`api.github`; null for the file as a whole),
 `line` (null when unknown) and `message`. A cached copy of a description

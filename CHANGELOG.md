@@ -735,6 +735,10 @@ Before you upgrade:
 - `kurama config unset` keeps a comment that is not the key's: only the lines right
   above the key go with it. It deleted what is above a blank line too, the opening
   comment of the file included, which `config remove` kept.
+- `kurama config check` and every command that saves a section follow the AWS profile
+  inside an `aws-secrets://` or `aws-ssm://` reference, as they do an `aws_profile`,
+  and name the key that has it. `config check` called such a file valid, and the run
+  ended with `PROFILE_NOT_FOUND`.
 
 ### Security
 

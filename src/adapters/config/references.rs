@@ -1,4 +1,4 @@
-//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, an `aws_profile` that names none, and an `[agent.step_functions]` that does not fit its profile.
+//! The checks between config.toml and the AWS profiles that `Config::parse` cannot make: an `[auth.*]` name that is also an AWS profile, a key that names a profile there is none of, and an `[agent.step_functions]` that does not fit its profile.
 //!
 //! `kurama config check` reports them. The config writer refuses a candidate
 //! that has one of the first two, and `kurama diagnose` checks the last.
@@ -6,13 +6,16 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
+use serde_json::Value;
 
 use super::Config;
+use super::saved::NAMED;
 use crate::adapters::error::CoreError;
 use crate::adapters::profile::loader::AwsConfigLoader;
 use crate::adapters::profile::{find_profile, listed_profiles, load_profiles};
 use crate::domain::Profile;
 use crate::domain::functions::step_functions::{Denied, Policy};
+use crate::domain::types::SecretRef;
 
 /// The section that lets an execution be diagnosed.
 pub const DIAGNOSIS: &str = "agent.step_functions";
@@ -22,9 +25,9 @@ pub const DIAGNOSIS: &str = "agent.step_functions";
 pub struct AwsCheck {
     /// `[auth.*]` sections named like an AWS profile, as `auth.<name>`.
     pub collisions: Vec<(String, CoreError)>,
-    /// `aws_profile` references that name no profile, with their section;
-    /// `None` when the AWS config does not exist and they were not checked.
-    pub unknown: Option<Vec<(String, String)>>,
+    /// The references that name no profile; `None` when the AWS config does
+    /// not exist and they were not checked.
+    pub unknown: Option<Vec<AwsReference>>,
     /// The AWS config file read (`AWS_CONFIG_FILE`, else `~/.aws/config`).
     pub aws_config: PathBuf,
 }
@@ -38,12 +41,9 @@ pub async fn check_aws(config: &Config) -> Result<AwsCheck> {
         .into_iter()
         .map(|(name, error)| (format!("auth.{name}"), error))
         .collect();
-    let unknown = aws_path.exists().then(|| {
-        unknown_aws_profiles(&profiles, config)
-            .into_iter()
-            .map(|(section, profile)| (section, profile.to_owned()))
-            .collect()
-    });
+    let unknown = aws_path
+        .exists()
+        .then(|| unknown_aws_profiles(&profiles, config));
     Ok(AwsCheck {
         collisions,
         unknown,
@@ -78,46 +78,67 @@ pub fn name_collisions(profiles: &[Profile], config: &Config) -> Vec<(String, Co
         .collect()
 }
 
-/// Every `aws_profile` the configuration names, with its section.
-pub fn aws_references(config: &Config) -> Vec<(String, &str)> {
-    let mut references = Vec::new();
-    for (name, api) in &config.api {
-        if let Some(profile) = &api.aws_profile {
-            references.push((format!("api.{name}"), profile.as_str()));
-        }
-    }
-    for (name, workspace) in &config.data {
-        if let Some(profile) = &workspace.aws_profile {
-            references.push((format!("data.{name}"), profile.as_str()));
-        }
-    }
-    for (name, connection) in &config.s3 {
-        references.push((format!("s3.{name}"), connection.aws_profile.as_str()));
-    }
-    for (name, section) in &config.db {
-        for profile in [
-            section.iam.as_ref().map(|iam| iam.aws_profile.as_str()),
-            section
-                .tunnel
-                .as_ref()
-                .map(|tunnel| tunnel.aws_profile.as_str()),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            references.push((format!("db.{name}"), profile));
-        }
-    }
-    references
+/// An AWS profile that the configuration names: in an `aws_profile`, or in the
+/// reference to a secret that AWS holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AwsReference {
+    /// `api.signed`, `mcp`.
+    pub section: String,
+    /// The key as the section has it: `aws_profile`, `env.SITE_PASS`.
+    key: String,
+    pub profile: String,
 }
 
-/// The `aws_profile` references a command would find no profile for. Only
-/// meaningful when the AWS config exists: without it every name but `default`
-/// is unverified rather than wrong.
-fn unknown_aws_profiles<'c>(profiles: &[Profile], config: &'c Config) -> Vec<(String, &'c str)> {
+impl AwsReference {
+    /// `[auth.site] env.SITE_PASS`.
+    pub fn place(&self) -> String {
+        format!("[{}] {}", self.section, self.key)
+    }
+}
+
+/// Every AWS profile the configuration names, read off the serialized types as
+/// `known_keys.rs` reads the keys: one that a new key names is there without
+/// anyone listing it.
+pub fn aws_references(config: &Config) -> Vec<AwsReference> {
+    let file = serde_json::to_value(config).expect("the configuration serializes");
+    let mut found = Vec::new();
+    for (table, value) in file.as_object().into_iter().flatten() {
+        if NAMED.contains(&table.as_str()) {
+            for (name, entry) in value.as_object().into_iter().flatten() {
+                find_references(entry, &format!("{table}.{name}"), "", &mut found);
+            }
+        } else {
+            find_references(value, table, "", &mut found);
+        }
+    }
+    found
+}
+
+/// The references of `table`, which is at `path` in `section`.
+fn find_references(table: &Value, section: &str, path: &str, found: &mut Vec<AwsReference>) {
+    for (key, value) in table.as_object().into_iter().flatten() {
+        find_references(value, section, &format!("{path}{key}."), found);
+        let Some(text) = value.as_str() else { continue };
+        let profile = match SecretRef::parse(text) {
+            Ok(SecretRef::Aws(reference)) => reference.aws_profile,
+            Err(_) if key == "aws_profile" => text.to_owned(),
+            _ => continue,
+        };
+        found.push(AwsReference {
+            section: section.to_owned(),
+            key: format!("{path}{key}"),
+            profile,
+        });
+    }
+}
+
+/// The references a command would find no profile for. Only meaningful when the
+/// AWS config exists: without it every name but `default` is unverified rather
+/// than wrong.
+fn unknown_aws_profiles(profiles: &[Profile], config: &Config) -> Vec<AwsReference> {
     aws_references(config)
         .into_iter()
-        .filter(|(_, profile)| find_profile(profiles, profile).is_none())
+        .filter(|reference| find_profile(profiles, &reference.profile).is_none())
         .collect()
 }
 
@@ -144,7 +165,66 @@ mod tests {
         let config = Config::parse(CONFIG).unwrap();
         assert_eq!(
             unknown_aws_profiles(&[Profile::new("dev")], &config),
-            [("s3.assets".to_owned(), "gone")]
+            [AwsReference {
+                section: "s3.assets".into(),
+                key: "aws_profile".into(),
+                profile: "gone".into()
+            }]
+        );
+    }
+
+    /// Whatever names a profile is followed, inside a secret's reference too,
+    /// and said with the key that is written in the file.
+    #[test]
+    fn every_key_that_names_an_aws_profile_is_a_reference() {
+        let config = Config::parse(
+            r#"
+            [auth.login]
+            kind = "oauth"
+            grant_type = "client_credentials"
+            token_url = "https://as.example.com/token"
+            client_id = "id"
+            client_secret = "aws-secrets://p1/login#secret"
+            [auth.issued]
+            kind = "token"
+            token = "aws-ssm://p2/issued/key?region=us-east-1"
+            [auth.site]
+            kind = "secrets"
+            env = { SITE_USER = "op://Agent/site/username", SITE_PASS = "aws-secrets://p3/site" }
+            [data.lake]
+            aws_profile = "p4"
+            sources = [{ name = "a", path = "s3://b/a.csv" }]
+            [db.app]
+            engine = "mysql"
+            host = "db.example.com"
+            database = "app"
+            username = "aws-ssm://p5/user"
+            password = "aws-ssm://p6/password"
+            tunnel = { kind = "ssm", aws_profile = "p7", instance_id = "i-1" }
+            [mcp]
+            tools = ["list_apis"]
+            [mcp.clients.reader]
+            token = "aws-secrets://p8/reader"
+            tools = ["list_apis"]
+            "#,
+        )
+        .unwrap();
+        let named: Vec<String> = aws_references(&config)
+            .iter()
+            .map(|reference| format!("{} {}", reference.place(), reference.profile))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                "[auth.issued] token p2",
+                "[auth.login] client_secret p1",
+                "[auth.site] env.SITE_PASS p3",
+                "[data.lake] aws_profile p4",
+                "[db.app] username p5",
+                "[db.app] password p6",
+                "[db.app] tunnel.aws_profile p7",
+                "[mcp] clients.reader.token p8",
+            ]
         );
     }
 }
