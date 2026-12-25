@@ -52,11 +52,28 @@ an unknown name in double quotes for a string and returns the word as each cell.
 ## The only FFI
 
 `sqlite3_prepare_v2`, `sqlite3_finalize`, `sqlite3_column_count`,
-`sqlite3_column_name`, `sqlite3_column_decltype` and `sqlite3_errmsg` are
+`sqlite3_column_name`, `sqlite3_column_decltype`, `sqlite3_bind_parameter_count`,
+`sqlite3_bind_parameter_name` and `sqlite3_errmsg` are
 called in `sqlite_statements.rs` and nowhere else;
 `tests/architecture/database.rs::only_reviewed_sqlite_entry_points_are_called` keeps it
 that way. `libsqlite3-sys` is a direct dependency pinned to the version
 `sqlx-sqlite` uses, so the `links` key keeps one copy of SQLite in the binary.
+
+## Parameters
+
+The same preparation says how many parameters the statement takes, and it does not
+run with another number. The drivers do not refuse one: SQLite's takes a missing
+value for NULL, PostgreSQL ignores a parameter too many, and MySQL's waits for ever
+for the answer of a statement it never sent, with the locks of the earlier ones held.
+`sqlite_statements.rs` asks SQLite for the placeholders; `server_parameters.rs`
+compares what a server describes. PostgreSQL describes a parameter that was
+declared and that the statement does not use as well, so one too many is told by the
+highest `$N` of the text: one inside a string or a comment hides it.
+
+A placeholder has no name on any engine. SQLite would take `:id`, but the driver
+fails on it as if the connection had ended, and a server calls it a syntax error, so
+the three answer the same `DB_INVALID` with the form that works. SQLite's `?1` and
+`$1` work; a `?` beside one of them does not, because the driver counts it apart.
 
 ## Values
 
@@ -75,21 +92,20 @@ deadline and a SIGINT open a second connection and send `pg_cancel_backend` or
 PostgreSQL saying the backend could not be signalled, from a statement that
 itself ran. How the statement ended is one value and not two flags that can
 disagree (`StatementEnd`): the database confirmed it stopped, nobody confirmed
-it, the statement ran to its end and the change was rolled back, or the stop
-came before the statement was sent. The
+it, the statement ran to its end and the change was rolled back, nobody
+confirmed that rollback either, or the stop came before the statement was sent. The
 engine's own answer wins over the cancel's, because an engine that reported
 the stop has confirmed it even when the second connection could not be opened,
 and a rollback wins over both, because it says what became of the change
-rather than what a cancel was told. MySQL names a `KILL` in SQLSTATE (70100)
-but a `max_execution_time` stop only in its own error
-number (3024, SQLSTATE `HY000`, which means everything else too), so the
-driver's number is read for that one; matching MySQL numbers against SQLSTATE
-matched nothing at all. A write is not bounded by `max_execution_time`, which
+rather than what a cancel was told. MySQL names a stop by `max_execution_time`
+only in its own error number (3024, SQLSTATE `HY000`, which means everything else
+too), and a pooler that lost the server answers with a client's number for that (2006,
+2013), so MySQL's failures of the connection are read off the number. A write is not bounded by `max_execution_time`, which
 applies to read-only `SELECT`s: it sets `innodb_lock_wait_timeout`, which is
 what a long write really waits for, and the client deadline ends the rest. Dropping the future
 does not stop SQLite either: the statement keeps running and the connection
 stays busy. A progress handler installed at connect time reads an
-`AtomicBool`, and `commands/db.rs` sets it when the deadline passes or a
+`AtomicBool`, and `wait_for_statement` sets it when the deadline passes or a
 SIGINT arrives, then keeps awaiting the statement so it really ends. The
 engine reports every stop as `interrupted`, so only that loop knows whether it
 was a timeout or a signal, and it rewrites the failure accordingly
@@ -101,17 +117,32 @@ DSQL has neither, so the canceller first sets a flag the session reads around
 each prepare, of a read as well, and once more before a `COMMIT`: a cancel that
 arrives while a statement is prepared finds nothing to stop, and the statement
 is not sent. The cancel itself may take as long as a connection
-(`connect_timeout_secs`), because the wait stands still meanwhile. A change
+(`connect_timeout_secs`). A change
 asked to stop before its `COMMIT` was sent is rolled back, whatever the server
 could be told, and the failure says that the change was rolled back. It does not
 say that nothing was kept: MySQL commits a statement such as `CREATE TABLE` by
 itself, with what came before it. The rollback is what happened to the change; the statement
 itself ran to its end, and saying a stop was confirmed would name one nobody
 made. A real DSQL cluster reported exactly that on 2026-09-21, before the three
-ends were one value. A read nobody could
-stop is not waited for (`abandons_the_wait`): it leaves nothing
-behind, and on DSQL the only other end is DSQL's own transaction limit. A
-write is always waited for, because what it kept is the answer.
+ends were one value.
+
+The wait after a stop has an end of its own (`Cancellation::patience`), because
+a server that is gone answers nothing, and `pg_cancel_backend` says `true` for the
+signal it sent, not for a backend that obeys it. A read nobody could stop is given up
+at once: it leaves nothing behind, and on DSQL the only other end is DSQL's own
+transaction limit. Everything else on a server has `connect_timeout_secs` once more,
+and one more interrupt ends that at once. Then the connection is dropped, and
+what is known of the change is how far the session had come with it: the session sets
+`DbOutcome` before each step that changes it, so `NotCommitted` until the
+COMMIT is sent, `Unknown` until it is answered. An answer that ends the connection
+(SQLSTATE 08, 57P, 40003) says nothing of the change: it comes from a server that goes
+away, or from a pooler that lost the server. A failure of a change says that it was
+rolled back only once the ROLLBACK is confirmed, and it stays the failure where that
+one is never answered. The document of an `execute` is
+printed with it whether the change failed or not. SQLite has no such limit: it is
+in this process, and all it waits for is a lock, under the limit of the call.
+What kurama asks around a statement (the version of the server, the ROLLBACK
+between two reads of the explorer) ends after `connect_timeout_secs` too.
 
 The deadline is what ends a statement, and the server's own limit
 (`statement_timeout`, `max_execution_time`) is a backstop one second later,
@@ -247,9 +278,8 @@ token under one AWS profile cost one AssumeRole.
   no backend to name, so it opens no second connection and confirms no stop.
   A read that outlives `--timeout` there is abandoned and fails as not
   confirmed to have stopped; DSQL's own limit on a transaction is what ends
-  it. An `execute` is waited for, rolled back and reported as a change that
-  was rolled back, which is the one true thing to say when
-  the statement ran to its end and no stop reached it. The isolation reported
+  it. An `execute` has `connect_timeout_secs` to end and be rolled back; after
+  that it is `not_committed`. The isolation reported
   is `repeatable read`, the one level DSQL has.
 
 ### What holds each claim
@@ -274,9 +304,26 @@ names before it was listed.
 | DSQL is sent no `statement_timeout` and no `pg_backend_pid`, and reports `repeatable read` | `db_server_sends_aurora_dsql_no_setting_it_refuses` |
 | A change asked to stop runs no further statement and sends no COMMIT | `db_a_change_that_was_stopped_sends_no_further_statement_and_no_commit` |
 | A stop that comes before the statement leaves it unsent | `db_a_statement_stopped_before_it_runs_is_not_sent` |
-| A cancel the server never answers is given up | `db_a_cancel_without_an_answer_ends_the_wait` |
-| Only a read nobody could stop is abandoned | `db_only_a_read_nobody_could_stop_is_abandoned` |
+| A read the server does not end is given up, also when it says it sent the stop | `db_a_read_the_server_does_not_end_is_given_up` |
+| So is a change, which is `unknown` only when its COMMIT was sent | `db_a_change_the_server_does_not_end_is_given_up` |
+| The document of a change that failed says what it left behind | `db_a_silent_server_ends_with_an_unknown_outcome` |
+| A second interrupt ends the wait at once | `db_a_second_interrupt_ends_the_wait_at_once` |
+| A wrong number of parameters changes nothing and holds no lock, on the three engines | `db_real_a_wrong_number_of_parameters_changes_and_locks_nothing` |
+| Nor does it on SQLite, where the driver binds NULL | `db_sqlite_refuses_parameters_that_do_not_fit_the_placeholders` |
+| A MySQL statement means what it means to any other client | `db_real_mysql_reads_a_statement_as_the_server_is_set_up` |
+| `--describe` shows the keys to a user who may only read | `db_real_describe_names_every_key_to_a_user_who_may_only_read` |
+| A `KILL` or a `SET` does not run as a read | `db_real_mysql_answers_what_it_names_the_columns_of_late` |
+| A statement said twice sees the table as it is now | `db_real_a_statement_said_twice_sees_the_table_as_it_is_now` |
+| `max_affected_rows` holds what a statement changes through others, on PostgreSQL | `db_real_postgres_holds_the_bound_against_every_row_a_statement_changes` |
+| Also through a deferred trigger, and without refusing rows that refer to each other | `db_real_postgres_holds_the_bound_against_a_deferred_trigger` |
+| And on SQLite | `db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change` |
+| A stop while the rows are counted runs nothing further | `db_a_stop_under_a_bound_runs_nothing_further` |
+| A statement whose rows nobody counts does not run under a bound | `db_a_bound_refuses_a_change_nobody_counts` |
+| A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
 | A change rolled back after a stop says so, never that the database stopped it | `db_a_change_rolled_back_after_a_stop_nobody_confirmed_says_it_was_rolled_back` |
+| A `COMMIT` that ended the connection is unknown, and a refused one is not | `db_a_commit_that_ended_the_connection_is_unknown` |
+| A failure says that the change was rolled back only when the database confirmed it | `db_a_lost_rollback_keeps_the_failure_and_claims_nothing` |
+| What SQLite rolled back by itself is rolled back | `db_sqlite_a_change_it_rolled_back_itself_is_rolled_back` |
 | A `COMMIT` the server stopped is a rollback | `db_a_commit_the_server_stopped_is_rolled_back` |
 | Only a `COMMIT` that was never answered is unknown | `db_a_commit_that_was_never_answered_is_the_only_unknown_one` |
 | A read stopped while its guard opens leaves no transaction to the next read | `db_a_read_stopped_while_its_guard_opens_leaves_no_transaction` |
@@ -309,6 +356,35 @@ cell of that column came back binary. A column SQLite declares `NUMERIC` or `DEC
 stored as a float by SQLite before kurama read it; the lost digits are lost in
 the file, not in the client.
 
+`mysql_decode.rs` corrects three things the driver says of a MySQL value. It tells
+text from bytes by a flag the server also sets for every `_bin` collation, so for
+`SHOW TABLES` too; the collation is what tells them apart. It calls a `TINYINT(1)`
+`BOOLEAN` also when it is unsigned. And it calls a zero date NULL. The protocol leaves
+out the parts of a time that are zero at the end, so the type of the column, not the
+length of the value, says whether there is a time to print.
+
+A MySQL session keeps the `sql_mode` and the time zone of its server. The driver would
+set `PIPES_AS_CONCAT`, which makes `a || b` a text and not a condition, and UTC, which
+makes `NOW()` another time than the one every other client stores. It also sets
+`IGNORE_SPACE` in its handshake, which cannot be turned off there: a table or a column
+named like a function is a syntax error where another client takes it.
+
+`--describe` reads `pg_constraint` on PostgreSQL. `information_schema` shows a key and
+a default only to the owner of the table, so to the user with SELECT alone whom the
+guide recommends there was none; it joins a constraint by its name, which two tables
+may share; and it has no materialized view. The columns of a key and what they refer to
+are paired by position. SQLite is asked with `pragma_table_xinfo`, because
+`pragma_table_info` leaves out a generated column; the internal columns of a virtual
+table stay out.
+
+MySQL names the columns of `EXPLAIN`, `SHOW CREATE TABLE`, `SHOW GRANTS` and others
+only when it runs them. `names_columns_late` in `server.rs` lists the first words of
+those, and their columns come with the first row. Any other statement without columns is
+refused before it runs: a read-only transaction does not stop a `KILL`. A change may run
+any statement, so it needs no such list: `rows::read` takes the rows and the number of
+changed rows from one stream, and the columns from the first row where nothing named
+them before.
+
 ## Writing
 
 A write is refused twice before a connection is opened: the section has to say
@@ -321,7 +397,10 @@ connection with `allow_write: false`, so no path is ever writable.
 file is opened read-only, so the read guard and the write path cannot be the
 same connection by accident. Every statement runs in one transaction, prepared
 one at a time so a second statement is still refused, and one failure rolls
-back all of them.
+back all of them. `run_change` in `adapters/database/change.rs` is that
+transaction on every engine: what follows what, the bound, and what is known of the
+change at each step. An engine gives it a BEGIN, one statement, a COMMIT and a
+ROLLBACK.
 
 `functions/db_change.rs` keeps that true: before the connection it refuses a
 statement that would keep something of a change that is rolled back. An agent may
@@ -350,7 +429,34 @@ rollback happens before the commit is even considered. It is a limit like the
 display bounds: the section that granted `allow_write` sets it for every write it
 allows, and a call may only be stricter (`DbLimits` resolves both in one place
 and takes the smaller). A read reports no such bound, because none of them
-applies to it. A commit whose answer never arrives is `DbFailure::CommitUnknown` and
+applies to it.
+
+The answer to a statement is not always the number of rows it changed: PostgreSQL
+says 1 of a `WITH` that deletes a table and counts it. So under a bound each engine is
+asked for its own count before and after the statement, and the larger of the answer
+and the difference is held. The number PostgreSQL answers a `SELECT` with is left out: it
+is the one of the rows it returned. Without a bound nothing more is sent.
+
+A deferred constraint trigger of PostgreSQL runs at the COMMIT, after the last count.
+So a change under a bound sends `SET CONSTRAINTS ALL IMMEDIATE` behind its last
+statement, which runs them there: the rows they change, whichever statement left them,
+are in the count of the last one, and a `--rollback` runs them too. It is not sent after
+each statement, because the first of two rows that refer to each other is not valid
+before the second.
+
+| Engine | Count | What is not in it |
+| --- | --- | --- |
+| PostgreSQL | `pg_stat_xact_user_tables`, which has what a `WITH`, a foreign key, a trigger, a function, `EXPLAIN ANALYZE` and `CREATE TABLE AS` change | DDL; a `TRUNCATE` in a function or a `DO` block; a foreign table that a `WITH` changes; a trigger that a function defers again (`SET CONSTRAINTS ... DEFERRED`). A table that is dropped, also a temporary one, or truncated takes the rows of this session off the count |
+| SQLite | `total_changes()`, with foreign keys and triggers | DDL, except the rows of a table that others refer to; the rows an `INSERT OR REPLACE` takes away |
+| MySQL, Aurora DSQL | none: the answer to the statement | foreign keys, triggers, functions, DDL |
+
+PostgreSQL counts the work and not the outcome: a row that moves to another partition
+is two, a refreshed materialized view is all its rows, and a change that a function
+undoes in an `EXCEPTION` block still counts. Such a statement needs a higher bound.
+`TRUNCATE`, and `CALL` on MySQL, have no count at all and are refused under a bound by
+`functions/db_change.rs`.
+
+A commit whose answer never arrives is `DbFailure::CommitUnknown` and
 `meta.transaction.outcome: "unknown"`: the only honest thing left to say.
 
 ## Bounds and completion
@@ -360,12 +466,17 @@ a number nobody can wait out is an overflow rather than a long wait, so it is
 `DB_INVALID` before anything is opened. It lives in `domain/types/limits.rs`
 with every other bound external input is cut to.
 
-`max_rows` and `max_result_bytes` cut the stream as it is read. A preview asks
+`max_rows` and `max_result_bytes` cut the stream as it is read. A value longer than
+what is left of `max_result_bytes` ends the result before it is copied; the driver
+has it in memory already, once for a server's row and one row ahead on SQLite.
+SQLite looks for the next row while a cut result is already whole, so the session
+interrupts it: the close, or the next statement, would wait for it. A preview asks
 SQLite for one row past its bound, so a full window is reported as
 `truncated` and still exits 0: it is a window, not a partial answer. Any other
 truncation prints the partial result on stdout, one error document on stderr,
-and exits 1 -- including an `execute` whose `RETURNING` rows were cut: the
-change was made, and what came back is not all of what it changed.
+and exits 1 -- including an `execute` whose `RETURNING` rows were cut. Of a change
+that was committed the error is `DbFailure::ReturnedRowsCut`: raising the bound and
+running it again, which is right for a read, would make the change twice.
 `--schemas` and `--tables` page instead, with `--limit` and a
 `meta.next_cursor` bound to the database and the listing that produced it.
 

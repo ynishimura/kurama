@@ -93,6 +93,13 @@ impl ServerError {
         self.code == "42883" && self.message.contains("operator does not exist")
     }
 
+    /// Whether a COMMIT with this answer may have been kept: a server that goes
+    /// away, or a pooler that lost it, answers for the connection (08, 57P) or
+    /// says that it does not know (40003).
+    pub fn leaves_a_commit_open(&self) -> bool {
+        self.code == "40003" || self.code.starts_with("08") || self.code.starts_with("57P")
+    }
+
     /// The operation that answers this rejection: a name the caller got wrong
     /// is found by listing, a column by describing the table.
     pub fn next_operation(&self) -> Option<super::database::DbOperation> {
@@ -153,13 +160,44 @@ impl DbError {
         Self::Unreachable(detail.into())
     }
 
+    /// Say which statement of a change the parameters do not fit.
+    pub fn in_statement(self, index: usize) -> Self {
+        match self {
+            Self::Invalid(InvalidDb::ParameterCount {
+                expected, given, ..
+            }) => InvalidDb::ParameterCount {
+                statement: Some(index),
+                expected,
+                given,
+            }
+            .into(),
+            Self::Invalid(InvalidDb::UnknownPlaceholder { .. }) => InvalidDb::UnknownPlaceholder {
+                statement: Some(index),
+            }
+            .into(),
+            other => other,
+        }
+    }
+
+    /// The database confirmed the ROLLBACK that followed this failure of a
+    /// change. Until then no failure says so.
+    pub fn confirm_rollback(&mut self) {
+        if let Self::Failed(
+            DbFailure::Interrupted { end } | DbFailure::AffectedRowsLimit { end, .. },
+        ) = self
+            && *end == StatementEnd::NotCommitted
+        {
+            *end = StatementEnd::RolledBack;
+        }
+    }
+
     /// Nothing was sent, and the bastion is what could not be reached.
     pub fn tunnel_unavailable(detail: impl Into<Detail>) -> Self {
         Self::TunnelUnavailable(detail.into())
     }
 }
 
-/// How a statement a caller asked to stop really ended. The four are what
+/// How a statement a caller asked to stop really ended. These are what
 /// can be said about it and they exclude each other, so no failure can claim
 /// a stop the database never made: a client that gave up says nothing about
 /// what the server is still doing, and a change kurama rolled back is not a
@@ -176,6 +214,9 @@ pub enum StatementEnd {
     /// COMMIT. MySQL keeps what a statement such as `CREATE TABLE` committed by
     /// itself, so no text may add that nothing was kept.
     RolledBack,
+    /// The change was not committed, and the database confirmed neither a stop
+    /// nor a rollback.
+    NotCommitted,
     /// The stop came before the statement was sent, so it did nothing.
     NeverRan,
 }
@@ -199,6 +240,9 @@ fn statement_end_text(end: StatementEnd) -> &'static str {
         StatementEnd::Stopped => "the database confirmed it stopped",
         StatementEnd::NotConfirmed => "the database was not confirmed to have stopped it",
         StatementEnd::RolledBack => "the change was rolled back",
+        StatementEnd::NotCommitted => {
+            "the change was not committed, but the database did not confirm that it rolled it back"
+        }
         StatementEnd::NeverRan => "the database never ran it",
     }
 }
@@ -213,24 +257,29 @@ pub enum DbFailure {
     Locked,
     #[error("result display limit reached; narrow the statement or raise the display limits")]
     Incomplete,
+    /// Whoever takes this for a cut read runs the change twice.
+    #[error("the change was committed, and the rows it returned were cut at a display limit")]
+    ReturnedRowsCut,
     #[error(
         "column {column} has type {data_type}, which kurama cannot represent; cast it in the statement"
     )]
     UnsupportedType { column: Detail, data_type: Detail },
     #[error("column {column} holds a {data_type} value kurama could not read")]
     UnreadableValue { column: Detail, data_type: Detail },
-    #[error("the database connection ended during the read")]
+    #[error("the database connection ended before the statement did")]
     Disconnected,
     #[error(
-        "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; the change was rolled back"
+        "statement {index} would change {rows_affected} rows, more than the {max} it was allowed; {}",
+        statement_end_text(*end)
     )]
     AffectedRowsLimit {
         index: usize,
         rows_affected: u64,
         max: u64,
+        end: StatementEnd,
     },
     #[error(
-        "the commit was sent and its answer never arrived, so what the database kept is unknown"
+        "the commit was sent and its outcome never arrived, so what the database kept is unknown"
     )]
     CommitUnknown,
 }
@@ -307,6 +356,21 @@ pub enum InvalidDb {
     MultipleStatements,
     #[error("the statement has no statement to run")]
     EmptyStatement,
+    #[error(
+        "the number of parameters is wrong: {} takes {expected} and got {given}",
+        name_statement(*statement)
+    )]
+    ParameterCount {
+        /// Which one of a change.
+        statement: Option<usize>,
+        expected: usize,
+        given: usize,
+    },
+    #[error(
+        "{} has a placeholder that cannot be bound: it is $1, $2 in PostgreSQL and ? in MySQL and SQLite, without a name",
+        name_statement(*statement)
+    )]
+    UnknownPlaceholder { statement: Option<usize> },
     #[error("execute needs at least one statement")]
     NoStatements,
     #[error(
@@ -326,6 +390,10 @@ pub enum InvalidDb {
     OtherFile { index: usize },
     #[error("MySQL may commit statement {index} by itself, so --rollback could not undo it")]
     CannotRollBack { index: usize },
+    #[error(
+        "nobody counts the rows statement {index} changes, so max_affected_rows cannot hold them"
+    )]
+    Uncounted { index: usize },
     #[error(
         "statement {index} does not start with a word; only blank lines and -- lines may stand before it"
     )]
@@ -396,6 +464,12 @@ pub enum InvalidDb {
     NotADatabase,
 }
 
+fn name_statement(index: Option<usize>) -> String {
+    index.map_or("the statement".to_owned(), |index| {
+        format!("statement {index}")
+    })
+}
+
 impl InvalidDb {
     pub fn hint(&self) -> Option<&'static str> {
         match self {
@@ -416,6 +490,9 @@ impl InvalidDb {
             }
             Self::NoColumns => Some(
                 "a read needs a statement that returns rows; `--query` cannot run one that does not",
+            ),
+            Self::ParameterCount { .. } | Self::UnknownPlaceholder { .. } => Some(
+                "give one --param for each placeholder, in order: $1, $2 in PostgreSQL, ? in MySQL and SQLite; a NULL is null in the params of a --request",
             ),
             Self::FileUnavailable | Self::SqlitePathRequired | Self::SqlitePathMustBeAbsolute => {
                 Some(
@@ -464,6 +541,9 @@ impl InvalidDb {
             ),
             Self::CannotRollBack { .. } => Some(
                 "leave the statement out; only --commit runs it, and that keeps the whole change",
+            ),
+            Self::Uncounted { .. } => Some(
+                "write a DELETE without WHERE in place of a TRUNCATE, and the statements of the procedure in place of a CALL",
             ),
             Self::StatementStart { .. } => Some(
                 "start the statement with a word such as DELETE; a /* */ comment can stand behind it",
@@ -574,6 +654,7 @@ mod tests {
                 end: StatementEnd::RolledBack,
             }),
             DbError::Failed(DbFailure::Incomplete),
+            DbError::Failed(DbFailure::ReturnedRowsCut),
             DbError::Failed(DbFailure::Disconnected),
             DbError::Rejected(ServerError::new("42P01", "no such table")),
             DbError::Invalid(InvalidDb::UnknownDatabase),
@@ -616,6 +697,7 @@ mod tests {
             StatementEnd::Stopped,
             StatementEnd::NotConfirmed,
             StatementEnd::RolledBack,
+            StatementEnd::NotCommitted,
             StatementEnd::NeverRan,
         ]
         .map(statement_end_text);
@@ -625,6 +707,7 @@ mod tests {
                 "the database confirmed it stopped",
                 "the database was not confirmed to have stopped it",
                 "the change was rolled back",
+                "the change was not committed, but the database did not confirm that it rolled it back",
                 "the database never ran it",
             ]
         );

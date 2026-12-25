@@ -59,8 +59,9 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         // has to be one.
         if let Some(write) = request.execute() {
             let is_mysql = connection.engine() == DbEngine::Mysql;
-            check_change(&write.statements, command.commit == Some(true), is_mysql)
-                .map_err(DbError::from)?;
+            let commit = command.commit == Some(true);
+            let is_bounded = limits.max_affected_rows.is_some();
+            check_change(&write.statements, commit, is_mysql, is_bounded).map_err(DbError::from)?;
         }
         // `allow_write` is the database's permission; keeping an agent's
         // change also needs a person's.
@@ -89,7 +90,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     };
     if command.dry_run {
         output.dry_run = Some(true);
-        return publish(&output, &command, false);
+        return publish(&output, &command, None);
     }
     // The cursor binds to this database and this listing before a connection
     // is opened: a cursor from another sequence names rows that are not here.
@@ -105,25 +106,21 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     output.meta.tunnel = tunnel.as_ref().map(OpenTunnel::reported);
     let mut session = DbSession::open(opened, &limits, operation.writes()).await?;
     output.meta.engine = session.engine();
-    output.meta.transaction = session.transaction();
-    let cancel = session.cancellation();
     // Until here Ctrl-C ends the process, whatever it waits for. A statement
     // is stopped in the database and reported.
-    let interrupt = catch_interrupts();
     let Waited { outcome, abandoned } = wait_for_statement(
-        execute(
-            &mut session,
-            &request,
-            &limits,
-            page,
-            command.commit == Some(true),
-        ),
-        &cancel,
+        &mut session,
+        async |session| {
+            let commit = command.commit == Some(true);
+            execute(session, &request, &limits, page, commit).await
+        },
         limits.query_timeout_secs,
-        interrupt,
+        catch_interrupts,
         operation.writes(),
     )
     .await;
+    output.meta.transaction = session.transaction();
+    output.meta.transaction.read_only = !operation.writes();
     if abandoned {
         // The statement still holds the connection, so there is nothing to
         // say goodbye on: the socket closes with the session.
@@ -132,32 +129,31 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         session.close().await;
     }
     drop(tunnel);
+    output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
+    output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let run = match outcome {
         Ok(run) => run,
         Err(error) => {
-            // A write that did not finish leaves the transaction named, so a
+            // What a change left behind is an answer, also when it failed: a
             // caller can tell "nothing was kept" from "nobody knows".
             if operation.writes() {
-                output.meta.transaction.outcome = error.transaction_outcome();
+                let _ = print_result(&output, command.json);
             }
             return Err(error.into());
         }
     };
-
-    output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
-    output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
-    let incomplete = record_run(&mut output, run, &cursor_target, operation);
-    publish(&output, &command, incomplete)
+    let cut = record_run(&mut output, run, &cursor_target, operation);
+    publish(&output, &command, cut)
 }
 
 /// Put what the call produced into the envelope with the advice it calls for,
-/// and say whether it is partial.
+/// and give the failure of one that is partial.
 fn record_run(
     output: &mut DbOutput,
     run: DbRun,
     cursor_target: &CursorTarget,
     operation: DbOperation,
-) -> bool {
+) -> Option<DbFailure> {
     // A read and a write report different things, so each arm builds its own
     // half of the envelope: neither can be left holding the other's.
     let incomplete = match run {
@@ -190,12 +186,7 @@ fn record_run(
             output.result = Some(result);
             incomplete
         }
-        DbRun::Written {
-            statements,
-            outcome,
-        } => {
-            output.meta.transaction.read_only = false;
-            output.meta.transaction.outcome = outcome;
+        DbRun::Written(statements) => {
             // A write reports its statements, so the row counts of one result
             // table would name nothing.
             output.meta.returned_rows = None;
@@ -209,23 +200,33 @@ fn record_run(
             incomplete
         }
     };
-    if incomplete {
-        output.meta.next_actions.push(DbNextAction {
-            kind: DbKind::Db,
-            operation: DbOperation::Query,
-            message:
-                "Narrow the statement or raise --max-rows / --max-result-bytes; there is no continuation cursor for a statement."
-                    .into(),
-        });
+    if !incomplete {
+        return None;
     }
-    incomplete
+    let (failure, message) = if output.meta.transaction.outcome == DbOutcome::Committed {
+        (
+            DbFailure::ReturnedRowsCut,
+            "The change was committed: do not run it again. Read the rows it changed with --query.",
+        )
+    } else {
+        (
+            DbFailure::Incomplete,
+            "Narrow the statement or raise --max-rows / --max-result-bytes; there is no continuation cursor for a statement.",
+        )
+    };
+    output.meta.next_actions.push(DbNextAction {
+        kind: DbKind::Db,
+        operation: DbOperation::Query,
+        message: message.into(),
+    });
+    Some(failure)
 }
 
-/// Print exactly one document, and say whether the result it holds is partial.
-fn publish(output: &DbOutput, command: &DbCommand, incomplete: bool) -> anyhow::Result<()> {
+/// Print exactly one document, and fail with what `cut` the result it holds.
+fn publish(output: &DbOutput, command: &DbCommand, cut: Option<DbFailure>) -> anyhow::Result<()> {
     let printed = print_result(output, command.json);
-    if incomplete {
-        return Err(DbError::Failed(DbFailure::Incomplete).into());
+    if let Some(cut) = cut {
+        return Err(DbError::Failed(cut).into());
     }
     Ok(printed?)
 }
@@ -240,10 +241,7 @@ enum DbRun {
         /// The key the next page of this listing starts after.
         next: Option<(String, String)>,
     },
-    Written {
-        statements: Vec<DbStatementResult>,
-        outcome: DbOutcome,
-    },
+    Written(Vec<DbStatementResult>),
 }
 
 /// The one operation this call runs.
@@ -255,13 +253,10 @@ async fn execute(
     commit: bool,
 ) -> Result<DbRun, DbError> {
     if let Some(write) = request.execute() {
-        let (statements, outcome) = session
+        return session
             .execute(&write.statements, limits, commit, limits.max_affected_rows)
-            .await?;
-        return Ok(DbRun::Written {
-            statements,
-            outcome,
-        });
+            .await
+            .map(DbRun::Written);
     }
     let args = request.args();
     let page = Page {

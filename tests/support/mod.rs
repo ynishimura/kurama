@@ -53,6 +53,7 @@ pub mod mcp_http;
 pub mod png;
 pub mod proxy;
 pub mod s3_browse;
+pub mod stand_in_postgres;
 pub mod terminal_replies;
 pub mod tls_database;
 pub mod tui;
@@ -1868,6 +1869,23 @@ impl Sandbox {
         self.run_cli_signalled(args, Signal::INT, reached, |_| ())
     }
 
+    /// SIGINT when `first` is so, and once more when `second` is.
+    pub fn run_cli_interrupted_twice(
+        &mut self,
+        args: &[&str],
+        first: impl Fn() -> bool,
+        second: impl Fn() -> bool,
+    ) -> Run {
+        let interrupted = std::cell::Cell::new(false);
+        self.run_cli_until_signalled(args, &|_, pid| {
+            let reached = if interrupted.get() { second() } else { first() };
+            if reached {
+                kill_process(pid, Signal::INT).expect("kurama is running");
+            }
+            interrupted.replace(interrupted.get() || reached) && reached
+        })
+    }
+
     /// The same with any signal; `sent` runs once kurama has got it.
     pub fn run_cli_signalled(
         &mut self,
@@ -1876,17 +1894,26 @@ impl Sandbox {
         reached: impl Fn(&Self) -> bool,
         sent: impl Fn(&Self),
     ) -> Run {
+        self.run_cli_until_signalled(args, &|sandbox, pid| {
+            let reached = reached(sandbox);
+            if reached {
+                kill_process(pid, signal).expect("kurama is running");
+                sent(sandbox);
+            }
+            reached
+        })
+    }
+
+    /// `signalled` is asked until it says that every signal was sent.
+    fn run_cli_until_signalled(
+        &mut self,
+        args: &[&str],
+        signalled: &dyn Fn(&Self, Pid) -> bool,
+    ) -> Run {
         let output = run_with_signal(
             self.create_cli_command(args),
             self.stdin.as_deref(),
-            Some(&|pid| {
-                let reached = reached(self);
-                if reached {
-                    kill_process(pid, signal).expect("kurama is running");
-                    sent(self);
-                }
-                reached
-            }),
+            Some(&|pid| signalled(self, pid)),
             RUN_TIMEOUT,
         );
         let mut run = self.record_run(

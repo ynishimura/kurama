@@ -398,7 +398,7 @@ impl ErrorCode {
             .chain()
             .find_map(|cause| cause.downcast_ref::<crate::domain::types::database::DbError>())
         {
-            use crate::domain::types::database::{DbError, DbFailure};
+            use crate::domain::types::database::{DbError, DbFailure, StatementEnd};
             return Hint::Derived(match error {
                 DbError::Invalid(reason) => reason.hint().map(str::to_owned),
                 DbError::Unreachable(_) => Some(
@@ -436,8 +436,24 @@ impl ErrorCode {
                     "read the rows the change touched to see what the database kept; do not send it again blindly"
                         .to_owned(),
                 ),
+                DbError::Failed(
+                    DbFailure::Timeout {
+                        end: StatementEnd::NotCommitted,
+                        ..
+                    }
+                    | DbFailure::Interrupted {
+                        end: StatementEnd::NotCommitted,
+                    },
+                ) => Some(
+                    "the database rolls the change back when it sees the connection closed, and can hold its locks until then; read the rows before you send it again"
+                        .to_owned(),
+                ),
                 DbError::Failed(DbFailure::Incomplete) => Some(
                     "the partial result is on stdout; narrow the statement, or raise --max-rows / --max-result-bytes to get the rest"
+                        .to_owned(),
+                ),
+                DbError::Failed(DbFailure::ReturnedRowsCut) => Some(
+                    "some of the rows are on stdout; do not run it again, read the rows with --query"
                         .to_owned(),
                 ),
                 DbError::Failed(DbFailure::UnsupportedType { .. }) => {

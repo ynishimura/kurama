@@ -40,7 +40,8 @@ On a server the engine refuses the second one when the statement is prepared
 (`DB_REJECTED`); on SQLite kurama asks SQLite to count the statements first
 and refuses before anything runs (`DB_INVALID`), because SQLite would
 otherwise run them all. `--query` refuses a statement that returns no
-columns. A read cannot write: a SQLite database is opened
+columns, before it runs; `EXPLAIN`, `SHOW`, `DESCRIBE` and `CHECKSUM TABLE` have
+some on MySQL too. A read cannot write: a SQLite database is opened
 read-only, so `INSERT`, `CREATE`, `DROP`, `VACUUM`, `ATTACH` of a new file and
 `PRAGMA journal_mode` are refused by SQLite and nothing appears on disk; a
 server runs the statement in a read-only transaction, and MySQL also sets the
@@ -81,17 +82,39 @@ one fails.
 `max_affected_rows` rolls back and fails when a statement reaches further than
 that, so a forgotten `WHERE` is caught before the commit rather than after it.
 The `[db.*]` section sets it for every write it allows, and the call may only
-be stricter; left out in both, a write is unbounded.
-`statements[]` reports `index`, `rows_affected` and the rows a `RETURNING` or
-`SELECT` produced; the SQL and its parameters are never reported, and the
-index is how to refer to them. `meta.transaction.outcome` is `committed`,
-`rolled_back`, or `unknown` when the commit was sent and its answer never
-arrived -- then read the rows to see what the database kept, rather than
-sending it again.
+be stricter; left out in both, a write is unbounded. It holds every row the
+statement changes on PostgreSQL and SQLite: also those a `WITH`, a foreign key, a
+trigger or a function changes, and the error names their number, while
+`rows_affected` of a statement that passed is its own. The rows of PostgreSQL's
+deferred triggers are held with the last statement. On MySQL, and on Aurora
+DSQL, it holds only that own number, without a foreign key or a trigger. On no
+engine it holds DDL such as `DROP TABLE`. What nobody counts is `DB_INVALID` under a
+bound, before a connection is opened: `TRUNCATE` (use `DELETE` without `WHERE`), and
+`CALL` on MySQL.
+`statements[]` reports `index`, `rows_affected` and the rows the statement
+returned, such as those of a `RETURNING` or a `SELECT`, or what `ANALYZE TABLE` says
+on MySQL; the SQL and its parameters are never reported, and the index is how to
+refer to them. `rows_affected` is 0 for a statement that changes no row, except that
+PostgreSQL gives the rows returned by a `WITH` that ends in a `SELECT`. MySQL reports a table that `ANALYZE
+TABLE` cannot find in those rows and not as an error, so read them.
+`meta.transaction.outcome` says what the change left behind, also when it
+failed: an `execute` that reached the database prints its document on stdout
+either way, without `statements` when there is an error on stderr.
+
+| `outcome` | What it promises |
+| --- | --- |
+| `committed` | The database confirmed the COMMIT. |
+| `rolled_back` | The database rolled the change back. It keeps nothing but what MySQL committed by itself. |
+| `not_committed` | The change was not committed, but the database did not confirm the rollback, because the connection was lost or it went silent. It rolls back when it sees the connection closed, all but what MySQL committed by itself; until then the change can hold its locks. |
+| `unknown` | The COMMIT was sent, and the connection ended or went silent before the database said what became of it. Read the rows to see what the database kept, rather than sending it again. |
+| `not_started` | No transaction was opened: another process held the SQLite file. |
 
 `--param VALUE` binds the next placeholder, in order, and a parameter is a
 value and never SQL; a request writes `"params": ["a", null]` for a null. The
-placeholder is `$1`, `$2` in PostgreSQL and `?` in MySQL and SQLite. A
+placeholder is `$1`, `$2` in PostgreSQL and `?` in MySQL and SQLite, and has no
+name: `:id` is `DB_INVALID`. So is a number of parameters that is not the one
+the statement takes: the message has both, the statement does not run, and a
+change is rolled back. A
 parameter arrives as text in PostgreSQL, so comparing it with a column of
 another type needs a cast in the statement (`$1::int`, `$1::date`); without
 one PostgreSQL answers `42883 operator does not exist: integer = text`, and
@@ -113,6 +136,13 @@ A filter compares an integer exactly and a number with a fraction as a 64-bit
 float: compare one of more than 15 digits in SQL.
 `NaN` and the infinities are strings, as JSON has no number for them, and a MySQL
 `BOOLEAN` is `TINYINT(1)`, so `1` or `0`.
+A time is printed whole, midnight too (`2024-01-01 00:00:00`), and a zero date
+of MySQL is `0000-00-00`, not `null`. A PostgreSQL `timestamptz` is in UTC and
+says `+00`; the session is in UTC and reads dates as `ISO, MDY`, whatever the
+role sets, so a time you write without a zone and `now()::timestamp` are UTC,
+and `'03/04/2024'` is March 4. A MySQL `TIMESTAMP`, like `NOW()`, is in the time
+zone of the server (`SELECT @@time_zone, @@system_time_zone`), as in any other
+client.
 `columns[].data_type` is the declared type and is null when the column or the
 expression has none; `columns[].encoding` is `base64` when at least one cell
 of that column came back binary, and absent otherwise. SQLite types values and
@@ -127,7 +157,11 @@ not read.
 message about a table that a SQLite file does not have lists the ones it has, at
 most ten, and so does the one about a column of `--preview`.
 `--describe` reports each column's own type as `declared_type`, which is not
-the `data_type` of the envelope's own columns. A SQLite path that does not
+the `data_type` of the envelope's own columns, and as `references` the
+`table.column` of each foreign key the column is part of, with a comma between
+two. A table without a schema is the one `--preview` and a statement read, on
+the search path of PostgreSQL or in the database of the MySQL section; name
+another as `schema.table`. A SQLite path that does not
 exist is `DB_INVALID`, not `DB_UNREACHABLE`: no retry makes a file appear,
 while `DB_UNREACHABLE` is a server that could not be reached and retrying can
 work.
@@ -144,7 +178,8 @@ in the section. A preview that stopped at `max_rows` is a full window and
 exits 0. A `--query` cut by `max_rows` or `max_result_bytes` prints the
 partial result on stdout, one error document on stderr, and exits 1: do not
 treat it as complete. An `execute` whose `RETURNING` rows were cut the same way
-reports the same: the change was made, and what came back is not all of it.
+exits 1 too. After a `--commit` the change is made and `outcome` is `committed`:
+do not run it again for the other rows, read them with `--query`.
 `--timeout` is at most 86,400 seconds; a larger one is `DB_INVALID`.
 `meta.consistency` is `single_statement` for a read and `single_transaction`
 for an `execute`, which is one transaction of several statements.
@@ -202,10 +237,9 @@ else, `database = "postgres"`, and the username `admin` signs
 stop a statement there: a read that outlives `--timeout` or is interrupted is
 abandoned and fails as not confirmed to have stopped, and DSQL's own limit on
 a transaction is what ends it. On every engine an `execute` that was asked to
-stop runs no further statement and sends no COMMIT: its failure says the
-change was rolled back, which is what happened to it even where no stop
-reached the statement. MySQL commits a statement such as `CREATE TABLE` by
-itself, with what came before it, and no rollback undoes those.
+stop runs no further statement and sends no COMMIT. MySQL commits a statement
+such as `CREATE TABLE` by itself, with what came before it, and no rollback
+undoes those.
 
 ```toml
 [db.orders]
@@ -221,7 +255,10 @@ aws_profile = "dev"
 A timeout or an interrupt stops the statement from a second connection
 (`pg_cancel_backend`, `KILL QUERY`), because dropping the client future leaves
 the server running it; the failure says whether the database confirmed the
-stop, or that it never ran the statement because the stop came first. A read that answers only after its stop was asked fails all the same:
+stop, or that it never ran the statement because the stop came first. The run
+ends also when the server answers nothing: it has `connect_timeout_secs` for
+the cancel and as long again for the statement, and a second interrupt ends
+the wait at once. A read that answers only after its stop was asked fails all the same:
 MySQL answers a stopped `SLEEP()` with a row. The server's own limit is set
 one second past `--timeout`, as a backstop for a client that went away.
 

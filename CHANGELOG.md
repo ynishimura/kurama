@@ -326,6 +326,20 @@ Before you upgrade:
   host. `-H` sets `Accept` and `Content-Type`.
 - A Google Discovery parameter that is `repeated` is a list in `--describe` and
   `--schema`, and takes `-P 'ranges=["A1","B2"]'` as well as two `-P`.
+- **Breaking:** `kurama db` runs a statement only with the number of parameters it takes.
+  With too few SQLite took the rest for NULL and committed, and a MySQL change never
+  ended and kept its locks; PostgreSQL ignored one too many. All are `DB_INVALID` (exit 2)
+  now, with both numbers, and nothing is changed. A placeholder with a name, such as
+  `:id`, is refused with the form that works, where it was "the database connection
+  ended" or a syntax error.
+- **Breaking:** a MySQL session of `kurama db` keeps the `sql_mode` and the time zone of
+  its server. `a || b` is OR again, unless the server says otherwise: it joined two
+  texts, so `DELETE ... WHERE status = 2 || status = 0` deleted every row. Use `CONCAT`
+  to join. `NOW()` and a `TIMESTAMP` are in the time zone of the server and no longer in
+  UTC.
+- **Breaking:** `kurama db --execute` refuses `TRUNCATE`, and `CALL` on MySQL, under
+  `max_affected_rows`, because nobody counts the rows they change. Use `DELETE` without
+  `WHERE`, or the statements of the procedure.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as
@@ -888,6 +902,62 @@ Before you upgrade:
 - `kurama config set` of a key in no section names every section there is; it left out
   `[agent]`, `[audit]`, `[mcp]`, `[obsidian]` and `[tui]`, which it can set. `kurama
   inventory` and the hint for a key in the wrong section know `[mcp.clients.*]`.
+- `kurama db`: a run always ends. A server that went silent, or that said it sent the
+  stop and ran the statement on, held a change for ever, `--timeout` and Ctrl-C or not.
+  After the stop it has `connect_timeout_secs` for the cancel and as long again for the
+  statement, and a second Ctrl-C ends the wait at once.
+- `kurama db --execute` that failed says in `meta.transaction.outcome` what the change
+  left behind: its document is on stdout now, without `statements`, beside the error on
+  stderr. `unknown` was documented and never printed. `not_committed` is new: the
+  change was not committed, but the database did not confirm the rollback. A COMMIT whose
+  answer is that the connection ended (SQLSTATE 08, 57P, 40003, or 2006 and 2013 of MySQL)
+  is `unknown` too; it read as a refusal that kept nothing.
+- `kurama db --execute --commit` whose returned rows were cut by `--max-rows` or
+  `--max-result-bytes` says that the change was committed, and to read the rows with
+  `--query`. It said to raise the bound to get the rest, which makes the change twice.
+- `kurama db`: a read on a PostgreSQL or MySQL server reports the read-only transaction
+  it ran in as `rolled_back`, not as `not_started`.
+- `rows_affected` of an `--execute` is 0 on SQLite for a statement that changes no row,
+  such as `CREATE INDEX`, `PRAGMA` or `SELECT`. It repeated the number of the change
+  before it. Of a `SELECT` it is 0 on PostgreSQL and MySQL too, where it was the number of
+  rows returned and counted against `--max-affected-rows`.
+- `kurama db --execute` on MySQL shows the rows of a statement whose columns MySQL names
+  only when it runs it, such as `CALL` or `ANALYZE TABLE nosuch`, whose error is one of
+  those rows: it was dropped, and the run said nothing. `rows_affected` of a `CALL` is
+  the number of its last statement, as in the `mysql` client.
+- `kurama db` on MySQL shows the syntax error of a cast such as `id::text`, where it said
+  that the statement has a placeholder that cannot be bound.
+- `kurama db --describe` on PostgreSQL names a partitioned table that a column refers to
+  once, and not each of its partitions too.
+- `kurama db` reads a statement that it ran before with the columns its table has now. After
+  an `ALTER TABLE` the same `SELECT` in one `--execute` ended the driver with a panic on
+  SQLite, was refused by PostgreSQL (`0A000`), and left the new column out on MySQL.
+- `kurama db` on SQLite ends when it has all the rows it may take. It waited for the row
+  after them, with no deadline, which on a large table is the rest of the scan.
+- `kurama db` no longer copies a value that is longer than what is left of
+  `max_result_bytes`, and SQLite reads one row ahead and not 50. A cell of 200 MB took
+  960 MB of memory and 8 seconds to be left out.
+- `kurama db` on MySQL reads every text as text. A column with a `_bin` collation, and so
+  the names of `SHOW TABLES` and `DESCRIBE`, came as base64; `CAST(x AS CHAR)`,
+  `GROUP_CONCAT` and `doc->>'$.a'` were refused as a type kurama cannot read.
+- `kurama db` on MySQL prints a zero date as `0000-00-00`, where it was `null`, and
+  midnight with its time, where it was a date. A `TINYINT(1) UNSIGNED` over 127 is no
+  longer negative.
+- `kurama db` on MySQL answers `EXPLAIN`, `SHOW CREATE TABLE`, `SHOW PROCESSLIST`, `SHOW
+  GRANTS` and `CHECKSUM TABLE`. They were refused as statements that return no rows, and
+  `--execute` dropped their answer.
+- `kurama db --describe` on PostgreSQL shows keys, references and defaults to a user who
+  may only read, for whom there were none, and answers for a materialized view. A key of
+  two columns refers to the right column of each. An array type is `integer[]` and an
+  enum has its name; they were `ARRAY` and `USER-DEFINED`.
+- `kurama db --describe orders` on a server describes the table a statement would read.
+  It joined the columns of the tables of that name in every schema. A column in two
+  foreign keys is one row that names both, on every engine.
+- `kurama db --describe` on SQLite lists generated columns.
+- `max_affected_rows` of `kurama db` counts every row a statement changes on PostgreSQL
+  and SQLite, also through a `WITH`, a foreign key, a trigger or a function. It was held
+  against the number the statement itself reports. Under such a bound a deferred trigger
+  of PostgreSQL runs behind the last statement, and so in a `--rollback` too.
 
 ### Security
 

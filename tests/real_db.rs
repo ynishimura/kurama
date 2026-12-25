@@ -13,10 +13,12 @@ use kurama::adapters::config::{DbAuth, DbEngine, DbTls, ServerDatabase};
 use kurama::adapters::database::Page;
 use kurama::adapters::database::server::{ServerAccess, ServerPassword, ServerSession};
 use kurama::domain::types::database::{
-    DbError, DbFailure, DbLimits, DbResult, DbStatement, DbStopReason, InvalidDb, StatementEnd,
+    DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement, DbStopReason, InvalidDb,
+    StatementEnd,
 };
-use kurama::domain::types::{DbUser, SecretRef};
+use kurama::domain::types::{CellValue, DbUser, SecretRef};
 use std::path::PathBuf;
+
 /// The tunnel tests set `PATH` and `KURAMA_*` for the whole process, so they
 /// take turns. Without this they ran beside each other and each saw the
 /// other's endpoint and plugin mode. It is held across awaits, so it is the
@@ -312,6 +314,188 @@ async fn db_real_reads_every_value_as_the_server_stored_it() {
     }
 }
 
+/// The answer of one statement as `(type, value)` of each cell of its first
+/// row, to a user of the MySQL server.
+async fn mysql_cells(sql: &str) -> Vec<(String, Option<String>)> {
+    let mut session = connect(Server::MySql).await;
+    let result = session.query(sql, &[], &DbLimits::default()).await;
+    let result = result.unwrap_or_else(|error| panic!("{sql}: {error}"));
+    session.close().await;
+    let types = result.columns.iter().map(|column| {
+        let encoding = column.encoding.map_or("", |_| " base64");
+        let data_type = column.data_type.as_deref().unwrap_or_default();
+        format!("{data_type}{encoding}")
+    });
+    let cells = result.rows[0].iter().map(|cell| cell.as_str());
+    types
+        .zip(cells.map(|cell| cell.map(str::to_owned)))
+        .collect()
+}
+
+/// `||` is OR unless the server says otherwise, and NOW() is its own time. The
+/// driver sets both another way, so a DELETE with `a || b` reached every row.
+#[tokio::test]
+async fn db_real_mysql_reads_a_statement_as_the_server_is_set_up() {
+    if !enabled("db_real_mysql_reads_a_statement_as_the_server_is_set_up") {
+        return;
+    }
+    let settings = "SELECT 1 || 0, @@time_zone = @@global.time_zone, \
+                    REPLACE(@@sql_mode, 'IGNORE_SPACE,', '') = @@global.sql_mode, \
+                    TIMESTAMPDIFF(HOUR, UTC_TIMESTAMP(), NOW())";
+    let values: Vec<_> = mysql_cells(settings).await;
+    let values: Vec<_> = values.iter().map(|(_, value)| value.as_deref()).collect();
+    assert_eq!(values, [Some("1"), Some("1"), Some("1"), Some("0")]);
+}
+
+/// MySQL says BINARY of every `_bin` collation, and so of what it lists. Only
+/// the collation tells text from bytes.
+#[tokio::test]
+async fn db_real_mysql_text_is_text_whatever_its_collation_and_size() {
+    if !enabled("db_real_mysql_text_is_text_whatever_its_collation_and_size") {
+        return;
+    }
+    let columns = "SELECT a_varchar_bin, a_char_bin, a_enum_bin, a_tinytext, a_mediumtext, \
+                   a_longtext, raw FROM spellings";
+    let expected = [
+        ("VARCHAR", "abc"),
+        ("CHAR", "ab"),
+        ("CHAR", "paid"),
+        ("TEXT", "tiny"),
+        ("TEXT", "medium"),
+        ("TEXT", "long"),
+        ("VARBINARY base64", "YWJj"),
+    ];
+    let expected = expected.map(|(name, value)| (name.to_owned(), Some(value.to_owned())));
+    assert_eq!(mysql_cells(columns).await, expected);
+
+    let long = "SELECT CAST(a_varchar_bin AS CHAR), a_json->>'$.a', GROUP_CONCAT(id), \
+                HEX(raw), UPPER(a_longtext), CAST(a_longtext AS BINARY) \
+                FROM spellings GROUP BY id";
+    let cells = mysql_cells(long).await;
+    let values: Vec<_> = cells.iter().map(|(_, value)| value.as_deref()).collect();
+    let texts = ["abc", "hello", "1", "616263", "LONG", "bG9uZw=="];
+    assert_eq!(values, texts.map(Some), "{cells:?}");
+
+    let table = Some("customers".to_owned());
+    assert_eq!(mysql_cells("SHOW TABLES LIKE 'cust%'").await[0].1, table);
+    let field = mysql_cells("DESCRIBE orders").await;
+    assert_eq!(field[0].1.as_deref(), Some("id"));
+    assert_eq!(field[1].1.as_deref(), Some("int"));
+}
+
+/// A TINYINT(1) is what the driver calls BOOLEAN, with a sign or without.
+#[tokio::test]
+async fn db_real_mysql_a_tinyint_of_width_one_keeps_its_value() {
+    if !enabled("db_real_mysql_a_tinyint_of_width_one_keeps_its_value") {
+        return;
+    }
+    let level = mysql_cells("SELECT level FROM spellings").await;
+    let expected = ("TINYINT UNSIGNED".to_owned(), Some("200".to_owned()));
+    assert_eq!(level, [expected]);
+    let flag = mysql_cells("SELECT a_bool FROM types WHERE id = 1").await;
+    assert_eq!(flag, [("BOOLEAN".to_owned(), Some("1".to_owned()))]);
+}
+
+/// The protocol leaves out the time of midnight and every part of a zero date.
+#[tokio::test]
+async fn db_real_mysql_prints_a_date_and_a_time_whole() {
+    if !enabled("db_real_mysql_prints_a_date_and_a_time_whole") {
+        return;
+    }
+    let midnight = "2024-01-01 00:00:00";
+    let zero = "0000-00-00 00:00:00";
+    let noon = "2024-01-01 12:00:00";
+    for (id, expected) in [
+        (1, ["2024-01-01", midnight, midnight, midnight]),
+        (2, ["0000-00-00", zero, zero, zero]),
+        (3, ["2024-00-00", noon, "2024-01-01 12:00:00.5", noon]),
+    ] {
+        let columns = "a_date, a_datetime, a_fine_datetime, a_timestamp";
+        let cells = mysql_cells(&format!("SELECT {columns} FROM times WHERE id = {id}")).await;
+        let values: Vec<_> = cells.iter().map(|(_, value)| value.as_deref()).collect();
+        assert_eq!(values, expected.map(Some));
+    }
+    let nothing = mysql_cells("SELECT a_date, a_datetime FROM types WHERE id = 2").await;
+    assert!(nothing.iter().all(|(_, value)| value.is_none()));
+}
+
+/// MySQL names the columns of these when it runs them, not when it prepares
+/// them. What returns no rows is refused before it runs.
+#[tokio::test]
+async fn db_real_mysql_answers_what_it_names_the_columns_of_late() {
+    if !enabled("db_real_mysql_answers_what_it_names_the_columns_of_late") {
+        return;
+    }
+    for (sql, column) in [
+        ("EXPLAIN SELECT * FROM orders", "select_type"),
+        ("EXPLAIN FORMAT=JSON SELECT * FROM orders", "EXPLAIN"),
+        ("explain analyze select * from orders", "EXPLAIN"),
+        ("SHOW CREATE TABLE orders", "Create Table"),
+        ("-- a note\nSHOW PROCESSLIST", "Command"),
+        ("SHOW GRANTS", "Grants for kurama@%"),
+        ("CHECKSUM TABLE orders", "Checksum"),
+    ] {
+        let mut session = connect(Server::MySql).await;
+        let answer = session.query(sql, &[], &DbLimits::default()).await;
+        let answer = answer.unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let named = |result: &DbResult| result.columns.iter().any(|named| named.name == column);
+        assert!(named(&answer) && answer.row_count > 0, "{sql}");
+        session.close().await;
+
+        let mut session = connect(Server::MySql).await;
+        let statement = DbStatement {
+            sql: sql.to_owned(),
+            params: vec![],
+        };
+        let limits = DbLimits::default();
+        let done = session.execute(&[statement], &limits, true, None).await;
+        let done = done.unwrap_or_else(|error| panic!("{sql}: {error}"));
+        let answer = done[0].result.as_ref();
+        assert!(answer.is_some_and(named), "{sql}: no answer of the change");
+        session.close().await;
+    }
+    // A change may run any statement, and shows what it answered.
+    let change = [
+        "ANALYZE TABLE nosuch",
+        "CALL answer_twice()",
+        "SELECT id FROM orders",
+        "SHOW TABLES LIKE 'nosuch'",
+        "DO 1",
+    ];
+    let change = change.map(|sql| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let limits = DbLimits::default();
+    let mut session = connect(Server::MySql).await;
+    let done = session.execute(&change, &limits, false, None).await;
+    let done = done.unwrap_or_else(|error| panic!("the change: {error}"));
+    session.close().await;
+    let rows = |index: usize| done[index].result.as_ref().map(|result| &result.rows);
+    let analyzed = rows(0).expect("what ANALYZE answered");
+    let said = |text| analyzed[0].iter().any(|cell| cell.as_str() == Some(text));
+    assert!(said("Error"), "a table that is not there");
+    // Of several results the first one is shown, and all of it ran.
+    assert_eq!(rows(1), Some(&vec![vec![CellValue::Number("1".into())]]));
+    assert_eq!(done[1].rows_affected, 1);
+    assert!(rows(2).is_some_and(|rows| !rows.is_empty()));
+    assert_eq!(done[2].rows_affected, 0, "a SELECT changes no row");
+    assert!(rows(4).is_none(), "nothing to show");
+
+    let mut session = connect(Server::MySql).await;
+    for sql in ["KILL QUERY 99999", "SET @a = 1", "FLUSH TABLES", "DO 1"] {
+        let answer = session.query(sql, &[], &DbLimits::default()).await;
+        let error = failure(answer, sql);
+        let refused = matches!(error, DbError::Invalid(InvalidDb::NoColumns));
+        assert!(refused, "{sql}: {error}");
+    }
+    // ANALYZE runs the statement it explains.
+    let change = "EXPLAIN ANALYZE DELETE o FROM orders o JOIN customers c ON c.id = o.id";
+    let answer = session.query(change, &[], &DbLimits::default()).await;
+    assert!(failure(answer, change).to_string().contains("25006"));
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_real_postgres_keeps_the_values_no_decimal_type_holds() {
     if !enabled("db_real_postgres_keeps_the_values_no_decimal_type_holds") {
@@ -550,6 +734,106 @@ async fn db_real_binds_parameters_and_postgres_needs_the_cast_the_contract_names
     }
 }
 
+/// Long enough for a server, and far from the for-ever of a statement that
+/// waits for an answer nobody sends.
+const SOON: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The condition of a statement, its parameters, and what the refusal says.
+type WrongParameters = (&'static str, &'static [&'static str], &'static str);
+
+const POSTGRES_PARAMETERS: &[WrongParameters] = &[
+    ("id = $1::int AND id = $2::int", &["1"], "takes 2 and got 1"),
+    // PostgreSQL cannot even name the type of what it was not given.
+    ("id = $1::int AND $2 IS NULL", &["1"], "takes 2 and got 1"),
+    ("id = $1::int", &["1", "2"], "takes 1 and got 2"),
+    ("id = 1", &["1"], "takes 0 and got 1"),
+    ("id = ?", &["1"], "takes 0 and got 1"),
+    ("id = :id", &["1"], "a placeholder that cannot be bound"),
+    ("id = @id", &["1"], "takes 0 and got 1"),
+];
+
+const MYSQL_PARAMETERS: &[WrongParameters] = &[
+    ("id = ? AND id = ?", &["1"], "takes 2 and got 1"),
+    ("id = ?", &["1", "2"], "takes 1 and got 2"),
+    ("id = 1", &["1"], "takes 0 and got 1"),
+    ("id = :id", &["1"], "a placeholder that cannot be bound"),
+    ("id = $1", &["1"], "a placeholder that cannot be bound"),
+    ("id = @id", &["1"], "takes 0 and got 1"),
+];
+
+fn given(params: &[&str]) -> Vec<Option<String>> {
+    params.iter().map(|param| Some((*param).into())).collect()
+}
+
+/// A change that never ends keeps the locks of its earlier statements, which
+/// is why the row it deleted is deleted once more here.
+#[tokio::test]
+async fn db_real_a_wrong_number_of_parameters_changes_and_locks_nothing() {
+    if !enabled("db_real_a_wrong_number_of_parameters_changes_and_locks_nothing") {
+        return;
+    }
+    let limits = DbLimits::default();
+    for server in Server::every() {
+        let name = server.name();
+        let statement = |sql: &str, params: &[&str]| DbStatement {
+            sql: sql.to_owned(),
+            params: given(params),
+        };
+        let mut session = connect(server).await;
+        let table = [
+            statement("DROP TABLE IF EXISTS param_rows", &[]),
+            statement("CREATE TABLE param_rows (id integer PRIMARY KEY)", &[]),
+            statement("INSERT INTO param_rows VALUES (1), (2)", &[]),
+        ];
+        let made = session.execute(&table, &limits, true, None).await;
+        made.unwrap_or_else(|error| panic!("{name}: {error}"));
+        session.close().await;
+
+        let wrong = if server.is_postgres() {
+            POSTGRES_PARAMETERS
+        } else {
+            MYSQL_PARAMETERS
+        };
+        for (filter, params, expected) in wrong {
+            let mut session = connect(server).await;
+            let read = format!("SELECT id FROM param_rows WHERE {filter}");
+            let params_given = given(params);
+            let read = session.query(&read, &params_given, &limits);
+            let read = tokio::time::timeout(SOON, read).await.expect("it ends");
+            let error = failure(read, &format!("{name}: {filter}"));
+            assert!(matches!(error, DbError::Invalid(_)), "{name}: {error}");
+            assert!(error.to_string().contains(expected), "{name}: {error}");
+            session.close().await;
+
+            let mut session = connect(server).await;
+            let change = [
+                statement("DELETE FROM param_rows WHERE id = 2", &[]),
+                statement(&format!("DELETE FROM param_rows WHERE {filter}"), params),
+            ];
+            let change = session.execute(&change, &limits, true, None);
+            let change = tokio::time::timeout(SOON, change).await.expect("it ends");
+            let error = failure(change, &format!("{name}: {filter}"));
+            assert!(matches!(error, DbError::Invalid(_)), "{name}: {error}");
+            let expected = expected
+                .strip_prefix("takes")
+                .map_or((*expected).into(), |rest| {
+                    format!("statement 1 takes{rest}")
+                });
+            assert!(error.to_string().contains(&expected), "{name}: {error}");
+            assert_eq!(session.transaction().outcome, DbOutcome::RolledBack);
+
+            let mut other = connect(server).await;
+            let free = [statement("DELETE FROM param_rows WHERE id = 2", &[])];
+            let free = other.execute(&free, &limits, false, None);
+            let free = tokio::time::timeout(SOON, free).await;
+            let free = free.expect("no lock is held").expect("the row is there");
+            assert_eq!(free[0].rows_affected, 1, "{name}: {filter}");
+            other.close().await;
+            session.close().await;
+        }
+    }
+}
+
 #[tokio::test]
 async fn db_real_catalog_lists_what_the_database_has() {
     if !enabled("db_real_catalog_lists_what_the_database_has") {
@@ -677,6 +961,94 @@ async fn db_real_catalog_lists_what_the_database_has() {
     }
 }
 
+/// A user who may only read sees the keys too, a key of two columns refers by
+/// position, and two constraints of one name are two.
+#[tokio::test]
+async fn db_real_describe_names_every_key_to_a_user_who_may_only_read() {
+    if !enabled("db_real_describe_names_every_key_to_a_user_who_may_only_read") {
+        return;
+    }
+    for server in Server::every() {
+        let access = ServerAccess {
+            username: "kurama_reader".into(),
+            ..server.access()
+        };
+        let mut session = ServerSession::open(access).await.expect("the reader");
+        // The column, whether it is in the key, and what it refers to.
+        let pair_users = if server.is_postgres() {
+            [["x", "false", "pairs.a"], ["y", "false", "pairs.b"]]
+        } else {
+            let both = "customers.id, pairs.a";
+            [["x", "false", both], ["y", "false", "pairs.b"]]
+        };
+        let pairs = [["a", "true", ""], ["b", "true", ""]];
+        let shelves = [
+            ["id", "true", ""],
+            ["placed", "false", "warehouse.orders.id"],
+        ];
+        for (schema, table, expected) in [
+            (None, "pair_users", &pair_users),
+            (None, "pairs", &pairs),
+            (Some("warehouse"), "shelves", &shelves),
+        ] {
+            let described = session.describe(schema, table).await;
+            let described = described.unwrap_or_else(|error| panic!("{table}: {error}"));
+            let text = |cell: &CellValue| cell.as_str().unwrap_or_default().to_owned();
+            let keys = described.rows.iter();
+            let keys: Vec<_> = keys
+                .map(|row| [text(&row[0]), text(&row[4]), text(&row[5])])
+                .collect();
+            assert_eq!(keys, *expected, "{}: {table}", server.name());
+        }
+        // Each partition of either table has a constraint of its own.
+        for table in ["stops", "stops_1"].iter().filter(|_| server.is_postgres()) {
+            let stops = session.describe(Some("warehouse"), table).await;
+            let stops = stops.unwrap_or_else(|error| panic!("{table}: {error}"));
+            assert_eq!(
+                stops.rows[0][5].as_str(),
+                Some("warehouse.trips.id"),
+                "{table}"
+            );
+        }
+        // The table of another schema is not the one a statement would read.
+        let missing = failure(session.describe(None, "shelves").await, "shelves");
+        assert!(missing.to_string().contains("no such table: shelves"));
+
+        let orders = session.describe(None, "orders").await.expect("orders");
+        let columns = ["id", "customer_id", "status", "amount", "note"];
+        assert_eq!(orders.row_count, columns.len(), "{}", server.name());
+        assert_eq!(orders.rows[0][4], true.into(), "{}", server.name());
+        assert_eq!(orders.rows[1][5], "customers.id".into());
+        assert_eq!(orders.rows[2][3], true.into(), "a default is shown");
+        session.close().await;
+    }
+}
+
+#[tokio::test]
+async fn db_real_postgres_describes_what_a_preview_reads() {
+    if !enabled("db_real_postgres_describes_what_a_preview_reads") {
+        return;
+    }
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let mut session = connect(server).await;
+        let view = session.describe(None, "paid_orders").await;
+        let view = view.expect("a materialized view");
+        let columns: Vec<_> = view.rows.iter().map(|row| row[..3].to_vec()).collect();
+        assert_eq!(
+            columns,
+            [
+                ["id".into(), "integer".into(), true.into()],
+                ["amount".into(), "numeric".into(), true.into()],
+            ]
+        );
+        let types = session.describe(None, "types").await.expect("types");
+        let mut declared = types.rows.iter().map(|row| (&row[0], &row[1]));
+        let array = ("a_text_array".into(), "text[]".into());
+        assert!(declared.any(|(name, data_type)| (name, data_type) == (&array.0, &array.1)));
+        session.close().await;
+    }
+}
+
 #[tokio::test]
 async fn db_real_stops_at_the_bounds_and_says_which_one() {
     if !enabled("db_real_stops_at_the_bounds_and_says_which_one") {
@@ -719,6 +1091,25 @@ async fn db_real_stops_at_the_bounds_and_says_which_one() {
             .expect("a preview");
         assert_eq!(preview.row_count, 2, "{}", server.name());
         assert!(preview.truncated(), "{}", server.name());
+        session.close().await;
+
+        // kurama has no reader for these types, and does not come to say so:
+        // a value over the bound is left out before it is copied.
+        let long = if server.is_postgres() {
+            "repeat('x', 5000)::xml"
+        } else {
+            "ST_GeomFromText(CONCAT('LINESTRING(', REPEAT('0 0,', 500), '1 1)'))"
+        };
+        let limits = DbLimits {
+            max_result_bytes: 1000,
+            ..DbLimits::default()
+        };
+        let mut session = connect(server).await;
+        let long = format!("SELECT {long}");
+        let result = session.query(&long, &[], &limits).await;
+        let result = result.expect("a result without its row");
+        assert_eq!(result.row_count, 0, "{}", server.name());
+        assert_eq!(result.stop_reason(), Some(DbStopReason::MaxResultBytes));
         session.close().await;
     }
 }
@@ -889,20 +1280,14 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
 
         // A rollback runs every statement and keeps nothing.
         let mut writer = connect(server).await;
-        let (done, outcome) = writer
+        let done = writer
             .execute(&[statement("DELETE FROM scratch")], &limits, false, None)
             .await
             .expect("a rolled back change");
+        let left = writer.transaction().outcome;
         writer.close().await;
         assert_eq!(done[0].rows_affected, 3, "{}", server.name());
-        assert!(
-            matches!(
-                outcome,
-                kurama::domain::types::database::DbOutcome::RolledBack
-            ),
-            "{}",
-            server.name()
-        );
+        assert_eq!(left, DbOutcome::RolledBack, "{}", server.name());
         assert_eq!(
             count(server).await,
             "3",
@@ -992,7 +1377,9 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
                 .await,
             "a failing second statement",
         );
+        let left = writer.transaction().outcome;
         writer.close().await;
+        assert_eq!(left, DbOutcome::RolledBack, "{}", server.name());
         assert!(error.server().is_some(), "{}: {error}", server.name());
         assert_eq!(
             count(server).await,
@@ -1003,7 +1390,7 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
 
         // And a commit keeps what every statement did.
         let mut writer = connect(server).await;
-        let (_, outcome) = writer
+        writer
             .execute(
                 &[statement("DELETE FROM scratch WHERE id = 1")],
                 &limits,
@@ -1012,16 +1399,191 @@ async fn db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_
             )
             .await
             .expect("a committed change");
+        let left = writer.transaction().outcome;
         writer.close().await;
-        assert!(
-            matches!(
-                outcome,
-                kurama::domain::types::database::DbOutcome::Committed
-            ),
-            "{}",
-            server.name()
-        );
+        assert_eq!(left, DbOutcome::Committed, "{}", server.name());
         assert_eq!(count(server).await, "2", "{}", server.name());
+    }
+}
+
+/// PostgreSQL's answer to a statement leaves out what a WITH, a reference, a
+/// trigger and a function change. The bound is held against what it counted.
+#[tokio::test]
+async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes() {
+    if !enabled("db_real_postgres_holds_the_bound_against_every_row_a_statement_changes") {
+        return;
+    }
+    let limits = DbLimits::default();
+    let statement = |sql: &str| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    };
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let mut writer = connect(server).await;
+        let tables = [
+            "DROP TABLE IF EXISTS reached_items, reached",
+            "CREATE TABLE reached (id integer PRIMARY KEY)",
+            "CREATE TABLE reached_items (id integer REFERENCES reached ON DELETE CASCADE)",
+            "INSERT INTO reached SELECT generate_series(1, 20)",
+            "INSERT INTO reached_items SELECT id FROM reached, generate_series(1, 4)",
+            "CREATE OR REPLACE FUNCTION reach() RETURNS integer LANGUAGE sql \
+             AS 'DELETE FROM reached_items WHERE id <= 5; SELECT 1'",
+        ];
+        let tables = tables.map(statement);
+        let made = writer.execute(&tables, &limits, true, None).await;
+        made.expect("the tables of this test");
+        writer.close().await;
+
+        let with = "WITH gone AS (DELETE FROM reached_items WHERE id <= 5 RETURNING id) \
+                    SELECT count(*) FROM gone";
+        for (sql, own, reached) in [
+            (with, 1, 20),
+            ("SELECT reach()", 0, 20),
+            ("DO 'BEGIN PERFORM reach(); END'", 0, 20),
+            (
+                "EXPLAIN ANALYZE DELETE FROM reached_items WHERE id <= 5",
+                0,
+                20,
+            ),
+            (
+                "CREATE TABLE reached_copy AS SELECT * FROM reached WHERE id <= 20",
+                20,
+                20,
+            ),
+            ("DELETE FROM reached WHERE id <= 4", 4, 20),
+            ("DELETE FROM reached_items WHERE id <= 5", 20, 20),
+        ] {
+            // The rows of an earlier statement are not those of this one.
+            let change = ["INSERT INTO reached VALUES (21), (22), (23)", sql].map(statement);
+            let mut writer = connect(server).await;
+            let refused = writer.execute(&change, &limits, true, Some(reached - 1));
+            let error = failure(refused.await, sql).to_string();
+            let expected = format!("statement 1 would change {reached} rows, more than");
+            assert!(
+                error.contains(&expected),
+                "{}: {sql}: {error}",
+                server.name()
+            );
+            assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
+            writer.close().await;
+
+            let mut writer = connect(server).await;
+            let done = writer.execute(&change, &limits, false, Some(reached)).await;
+            let done = done.unwrap_or_else(|error| panic!("{}: {sql}: {error}", server.name()));
+            assert_eq!(done[1].rows_affected, own, "{}: {sql}", server.name());
+            writer.close().await;
+        }
+        let mut reader = connect(server).await;
+        let count = "SELECT (SELECT count(*) FROM reached), (SELECT count(*) FROM reached_items)";
+        let left = reader.query(count, &[], &limits).await.expect("the rows");
+        let left: Vec<_> = left.rows[0].iter().map(CellValue::as_str).collect();
+        assert_eq!(
+            left,
+            [Some("20"), Some("80")],
+            "a refused --commit kept something"
+        );
+        reader.close().await;
+    }
+}
+
+/// The driver kept the plan of a text it had seen before, and PostgreSQL
+/// refuses that one once the table has another column.
+#[tokio::test]
+async fn db_real_a_statement_said_twice_sees_the_table_as_it_is_now() {
+    if !enabled("db_real_a_statement_said_twice_sees_the_table_as_it_is_now") {
+        return;
+    }
+    for server in Server::every() {
+        let again = "SELECT * FROM widened";
+        let change = [
+            "DROP TABLE IF EXISTS widened",
+            "CREATE TABLE widened (a integer)",
+            again,
+            "ALTER TABLE widened ADD COLUMN b integer",
+            again,
+            "DROP TABLE widened",
+        ];
+        let change = change.map(|sql| DbStatement {
+            sql: sql.to_owned(),
+            params: vec![],
+        });
+        let mut writer = connect(server).await;
+        let limits = DbLimits::default();
+        let done = writer.execute(&change, &limits, true, None);
+        let done = done
+            .await
+            .unwrap_or_else(|error| panic!("{}: {error}", server.name()));
+        let columns = done.iter().filter_map(|done| done.result.as_ref());
+        let columns: Vec<_> = columns.map(|result| result.columns.len()).collect();
+        assert_eq!(columns, [1, 2], "{}", server.name());
+        writer.close().await;
+    }
+}
+
+/// A deferred trigger deleted a hundred rows at the COMMIT of a change that was
+/// allowed one. Two rows that refer to each other still get in, one by one.
+#[tokio::test]
+async fn db_real_postgres_holds_the_bound_against_a_deferred_trigger() {
+    if !enabled("db_real_postgres_holds_the_bound_against_a_deferred_trigger") {
+        return;
+    }
+    let limits = DbLimits::default();
+    let statement = |sql: &str| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    };
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let run = async |sql: &[&str], max| {
+            let statements: Vec<_> = sql.iter().copied().map(statement).collect();
+            let mut writer = connect(server).await;
+            let done = writer.execute(&statements, &limits, true, max).await;
+            let left = writer.transaction().outcome;
+            writer.close().await;
+            (done.err().map(|error| error.to_string()), left)
+        };
+        let count = async || {
+            let mut reader = connect(server).await;
+            let sql = "SELECT count(*) FROM emptied";
+            let read = reader.query(sql, &[], &limits).await.expect("the rows");
+            reader.close().await;
+            read.rows[0][0].as_str().map(str::to_owned)
+        };
+        let drop = "DROP TABLE IF EXISTS emptying, emptied, egg, hen";
+        let made = [
+            drop,
+            "CREATE TABLE emptying (id integer)",
+            "CREATE TABLE emptied AS SELECT generate_series(1, 100) AS id",
+            "INSERT INTO emptying VALUES (1), (2)",
+            "CREATE OR REPLACE FUNCTION empty_it() RETURNS trigger LANGUAGE plpgsql \
+             AS $$ BEGIN DELETE FROM emptied; RETURN NULL; END $$",
+            "CREATE CONSTRAINT TRIGGER later AFTER DELETE ON emptying DEFERRABLE \
+             INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION empty_it()",
+            "CREATE TABLE egg (id integer PRIMARY KEY, hen integer)",
+            "CREATE TABLE hen (id integer PRIMARY KEY, egg integer REFERENCES egg \
+             DEFERRABLE INITIALLY DEFERRED)",
+            "ALTER TABLE egg ADD FOREIGN KEY (hen) REFERENCES hen \
+             DEFERRABLE INITIALLY DEFERRED",
+        ];
+        assert_eq!(run(&made, None).await, (None, DbOutcome::Committed));
+
+        let change = ["DELETE FROM emptying WHERE id = 1"];
+        let (refused, left) = run(&change, Some(1)).await;
+        let refused = refused.unwrap_or_else(|| panic!("{}: committed", server.name()));
+        assert!(refused.contains("would change 101 rows"), "{refused}");
+        assert_eq!(left, DbOutcome::RolledBack);
+        assert_eq!(count().await.as_deref(), Some("100"));
+        assert_eq!(run(&change, Some(101)).await, (None, DbOutcome::Committed));
+        assert_eq!(count().await.as_deref(), Some("0"));
+
+        let circle = [
+            "INSERT INTO egg VALUES (1, 1)",
+            "INSERT INTO hen VALUES (1, 1)",
+        ];
+        assert_eq!(run(&circle, Some(1)).await, (None, DbOutcome::Committed));
+        let (refused, left) = run(&["INSERT INTO egg VALUES (2, 2)"], Some(1)).await;
+        assert!(refused.is_some_and(|error| error.contains("23503")));
+        assert_eq!(left, DbOutcome::RolledBack);
+        run(&[drop, "DROP FUNCTION empty_it"], None).await;
     }
 }
 

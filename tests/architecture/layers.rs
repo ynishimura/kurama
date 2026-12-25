@@ -225,14 +225,16 @@ fn path_attributes_load_test_files_only() {
             let Some(target) = line.trim().strip_prefix("#[path = \"") else {
                 continue;
             };
-            if !target.trim_end_matches("\"]").ends_with("tests.rs") {
+            // `tests/support/` holds what the scenarios share with a unit test.
+            let target = target.trim_end_matches("\"]");
+            if !target.ends_with("tests.rs") && !target.starts_with("../../tests/support/") {
                 found.push(location(&path, number, line));
             }
         }
     }
     assert!(
         found.is_empty(),
-        "`#[path]` is for `<name>_tests.rs` only; a production submodule is a file under its parent's directory:\n{}",
+        "`#[path]` is for `<name>_tests.rs` and `tests/support/` only; a production submodule is a file under its parent's directory:\n{}",
         found.join("\n")
     );
 }

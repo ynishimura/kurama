@@ -1,6 +1,7 @@
 //! One read-only SQLite connection: open the file so nothing can be written
 //! through it, prove the caller's SQL is one statement, and stream a bounded
 //! result out of it.
+use super::change::{Count, Progress, Ran, Transaction, run_change};
 use super::rows::{self, Cell, ColumnInfo};
 use super::sqlite_names::list_names;
 use super::sqlite_statements::{self, PreparedColumn};
@@ -8,12 +9,12 @@ use super::{Listing, Page};
 use crate::domain::types::CellValue;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
-    DbStatementResult, DbStorage, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
+    DbStatementResult, DbStorage, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd,
     quote_identifier,
 };
 use futures_util::TryStreamExt;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Row, Sqlite, TypeInfo, ValueRef};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, Row, Sqlite, TypeInfo, ValueRef};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,7 +25,7 @@ use std::time::Duration;
 /// check costs nothing on a short one.
 const PROGRESS_STEPS: i32 = 1000;
 
-/// One row of `pragma_table_info`: the name, the declared type, whether the
+/// One row of `pragma_table_xinfo`: the name, the declared type, whether the
 /// column is NOT NULL, its default, and its place in the primary key.
 type TableColumn = (String, Option<String>, i64, Option<String>, i64);
 
@@ -38,6 +39,8 @@ pub struct SqliteSession {
     /// it. Dropping the future does not stop SQLite, this does.
     cancel: Arc<AtomicBool>,
     version: String,
+    /// Of a change only: a read opens no transaction.
+    progress: Progress,
 }
 
 impl SqliteSession {
@@ -51,6 +54,10 @@ impl SqliteSession {
             .read_only(!write)
             .create_if_missing(false)
             .busy_timeout(Duration::from_secs(limits.query_timeout_secs))
+            // Rows SQLite reads ahead, each of which may be a large one.
+            .row_buffer_size(1)
+            // A kept statement has the columns its table had when it was new.
+            .statement_cache_capacity(0)
             .disable_statement_logging();
         let mut connection = options.connect().await.map_err(open_error)?;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -74,6 +81,7 @@ impl SqliteSession {
             connection,
             cancel,
             version,
+            progress: Progress::new(),
         })
     }
 
@@ -86,6 +94,16 @@ impl SqliteSession {
         DbEngineInfo {
             name: "sqlite".into(),
             server_version: Some(self.version.clone()),
+        }
+    }
+
+    /// The read-only file handle is the guard, so a read has no transaction to
+    /// name an isolation level for and none to roll back.
+    pub fn transaction(&self) -> DbTransaction {
+        DbTransaction {
+            read_only: true,
+            isolation: None,
+            outcome: self.progress.outcome,
         }
     }
 
@@ -103,13 +121,8 @@ impl SqliteSession {
         params: &[Option<String>],
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let columns = self.one_reading_statement(sql, None).await?;
-        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql.to_owned()));
-        for param in params {
-            query = query.bind(param.clone());
-        }
-        let stream = query.fetch(&mut self.connection);
-        rows::collect(stream.map_err(driver_error), columns, limits, decode_cell).await
+        let columns = self.one_reading_statement(sql, params.len(), None).await?;
+        self.read(sql.to_owned(), params, columns, limits).await
     }
 
     /// The first rows of one table. kurama wrote this statement, so the row
@@ -124,9 +137,56 @@ impl SqliteSession {
         // In double quotes SQLite takes a name it does not know for a string.
         let sql = super::preview_sql(schema, table, columns, limits.max_rows, Quoting::MySql);
         let table = (schema.unwrap_or("main"), table);
-        let prepared = self.one_reading_statement(&sql, Some(table)).await?;
-        let stream = sqlx::query::<Sqlite>(AssertSqlSafe(sql)).fetch(&mut self.connection);
-        rows::collect(stream.map_err(driver_error), prepared, limits, decode_cell).await
+        let prepared = self.one_reading_statement(&sql, 0, Some(table)).await?;
+        self.read(sql, &[], prepared, limits).await
+    }
+
+    /// The rows of a prepared statement, up to the bounds.
+    async fn read(
+        &mut self,
+        sql: String,
+        params: &[Option<String>],
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+    ) -> Result<DbResult, DbError> {
+        let read = self.fetch(&sql, params, columns, limits, false).await;
+        // SQLite looks for the next row while this one is read, for as long as
+        // that takes, and closes the file or runs the next statement after it.
+        let stopped = self.cancel.swap(true, Ordering::Relaxed);
+        let ended = self.connection.lock_handle().await.map(drop);
+        self.cancel.store(stopped, Ordering::Relaxed);
+        ended.map_err(driver_error)?;
+        read.map(|(result, _)| result)
+    }
+
+    /// Run a prepared statement: its rows up to the bounds, and the number of
+    /// the last change, whichever statement made it.
+    async fn fetch(
+        &mut self,
+        sql: &str,
+        params: &[Option<String>],
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+        to_the_end: bool,
+    ) -> Result<(DbResult, u64), DbError> {
+        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(sql.to_owned()));
+        for param in params {
+            query = query.bind(param.clone());
+        }
+        let answers = (&mut self.connection)
+            .fetch_many(query)
+            .map_ok(|answer| answer.map_left(|done| done.rows_affected()))
+            .map_err(driver_error);
+        // SQLite named every column when it prepared the statement.
+        rows::read(
+            answers,
+            columns,
+            |_| vec![],
+            limits,
+            decode_cell,
+            to_the_end,
+        )
+        .await
     }
 
     /// Every schema the connection can see: `main`, and anything attached.
@@ -230,7 +290,7 @@ impl SqliteSession {
         // bound must not silently shorten what the columns are joined against.
         let columns: Vec<TableColumn> = sqlx::query_as(
             "SELECT name, type, \"notnull\", dflt_value, pk \
-             FROM pragma_table_info(?1, ?2) ORDER BY cid",
+             FROM pragma_table_xinfo(?1, ?2) WHERE hidden <> 1 ORDER BY cid",
         )
         .bind(table)
         .bind(&schema)
@@ -242,7 +302,8 @@ impl SqliteSession {
             return Err(list_names(&mut self.connection, DbError::Rejected(refused), None).await);
         }
         let keys: Vec<ForeignKey> = sqlx::query_as(
-            "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?1, ?2)",
+            "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?1, ?2) \
+             ORDER BY id DESC",
         )
         .bind(table)
         .bind(&schema)
@@ -252,13 +313,14 @@ impl SqliteSession {
         let rows = columns
             .iter()
             .map(|(name, data_type, not_null, default, primary_key)| {
-                let reference =
-                    keys.iter()
-                        .find(|(from, _, _)| from == name)
-                        .map(|(_, table, to)| match to {
-                            Some(to) => format!("{table}.{to}"),
-                            None => table.clone(),
-                        });
+                let references: Vec<String> = keys
+                    .iter()
+                    .filter(|(from, _, _)| from == name)
+                    .map(|(_, table, to)| match to {
+                        Some(to) => format!("{table}.{to}"),
+                        None => table.clone(),
+                    })
+                    .collect();
                 vec![
                     name.clone().into(),
                     // A column declared without a type reads back as an empty
@@ -267,7 +329,9 @@ impl SqliteSession {
                     (*not_null == 0).into(),
                     default.is_some().into(),
                     (*primary_key > 0).into(),
-                    reference.into(),
+                    (!references.is_empty())
+                        .then(|| references.join(", "))
+                        .into(),
                 ]
             })
             .collect();
@@ -287,20 +351,23 @@ impl SqliteSession {
     async fn one_reading_statement(
         &mut self,
         sql: &str,
+        given: usize,
         table: Option<(&str, &str)>,
     ) -> Result<Vec<ColumnInfo>, DbError> {
-        let columns = self.one_statement(sql, table).await?;
+        let columns = self.one_statement(sql, given, table).await?;
         if columns.is_empty() {
             return Err(InvalidDb::NoColumns.into());
         }
         Ok(columns)
     }
 
-    /// Exactly one statement, whether or not it returns rows. A write may
-    /// legitimately return none. A preview says which `table` it reads.
+    /// Exactly one statement, with a placeholder for each of the `given`
+    /// parameters, whether or not it returns rows. A write may legitimately
+    /// return none. A preview says which `table` it reads.
     async fn one_statement(
         &mut self,
         sql: &str,
+        given: usize,
         table: Option<(&str, &str)>,
     ) -> Result<Vec<ColumnInfo>, DbError> {
         let mut handle = self.connection.lock_handle().await.map_err(driver_error)?;
@@ -312,6 +379,12 @@ impl SqliteSession {
         };
         match facts.count {
             0 => Err(InvalidDb::EmptyStatement.into()),
+            1 if facts.parameters != given => Err(InvalidDb::ParameterCount {
+                statement: None,
+                expected: facts.parameters,
+                given,
+            }
+            .into()),
             1 => Ok(facts.columns.into_iter().map(column_info).collect()),
             _ => Err(InvalidDb::MultipleStatements.into()),
         }
@@ -320,104 +393,25 @@ impl SqliteSession {
     /// Every statement of one change, in one transaction. `BEGIN IMMEDIATE`
     /// takes the write lock at the start rather than partway through, so a
     /// second writer is refused before any of this ran.
+    /// [`Self::transaction`] says what became of it, also when this fails.
     pub async fn execute(
         &mut self,
         statements: &[DbStatement],
         limits: &DbLimits,
         commit: bool,
         max_affected_rows: Option<u64>,
-    ) -> Result<(Vec<DbStatementResult>, DbOutcome), DbError> {
-        self.run("BEGIN IMMEDIATE").await?;
-        let mut done = Vec::with_capacity(statements.len());
-        for (index, statement) in statements.iter().enumerate() {
-            match self
-                .one_change(index, statement, limits, max_affected_rows)
-                .await
-            {
-                Ok(result) => done.push(result),
-                Err(error) => {
-                    // Whatever went wrong, nothing of this change is kept.
-                    let _ = self.run("ROLLBACK").await;
-                    return Err(error);
-                }
-            }
-        }
-        if !commit {
-            self.run("ROLLBACK").await?;
-            return Ok((done, DbOutcome::RolledBack));
-        }
-        // The last moment a stop can still mean "keep nothing".
-        if let Err(stopped) = self.refuse_after_a_stop() {
-            let _ = self.run("ROLLBACK").await;
-            return Err(stopped);
-        }
-        match after_commit(self.run("COMMIT").await) {
-            Ok(outcome) => Ok((done, outcome)),
-            // A refusal kept nothing, but the transaction is still open here.
-            Err(error) => {
-                if !matches!(error, DbError::Failed(DbFailure::CommitUnknown)) {
-                    let _ = self.run("ROLLBACK").await;
-                }
-                Err(error)
-            }
-        }
+    ) -> Result<Vec<DbStatementResult>, DbError> {
+        run_change(self, statements, limits, commit, max_affected_rows).await
     }
 
-    /// The progress handler sees a stop only while a statement is busy: not in
-    /// a wait for the lock, and not in a short statement.
-    fn refuse_after_a_stop(&self) -> Result<(), DbError> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(DbFailure::Interrupted {
-                end: StatementEnd::RolledBack,
-            }
-            .into());
-        }
-        Ok(())
-    }
-
-    async fn one_change(
-        &mut self,
-        index: usize,
-        statement: &DbStatement,
-        limits: &DbLimits,
-        max_affected_rows: Option<u64>,
-    ) -> Result<DbStatementResult, DbError> {
-        self.refuse_after_a_stop()?;
-        let columns = self.one_statement(&statement.sql, None).await?;
-        let returns_rows = !columns.is_empty();
-        let mut query = sqlx::query::<Sqlite>(AssertSqlSafe(statement.sql.clone()));
-        for param in &statement.params {
-            query = query.bind(param.clone());
-        }
-        // A statement with no columns reports only what it changed; one with
-        // columns is read, and every row it produced is counted even past the
-        // display bound, so the row limit below weighs the whole change.
-        let (result, rows_affected) = if returns_rows {
-            let stream = query.fetch(&mut self.connection);
-            rows::collect_counted(stream.map_err(driver_error), columns, limits, decode_cell)
-                .await?
-        } else {
-            let done = query
-                .execute(&mut self.connection)
-                .await
-                .map_err(driver_error)?;
-            (rows::text_result(&[], vec![]), done.rows_affected())
-        };
-        if let Some(max) = max_affected_rows
-            && rows_affected > max
-        {
-            return Err(DbFailure::AffectedRowsLimit {
-                index,
-                rows_affected,
-                max,
-            }
-            .into());
-        }
-        Ok(DbStatementResult {
-            index,
-            rows_affected,
-            result: returns_rows.then_some(result),
-        })
+    /// The rows this connection changed, with those a trigger or a reference
+    /// reached.
+    async fn changes_so_far(&mut self) -> Result<u64, DbError> {
+        let changes: i64 = sqlx::query_scalar("SELECT total_changes()")
+            .fetch_one(&mut self.connection)
+            .await
+            .map_err(driver_error)?;
+        Ok(changes.unsigned_abs())
     }
 
     /// One statement kurama wrote itself, with nothing to return.
@@ -430,6 +424,57 @@ impl SqliteSession {
     }
 }
 
+impl Transaction for SqliteSession {
+    fn progress(&mut self) -> &mut Progress {
+        &mut self.progress
+    }
+
+    /// The progress handler sees a stop only while a statement is busy: not in
+    /// a wait for the lock, and not in a short statement.
+    fn stop_was_asked(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    async fn begin(&mut self, _limits: &DbLimits) -> Result<(), DbError> {
+        self.run("BEGIN IMMEDIATE").await?;
+        self.progress.outcome = DbOutcome::NotCommitted;
+        Ok(())
+    }
+
+    async fn run_statement(
+        &mut self,
+        statement: &DbStatement,
+        limits: &DbLimits,
+        // SQLite counts without asking, and leaves no trigger for the COMMIT.
+        _count: Count,
+    ) -> Result<Ran, DbError> {
+        let (sql, params) = (&statement.sql, &statement.params);
+        let columns = self.one_statement(sql, params.len(), None).await?;
+        let before = self.changes_so_far().await?;
+        let (result, rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
+        let reached = self.changes_so_far().await?.saturating_sub(before);
+        Ok(Ran {
+            result,
+            // The number says nothing of a statement that changed no row.
+            rows_affected: if reached == 0 { 0 } else { rows_affected },
+            reached,
+        })
+    }
+
+    async fn commit(&mut self) -> Result<(), DbError> {
+        self.run("COMMIT").await
+    }
+
+    async fn roll_back(&mut self) -> Result<(), DbError> {
+        match self.run("ROLLBACK").await {
+            // It refuses one only where no transaction is open any more: it
+            // rolls back itself on a stop, a full disk and `OR ROLLBACK`.
+            Err(DbError::Rejected(_)) => Ok(()),
+            answer => answer,
+        }
+    }
+}
+
 fn column_info(column: PreparedColumn) -> ColumnInfo {
     ColumnInfo {
         name: column.name,
@@ -437,12 +482,18 @@ fn column_info(column: PreparedColumn) -> ColumnInfo {
     }
 }
 
-/// One cell. SQLite types values and not columns, so the storage class of the
-/// value says whether it is a number: a text of digits is a text.
-fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbError> {
+/// One cell, or nothing where it is longer than `room`. SQLite types values
+/// and not columns, so the storage class of the value says whether it is a
+/// number: a text of digits is a text.
+fn decode_cell(
+    row: &SqliteRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
     let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {
-        return Ok(Cell::new(CellValue::Null));
+        return Ok(Some(Cell::new(CellValue::Null)));
     }
     let kind = raw.type_info().name().to_owned();
     let unsupported = || DbFailure::UnsupportedType {
@@ -472,20 +523,27 @@ fn decode_cell(row: &SqliteRow, index: usize, name: &str) -> Result<Cell, DbErro
             let real: f64 = row.try_get(index).map_err(unreadable)?;
             (CellValue::number(format!("{real:?}")), DbStorage::Numbers)
         }
+        "TEXT" | "BLOB" if rows::is_too_long(stored_length(row, index), room) => return Ok(None),
         "TEXT" => {
             let text: String = row.try_get(index).map_err(unreadable)?;
             (text.into(), DbStorage::Texts)
         }
         "BLOB" => {
             let bytes: Vec<u8> = row.try_get(index).map_err(unreadable)?;
-            return Ok(Cell::bytes(&bytes));
+            return Ok(Some(Cell::bytes(&bytes)));
         }
         _ => return Err(unsupported().into()),
     };
-    Ok(Cell {
+    Ok(Some(Cell {
         storage: Some(storage),
         ..Cell::new(value)
-    })
+    }))
+}
+
+/// The bytes of a TEXT or a BLOB, without a copy of them.
+fn stored_length(row: &SqliteRow, index: usize) -> usize {
+    row.try_get_unchecked::<&[u8], _>(index)
+        .map_or(0, <[u8]>::len)
 }
 
 /// The SQLite result code of a driver error, when it came from the database.

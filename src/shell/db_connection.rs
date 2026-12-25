@@ -6,11 +6,11 @@ use crate::adapters::aws::db_iam_token::TokenSigner;
 use crate::adapters::aws::ssm_tunnel::{self, OpenTunnel, TunnelRequest};
 use crate::adapters::config::{Config, DbAuth, DbConnection, IamSection, ServerDatabase};
 use crate::adapters::database::server::{ServerAccess, ServerPassword};
-use crate::adapters::database::{Cancellation, DbTarget};
+use crate::adapters::database::{DbSession, DbTarget};
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::domain::functions::found_file::is_sqlite_path;
 use crate::domain::functions::signing_target::infer_from_host;
-use crate::domain::types::database::{DbError, DbFailure, InvalidDb, StatementEnd};
+use crate::domain::types::database::{DbError, DbFailure, DbOutcome, InvalidDb, StatementEnd};
 use crate::domain::types::{DbUser, Profile};
 use crate::ports::{AwsProfileCredentials, SecretResolver};
 use crate::shell::aws_profile_credentials::AssumedRoles;
@@ -26,61 +26,91 @@ pub struct Waited<T> {
     pub abandoned: bool,
 }
 
-/// Wait for `work` until it ends, its deadline passes or `interrupt` fires.
+/// Run `work` on the session until it ends, its deadline passes or an
+/// interrupt comes. `interrupt` makes a future that ends at the next one.
 ///
 /// Dropping the future does not stop the engine, so a deadline or an
-/// interrupt sets the flag it reads and then waits for the statement to end;
-/// a read nobody could stop is given up instead (see [`abandons_the_wait`]).
-pub async fn wait_for_statement<T>(
-    work: impl Future<Output = Result<T, DbError>>,
-    cancel: &Cancellation,
+/// interrupt asks it to stop and then waits for the statement to end. That
+/// wait has an end of its own ([`Cancellation::patience`]), and one more
+/// interrupt ends it at once: a server that went away answers nothing, and
+/// one that says it sent the stop may run the statement on.
+pub async fn wait_for_statement<T, I: Future<Output = ()>>(
+    session: &mut DbSession,
+    work: impl AsyncFnOnce(&mut DbSession) -> Result<T, DbError>,
     timeout_secs: u64,
-    interrupt: impl Future<Output = ()>,
+    mut interrupt: impl FnMut() -> I,
     writes: bool,
 ) -> Waited<T> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
-    let mut ended: Option<DbFailure> = None;
-    let mut abandoned = false;
-    let outcome = {
-        let mut work = std::pin::pin!(work);
-        let mut interrupt = std::pin::pin!(interrupt);
-        loop {
-            tokio::select! {
-                result = &mut work => break result,
-                _ = tokio::time::sleep_until(deadline), if ended.is_none() => {
-                    let stopped = cancel.stop().await;
-                    let end = StatementEnd::after_a_cancel(stopped);
-                    ended = Some(DbFailure::Timeout { seconds: timeout_secs, end });
-                    if abandons_the_wait(stopped, writes) {
-                        abandoned = true;
-                        break Err(DbFailure::Interrupted { end }.into());
-                    }
-                }
-                _ = &mut interrupt, if ended.is_none() => {
-                    let stopped = cancel.stop().await;
-                    let end = StatementEnd::after_a_cancel(stopped);
-                    ended = Some(DbFailure::Interrupted { end });
-                    if abandons_the_wait(stopped, writes) {
-                        abandoned = true;
-                        break Err(DbFailure::Interrupted { end }.into());
-                    }
-                }
-            }
-        }
+    let cancel = session.cancellation();
+    let deadline = Duration::from_secs(timeout_secs);
+    let (outcome, stop) = {
+        let mut work = std::pin::pin!(work(session));
+        let stop = tokio::select! {
+            outcome = &mut work => return Waited { outcome, abandoned: false },
+            () = tokio::time::sleep(deadline) => Stop::Timeout { seconds: timeout_secs },
+            () = interrupt() => Stop::Interrupt,
+        };
+        let again = interrupt();
+        let ended = async {
+            let stopped = cancel.stop().await;
+            let outcome = match cancel.patience(stopped, writes) {
+                Some(patience) => tokio::time::timeout(patience, work).await.ok()?,
+                None => work.await,
+            };
+            let asked = StatementEnd::after_a_cancel(stopped);
+            Some(name_why_it_ended(outcome, stop.failure(asked), writes))
+        };
+        let outcome = tokio::select! {
+            outcome = ended => outcome,
+            () = again => None,
+        };
+        (outcome, stop)
     };
-    Waited {
-        outcome: name_why_it_ended(outcome, ended, writes),
-        abandoned,
+    match outcome {
+        Some(outcome) => Waited {
+            outcome,
+            abandoned: false,
+        },
+        None => Waited {
+            outcome: match session.take_failure() {
+                // The change had failed, and only its ROLLBACK has no answer.
+                Some(failure) => {
+                    let reason = stop.failure(StatementEnd::NotCommitted);
+                    name_why_it_ended(Err(failure), reason, writes)
+                }
+                None => Err(given_up(session.transaction().outcome, stop).into()),
+            },
+            abandoned: true,
+        },
     }
 }
 
-/// Whether to stop waiting for a statement nobody could stop. A read leaves
-/// nothing behind, so waiting for it is waiting for nothing: Aurora DSQL has
-/// no cancel at all, and its own transaction limit is the only other end. A
-/// write is waited for, because what it kept is the answer the caller needs,
-/// and the session sends no COMMIT once a stop was asked.
-fn abandons_the_wait(stopped: bool, writes: bool) -> bool {
-    !stopped && !writes
+/// Why a statement was asked to stop.
+#[derive(Clone, Copy)]
+enum Stop {
+    Timeout { seconds: u64 },
+    Interrupt,
+}
+
+impl Stop {
+    fn failure(self, end: StatementEnd) -> DbFailure {
+        match self {
+            Self::Timeout { seconds } => DbFailure::Timeout { seconds, end },
+            Self::Interrupt => DbFailure::Interrupted { end },
+        }
+    }
+}
+
+/// What is known of a statement nobody waits for any longer: how far the
+/// session had come with its transaction.
+fn given_up(transaction: DbOutcome, stop: Stop) -> DbFailure {
+    match transaction {
+        DbOutcome::Unknown => DbFailure::CommitUnknown,
+        DbOutcome::NotCommitted => stop.failure(StatementEnd::NotCommitted),
+        DbOutcome::NotStarted | DbOutcome::RolledBack | DbOutcome::Committed => {
+            stop.failure(StatementEnd::NotConfirmed)
+        }
+    }
 }
 
 /// The engine reports every stop the same way; only the waiting loop knows
@@ -88,11 +118,11 @@ fn abandons_the_wait(stopped: bool, writes: bool) -> bool {
 /// the loop's guess, so the two are merged by [`how_it_really_ended`].
 fn name_why_it_ended<T>(
     outcome: Result<T, DbError>,
-    ended: Option<DbFailure>,
+    reason: DbFailure,
     writes: bool,
 ) -> Result<T, DbError> {
-    match (outcome, ended) {
-        (Err(DbError::Failed(DbFailure::Interrupted { end: session })), Some(reason)) => {
+    match outcome {
+        Err(DbError::Failed(DbFailure::Interrupted { end: session })) => {
             Err(DbError::Failed(match reason {
                 DbFailure::Timeout { seconds, end } => DbFailure::Timeout {
                     seconds,
@@ -106,14 +136,13 @@ fn name_why_it_ended<T>(
         }
         // A write the session let through was committed before anyone
         // asked: the session sends no COMMIT once a stop was asked.
-        (Ok(done), Some(_)) if writes => Ok(done),
+        Ok(done) if writes => Ok(done),
         // A read that answers after its stop was asked cannot be told from a
         // complete one: MySQL's `SLEEP()` and `BENCHMARK()` answer a
         // `KILL QUERY` with a row, as if they had finished.
-        (Ok(_), Some(reason)) => Err(reason.into()),
+        Ok(_) => Err(reason.into()),
         // The database said something else first, which is the better answer.
-        (Err(error), Some(_)) => Err(error),
-        (outcome, None) => outcome,
+        Err(error) => Err(error),
     }
 }
 
@@ -130,6 +159,8 @@ fn how_it_really_ended(asked: StatementEnd, session: StatementEnd) -> StatementE
         StatementEnd::NeverRan => StatementEnd::NeverRan,
         // The engine itself reported the stop, whatever the cancel got back.
         StatementEnd::Stopped => StatementEnd::Stopped,
+        // Nor was the rollback confirmed that followed.
+        StatementEnd::NotCommitted => StatementEnd::NotCommitted,
         // The session has nothing to add, so what the cancel reported stands.
         StatementEnd::NotConfirmed => asked,
     }
@@ -289,21 +320,10 @@ mod stop_tests;
 mod tests {
     use super::*;
 
-    /// A read nobody could stop is not waited for; a write is, because what
-    /// it kept is the answer, and an engine that confirmed the stop is about
-    /// to end the statement itself.
-    #[test]
-    fn db_only_a_read_nobody_could_stop_is_abandoned() {
-        assert!(abandons_the_wait(false, false));
-        assert!(!abandons_the_wait(false, true));
-        assert!(!abandons_the_wait(true, false));
-        assert!(!abandons_the_wait(true, true));
-    }
-
     #[test]
     fn db_a_stop_is_named_by_why_it_was_asked_and_whether_it_was_confirmed() {
         let interrupted = |end| Err::<(), _>(DbError::Failed(DbFailure::Interrupted { end }));
-        let timeout = |end| Some(DbFailure::Timeout { seconds: 7, end });
+        let timeout = |end| DbFailure::Timeout { seconds: 7, end };
         // The loop could not confirm it and the engine did: it stopped.
         assert!(matches!(
             name_why_it_ended(
@@ -331,9 +351,9 @@ mod tests {
         assert!(matches!(
             name_why_it_ended(
                 interrupted(StatementEnd::NotConfirmed),
-                Some(DbFailure::Interrupted {
+                DbFailure::Interrupted {
                     end: StatementEnd::Stopped
-                }),
+                },
                 false
             ),
             Err(DbError::Failed(DbFailure::Interrupted {
@@ -349,12 +369,6 @@ mod tests {
             ),
             Err(DbError::Failed(DbFailure::Disconnected))
         ));
-        assert!(matches!(
-            name_why_it_ended(interrupted(StatementEnd::Stopped), None, false),
-            Err(DbError::Failed(DbFailure::Interrupted {
-                end: StatementEnd::Stopped
-            }))
-        ));
     }
 
     /// MySQL's `SLEEP()` and `BENCHMARK()` answer a `KILL QUERY` with a row,
@@ -364,11 +378,9 @@ mod tests {
     /// session sends no COMMIT once a stop was asked -- so it stands.
     #[test]
     fn db_a_read_answered_after_its_stop_was_asked_is_not_a_result() {
-        let timeout = || {
-            Some(DbFailure::Timeout {
-                seconds: 1,
-                end: StatementEnd::Stopped,
-            })
+        let timeout = || DbFailure::Timeout {
+            seconds: 1,
+            end: StatementEnd::Stopped,
         };
         assert!(matches!(
             name_why_it_ended(Ok(()), timeout(), false),
@@ -380,9 +392,9 @@ mod tests {
         assert!(matches!(
             name_why_it_ended(
                 Ok(()),
-                Some(DbFailure::Interrupted {
+                DbFailure::Interrupted {
                     end: StatementEnd::NotConfirmed
-                }),
+                },
                 false
             ),
             Err(DbError::Failed(DbFailure::Interrupted {
@@ -390,7 +402,6 @@ mod tests {
             }))
         ));
         assert!(name_why_it_ended(Ok(()), timeout(), true).is_ok());
-        assert!(name_why_it_ended(Ok(()), None, false).is_ok());
     }
 
     /// The engine nobody could tell to stop, whose statement ran to its end,
@@ -408,10 +419,10 @@ mod tests {
         };
         let error = name_why_it_ended(
             rolled_back(),
-            Some(DbFailure::Timeout {
+            DbFailure::Timeout {
                 seconds: 2,
                 end: StatementEnd::NotConfirmed,
-            }),
+            },
             true,
         )
         .expect_err("the change failed");
@@ -422,9 +433,9 @@ mod tests {
         );
         let error = name_why_it_ended(
             rolled_back(),
-            Some(DbFailure::Interrupted {
+            DbFailure::Interrupted {
                 end: StatementEnd::NotConfirmed,
-            }),
+            },
             true,
         )
         .expect_err("the change failed");
@@ -436,10 +447,10 @@ mod tests {
         // statement ended by itself and the change is what was undone.
         let error = name_why_it_ended(
             rolled_back(),
-            Some(DbFailure::Timeout {
+            DbFailure::Timeout {
                 seconds: 2,
                 end: StatementEnd::Stopped,
-            }),
+            },
             true,
         )
         .expect_err("the change failed");

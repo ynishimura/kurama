@@ -15,7 +15,10 @@ the engine, so a deadline or a SIGINT sets the flag the progress handler
 reads and then waits for the statement to end. A server canceller sets a
 flag too: the session reads it before each statement of an `execute` and
 before its COMMIT, because a server stops only the statement it is running
-and Aurora DSQL stops none. A read nobody could stop is not waited for.
+and Aurora DSQL stops none. A read nobody could stop is not waited for, and
+any other statement of a server that does not end is given up after
+`connect_timeout_secs`, or at a second SIGINT. What a change left behind is
+asked of the session afterwards (`DbSession::transaction`).
 A tunnel is a `tunnel_port` on `ServerAccess`
 (`adapters/database/server_access.rs`): the connection goes there, and the
 certificate is verified against the configured host all the same. The first

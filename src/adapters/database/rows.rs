@@ -6,6 +6,7 @@ use crate::domain::types::database::{
 };
 use base64::Engine as _;
 use futures_util::{Stream, TryStreamExt};
+use sqlx::Either;
 
 /// What a prepared statement says about one of its columns, before any row has
 /// arrived. An empty result still has to name its columns.
@@ -47,75 +48,65 @@ impl Cell {
 
 /// Read rows until the stream ends or a bound is reached. The bound that
 /// stopped it is named, so a caller can tell a full window from a cut answer.
-pub async fn collect<R, S>(
-    stream: S,
-    columns: Vec<ColumnInfo>,
-    limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str) -> Result<Cell, DbError>,
-) -> Result<DbResult, DbError>
-where
-    S: Stream<Item = Result<R, DbError>>,
-{
-    read(stream, columns, limits, decode, false)
-        .await
-        .map(|(result, _)| result)
-}
-
-/// The same bounded read, and the number of rows the statement really
-/// produced.
 ///
-/// A write needs both: the display bound says what a caller sees, and
-/// `max_affected_rows` has to weigh the whole change. Stopping the count at
-/// the display bound would let a large change through a small bound, so the
-/// rows past it are read and counted even though none of them is kept.
-pub async fn collect_counted<R, S>(
+/// An engine answers with rows and, behind them, how many rows were changed;
+/// this gives the sum of those numbers. A change is read `to_the_end`: what is
+/// past the display bound is not kept, and still ran.
+///
+/// Where the engine names no columns before the statement runs, `name_columns`
+/// takes them from the first row. Of several results the first one is shown.
+pub async fn read<R, S>(
     stream: S,
-    columns: Vec<ColumnInfo>,
+    mut columns: Vec<ColumnInfo>,
+    name_columns: impl Fn(&R) -> Vec<ColumnInfo>,
     limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str) -> Result<Cell, DbError>,
+    decode: impl Fn(&R, usize, &str, usize) -> Result<Option<Cell>, DbError>,
+    to_the_end: bool,
 ) -> Result<(DbResult, u64), DbError>
 where
-    S: Stream<Item = Result<R, DbError>>,
-{
-    read(stream, columns, limits, decode, true).await
-}
-
-async fn read<R, S>(
-    stream: S,
-    columns: Vec<ColumnInfo>,
-    limits: &DbLimits,
-    decode: impl Fn(&R, usize, &str) -> Result<Cell, DbError>,
-    count_every_row: bool,
-) -> Result<(DbResult, u64), DbError>
-where
-    S: Stream<Item = Result<R, DbError>>,
+    S: Stream<Item = Result<Either<u64, R>, DbError>>,
 {
     let mut encodings = vec![None; columns.len()];
     let mut storages: Vec<Option<DbStorage>> = vec![None; columns.len()];
     let mut rows: Vec<Vec<CellValue>> = vec![];
     let mut result_bytes = 0;
     let mut stop_reason: Option<DbStopReason> = None;
-    let mut seen = 0u64;
+    let mut rows_affected = 0;
+    let mut is_shown = false;
     let mut stream = std::pin::pin!(stream);
-    loop {
-        let Some(row) = stream.try_next().await? else {
-            break;
+    while let Some(answer) = stream.try_next().await? {
+        let row = match answer {
+            Either::Left(changed) => {
+                rows_affected += changed;
+                is_shown = !columns.is_empty();
+                continue;
+            }
+            Either::Right(row) => row,
         };
-        seen += 1;
-        if stop_reason.is_some() {
-            // Past the bound: the row is counted and nothing else.
+        if is_shown || stop_reason.is_some() {
             continue;
+        }
+        if columns.is_empty() {
+            columns = name_columns(&row);
+            encodings.resize(columns.len(), None);
+            storages.resize(columns.len(), None);
         }
         if rows.len() >= limits.max_rows {
             stop_reason = Some(DbStopReason::MaxRows);
-            if count_every_row {
+            if to_the_end {
                 continue;
             }
             break;
         }
         let mut values = Vec::with_capacity(columns.len());
+        // `[`, and after each value a comma or `]`.
+        let mut with_row = result_bytes + 1;
         for (index, column) in columns.iter().enumerate() {
-            let cell = decode(&row, index, &column.name)?;
+            let room = limits.max_result_bytes.saturating_sub(with_row);
+            let Some(cell) = decode(&row, index, &column.name, room)? else {
+                break;
+            };
+            with_row += json_bytes(&cell.value) + 1;
             encodings[index] = encodings[index].or(cell.encoding);
             if let Some(storage) = cell.storage {
                 let seen = storages[index].get_or_insert(storage);
@@ -125,15 +116,14 @@ where
             }
             values.push(cell.value);
         }
-        let bytes = row_bytes(&values);
-        if result_bytes + bytes > limits.max_result_bytes {
+        if values.len() < columns.len() || with_row > limits.max_result_bytes {
             stop_reason = Some(DbStopReason::MaxResultBytes);
-            if count_every_row {
+            if to_the_end {
                 continue;
             }
             break;
         }
-        result_bytes += bytes;
+        result_bytes = with_row;
         rows.push(values);
     }
     Ok((
@@ -153,14 +143,14 @@ where
             stop_reason,
             result_bytes,
         ),
-        seen,
+        rows_affected,
     ))
 }
 
 /// A result kurama built itself out of text cells: a catalog listing, or the
 /// columns of a table.
 pub fn text_result(columns: &[&str], rows: Vec<Vec<CellValue>>) -> DbResult {
-    let result_bytes = rows.iter().map(row_bytes).sum();
+    let result_bytes = rows.iter().map(json_bytes).sum();
     DbResult::new(
         columns
             .iter()
@@ -177,8 +167,18 @@ pub fn text_result(columns: &[&str], rows: Vec<Vec<CellValue>>) -> DbResult {
     )
 }
 
-fn row_bytes(row: &Vec<CellValue>) -> usize {
-    serde_json::to_string(row).map_or(0, |text| text.len())
+fn json_bytes(value: &impl serde::Serialize) -> usize {
+    serde_json::to_string(value).map_or(0, |text| text.len())
+}
+
+/// Whether a value of `length` bytes, as the database sent it, is longer than
+/// the `room` that is left. It is asked before the value is copied.
+///
+/// A value is at least as long in the result as it is raw, but for a number: a
+/// BIGINT is eight bytes and a DECIMAL of zeros up to 65, and both can print
+/// as one digit.
+pub fn is_too_long(length: usize, room: usize) -> bool {
+    length > room.saturating_add(64)
 }
 
 /// Cut a listing that asked for one row past its bound into a page and the key
@@ -205,8 +205,21 @@ pub fn paged<T>(
 mod tests {
     use super::*;
 
-    fn rows(count: usize) -> impl Stream<Item = Result<usize, DbError>> {
-        futures_util::stream::iter((0..count).map(Ok))
+    type Answer = Result<Either<u64, usize>, DbError>;
+
+    fn rows(count: usize) -> impl Stream<Item = Answer> {
+        let rows = (0..count).map(Either::Right);
+        futures_util::stream::iter(rows.chain([Either::Left(count as u64)]).map(Ok))
+    }
+
+    async fn collect(
+        stream: impl Stream<Item = Answer>,
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+        decode: impl Fn(&usize, usize, &str, usize) -> Result<Option<Cell>, DbError>,
+    ) -> Result<DbResult, DbError> {
+        let read = read(stream, columns, |_| one_column(), limits, decode, false);
+        read.await.map(|(result, _)| result)
     }
 
     fn one_column() -> Vec<ColumnInfo> {
@@ -216,8 +229,13 @@ mod tests {
         }]
     }
 
-    fn decode(row: &usize, _index: usize, _name: &str) -> Result<Cell, DbError> {
-        Ok(Cell::new(row.to_string().into()))
+    fn decode(
+        row: &usize,
+        _index: usize,
+        _name: &str,
+        _room: usize,
+    ) -> Result<Option<Cell>, DbError> {
+        Ok(Some(Cell::new(row.to_string().into())))
     }
 
     #[tokio::test]
@@ -250,6 +268,52 @@ mod tests {
         assert!(bytes.result_bytes <= 8);
     }
 
+    /// `["0","0"]` is nine bytes. A cell is told what is left of the bound
+    /// when the ones before it are in.
+    #[tokio::test]
+    async fn db_rows_tell_a_cell_what_is_left_and_stop_where_it_does_not_fit() {
+        let two_columns = || [one_column(), one_column()].concat();
+        let limits = |max_result_bytes| DbLimits {
+            max_result_bytes,
+            ..DbLimits::default()
+        };
+        let rooms = std::cell::RefCell::new(vec![]);
+        let measured = |row: &usize, index: usize, name: &str, room: usize| {
+            rooms.borrow_mut().push(room);
+            decode(row, index, name, room)
+        };
+        let whole = collect(rows(2), two_columns(), &limits(18), measured)
+            .await
+            .unwrap();
+        assert_eq!((whole.row_count, whole.result_bytes), (2, 18));
+        assert!(!whole.truncated());
+        assert_eq!(*rooms.borrow(), [17, 13, 8, 4]);
+        assert_eq!(whole.result_bytes, json_bytes(&whole.rows[0]) * 2);
+
+        let over = |row: &usize, index: usize, name: &str, room: usize| {
+            if (*row, index) == (1, 1) {
+                return Ok(None);
+            }
+            decode(row, index, name, room)
+        };
+        let cut = collect(rows(3), two_columns(), &limits(1000), over)
+            .await
+            .unwrap();
+        assert_eq!((cut.row_count, cut.result_bytes), (1, 9));
+        assert_eq!(cut.stop_reason(), Some(DbStopReason::MaxResultBytes));
+    }
+
+    #[test]
+    fn db_rows_leave_out_a_long_value_and_never_one_that_fits() {
+        let mebibyte = 1024 * 1024;
+        assert!(is_too_long(mebibyte, 1000));
+        // A zero DECIMAL(65) ZEROFILL is `0`.
+        assert!(!is_too_long(65, 1));
+        assert!(!is_too_long(mebibyte, mebibyte));
+        assert!(!is_too_long(8, 0));
+        assert!(!is_too_long(8, usize::MAX));
+    }
+
     #[tokio::test]
     async fn db_rows_name_the_columns_of_an_empty_result() {
         let empty = collect(rows(0), one_column(), &DbLimits::default(), decode)
@@ -263,12 +327,12 @@ mod tests {
 
     #[tokio::test]
     async fn db_rows_mark_a_column_base64_when_one_of_its_cells_is_binary() {
-        let binary = |row: &usize, _: usize, _: &str| -> Result<Cell, DbError> {
-            Ok(if *row == 1 {
+        let binary = |row: &usize, _: usize, _: &str, _: usize| {
+            Ok(Some(if *row == 1 {
                 Cell::bytes(&[0, 1, 2])
             } else {
                 Cell::new("plain".into())
-            })
+            }))
         };
         let result = collect(rows(3), one_column(), &DbLimits::default(), binary)
             .await
@@ -283,15 +347,32 @@ mod tests {
             max_rows: 1,
             ..DbLimits::default()
         };
-        let (result, seen) = collect_counted(rows(5), one_column(), &limits, decode)
+        let named = |_: &usize| one_column();
+        let (result, changed) = read(rows(5), one_column(), named, &limits, decode, true)
             .await
             .unwrap();
         assert_eq!(result.row_count, 1, "one row is what a caller sees");
         assert!(result.truncated());
         assert_eq!(
-            seen, 5,
+            changed, 5,
             "a display bound must not let a large change through a small one"
         );
+    }
+
+    /// A procedure answers with several results, and the last word of each is a
+    /// number of rows. MySQL names no columns before it runs one.
+    #[tokio::test]
+    async fn db_rows_show_the_first_result_that_has_rows() {
+        use Either::{Left, Right};
+        let answers = [Left(0), Right(1), Right(2), Left(1), Right(9), Left(3)];
+        let stream = futures_util::stream::iter(answers.map(Ok));
+        let named = |_: &usize| one_column();
+        let (result, changed) = read(stream, vec![], named, &DbLimits::default(), decode, true)
+            .await
+            .unwrap();
+        assert_eq!(result.columns[0].name, "n");
+        assert_eq!(result.rows, [["1".into()], ["2".into()]]);
+        assert_eq!(changed, 4);
     }
 
     #[test]

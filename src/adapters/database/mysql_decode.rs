@@ -5,10 +5,56 @@
 //! and JSON arrive as the text MySQL itself would print. A number is kept as
 //! its digits, so a `BIGINT UNSIGNED` and a `DECIMAL(40,9)` keep every one.
 use super::decode::DecodeError;
-use super::rows::Cell;
+use super::rows::{Cell, is_too_long};
+use super::server::driver_error;
 use crate::domain::types::CellValue;
+use crate::domain::types::database::DbError;
+use sqlx::mysql::{MySqlRow, MySqlTypeInfo};
+use sqlx::{MySql, Row, Type, TypeInfo, ValueRef};
 
-pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
+/// One cell, or nothing where it is longer than `room`.
+pub(super) fn cell(
+    row: &MySqlRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
+    let raw = row.try_get_raw(index).map_err(driver_error)?;
+    let info = raw.type_info();
+    let type_name = type_name(&info);
+    // The raw bytes are not a public API on MySQL, but an unchecked decode to
+    // `&[u8]` skips the type check and hands them over unchanged. It fails for
+    // a NULL and nothing else; `is_null` also calls a zero date NULL.
+    let Ok(bytes) = row.try_get_unchecked::<&[u8], _>(index) else {
+        return Ok(Some(Cell::new(CellValue::Null)));
+    };
+    if is_too_long(bytes.len(), room) {
+        return Ok(None);
+    }
+    decode(type_name, bytes)
+        .map(Some)
+        .map_err(|error| error.named(name, type_name))
+}
+
+/// The type of a column as MySQL means it. The driver tells text from bytes by
+/// a flag the server also sets for every `_bin` collation, and calls a
+/// TINYINT(1) BOOLEAN without a look at its sign.
+pub(super) fn type_name(info: &MySqlTypeInfo) -> &str {
+    let is_text = <String as Type<MySql>>::compatible(info);
+    let is_unsigned = <u8 as Type<MySql>>::compatible(info);
+    match info.name() {
+        "BOOLEAN" if is_unsigned => "TINYINT UNSIGNED",
+        "BINARY" if is_text => "CHAR",
+        "VARBINARY" if is_text => "VARCHAR",
+        "TINYBLOB" if is_text => "TINYTEXT",
+        "BLOB" if is_text => "TEXT",
+        "MEDIUMBLOB" if is_text => "MEDIUMTEXT",
+        "LONGBLOB" if is_text => "LONGTEXT",
+        name => name,
+    }
+}
+
+fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
     let number = match type_name {
         // `BOOLEAN` is what sqlx calls a TINYINT(1); MySQL stores and prints 0
         // and 1, so that is what comes back.
@@ -34,10 +80,14 @@ pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
 
 fn other(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
     let text = match type_name {
-        "VARCHAR" | "CHAR" | "TEXT" | "JSON" | "ENUM" | "SET" => utf8(bytes)?,
-        "DATE" | "DATETIME" | "TIMESTAMP" => date_time(bytes)?,
-        "TIME" => time(bytes)?,
-        "BLOB" | "BINARY" | "VARBINARY" => return Ok(Cell::bytes(bytes)),
+        "VARCHAR" | "CHAR" | "TINYTEXT" | "TEXT" | "MEDIUMTEXT" | "LONGTEXT" | "JSON" | "ENUM"
+        | "SET" => utf8(bytes)?,
+        "DATE" => date(&packed::<11>(bytes, &[0, 4, 7, 11])?),
+        "DATETIME" | "TIMESTAMP" => date_time(&packed(bytes, &[0, 4, 7, 11])?),
+        "TIME" => time(&packed(bytes, &[0, 8, 12])?),
+        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" => {
+            return Ok(Cell::bytes(bytes));
+        }
         _ => return Err(DecodeError::Unsupported),
     };
     Ok(Cell::new(text.into()))
@@ -88,65 +138,52 @@ fn bit(bytes: &[u8]) -> String {
         .to_string()
 }
 
-/// The packed payload of a temporal value: a length byte and that many bytes,
-/// or the payload on its own when the driver already removed the prefix.
-fn payload<'a>(bytes: &'a [u8], valid: &[usize]) -> Option<&'a [u8]> {
-    if let Some((length, rest)) = bytes.split_first()
-        && *length as usize == rest.len()
-        && valid.contains(&rest.len())
-    {
-        return Some(rest);
+/// The packed parts of a temporal value, all of them. It is sent as a length
+/// byte and that many bytes, or as the bytes on their own when the driver
+/// already removed the length. MySQL leaves out the parts at the end that are
+/// zero: the time of midnight, and all of a zero date.
+fn packed<const N: usize>(bytes: &[u8], lengths: &[usize]) -> Result<[u8; N], DecodeError> {
+    let sent = match bytes.split_first() {
+        Some((length, rest)) if usize::from(*length) == rest.len() => rest,
+        _ => bytes,
+    };
+    if !lengths.contains(&sent.len()) {
+        return Err(DecodeError::Unreadable);
     }
-    valid.contains(&bytes.len()).then_some(bytes)
+    let mut parts = [0; N];
+    parts[..sent.len()].copy_from_slice(sent);
+    Ok(parts)
 }
 
-/// `DATE`, `DATETIME` and `TIMESTAMP` share one packed layout; how much of it
-/// is present says how much of the value was stored.
-fn date_time(bytes: &[u8]) -> Result<String, DecodeError> {
-    let packed = payload(bytes, &[0, 4, 7, 11]).ok_or(DecodeError::Unreadable)?;
-    if packed.is_empty() {
-        // MySQL's zero date is a value, not a missing one.
-        return Ok("0000-00-00 00:00:00".into());
-    }
-    let year = u16::from_le_bytes([packed[0], packed[1]]);
-    let date = format!("{year:04}-{:02}-{:02}", packed[2], packed[3]);
-    if packed.len() == 4 {
-        return Ok(date);
-    }
-    let micros = if packed.len() == 11 {
-        u32::from_le_bytes([packed[7], packed[8], packed[9], packed[10]])
-    } else {
-        0
-    };
-    Ok(format!(
-        "{date} {:02}:{:02}:{:02}{}",
-        packed[4],
-        packed[5],
-        packed[6],
+fn date(parts: &[u8; 11]) -> String {
+    let year = u16::from_le_bytes([parts[0], parts[1]]);
+    format!("{year:04}-{:02}-{:02}", parts[2], parts[3])
+}
+
+fn date_time(parts: &[u8; 11]) -> String {
+    let micros = u32::from_le_bytes([parts[7], parts[8], parts[9], parts[10]]);
+    format!(
+        "{} {:02}:{:02}:{:02}{}",
+        date(parts),
+        parts[4],
+        parts[5],
+        parts[6],
         fraction(micros)
-    ))
+    )
 }
 
 /// `TIME` is a signed span, so it counts days and may pass 24 hours.
-fn time(bytes: &[u8]) -> Result<String, DecodeError> {
-    let packed = payload(bytes, &[0, 8, 12]).ok_or(DecodeError::Unreadable)?;
-    if packed.is_empty() {
-        return Ok("00:00:00".into());
-    }
-    let sign = if packed[0] == 1 { "-" } else { "" };
-    let days = u32::from_le_bytes([packed[1], packed[2], packed[3], packed[4]]);
-    let hours = days * 24 + packed[5] as u32;
-    let micros = if packed.len() == 12 {
-        u32::from_le_bytes([packed[8], packed[9], packed[10], packed[11]])
-    } else {
-        0
-    };
-    Ok(format!(
+fn time(parts: &[u8; 12]) -> String {
+    let sign = if parts[0] == 1 { "-" } else { "" };
+    let days = u32::from_le_bytes([parts[1], parts[2], parts[3], parts[4]]);
+    let hours = days * 24 + u32::from(parts[5]);
+    let micros = u32::from_le_bytes([parts[8], parts[9], parts[10], parts[11]]);
+    format!(
         "{sign}{hours:02}:{:02}:{:02}{}",
-        packed[6],
-        packed[7],
+        parts[6],
+        parts[7],
         fraction(micros)
-    ))
+    )
 }
 
 /// MySQL prints no decimal point when there is nothing after it.

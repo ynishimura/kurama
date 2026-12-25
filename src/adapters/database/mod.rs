@@ -2,6 +2,7 @@
 //!
 //! There is no port trait here: `commands/db.rs` is the only caller, the
 //! scenarios exercise it through the binary, and nothing mocks a connection.
+mod change;
 pub mod decode;
 pub mod libpq_variables;
 pub mod mysql_decode;
@@ -10,6 +11,7 @@ pub mod rows;
 pub mod server;
 mod server_access;
 mod server_catalog;
+mod server_parameters;
 pub mod sqlite;
 mod sqlite_names;
 pub mod sqlite_statements;
@@ -76,11 +78,12 @@ pub struct Listing {
 
 use crate::adapters::config::SqliteDatabase;
 use crate::domain::types::database::{
-    DbEngineInfo, DbError, DbLimits, DbOutcome, DbResult, DbStatement, DbStatementResult,
-    DbTransaction, Quoting, quote_identifier,
+    DbEngineInfo, DbError, DbLimits, DbResult, DbStatement, DbStatementResult, DbTransaction,
+    Quoting, quote_identifier,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// The database to open, with every secret it needs already resolved. The
 /// explorer keeps it to open the database again after a lost connection.
@@ -109,6 +112,22 @@ impl Cancellation {
                 true
             }
             Self::Server(canceller) => canceller.cancel().await,
+        }
+    }
+
+    /// How long a statement may go on once a stop was asked, with `None` for
+    /// one that ends by itself: SQLite waits for nothing but a lock, and that
+    /// wait has its own limit.
+    ///
+    /// A server gets as long as a connection may take. A read nobody could
+    /// stop gets nothing: it leaves nothing behind, so waiting for it is
+    /// waiting for nothing. A change is waited for either way, because what it
+    /// kept is the answer.
+    pub fn patience(&self, stopped: bool, writes: bool) -> Option<Duration> {
+        match self {
+            Self::Flag(_) => None,
+            Self::Server(_) if !stopped && !writes => Some(Duration::ZERO),
+            Self::Server(canceller) => Some(canceller.patience()),
         }
     }
 
@@ -160,18 +179,21 @@ impl DbSession {
         }
     }
 
-    /// How the read was guarded and how it ended. A read leaves nothing behind
-    /// whichever engine it ran on.
+    /// How far the transaction came. It is asked for after the statement, and
+    /// it holds for one that failed or was given up as well.
     pub fn transaction(&self) -> DbTransaction {
         match self {
-            // The read-only file handle is the guard; there is no transaction
-            // to name an isolation level for and none to roll back.
-            Self::Sqlite(_) => DbTransaction {
-                read_only: true,
-                isolation: None,
-                outcome: DbOutcome::NotStarted,
-            },
+            Self::Sqlite(session) => session.transaction(),
             Self::Server(session) => session.transaction(),
+        }
+    }
+
+    /// What failed a change whose ROLLBACK nobody waits for any longer. SQLite
+    /// answers its ROLLBACK at once.
+    pub fn take_failure(&mut self) -> Option<DbError> {
+        match self {
+            Self::Sqlite(_) => None,
+            Self::Server(session) => session.take_failure(),
         }
     }
 
@@ -249,7 +271,7 @@ impl DbSession {
         limits: &DbLimits,
         commit: bool,
         max_affected_rows: Option<u64>,
-    ) -> Result<(Vec<DbStatementResult>, DbOutcome), DbError> {
+    ) -> Result<Vec<DbStatementResult>, DbError> {
         match self {
             Self::Sqlite(session) => {
                 session

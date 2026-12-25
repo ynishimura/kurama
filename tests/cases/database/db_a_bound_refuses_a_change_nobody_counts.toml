@@ -1,0 +1,65 @@
+# max_affected_rows holds the rows a statement changes, so a statement whose
+# rows no database counts is refused under it, whether the section or the call
+# sets it, before a password is read or a connection opened.
+id = "db_a_bound_refuses_a_change_nobody_counts"
+feature = "database"
+
+[combination]
+command = "db"
+client = "db"
+engine = "postgresql"
+db_op = "execute"
+
+[input]
+args = ["db", "bounded", "--execute", "TRUNCATE orders", "--commit", "--json"]
+then_run = [
+  ["db", "open", "--execute", "CALL purge()", "--commit", "--max-affected-rows", "10", "--json"],
+  ["db", "open", "--execute", "TRUNCATE orders", "--commit", "--dry-run", "--json"],
+  ["db", "bounded", "--execute", "CALL purge()", "--commit", "--dry-run", "--json"],
+]
+config = """
+[db.bounded]
+engine = "postgresql"
+allow_write = true
+max_affected_rows = 100
+host = "127.0.0.1"
+port = 1
+database = "app"
+username = "writer"
+password = "op://Agent/db/password"
+
+[db.open]
+engine = "mysql"
+allow_write = true
+host = "127.0.0.1"
+port = 1
+database = "app"
+username = "writer"
+password = "op://Agent/db/password"
+"""
+
+[expect]
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = "nobody counts the rows statement 0 changes, so max_affected_rows cannot hold them", "/error/hint" = { contains = "DELETE without WHERE" } }
+
+[[expect.runs]]
+run = 1
+exit_code = 2
+stderr_json = { "/error/code" = "DB_INVALID", "/error/message" = { contains = "nobody counts the rows statement 0 changes" }, "/error/hint" = { contains = "in place of a CALL" } }
+
+# Without a bound there is nothing to hold it against, and PostgreSQL counts
+# what a CALL changes.
+[[expect.runs]]
+run = 2
+exit_code = 0
+
+[[expect.runs]]
+run = 3
+exit_code = 0

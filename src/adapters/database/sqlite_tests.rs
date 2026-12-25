@@ -340,6 +340,56 @@ async fn db_sqlite_binds_parameters_instead_of_interpolating_them() {
     session.close().await;
 }
 
+/// SQLite takes a placeholder without a value for NULL, and so does the
+/// driver, which also numbers `?` in its own way.
+#[rstest::rstest]
+#[case("status = ? OR status = ?", "takes 2 and got 1")]
+#[case("status = ?2 OR status = ?1", "takes 2 and got 1")]
+#[case("status = $2::text", "takes 2 and got 1")]
+#[case("status = 'open'", "takes 0 and got 1")]
+#[case("status = ?1 OR status = ?", "a placeholder that cannot be bound")]
+#[case("status = :status", "a placeholder that cannot be bound")]
+#[case("status = @status", "a placeholder that cannot be bound")]
+#[case("status = $status", "a placeholder that cannot be bound")]
+#[case("status = $0", "a placeholder that cannot be bound")]
+#[tokio::test]
+async fn db_sqlite_refuses_parameters_that_do_not_fit_the_placeholders(
+    #[case] filter: &str,
+    #[case] expected: &str,
+) {
+    let (_directory, path) = fixture(ORDERS).await;
+    let limits = DbLimits::default();
+    let params = [Some("open".to_owned())];
+    let mut session = session(&path).await;
+    let read = format!("SELECT id FROM orders WHERE {filter}");
+    let error = failure(session.query(&read, &params, &limits).await);
+    assert!(error.to_string().contains(expected), "{error}");
+    session.close().await;
+
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let change = [DbStatement {
+        sql: format!("DELETE FROM orders WHERE {filter}"),
+        params: params.to_vec(),
+    }];
+    let error = failure(writer.execute(&change, &limits, true, None).await);
+    assert!(matches!(error, DbError::Invalid(_)), "{error}");
+    writer.close().await;
+    assert_eq!(count_orders(&path).await, "3");
+}
+
+#[tokio::test]
+async fn db_sqlite_binds_a_numbered_parameter_wherever_it_stands() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let mut session = session(&path).await;
+    let params = ["a", "b"].map(|param| Some(param.to_owned()));
+    for sql in ["SELECT ?2, ?1, ?2", "SELECT $2, $1::text, $2"] {
+        let result = session.query(sql, &params, &DbLimits::default()).await;
+        let rows = result.expect("one row").rows;
+        assert_eq!(rows, [["b".into(), "a".into(), "b".into()]], "{sql}");
+    }
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_stops_at_the_row_and_byte_bounds_and_says_which() {
     let (_directory, path) = fixture(ORDERS).await;
@@ -483,6 +533,48 @@ async fn db_sqlite_describes_a_table_with_its_keys_and_references() {
     session.close().await;
 }
 
+/// `SELECT *` has them, and pragma_table_info leaves them out.
+#[tokio::test]
+async fn db_sqlite_describes_generated_columns_and_no_internal_one() {
+    let (_directory, path) = fixture(&[
+        "CREATE TABLE a (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE b (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE goods (price INTEGER, \
+         tax INTEGER AS (price / 10), total INTEGER AS (price + tax) STORED, \
+         part INTEGER REFERENCES a (id), FOREIGN KEY (part) REFERENCES b (id))",
+        "CREATE VIRTUAL TABLE notes USING fts5 (body)",
+    ])
+    .await;
+    let mut session = session(&path).await;
+    for (table, expected) in [
+        (
+            "goods",
+            vec![
+                ("price", None),
+                ("tax", None),
+                ("total", None),
+                ("part", Some("a.id, b.id")),
+            ],
+        ),
+        ("notes", vec![("body", None)]),
+    ] {
+        let described = session.describe(None, table).await.expect("its columns");
+        let columns: Vec<_> = described
+            .rows
+            .iter()
+            .map(|row| (row[0].as_str().unwrap(), row[5].as_str()))
+            .collect();
+        assert_eq!(columns, expected);
+    }
+    let wanted = ["tax".to_owned(), "nope".to_owned()];
+    let limits = DbLimits::default();
+    let missing = session.preview(None, "goods", &wanted, &limits).await;
+    let missing = failure(missing).to_string();
+    let names = r#"the columns are "price", "tax", "total", "part""#;
+    assert!(missing.contains(names), "{missing}");
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_lists_schemas_and_tables_one_page_at_a_time() {
     let (_directory, path) = fixture(ORDERS).await;
@@ -572,6 +664,127 @@ async fn db_sqlite_cancellation_ends_a_long_read_and_the_file_stays_readable() {
     session.close().await;
 }
 
+/// The bound holds every row the statement reaches; the count it reports is
+/// still its own.
+#[tokio::test]
+async fn db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change() {
+    let (_directory, path) = fixture(&[
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE items (id INTEGER REFERENCES orders ON DELETE CASCADE)",
+        "CREATE TABLE log (note TEXT)",
+        "CREATE TRIGGER kept AFTER DELETE ON orders BEGIN \
+         INSERT INTO log VALUES ('gone'), ('again'); END",
+        "INSERT INTO orders VALUES (1), (2)",
+        "INSERT INTO items VALUES (1), (1), (2)",
+    ])
+    .await;
+    let limits = DbLimits::default();
+    let change = [DbStatement {
+        sql: "DELETE FROM orders WHERE id = 1".to_owned(),
+        params: vec![],
+    }];
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let error = failure(writer.execute(&change, &limits, true, Some(4)).await);
+    let expected = DbFailure::AffectedRowsLimit {
+        index: 0,
+        rows_affected: 5,
+        max: 4,
+        end: StatementEnd::RolledBack,
+    };
+    assert_eq!(error.to_string(), DbError::from(expected).to_string());
+    assert_eq!(count_orders(&path).await, "2");
+
+    let done = writer.execute(&change, &limits, true, Some(5)).await;
+    assert_eq!(done.expect("within the bound")[0].rows_affected, 1);
+    writer.close().await;
+    assert_eq!(count_orders(&path).await, "1");
+}
+
+/// SQLite keeps the number of the last change, whatever ran after it.
+#[tokio::test]
+async fn db_sqlite_a_statement_that_changes_no_row_says_zero() {
+    let (_directory, path) = fixture(&[
+        "PRAGMA foreign_keys = ON",
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE items (id INTEGER REFERENCES orders ON DELETE CASCADE)",
+        "INSERT INTO orders VALUES (1), (2), (3)",
+        "INSERT INTO items VALUES (1), (1), (1), (1)",
+    ])
+    .await;
+    let limits = DbLimits::default();
+    let statements = [
+        ("DELETE FROM orders WHERE id > 1", 2),
+        ("CREATE INDEX by_order ON items (id)", 0),
+        ("PRAGMA user_version = 5", 0),
+        ("SELECT id FROM items", 0),
+        // The rows it reaches through the reference are not its own.
+        ("DELETE FROM orders WHERE id = 1 RETURNING id", 1),
+        ("DROP TABLE items", 0),
+    ];
+    let change = statements.map(|(sql, _)| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let done = writer.execute(&change, &limits, false, None).await;
+    let affected: Vec<u64> = done
+        .expect("a rolled back change")
+        .iter()
+        .map(|statement| statement.rows_affected)
+        .collect();
+    assert_eq!(affected, statements.map(|(_, rows)| rows));
+    writer.close().await;
+}
+
+/// SQLite goes on to look for the next row while the ones it has are read. A
+/// result that has all it may take does not wait for it.
+#[tokio::test]
+async fn db_sqlite_a_result_that_is_cut_does_not_wait_for_the_next_row() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let mut session = session(&path).await;
+    let limits = DbLimits {
+        max_rows: 1,
+        ..DbLimits::default()
+    };
+    let no_third_row = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) \
+                        SELECT i FROM n WHERE i < 3";
+    let soon = Duration::from_secs(10);
+    for sql in [no_third_row, "SELECT 'next'"] {
+        let result = tokio::time::timeout(soon, session.query(sql, &[], &limits)).await;
+        let result = result.expect("it ends").expect("one row");
+        assert_eq!(result.row_count, 1, "{sql}");
+    }
+    assert!(!session.cancellation().load(Ordering::Relaxed));
+    session.close().await;
+}
+
+/// The value is not one kurama can read, which only a decoder could say.
+#[tokio::test]
+async fn db_sqlite_a_value_over_the_bound_is_not_copied() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let mut session = session(&path).await;
+    let limits = DbLimits {
+        max_result_bytes: 1000,
+        ..DbLimits::default()
+    };
+    let unreadable = "CAST(CAST(zeroblob(5000) AS TEXT) || x'ff' AS TEXT)";
+    let sql = format!("SELECT 'first' UNION ALL SELECT {unreadable}");
+    let result = session.query(&sql, &[], &limits).await.expect("one row");
+    assert_eq!(result.rows, [["first".into()]]);
+    assert_eq!(result.stop_reason(), Some(DbStopReason::MaxResultBytes));
+    session.close().await;
+}
+
+/// The driver reads 50 rows ahead when it is not told.
+#[tokio::test]
+async fn db_sqlite_holds_one_row_beside_the_one_it_reads() {
+    let (_directory, path) = fixture(ORDERS).await;
+    let session = session(&path).await;
+    let connection = format!("{:?}", session.connection);
+    assert!(connection.contains("row_channel_size: 1,"), "{connection}");
+    session.close().await;
+}
+
 #[tokio::test]
 async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
     let (_directory, path) = fixture(ORDERS).await;
@@ -584,7 +797,7 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
 
     // A rollback runs every statement and keeps nothing.
     let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
-    let (done, outcome) = writer
+    let done = writer
         .execute(
             &[statement("DELETE FROM orders WHERE status = ?", "void")],
             &limits,
@@ -593,16 +806,16 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
         )
         .await
         .expect("a rolled back change");
+    assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
     writer.close().await;
     assert_eq!(done[0].rows_affected, 1);
     assert_eq!(done[0].index, 0);
     assert!(done[0].result.is_none(), "a DELETE returns no rows");
-    assert!(matches!(outcome, DbOutcome::RolledBack));
     assert_eq!(count_orders(&path).await, "3", "a rollback kept nothing");
 
     // A commit keeps it, and a statement that returns rows reports them.
     let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
-    let (done, outcome) = writer
+    let done = writer
         .execute(
             &[
                 statement("DELETE FROM orders WHERE status = ?", "void"),
@@ -617,8 +830,8 @@ async fn db_sqlite_execute_keeps_a_change_only_when_it_was_told_to() {
         )
         .await
         .expect("a committed change");
+    assert_eq!(writer.transaction().outcome, DbOutcome::Committed);
     writer.close().await;
-    assert!(matches!(outcome, DbOutcome::Committed));
     assert_eq!(done[1].result.as_ref().unwrap().rows[0][0], number("2"));
     assert_eq!(count_orders(&path).await, "2");
 }
@@ -642,6 +855,7 @@ async fn db_sqlite_execute_keeps_nothing_when_one_statement_fails_or_goes_too_fa
             .await,
     );
     assert!(error.server().is_some(), "{error}");
+    assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
     writer.close().await;
 
     // The row bound catches a change that reaches further than it should.
@@ -665,7 +879,8 @@ async fn db_sqlite_execute_keeps_nothing_when_one_statement_fails_or_goes_too_fa
             DbError::Failed(DbFailure::AffectedRowsLimit {
                 index: 0,
                 rows_affected: 3,
-                max: 1
+                max: 1,
+                end: StatementEnd::RolledBack,
             })
         ),
         "{error}"
@@ -748,14 +963,67 @@ async fn db_sqlite_a_change_that_was_stopped_runs_nothing_further() {
     }
 }
 
+/// The driver kept the columns of a text it had seen before.
+#[tokio::test]
+async fn db_sqlite_a_statement_said_twice_sees_the_table_as_it_is_now() {
+    let (_directory, path) = fixture(&["CREATE TABLE t (a)", "INSERT INTO t VALUES (1)"]).await;
+    let limits = DbLimits::default();
+    let again = "SELECT * FROM t";
+    let change = [again, "ALTER TABLE t ADD COLUMN b DEFAULT 2", again].map(|sql| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let done = writer.execute(&change, &limits, true, None).await;
+    let done = done.unwrap_or_else(|error| panic!("{error}"));
+    writer.close().await;
+    let rows = |index: usize| done[index].result.as_ref().map(|result| &result.rows);
+    assert_eq!(rows(0), Some(&vec![vec![number("1")]]));
+    assert_eq!(rows(2), Some(&vec![vec![number("1"), number("2")]]));
+}
+
+/// SQLite ends the transaction itself where it stops a change, and on
+/// `OR ROLLBACK`. Its lock is gone with it.
+#[rstest::rstest]
+#[case::conflict("INSERT OR ROLLBACK INTO orders (id) VALUES (9), (1)", "UNIQUE")]
+#[case::stop(
+    "INSERT INTO orders (id) WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n) \
+     SELECT i FROM n",
+    "interrupted"
+)]
+#[tokio::test]
+async fn db_sqlite_a_change_it_rolled_back_itself_is_rolled_back(
+    #[case] sql: &str,
+    #[case] failed: &str,
+) {
+    let (_directory, path) = fixture(ORDERS).await;
+    let limits = DbLimits::default();
+    let change = ["DELETE FROM orders WHERE id = 2", sql].map(|sql| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    });
+    let mut writer = SqliteSession::open(&path, &limits, true).await.unwrap();
+    let stop = writer.cancellation();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        stop.store(true, Ordering::Relaxed);
+    });
+    let error = failure(writer.execute(&change, &limits, true, None).await);
+    assert!(error.to_string().contains(failed), "{error}");
+    assert_eq!(writer.transaction().outcome, DbOutcome::RolledBack);
+    writer.close().await;
+    assert_eq!(count_orders(&path).await, "3");
+}
+
 /// A second writer keeps the change from starting, and a reader that is not
 /// done keeps its COMMIT out.
 #[rstest::rstest]
-#[case("BEGIN IMMEDIATE")]
-#[case("BEGIN; SELECT count(*) FROM orders")]
+#[case("BEGIN IMMEDIATE", DbOutcome::NotStarted)]
+#[case("BEGIN; SELECT count(*) FROM orders", DbOutcome::RolledBack)]
 #[tokio::test]
 async fn db_sqlite_a_file_another_process_holds_is_a_failure_that_wrote_nothing(
     #[case] held: &'static str,
+    #[case] left: DbOutcome,
 ) {
     let (_directory, path) = fixture(ORDERS).await;
     let mut holder = SqliteConnectOptions::new()
@@ -790,6 +1058,7 @@ async fn db_sqlite_a_file_another_process_holds_is_a_failure_that_wrote_nothing(
             )
             .await,
     );
+    assert_eq!(writer.transaction().outcome, left);
     writer.close().await;
     assert!(
         matches!(error, DbError::Failed(DbFailure::Locked)),

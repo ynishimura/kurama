@@ -7,8 +7,9 @@
 //! `sqlite3_prepare_v2` already knows; this is the only place that calls it.
 use crate::domain::types::database::{DbError, InvalidDb, ServerError};
 use libsqlite3_sys::{
-    SQLITE_OK, sqlite3, sqlite3_column_count, sqlite3_column_decltype, sqlite3_column_name,
-    sqlite3_errmsg, sqlite3_finalize, sqlite3_prepare_v2, sqlite3_stmt,
+    SQLITE_OK, sqlite3, sqlite3_bind_parameter_count, sqlite3_bind_parameter_name,
+    sqlite3_column_count, sqlite3_column_decltype, sqlite3_column_name, sqlite3_errmsg,
+    sqlite3_finalize, sqlite3_prepare_v2, sqlite3_stmt,
 };
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -21,6 +22,8 @@ pub struct StatementFacts {
     /// The columns the first statement returns. `DELETE` and `CREATE` have
     /// none, and an empty result still has to report its column names.
     pub columns: Vec<PreparedColumn>,
+    /// How many parameters the first statement takes.
+    pub parameters: usize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -41,7 +44,9 @@ pub fn inspect(handle: NonNull<sqlite3>, sql: &str) -> Result<StatementFacts, Db
     let mut facts = StatementFacts {
         count: 0,
         columns: vec![],
+        parameters: 0,
     };
+    let mut placeholders: Vec<Option<String>> = vec![];
     loop {
         let mut statement: *mut sqlite3_stmt = null_mut();
         let mut next: *const c_char = null();
@@ -75,6 +80,12 @@ pub fn inspect(handle: NonNull<sqlite3>, sql: &str) -> Result<StatementFacts, Db
                     data_type: unsafe { owned_text(sqlite3_column_decltype(statement, index)) },
                 })
                 .collect();
+            // SAFETY: as above; the names belong to the statement, and SQLite
+            // counts its parameters from 1.
+            let count = unsafe { sqlite3_bind_parameter_count(statement) };
+            placeholders = (1..=count)
+                .map(|index| unsafe { owned_text(sqlite3_bind_parameter_name(statement, index)) })
+                .collect();
         }
         // SAFETY: the statement was prepared here, was never stepped, and is
         // not used again.
@@ -86,7 +97,41 @@ pub fn inspect(handle: NonNull<sqlite3>, sql: &str) -> Result<StatementFacts, Db
             break;
         }
     }
+    facts.parameters = count_parameters(&placeholders)?;
     Ok(facts)
+}
+
+/// How many parameters fill these placeholders, in SQLite's own order, where
+/// a `?` has no name.
+///
+/// The driver takes the number a placeholder is written with, and counts the
+/// `?` apart from it; a `?` beside a numbered one would get another value than
+/// SQLite means. It leaves a placeholder without a value NULL.
+fn count_parameters(placeholders: &[Option<String>]) -> Result<usize, InvalidDb> {
+    let mut unnamed = 0;
+    let mut highest = 0;
+    for (index, name) in placeholders.iter().enumerate() {
+        let number = match name {
+            None => {
+                unnamed += 1;
+                Some(unnamed).filter(|number| *number == index + 1)
+            }
+            Some(name) => written_number(name),
+        };
+        let number = number.ok_or(InvalidDb::UnknownPlaceholder { statement: None })?;
+        highest = highest.max(number);
+    }
+    Ok(highest)
+}
+
+/// The N of `?N` or `$N`; what follows it is a cast PostgreSQL would read.
+fn written_number(name: &str) -> Option<usize> {
+    let digits = name.strip_prefix(['?', '$'])?;
+    let end = digits.find(|character: char| !character.is_ascii_digit());
+    digits[..end.unwrap_or(digits.len())]
+        .parse()
+        .ok()
+        .filter(|number| *number > 0)
 }
 
 /// Copy a string SQLite owns, or `None` when it has none.

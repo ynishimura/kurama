@@ -23,6 +23,7 @@ files = [
   "src/domain/functions/result_chart.rs",
   "src/domain/functions/result_chart_tests.rs",
   "tests/scenarios/database.rs",
+  "tests/support/stand_in_postgres.rs",
   "src/domain/types/cell_value.rs",
   "src/domain/types/plain_name.rs",
   "src/domain/types/database.rs",
@@ -58,6 +59,8 @@ scenarios = [
   "tui_db_a_stopped_listing_can_be_asked_for_again",
   "tui_db_an_unreachable_database_exits_without_opening_the_screen",
   "db_sigint_ends_the_wait_for_1password",
+  "db_a_silent_server_ends_with_an_unknown_outcome",
+  "db_a_read_of_a_server_names_the_transaction_it_ran_in",
   "db_tunnel_verifies_the_configured_host_name",
   "db_postgres_ignores_the_connection_variables_of_libpq",
   "tui_db_no_color_keeps_the_selection_and_the_read_only_badge",
@@ -112,8 +115,46 @@ mock = []
 note = "the parameter type PostgreSQL infers is the server's answer; the agent contract names the cast and db_agent_contract_status_and_dry_run_open_nothing prints it"
 
 [[database.real.contracts]]
+real = "db_real_a_wrong_number_of_parameters_changes_and_locks_nothing"
+mock = ["db_sqlite_a_missing_param_changes_nothing"]
+
+[[database.real.contracts]]
+real = "db_real_mysql_reads_a_statement_as_the_server_is_set_up"
+mock = []
+note = "what `||` and NOW() mean is the server's answer to the settings of a session"
+
+[[database.real.contracts]]
+real = "db_real_mysql_text_is_text_whatever_its_collation_and_size"
+mock = []
+note = "the collation and the flags a MySQL server sends for each column"
+
+[[database.real.contracts]]
+real = "db_real_mysql_a_tinyint_of_width_one_keeps_its_value"
+mock = []
+note = "the flags a MySQL server sends for a TINYINT(1)"
+
+[[database.real.contracts]]
+real = "db_real_mysql_prints_a_date_and_a_time_whole"
+mock = []
+note = "the driver calls a zero date NULL; the unit test db_mysql_a_date_and_a_time_are_printed_whole holds the bytes"
+
+[[database.real.contracts]]
+real = "db_real_mysql_answers_what_it_names_the_columns_of_late"
+mock = []
+note = "which statements a MySQL server prepares without columns, and what its read-only transaction refuses"
+
+[[database.real.contracts]]
 real = "db_real_catalog_lists_what_the_database_has"
 mock = ["db_listing_pages_continue_only_their_own_listing"]
+
+[[database.real.contracts]]
+real = "db_real_describe_names_every_key_to_a_user_who_may_only_read"
+mock = ["db_sqlite_structure_preview_and_query_use_the_cli_contract"]
+
+[[database.real.contracts]]
+real = "db_real_postgres_describes_what_a_preview_reads"
+mock = []
+note = "a materialized view and the names PostgreSQL gives its types"
 
 [[database.real.contracts]]
 real = "db_real_stops_at_the_bounds_and_says_which_one"
@@ -126,6 +167,20 @@ mock = ["db_a_statement_that_passes_its_deadline_is_stopped_and_says_why"]
 [[database.real.contracts]]
 real = "db_real_execute_rolls_back_commits_and_stops_a_change_that_reaches_too_far"
 mock = ["db_execute_reports_its_statements_and_a_cut_returning_is_partial", "db_execute_is_refused_unless_the_database_and_the_call_both_allow_it"]
+
+[[database.real.contracts]]
+real = "db_real_postgres_holds_the_bound_against_every_row_a_statement_changes"
+mock = ["db_a_bound_refuses_a_change_nobody_counts"]
+
+[[database.real.contracts]]
+real = "db_real_a_statement_said_twice_sees_the_table_as_it_is_now"
+mock = []
+note = "a stand-in has no table to alter; db_sqlite_a_statement_said_twice_sees_the_table_as_it_is_now holds it for a file"
+
+[[database.real.contracts]]
+real = "db_real_postgres_holds_the_bound_against_a_deferred_trigger"
+mock = []
+note = "when a deferred trigger runs is the server's own; the unit test db_a_server_counts_deferred_triggers_behind_the_last_statement holds that a stand-in is asked for them once"
 
 [[database.real.contracts]]
 real = "db_real_a_commit_postgres_stopped_keeps_nothing"

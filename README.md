@@ -1981,7 +1981,9 @@ any other value is a string or `null`. A table
 that a SQLite file does not have is answered with the tables it has. `--schemas` and `--tables` return pages
 (`--limit`, plus a cursor for the next page). `--query` is bounded by rows and
 bytes, and says when it stopped. On a timeout, kurama cancels the statement
-from a second connection instead of just hanging up.
+from a second connection instead of just hanging up. A server that went silent
+does not hold the run: it ends `connect_timeout_secs` after the cancel, or at a
+second Ctrl-C.
 
 A database that only a bastion can reach is tunnelled through AWS Systems
 Manager (SSM). kurama finds the bastion by its `Name` tag (or takes its
@@ -2015,6 +2017,10 @@ refused, and with `--rollback` so is one that MySQL commits by itself, such as
 `CREATE TABLE`.
 `--max-affected-rows` rolls back a statement that changes more rows than
 intended, before the commit rather than after it.
+The JSON on stdout says what the change left behind, also when it failed:
+`meta.transaction.outcome` is `committed`, `rolled_back`, `not_committed` (the
+change was not committed, but the database did not confirm the rollback) or
+`unknown` (the COMMIT was sent, and the connection ended before its outcome came).
 See [the guards, the bounds and what is unverified](docs/development/database.md).
 
 ## MFA Session Cache

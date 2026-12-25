@@ -3,20 +3,23 @@
 //! The read guard is a read-only transaction, the statement is prepared so the
 //! server refuses a second one, and stopping it needs a second connection:
 //! dropping the future leaves the server running the statement.
-use super::decode::DecodeError;
-use super::rows::{self, Cell, ColumnInfo};
+use super::change::{Count, Progress, Ran, Transaction, run_change};
+use super::rows::{self, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
+use super::server_parameters::{check_count, explain_refusal};
+use super::{mysql_decode, postgres_decode};
 use crate::adapters::config::DbEngine;
-use crate::domain::types::CellValue;
+use crate::domain::functions::db_change::first_word;
 use crate::domain::types::database::{
     DbEngineInfo, DbError, DbFailure, DbLimits, DbOutcome, DbResult, DbStatement,
-    DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd, after_commit,
+    DbStatementResult, DbTransaction, InvalidDb, Quoting, ServerError, StatementEnd,
 };
 use futures_util::TryStreamExt;
-use sqlx::mysql::{MySqlConnection, MySqlRow};
-use sqlx::postgres::{PgConnection, PgRow};
+use sqlx::mysql::MySqlConnection;
+use sqlx::postgres::{PgConnection, PgTypeInfo};
 use sqlx::{
-    AssertSqlSafe, Column, Connection, Executor, Row, SqlSafeStr, Statement, TypeInfo, ValueRef,
+    AssertSqlSafe, Column, Connection, Database, Either, Executor, Row, SqlSafeStr, Statement,
+    TypeInfo,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,8 +32,9 @@ pub(super) enum Wire {
 
 /// One body for both engines, where the statement and what is done with the
 /// answer do not differ: `$connection` is the engine's connection and, in the
-/// second form, `$db` its sqlx database and `$cell` its value decoder. Where
-/// the engines differ the arms are written out.
+/// second form, `$db` its sqlx database, `$cell` its value decoder and
+/// `$type_name` the name of a column's type. Where the engines differ the arms
+/// are written out.
 macro_rules! on_either_engine {
     ($wire:expr, |$connection:ident| $body:expr) => {
         match $wire {
@@ -38,16 +42,18 @@ macro_rules! on_either_engine {
             Wire::MySql($connection) => $body,
         }
     };
-    ($wire:expr, |$connection:ident, $db:ident, $cell:ident| $body:expr) => {
+    ($wire:expr, |$connection:ident, $db:ident, $cell:ident, $type_name:ident| $body:expr) => {
         match $wire {
             Wire::Postgres($connection) => {
                 type $db = sqlx::Postgres;
-                let $cell = postgres_cell;
+                let $cell = postgres_decode::cell;
+                let $type_name = <PgTypeInfo as TypeInfo>::name;
                 $body
             }
             Wire::MySql($connection) => {
                 type $db = sqlx::MySql;
-                let $cell = mysql_cell;
+                let $cell = mysql_decode::cell;
+                let $type_name = mysql_decode::type_name;
                 $body
             }
         }
@@ -72,8 +78,11 @@ pub struct ServerSession {
     /// session's statement, so another connection can stop it. Aurora DSQL
     /// has neither `pg_backend_pid` nor `pg_cancel_backend`, so it has none.
     backend: Option<i64>,
-    /// Set once the read guard is open, so the session knows what to roll back.
-    guarded: bool,
+    /// Of a read as well: its guard is a transaction.
+    progress: Progress,
+    /// What the server counted behind the statement before, in a change under a
+    /// bound.
+    changes: Option<u64>,
     /// Set by the `Canceller` when the caller asked to stop. A server stops
     /// the statement it is running and knows nothing of the next one, and
     /// Aurora DSQL stops none, so the session reads this before each
@@ -93,42 +102,15 @@ pub struct Canceller {
 impl ServerSession {
     pub async fn open(access: ServerAccess) -> Result<Self, DbError> {
         let mut wire = access.connect().await?;
-        let engine = access.database.engine;
-        let (version, backend) = match &mut wire {
-            Wire::Postgres(connection) => {
-                let version: String = sqlx::query_scalar("SHOW server_version")
-                    .fetch_one(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                let backend = if reads_backend_pid(access.database.aurora_dsql) {
-                    let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-                        .fetch_one(&mut **connection)
-                        .await
-                        .map_err(|error| driver_error(engine, error))?;
-                    Some(backend as i64)
-                } else {
-                    None
-                };
-                (version, backend)
-            }
-            Wire::MySql(connection) => {
-                let version: String = sqlx::query_scalar("SELECT VERSION()")
-                    .fetch_one(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                let backend: u64 = sqlx::query_scalar("SELECT CONNECTION_ID()")
-                    .fetch_one(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                (version, Some(backend as i64))
-            }
-        };
+        let introduced = introduce(&access, &mut wire);
+        let (version, backend) = access.within_connect_timeout(introduced).await??;
         Ok(Self {
             wire,
             access,
             version,
             backend,
-            guarded: false,
+            progress: Progress::new(),
+            changes: None,
             stop_asked: Arc::default(),
         })
     }
@@ -163,12 +145,13 @@ impl ServerSession {
                 )
                 .to_owned(),
             ),
-            outcome: if self.guarded {
-                DbOutcome::RolledBack
-            } else {
-                DbOutcome::NotStarted
-            },
+            outcome: self.progress.outcome,
         }
+    }
+
+    /// What failed a change whose ROLLBACK nobody waits for any longer.
+    pub fn take_failure(&mut self) -> Option<DbError> {
+        self.progress.failure.take()
     }
 
     pub async fn close(self) {
@@ -179,11 +162,13 @@ impl ServerSession {
     /// opens it again from the start, `SET SESSION TRANSACTION READ ONLY`
     /// included, so a statement that turned it off leaves nothing behind.
     pub async fn end_request(&mut self) -> Result<(), DbError> {
-        if !self.guarded {
+        if self.progress.outcome == DbOutcome::NotStarted {
             return Ok(());
         }
-        self.run("ROLLBACK".to_owned()).await?;
-        self.guarded = false;
+        let access = self.access.clone();
+        let rolled_back = self.run("ROLLBACK".to_owned());
+        access.within_connect_timeout(rolled_back).await??;
+        self.progress.outcome = DbOutcome::NotStarted;
         Ok(())
     }
 
@@ -192,10 +177,10 @@ impl ServerSession {
     /// one in this connection for it to profit from.
     async fn guard(&mut self, limits: &DbLimits) -> Result<(), DbError> {
         // Before the first statement: one that fails leaves the transaction
-        // open too, and PostgreSQL refuses everything until it ends.
-        self.guarded = true;
+        // open too, and PostgreSQL refuses everything until it ends. However
+        // it ends, a read-only transaction keeps nothing.
+        self.progress.outcome = DbOutcome::RolledBack;
         let millis = server_limit_millis(limits.query_timeout_secs);
-        let engine = self.access.database.engine;
         let timeout = postgres_statement_timeout(self.access.database.aurora_dsql, millis);
         match &mut self.wire {
             Wire::Postgres(connection) => {
@@ -203,7 +188,7 @@ impl ServerSession {
                     connection
                         .execute(AssertSqlSafe(statement))
                         .await
-                        .map_err(|error| driver_error(engine, error))?;
+                        .map_err(driver_error)?;
                 }
             }
             Wire::MySql(connection) => {
@@ -218,7 +203,7 @@ impl ServerSession {
                     connection
                         .execute(AssertSqlSafe(statement))
                         .await
-                        .map_err(|error| driver_error(engine, error))?;
+                        .map_err(driver_error)?;
                 }
             }
         }
@@ -255,26 +240,48 @@ impl ServerSession {
         params: &[Option<String>],
         limits: &DbLimits,
     ) -> Result<DbResult, DbError> {
-        let engine = self.access.database.engine;
         let columns = self
             .prepare(&sql, params.len(), StatementEnd::NeverRan)
             .await?;
-        if columns.is_empty() {
+        if columns.is_empty() && !self.names_columns_late(&sql) {
             return Err(InvalidDb::NoColumns.into());
         }
-        on_either_engine!(&mut self.wire, |connection, Db, cell| {
-            let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
+        let (result, _) = self.fetch(&sql, params, columns, limits, false).await?;
+        Ok(result)
+    }
+
+    /// Whether the server names the columns of this statement only with its
+    /// first row. What it is told by is a list: nothing refuses a `KILL` or a
+    /// `SET GLOBAL` in a read-only transaction, so neither runs to be looked at.
+    fn names_columns_late(&self, sql: &str) -> bool {
+        const MYSQL: [&str; 5] = ["CHECKSUM", "DESC", "DESCRIBE", "EXPLAIN", "SHOW"];
+        self.access.database.engine == DbEngine::Mysql
+            && first_word(sql)
+                .is_some_and(|word| MYSQL.iter().any(|late| word.eq_ignore_ascii_case(late)))
+    }
+
+    /// Run a prepared statement: its rows up to the bounds and, when it is read
+    /// `to_the_end`, how many rows the server says it changed.
+    async fn fetch(
+        &mut self,
+        sql: &str,
+        params: &[Option<String>],
+        columns: Vec<ColumnInfo>,
+        limits: &DbLimits,
+        to_the_end: bool,
+    ) -> Result<(DbResult, u64), DbError> {
+        on_either_engine!(&mut self.wire, |connection, Db, cell, type_name| {
+            let mut query = sqlx::query::<Db>(AssertSqlSafe(sql.to_owned()));
             for param in params {
                 query = query.bind(param.clone());
             }
-            let stream = query.fetch(&mut **connection);
-            rows::collect(
-                stream.map_err(move |error| driver_error(engine, error)),
-                columns,
-                limits,
-                cell,
-            )
-            .await
+            let answers = connection
+                .fetch_many(query)
+                .map_ok(|answer| answer.map_left(|done| done.rows_affected()))
+                .map_err(driver_error);
+            let name_columns =
+                |row: &<Db as Database>::Row| named_columns(row.columns(), type_name);
+            rows::read(answers, columns, name_columns, limits, cell, to_the_end).await
         })
     }
 
@@ -289,7 +296,8 @@ impl ServerSession {
     /// `operator does not exist: integer = text`, which names the missing cast.
     ///
     /// Preparing is also the guard against a second statement: the server
-    /// refuses a string that is two, here, before any of it runs.
+    /// refuses a string that is two, here, before any of it runs. And it says
+    /// how many parameters the statement has, which have to be the ones given.
     ///
     /// A caller that asked to stop gets no statement to run: a cancel that
     /// finds nothing running stops nothing. The failure then says `stopped`.
@@ -300,9 +308,16 @@ impl ServerSession {
         stopped: StatementEnd,
     ) -> Result<Vec<ColumnInfo>, DbError> {
         self.refuse_after_a_stop(stopped)?;
+        // A kept statement has the columns its table had when it was new.
+        on_either_engine!(&mut self.wire, |connection| connection
+            .clear_cached_statements()
+            .await
+            .map_err(driver_error))?;
         let engine = self.access.database.engine;
+        let statement = sql;
         let sql = AssertSqlSafe(sql.to_owned()).into_sql_str();
-        let columns = match &mut self.wire {
+        let refused = |error| explain_refusal(engine, statement, parameters, driver_error(error));
+        let (columns, described) = match &mut self.wire {
             Wire::Postgres(connection) => {
                 let text = <String as sqlx::Type<sqlx::Postgres>>::type_info();
                 let prepared = <&mut PgConnection as Executor>::prepare_with(
@@ -311,32 +326,93 @@ impl ServerSession {
                     &vec![text; parameters],
                 )
                 .await
-                .map_err(|error| driver_error(engine, error))?;
-                statement_columns(prepared.columns())
+                .map_err(refused)?;
+                (
+                    named_columns(prepared.columns(), TypeInfo::name),
+                    described_parameters(&prepared),
+                )
             }
             Wire::MySql(connection) => {
                 // MySQL infers nothing from where a parameter is used, so it
                 // needs no declaration of their types.
                 let prepared = <&mut MySqlConnection as Executor>::prepare(&mut **connection, sql)
                     .await
-                    .map_err(|error| driver_error(engine, error))?;
-                statement_columns(prepared.columns())
+                    .map_err(refused)?;
+                (
+                    named_columns(prepared.columns(), mysql_decode::type_name),
+                    described_parameters(&prepared),
+                )
             }
         };
         self.refuse_after_a_stop(stopped)?;
+        check_count(engine, statement, described, parameters)?;
         Ok(columns)
     }
 
     /// Every statement of one change, in one read-write transaction.
+    /// [`Self::transaction`] says what became of it, also when this fails.
     pub async fn execute(
         &mut self,
         statements: &[DbStatement],
         limits: &DbLimits,
         commit: bool,
         max_affected_rows: Option<u64>,
-    ) -> Result<(Vec<DbStatementResult>, DbOutcome), DbError> {
+    ) -> Result<Vec<DbStatementResult>, DbError> {
+        run_change(self, statements, limits, commit, max_affected_rows).await
+    }
+
+    /// A caller that asked to stop gets no further statement, whether or not
+    /// the server could be told. `prepare` asks last of all, so nothing comes
+    /// between it and the statement.
+    ///
+    /// A statement of a change that ran before this is over, and nothing here
+    /// says the database stopped it -- on Aurora DSQL nothing could -- so what
+    /// the failure of a change names is the rollback that follows it.
+    fn refuse_after_a_stop(&self, end: StatementEnd) -> Result<(), DbError> {
+        if stop_was_asked(&self.stop_asked) {
+            return Err(DbFailure::Interrupted { end }.into());
+        }
+        Ok(())
+    }
+
+    /// The rows this connection changed, whatever changed them. The answer to a
+    /// statement leaves out those of a WITH, a reference, a trigger or a
+    /// function. Always 0 where the server keeps no such count.
+    async fn changes_so_far(&mut self) -> Result<u64, DbError> {
+        let Wire::Postgres(connection) = &mut self.wire else {
+            return Ok(0);
+        };
+        // Not prepared, which is a second round trip.
+        let row = connection.fetch_one(POSTGRES_CHANGES_SO_FAR).await;
+        let changes: i64 = row.and_then(|row| row.try_get(0)).map_err(driver_error)?;
+        Ok(changes.unsigned_abs())
+    }
+
+    /// One statement kurama wrote itself, with nothing to return.
+    async fn run(&mut self, sql: String) -> Result<(), DbError> {
+        on_either_engine!(&mut self.wire, |connection| connection
+            .execute(AssertSqlSafe(sql))
+            .await
+            .map(|_| ())
+            .map_err(driver_error))
+    }
+}
+
+impl Transaction for ServerSession {
+    fn progress(&mut self) -> &mut Progress {
+        &mut self.progress
+    }
+
+    fn stop_was_asked(&self) -> bool {
+        stop_was_asked(&self.stop_asked)
+    }
+
+    async fn begin(&mut self, limits: &DbLimits) -> Result<(), DbError> {
+        // Before the first word, whose answer may never come.
+        self.progress.outcome = DbOutcome::NotCommitted;
+        self.changes = None;
         let millis = server_limit_millis(limits.query_timeout_secs);
-        let start: &[String] = &match self.access.database.engine {
+        let start: Vec<String> = match self.access.database.engine {
             DbEngine::Postgresql => std::iter::once("BEGIN".to_owned())
                 .chain(postgres_statement_timeout(
                     self.access.database.aurora_dsql,
@@ -360,126 +436,104 @@ impl ServerSession {
             ],
         };
         for statement in start {
-            self.run(statement.clone()).await?;
-        }
-        self.guarded = true;
-        let mut done = Vec::with_capacity(statements.len());
-        for (index, statement) in statements.iter().enumerate() {
-            let changed = self
-                .one_change(index, statement, limits, max_affected_rows)
-                .await;
-            match changed {
-                Ok(result) => done.push(result),
-                Err(error) => {
-                    // Whatever went wrong, nothing of this change is kept.
-                    let _ = self.run("ROLLBACK".to_owned()).await;
-                    return Err(error);
-                }
-            }
-        }
-        if !commit {
-            self.run("ROLLBACK".to_owned()).await?;
-            return Ok((done, DbOutcome::RolledBack));
-        }
-        // The last moment a stop can still mean "keep nothing".
-        if let Err(stopped) = self.refuse_after_a_stop(StatementEnd::RolledBack) {
-            let _ = self.run("ROLLBACK".to_owned()).await;
-            return Err(stopped);
-        }
-        match after_commit(self.run("COMMIT".to_owned()).await) {
-            Ok(outcome) => Ok((done, outcome)),
-            Err(error) => {
-                if !matches!(error, DbError::Failed(DbFailure::CommitUnknown)) {
-                    let _ = self.run("ROLLBACK".to_owned()).await;
-                }
-                Err(error)
-            }
-        }
-    }
-
-    /// A caller that asked to stop gets no further statement and no COMMIT,
-    /// whether or not the server could be told.
-    ///
-    /// A statement of a change that ran before this is over, and nothing here
-    /// says the database stopped it -- on Aurora DSQL nothing could -- so what
-    /// the failure of a change names is the rollback that follows it.
-    fn refuse_after_a_stop(&self, end: StatementEnd) -> Result<(), DbError> {
-        if stop_was_asked(&self.stop_asked) {
-            return Err(DbFailure::Interrupted { end }.into());
+            self.run(statement).await?;
         }
         Ok(())
     }
 
-    async fn one_change(
+    async fn run_statement(
         &mut self,
-        index: usize,
         statement: &DbStatement,
         limits: &DbLimits,
-        max_affected_rows: Option<u64>,
-    ) -> Result<DbStatementResult, DbError> {
-        let engine = self.access.database.engine;
+        count: Count,
+    ) -> Result<Ran, DbError> {
+        let database = &self.access.database;
+        let counts =
+            count != Count::Nothing && counts_changes(database.engine, database.aurora_dsql);
+        let before = match self.changes {
+            None if counts => self.changes_so_far().await?,
+            known => known.unwrap_or(0),
+        };
+        let (sql, params) = (&statement.sql, &statement.params);
         let columns = self
-            .prepare(
-                &statement.sql,
-                statement.params.len(),
-                StatementEnd::RolledBack,
-            )
+            .prepare(sql, params.len(), StatementEnd::NotCommitted)
             .await?;
-        // A write that returns nothing is the ordinary case, so no column is
-        // not a refusal here.
-        let returns_rows = !columns.is_empty();
-        let sql = statement.sql.clone();
-        let (result, rows_affected) = on_either_engine!(&mut self.wire, |connection, Db, cell| {
-            let mut query = sqlx::query::<Db>(AssertSqlSafe(sql));
-            for param in &statement.params {
-                query = query.bind(param.clone());
-            }
-            if returns_rows {
-                let stream = query.fetch(&mut **connection);
-                rows::collect_counted(
-                    stream.map_err(move |error| driver_error(engine, error)),
-                    columns,
-                    limits,
-                    cell,
-                )
-                .await?
-            } else {
-                let done = query
-                    .execute(&mut **connection)
-                    .await
-                    .map_err(|error| driver_error(engine, error))?;
-                (rows::text_result(&[], vec![]), done.rows_affected())
-            }
-        });
-        if let Some(max) = max_affected_rows
-            && rows_affected > max
-        {
-            return Err(DbFailure::AffectedRowsLimit {
-                index,
-                rows_affected,
-                max,
-            }
-            .into());
+        let (result, mut rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
+        if first_word(sql).is_some_and(|word| word.eq_ignore_ascii_case("SELECT")) {
+            // PostgreSQL answers with the number of rows it returned.
+            rows_affected = 0;
         }
-        Ok(DbStatementResult {
-            index,
+        let counted = if counts {
+            if count == Count::Rest {
+                // The deferred triggers, which would run at the COMMIT, where
+                // nothing counts any more. Not after each statement: the first
+                // of two rows that refer to each other needs the second one.
+                self.refuse_after_a_stop(StatementEnd::NotCommitted)?;
+                self.run("SET CONSTRAINTS ALL IMMEDIATE".to_owned()).await?;
+            }
+            let after = self.changes_so_far().await?;
+            self.changes = Some(after);
+            // A table that is dropped takes its count with it.
+            after.saturating_sub(before)
+        } else {
+            0
+        };
+        Ok(Ran {
+            result,
             rows_affected,
-            result: returns_rows.then_some(result),
+            reached: rows_affected.max(counted),
         })
     }
 
-    /// One statement kurama wrote itself, with nothing to return.
-    async fn run(&mut self, sql: String) -> Result<(), DbError> {
-        let engine = self.access.database.engine;
-        on_either_engine!(&mut self.wire, |connection| connection
-            .execute(AssertSqlSafe(sql))
-            .await
-            .map(|_| ())
-            .map_err(|error| driver_error(engine, error)))
+    async fn commit(&mut self) -> Result<(), DbError> {
+        self.run("COMMIT".to_owned()).await
+    }
+
+    async fn roll_back(&mut self) -> Result<(), DbError> {
+        self.run("ROLLBACK".to_owned()).await
+    }
+}
+
+/// The version of the server, and what another connection stops this one by.
+async fn introduce(
+    access: &ServerAccess,
+    wire: &mut Wire,
+) -> Result<(String, Option<i64>), DbError> {
+    match wire {
+        Wire::Postgres(connection) => {
+            let version = sqlx::query_scalar("SHOW server_version")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(driver_error)?;
+            if !reads_backend_pid(access.database.aurora_dsql) {
+                return Ok((version, None));
+            }
+            let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(driver_error)?;
+            Ok((version, Some(backend as i64)))
+        }
+        Wire::MySql(connection) => {
+            let version = sqlx::query_scalar("SELECT VERSION()")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(driver_error)?;
+            let backend: u64 = sqlx::query_scalar("SELECT CONNECTION_ID()")
+                .fetch_one(&mut **connection)
+                .await
+                .map_err(driver_error)?;
+            Ok((version, Some(backend as i64)))
+        }
     }
 }
 
 impl Canceller {
+    /// How long the server has for the statement once a stop was asked.
+    pub fn patience(&self) -> Duration {
+        Duration::from_secs(self.access.database.connect_timeout_secs)
+    }
+
     /// Forget an earlier stop, before the session runs its next request.
     pub fn rearm(&self) {
         self.stop_asked.store(false, Ordering::Relaxed);
@@ -491,8 +545,8 @@ impl Canceller {
     pub async fn cancel(&self) -> bool {
         // First, and whatever follows: the session sends nothing more.
         self.stop_asked.store(true, Ordering::Relaxed);
-        let deadline = Duration::from_secs(self.access.database.connect_timeout_secs);
-        tokio::time::timeout(deadline, self.tell_the_server())
+        self.access
+            .within_connect_timeout(self.tell_the_server())
             .await
             .unwrap_or(false)
     }
@@ -553,6 +607,19 @@ fn server_limit_millis(timeout_secs: u64) -> u64 {
     timeout_secs.saturating_add(1).saturating_mul(1000)
 }
 
+/// The rows of user tables this connection changed. It grows with the session,
+/// and nothing resets it in a transaction.
+const POSTGRES_CHANGES_SO_FAR: &str = "\
+    SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint \
+    FROM pg_catalog.pg_stat_xact_user_tables";
+
+/// Whether the server counts the rows a statement changed through others.
+/// Whether Aurora DSQL does is not known, and a statement it refuses would fail
+/// every change under a bound.
+fn counts_changes(engine: DbEngine, aurora_dsql: bool) -> bool {
+    engine == DbEngine::Postgresql && !aurora_dsql
+}
+
 /// The server-side deadline of one PostgreSQL transaction. Aurora DSQL refuses
 /// the setting (0A000), which would fail every call before its statement ran.
 fn postgres_statement_timeout(aurora_dsql: bool, millis: u64) -> Option<String> {
@@ -573,84 +640,85 @@ fn quoting_of(engine: DbEngine) -> Quoting {
     }
 }
 
-/// The columns of a prepared statement, for a write, where returning none is
-/// the ordinary case.
-fn statement_columns<C: Column>(columns: &[C]) -> Vec<ColumnInfo> {
-    columns
-        .iter()
-        .map(|column| ColumnInfo {
-            name: column.name().to_owned(),
-            data_type: Some(column.type_info().name().to_owned()),
-        })
-        .collect()
+fn named_columns<C: Column>(
+    columns: &[C],
+    type_name: fn(&<C::Database as Database>::TypeInfo) -> &str,
+) -> Vec<ColumnInfo> {
+    let named = columns.iter().map(|column| ColumnInfo {
+        name: column.name().to_owned(),
+        data_type: Some(type_name(column.type_info()).to_owned()),
+    });
+    named.collect()
 }
 
-fn postgres_cell(row: &PgRow, index: usize, name: &str) -> Result<Cell, DbError> {
-    let raw = row
-        .try_get_raw(index)
-        .map_err(|error| driver_error(DbEngine::Postgresql, error))?;
-    if raw.is_null() {
-        return Ok(Cell::new(CellValue::Null));
+/// How many parameters the server says a prepared statement has.
+fn described_parameters(prepared: &impl Statement) -> usize {
+    match prepared.parameters() {
+        Some(Either::Left(types)) => types.len(),
+        Some(Either::Right(count)) => count,
+        None => 0,
     }
-    let type_name = raw.type_info().name().to_owned();
-    let bytes = raw
-        .as_bytes()
-        .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    super::postgres_decode::decode(&type_name, bytes).map_err(|error| error.named(name, &type_name))
 }
 
-fn mysql_cell(row: &MySqlRow, index: usize, name: &str) -> Result<Cell, DbError> {
-    let raw = row
-        .try_get_raw(index)
-        .map_err(|error| driver_error(DbEngine::Mysql, error))?;
-    if raw.is_null() {
-        return Ok(Cell::new(CellValue::Null));
+/// The server is the one saying it, so this is the one end that is confirmed.
+const STOPPED: DbFailure = DbFailure::Interrupted {
+    end: StatementEnd::Stopped,
+};
+
+/// What only the number of a MySQL error says: its SQLSTATE is `HY000`, which
+/// means everything else too.
+fn mysql_failure(number: u16) -> Option<DbFailure> {
+    match number {
+        // A KILL, and `max_execution_time`.
+        1317 | 3024 => Some(STOPPED),
+        // A client's own numbers for a connection that ended. A pooler answers
+        // with them where it lost the server.
+        2006 | 2013 => Some(DbFailure::Disconnected),
+        _ => None,
     }
-    let type_name = raw.type_info().name().to_owned();
-    // The raw bytes are not a public API on MySQL, but an unchecked decode to
-    // `Vec<u8>` skips the type check and hands them over unchanged.
-    let bytes: Vec<u8> = row
-        .try_get_unchecked(index)
-        .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
-    super::mysql_decode::decode(&type_name, &bytes).map_err(|error| error.named(name, &type_name))
 }
 
 /// A failure while the connection was open.
-pub(super) fn driver_error(engine: DbEngine, error: sqlx::Error) -> DbError {
+pub(super) fn driver_error(error: sqlx::Error) -> DbError {
     if let sqlx::Error::Database(database) = &error {
+        let mysql = database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>();
+        if let Some(known) = mysql.and_then(|mysql| mysql_failure(mysql.number())) {
+            return known.into();
+        }
         let code = database
             .code()
             .map(|code| code.into_owned())
             .unwrap_or_default();
-        // The statement was stopped: by `statement_timeout`, by
-        // `max_execution_time`, or by the cancel from the second connection.
-        //
-        // PostgreSQL names that in SQLSTATE (57014), and so does MySQL for a
-        // KILL (70100). But the SQLSTATE of a `max_execution_time` stop is the
-        // catch-all HY000, which means everything else too, so that one is
-        // only knowable from the error number the driver keeps beside it.
-        // `code()` is SQLSTATE for both engines: matching 1317 or 3024 there
-        // matched nothing at all.
-        let stopped_by_mysql = database
-            .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-            .is_some_and(|mysql| matches!(mysql.number(), 1317 | 3024));
-        if matches!(code.as_str(), "57014" | "70100") || stopped_by_mysql {
-            // The server is the one saying it, so this is the one end that is
-            // confirmed.
-            return DbFailure::Interrupted {
-                end: StatementEnd::Stopped,
-            }
-            .into();
+        // PostgreSQL stopped the statement: by `statement_timeout`, or by the
+        // cancel from the second connection.
+        if code == "57014" {
+            return STOPPED.into();
         }
         return DbError::Rejected(ServerError::new(code, database.message()));
     }
-    let _ = engine;
     DbFailure::Disconnected.into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn db_mysql_numbers_say_what_its_sqlstate_does_not() {
+        for stopped in [1317, 3024] {
+            assert!(matches!(
+                mysql_failure(stopped),
+                Some(DbFailure::Interrupted {
+                    end: StatementEnd::Stopped
+                })
+            ));
+        }
+        for lost in [2006, 2013] {
+            assert!(matches!(mysql_failure(lost), Some(DbFailure::Disconnected)));
+        }
+        assert!(mysql_failure(1064).is_none());
+    }
+
     use crate::adapters::config::DbAuth;
     use crate::adapters::config::{DbTls, ServerDatabase};
     use crate::adapters::database::qualified;
@@ -719,6 +787,8 @@ mod tests {
             postgres_statement_timeout(false, 2000).as_deref(),
             Some("SET LOCAL statement_timeout = 2000")
         );
+        assert!(!counts_changes(DbEngine::Postgresql, true));
+        assert!(counts_changes(DbEngine::Postgresql, false));
         assert!(!reads_backend_pid(true));
         assert!(reads_backend_pid(false));
         // The one level DSQL has, and what the envelope says of the others.

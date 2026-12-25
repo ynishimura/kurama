@@ -24,9 +24,11 @@ pub async fn list_names(
         ),
         (Some(DbOperation::Describe), Some((schema, table))) => (
             "columns",
-            sqlx::query_scalar("SELECT name FROM pragma_table_info(?1, ?2) ORDER BY cid")
-                .bind(table)
-                .bind(schema),
+            sqlx::query_scalar(
+                "SELECT name FROM pragma_table_xinfo(?1, ?2) WHERE hidden <> 1 ORDER BY cid",
+            )
+            .bind(table)
+            .bind(schema),
         ),
         _ => return refused,
     };

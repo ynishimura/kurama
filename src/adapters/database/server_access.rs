@@ -84,6 +84,11 @@ impl ServerAccess {
                 DbTls::Disable => MySqlSslMode::Disabled,
             })
             .enable_cleartext_plugin(takes_cleartext_token(&database.auth))
+            // The statement means what it means to any other client: the driver
+            // would make `||` join texts, and NOW() the time of UTC.
+            .pipes_as_concat(false)
+            .no_engine_substitution(false)
+            .timezone(None)
             .disable_statement_logging();
         if self.tunnel_port.is_some() {
             options = options
@@ -97,30 +102,37 @@ impl ServerAccess {
     }
 
     pub(super) async fn connect(&self) -> Result<Wire, DbError> {
-        let deadline = Duration::from_secs(self.database.connect_timeout_secs);
         let opened = match self.database.engine {
             DbEngine::Postgresql => {
                 let options = self.postgres()?;
-                tokio::time::timeout(deadline, options.connect())
-                    .await
-                    .map(|result| result.map(|c| Wire::Postgres(Box::new(c))))
+                self.within_connect_timeout(options.connect())
+                    .await?
+                    .map(|connection| Wire::Postgres(Box::new(connection)))
             }
             DbEngine::Mysql => {
                 let options = self.mysql()?;
-                tokio::time::timeout(deadline, options.connect())
-                    .await
-                    .map(|result| result.map(|c| Wire::MySql(Box::new(c))))
+                self.within_connect_timeout(options.connect())
+                    .await?
+                    .map(|connection| Wire::MySql(Box::new(connection)))
             }
             DbEngine::Sqlite => return Err(InvalidDb::SqliteServerSettings.into()),
         };
-        match opened {
-            Ok(Ok(wire)) => Ok(wire),
-            Ok(Err(error)) => Err(connect_error(self.database.engine, error)),
-            Err(_) => Err(DbError::unreachable(format!(
+        opened.map_err(|error| connect_error(self.database.engine, error))
+    }
+
+    /// The end of every wait that is not for a statement of the caller's: to
+    /// connect, and for what kurama itself asks before and after one.
+    pub(super) async fn within_connect_timeout<T>(
+        &self,
+        work: impl Future<Output = T>,
+    ) -> Result<T, DbError> {
+        let deadline = Duration::from_secs(self.database.connect_timeout_secs);
+        tokio::time::timeout(deadline, work).await.map_err(|_| {
+            DbError::unreachable(format!(
                 "no answer from {}:{} within {}s",
                 self.database.host, self.database.port, self.database.connect_timeout_secs
-            ))),
-        }
+            ))
+        })
     }
 }
 

@@ -4,15 +4,50 @@
 //! needs its own reader. Nothing is rounded: a `numeric` keeps its digits,
 //! and its `NaN`, which no decimal crate can represent, stays `NaN`.
 use super::decode::DecodeError;
-use super::rows::Cell;
+use super::rows::{Cell, is_too_long};
+use super::server::driver_error;
+use crate::domain::types::database::DbError;
 use crate::domain::types::{CellValue, TimeDelta, Timestamp};
+use sqlx::postgres::PgRow;
+use sqlx::{Row, TypeInfo, ValueRef};
 
 /// PostgreSQL counts days and microseconds from 2000-01-01 at midnight.
 fn epoch() -> Timestamp {
     Timestamp::from_timestamp(946_684_800, 0).unwrap()
 }
 
-pub fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
+/// One cell, or nothing where it is longer than `room`.
+pub(super) fn cell(
+    row: &PgRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
+    let raw = row.try_get_raw(index).map_err(driver_error)?;
+    if raw.is_null() {
+        return Ok(Some(Cell::new(CellValue::Null)));
+    }
+    let type_name = raw.type_info().name().to_owned();
+    let bytes = raw
+        .as_bytes()
+        .map_err(|_| DecodeError::Unreadable.named(name, &type_name))?;
+    // An array has the length of each element beside it: twelve bytes for a
+    // number that prints as one digit and a comma.
+    let is_array = type_name.ends_with("[]");
+    let printed = if is_array {
+        bytes.len() / 8
+    } else {
+        bytes.len()
+    };
+    if is_too_long(printed, room) {
+        return Ok(None);
+    }
+    decode(&type_name, bytes)
+        .map(Some)
+        .map_err(|error| error.named(name, &type_name))
+}
+
+fn decode(type_name: &str, bytes: &[u8]) -> Result<Cell, DecodeError> {
     let number = match type_name {
         "INT2" => i16::from_be_bytes(fixed(bytes)?).to_string(),
         "INT4" => i32::from_be_bytes(fixed(bytes)?).to_string(),
