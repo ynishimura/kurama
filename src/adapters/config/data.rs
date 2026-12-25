@@ -56,15 +56,15 @@ impl DataWorkspace {
             if source.path.is_empty() || source.path.contains('\0') {
                 return Err(InvalidInput::InvalidSourcePath.into());
             }
+            if source.path.contains("://") && !source.path.starts_with("s3://") {
+                return Err(InvalidInput::UnsupportedSourceProtocol.into());
+            }
             source.inferred_format()?;
             if !source.path.starts_with("s3://")
                 && !Path::new(&source.path).is_absolute()
                 && self.root_dir.is_none()
             {
                 return Err(InvalidInput::RelativeSourceNeedsRoot.into());
-            }
-            if source.path.contains("://") && !source.path.starts_with("s3://") {
-                return Err(InvalidInput::UnsupportedSourceProtocol.into());
             }
         }
         Ok(())
@@ -134,6 +134,25 @@ mod tests {
             format!("{valid}[[data.lake.sources]]\nname='ORDERS'\npath='two.csv'\n"),
         ] {
             assert!(Config::parse(&invalid).is_err(), "{invalid}");
+        }
+    }
+
+    /// A `root_dir` would not make a web address readable, and neither would an
+    /// extension.
+    #[test]
+    fn a_source_of_a_wrong_protocol_is_refused_for_it() {
+        for path in [
+            "https://example.com/orders.csv",
+            "http://example.com/orders",
+        ] {
+            let error = Config::parse(&format!(
+                "[data.web]\n[[data.web.sources]]\nname='orders'\npath='{path}'\n"
+            ))
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "Configuration error: [data.web] only local and S3 inputs are supported"
+            );
         }
     }
 

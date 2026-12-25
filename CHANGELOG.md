@@ -745,6 +745,8 @@ Before you upgrade:
   inside an `aws-secrets://` or `aws-ssm://` reference, as they do an `aws_profile`,
   and name the key that has it. `config check` called such a file valid, and the run
   ended with `PROFILE_NOT_FOUND`.
+- A source of a `[data.*]` with an `https://` path is refused because only local files
+  and S3 are read. The message asked for a `root_dir`, which does not help.
 
 ### Security
 
