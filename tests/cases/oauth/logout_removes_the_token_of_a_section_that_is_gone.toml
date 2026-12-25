@@ -61,12 +61,13 @@ token_store = []
 [[expect.runs]]
 run = 0
 exit_code = 0
-stderr_contains = ["# warning: [auth.gone] gets no token after this; one that was stored for it stays until `kurama logout gone` removes it"]
+stderr_contains = ["# warning: nothing in config.toml names keychain://gone after this; a key kept there and a token stored for [auth.gone] stay until `kurama logout gone` removes them"]
+stderr_lines = 2
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stderr_contains = ["`kurama logout moved` removes it"]
+stderr_contains = ["# warning: [auth.moved] gets no token after this; one that was stored for it stays until `kurama logout moved` removes it"]
 
 [[expect.runs]]
 run = 2

@@ -198,19 +198,29 @@ fn name_what_stays(before: &str, after: &Config) -> Vec<String> {
         gone.retain(|name| !still.contains(name));
         gone
     };
-    let keys = gone(pasted_key_sources).into_iter().map(|name| {
+    let (keys, tokens) = (gone(pasted_key_sources), gone(stored_token_sources));
+    let only_tokens = tokens.iter().filter(|name| !keys.contains(name));
+    let names = keys.iter().chain(only_tokens);
+    let name_one = |name: &String| {
+        let key =
+            format!("nothing in config.toml names keychain://{name} after this; a key kept there");
+        let (what, them) = match (keys.contains(name), tokens.contains(name)) {
+            (true, true) => (
+                format!("{key} and a token stored for [auth.{name}] stay"),
+                "them",
+            ),
+            (true, false) => (format!("{key} stays"), "it"),
+            (false, _) => (
+                format!("[auth.{name}] gets no token after this; one that was stored for it stays"),
+                "it",
+            ),
+        };
         format!(
-            "nothing in config.toml names keychain://{name} after this; a key kept there stays until `kurama logout {}` removes it",
-            shell_quote(&name)
+            "{what} until `kurama logout {}` removes {them}",
+            shell_quote(name)
         )
-    });
-    let tokens = gone(stored_token_sources).into_iter().map(|name| {
-        format!(
-            "[auth.{name}] gets no token after this; one that was stored for it stays until `kurama logout {}` removes it",
-            shell_quote(&name)
-        )
-    });
-    keys.chain(tokens).collect()
+    };
+    names.map(name_one).collect()
 }
 
 /// One change as the summary line names it.
