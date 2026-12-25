@@ -72,30 +72,25 @@ fn every_listed_tool_has_a_command_line() {
             Incoming::Refused { .. }
         ));
     }
-    let arguments = json!({
-        "api": "a", "operation": "o", "target": "/t", "database": "d",
-        "request": {"operation": "query", "args": {"sql": "SELECT 1"}},
-        "query": "q", "path": "Wiki/a.md"
-    });
-    let execution = json!({"arn":"execution"});
+    let request = json!({"operation": "query", "args": {"sql": "SELECT 1"}});
     for name in names {
-        let input = if name == "diagnose_execution" {
-            &execution
-        } else {
-            &arguments
+        let arguments = match name {
+            "ready" | "list_apis" | "obsidian_files" => json!({}),
+            "list_operations" => json!({"api": "a", "query": "q"}),
+            "describe_operation" => json!({"api": "a", "operation": "o"}),
+            "call_api" => json!({"api": "a", "target": "/t"}),
+            "query_data" => json!({"request": request}),
+            "query_db" => json!({"database": "d", "request": request}),
+            "obsidian_search" => json!({"query": "q"}),
+            "obsidian_read" => json!({"path": "Wiki/a.md"}),
+            "diagnose_execution" => json!({"arn": "execution"}),
+            other => panic!("{other} has no arguments here"),
         };
-        assert!(tool_run(name, input, &Access::open()).is_ok(), "{name}");
+        let run = tool_run(name, &arguments, &Access::open());
+        assert!(run.is_ok(), "{name}: {run:?}");
     }
-    assert!(
-        tool_run(
-            "diagnose_execution",
-            &json!({"arn":"execution","uid":501}),
-            &Access::open()
-        )
-        .is_err()
-    );
     assert_eq!(
-        tool_run("exec", &arguments, &Access::open()),
+        tool_run("exec", &json!({}), &Access::open()),
         Err("no tool exec".into())
     );
     let vault_readers: Vec<&str> = TOOL_NAMES
@@ -284,7 +279,7 @@ fn query_is_percent_encoded_onto_the_target() {
             &json!({"api": "a", "target": "/t", "query": {"k": {"nested": 1}}}),
             &Access::open(),
         ),
-        Err("call_api: `query` values are strings, numbers or booleans".into())
+        Err("call_api: `query.k` is a string or a number or a boolean".into())
     );
 }
 
@@ -347,7 +342,7 @@ fn the_read_tools_refuse_a_write_and_a_missing_argument() {
             &json!({"database": "d", "request": "SELECT 1"}),
             &Access::open()
         ),
-        Err("query_db: `request` is a required object".into())
+        Err("query_db: `request` is an object, not text that holds one".into())
     );
 }
 

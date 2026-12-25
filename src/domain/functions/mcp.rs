@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 use super::mcp_access::Access;
 use super::mcp_answer::failure;
+use super::mcp_tools::{check_arguments, every_tool};
+use crate::domain::types::api_spec::scalar_text;
 
 /// The protocol versions this server speaks, newest first.
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -166,125 +168,10 @@ pub fn tools(exposed: &[String]) -> Value {
         .collect()
 }
 
-fn every_tool() -> Value {
-    let name = |what: &str| json!({ "type": "string", "description": what });
-    let object = |properties: Value, required: &[&str]| json!({ "type": "object", "properties": properties, "required": required });
-    json!([
-        {
-            "name": "ready",
-            "description": "Whether each AWS profile, [auth.*], [api.*] and [db.*] can be used \
-                            right now, and what a person has to run when not (kurama status --ready --json); \
-                            with [mcp] lists, the listed [api.*] and [db.*] only.",
-            "inputSchema": object(json!({}), &[]),
-        },
-        {
-            "name": "list_apis",
-            "description": "The configured [api.*] profiles: name, base_url, description, \
-                            credential state (kurama status --only api --json).",
-            "inputSchema": object(json!({}), &[]),
-        },
-        {
-            "name": "list_operations",
-            "description": "The operations of an API's OpenAPI description, those matching \
-                            query when given (kurama api API --ops --json).",
-            "inputSchema": object(json!({
-                "api": name("[api.*] profile, or without [mcp] apis a description file"),
-                "query": name("words the operationId, path or summary contains"),
-            }), &["api"]),
-        },
-        {
-            "name": "describe_operation",
-            "description": "The machine-readable contract of one operation: parameters, body \
-                            schema, limitations (kurama api API --schema OPERATION).",
-            "inputSchema": object(json!({
-                "api": name("[api.*] profile, or without [mcp] apis a description file"),
-                "operation": name("operationId, or METHOD /path/{param}"),
-            }), &["api", "operation"]),
-        },
-        {
-            "name": "call_api",
-            "description": "Send one request to an [api.*] profile with its credential and \
-                            answer the {status, headers, body} envelope (kurama api --include). \
-                            The [agent] policy decides which methods and paths are sent.",
-            "inputSchema": object(json!({
-                "api": name("[api.*] profile"),
-                "target": name("operationId, /path, `METHOD /path`, or a URL on the API's origin"),
-                "method": name("HTTP method; GET by default, POST with a body"),
-                "params": {
-                    "type": "object",
-                    "description": "operation parameters, name to value (-P name=value)",
-                    "additionalProperties": { "type": ["string", "number", "boolean"] },
-                },
-                "query": {
-                    "type": "object",
-                    "description": "query parameters appended to target, name to value, each \
-                                    percent-encoded by kurama: put a paging marker or cursor here as it came",
-                    "additionalProperties": { "type": ["string", "number", "boolean"] },
-                },
-                "body": { "description": "request body: a JSON value, or a string sent as it is" },
-                "shape": { "type": "boolean", "description": "answer the type of each value instead of the value" },
-                "sample": { "type": "integer", "minimum": 0, "description": "cut every array of the body to its first N elements" },
-            }), &["api", "target"]),
-        },
-        {
-            "name": "query_data",
-            "description": "Read local or S3 data with DuckDB: a strict request as in \
-                            kurama agent data --json (kurama data --request - --json). \
-                            Read only: export and args.file are refused. With [mcp] workspaces, a \
-                            listed workspace and args table, columns, sql, explain and the limits only.",
-            "inputSchema": object(json!({
-                "workspace": name("[data.*] workspace; absent for args.from, which [mcp] workspaces does not offer"),
-                "request": { "type": "object", "description": "{\"operation\": ..., \"args\": {...}}" },
-            }), &["request"]),
-        },
-        {
-            "name": "query_db",
-            "description": "Read a database: a strict request as in kurama agent db --json \
-                            (kurama db DATABASE --request - --json). Read only: execute and \
-                            args.file are refused.",
-            "inputSchema": object(json!({
-                "database": name("[db.*] section, or without [mcp] databases a SQLite file"),
-                "request": { "type": "object", "description": "{\"operation\": ..., \"args\": {...}}" },
-            }), &["database", "request"]),
-        },
-        {
-            "name": "obsidian_search",
-            "description": "Search the [obsidian] vault's allowed folders: each matching line with \
-                            its note path and line number (kurama obsidian search --json). Read only.",
-            "inputSchema": object(json!({
-                "query": name("text to search for"),
-                "path": name("an allowed folder, or one inside it; every allowed folder when absent"),
-                "limit": { "type": "integer", "minimum": 1, "description": "notes per folder searched (default 20)" },
-            }), &["query"]),
-        },
-        {
-            "name": "obsidian_read",
-            "description": "Read one note of the [obsidian] vault inside its allowed folders: \
-                            {path, content, truncated} (kurama obsidian read --json). Read only.",
-            "inputSchema": object(json!({
-                "path": name("the note's path from the vault root, such as Wiki/kurama.md"),
-            }), &["path"]),
-        },
-        {
-            "name": "obsidian_files",
-            "description": "List the notes of the [obsidian] vault's allowed folders \
-                            (kurama obsidian files --json). Read only.",
-            "inputSchema": object(json!({
-                "folder": name("an allowed folder, or one inside it; every allowed folder when absent"),
-            }), &[]),
-        },
-        {
-            "name": "diagnose_execution",
-            "description": "Read one allowed failed Step Functions execution. Return linked state evidence without payloads.",
-            "inputSchema": {"type":"object", "properties":{"arn":name("Standard execution ARN")},
-                "required":["arn"], "additionalProperties":false},
-        },
-    ])
-}
-
 /// The kurama command line of a tool call, or why it is refused. A query's
 /// request runs under the row and byte limits of `access`.
 pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRun, String> {
+    check_arguments(name, arguments)?;
     let text = |key: &str| -> Result<String, String> {
         match arguments.get(key) {
             Some(Value::String(value)) if !value.is_empty() => Ok(value.clone()),
@@ -317,8 +204,8 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
             text("api")?,
         ]),
         "call_api" => {
-            let target = with_query(text("target")?, arguments.get("query"))?;
-            call_api(arguments, text("api")?, target)?
+            let target = with_query(text("target")?, arguments.get("query"));
+            call_api(arguments, text("api")?, target)
         }
         "query_data" => {
             let request = read_request(name, arguments, access, "export", |request| {
@@ -352,23 +239,14 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
             if let Some(path) = optional("path") {
                 args.push(format!("--path={path}"));
             }
-            // Absent and null alike; the range is the command line's.
-            if let Some(limit) = arguments.get("limit").filter(|limit| !limit.is_null()) {
-                let limit = limit
-                    .as_u64()
-                    .ok_or_else(|| format!("{name}: `limit` is a non-negative integer"))?;
+            // The range is the command line's.
+            if let Some(limit) = arguments.get("limit").and_then(Value::as_u64) {
                 args.push(format!("--limit={limit}"));
             }
             args.extend(["--".into(), text("query")?]);
             run(args)
         }
-        "diagnose_execution" => {
-            let arn = text("arn")?;
-            if arguments.as_object().is_none_or(|args| args.len() != 1) {
-                return Err("diagnose_execution takes only arn".into());
-            }
-            run(vec!["diagnose".into(), "--json".into(), "--".into(), arn])
-        }
+        "diagnose_execution" => run(owned(&["diagnose", "--json", "--", &text("arn")?])),
         "obsidian_read" => {
             let mut args = owned(&["obsidian", "read", "--json", "--"]);
             args.push(text("path")?);
@@ -385,18 +263,14 @@ pub fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRu
     })
 }
 
-fn call_api(arguments: &Value, api: String, target: String) -> Result<ToolRun, String> {
+fn call_api(arguments: &Value, api: String, target: String) -> ToolRun {
     let mut args = vec!["api".to_owned(), "--include".to_owned()];
     if let Some(method) = arguments.get("method").and_then(Value::as_str) {
         args.push(format!("--method={method}"));
     }
     if let Some(params) = arguments.get("params").and_then(Value::as_object) {
         for (key, value) in params {
-            let value = match value {
-                Value::String(value) => value.clone(),
-                other => other.to_string(),
-            };
-            args.push(format!("--param={key}={value}"));
+            args.push(format!("--param={key}={}", scalar_text(value)));
         }
     }
     if arguments.get("shape").and_then(Value::as_bool) == Some(true) {
@@ -414,32 +288,27 @@ fn call_api(arguments: &Value, api: String, target: String) -> Result<ToolRun, S
         args.push("--data=@-".into());
     }
     args.extend(["--".into(), api, target]);
-    Ok(ToolRun { args, stdin })
+    ToolRun { args, stdin }
 }
 
 /// `target` with the `query` argument appended, each value percent-encoded
 /// the way `-P` encodes a query parameter: a paging marker such as
 /// `ab+c/d==` reaches the API intact, which a model writing it into the
 /// target by hand does not manage.
-fn with_query(target: String, query: Option<&Value>) -> Result<String, String> {
+fn with_query(target: String, query: Option<&Value>) -> String {
     let Some(Value::Object(query)) = query else {
-        return Ok(target);
+        return target;
     };
     let mut pairs = url::form_urlencoded::Serializer::new(String::new());
     for (name, value) in query {
-        let value = match value {
-            Value::String(value) => value.clone(),
-            Value::Number(_) | Value::Bool(_) => value.to_string(),
-            _ => return Err("call_api: `query` values are strings, numbers or booleans".into()),
-        };
-        pairs.append_pair(name, &value);
+        pairs.append_pair(name, &scalar_text(value));
     }
     let pairs = pairs.finish();
     if pairs.is_empty() {
-        return Ok(target);
+        return target;
     }
     let joiner = if target.contains('?') { '&' } else { '?' };
-    Ok(format!("{target}{joiner}{pairs}"))
+    format!("{target}{joiner}{pairs}")
 }
 
 /// The `request` argument as the JSON a `--request -` reads, held to the
@@ -454,7 +323,7 @@ fn read_request(
 ) -> Result<String, String> {
     let request = arguments
         .get("request")
-        .filter(|request| request.is_object())
+        .filter(|request| !request.is_null())
         .ok_or_else(|| format!("{name}: `request` is a required object"))?;
     if writes(request) {
         return Err(format!(

@@ -262,6 +262,10 @@ Before you upgrade:
 
 ### Changed
 
+- **Breaking:** `kurama mcp` refuses an argument that the tool does not have, or of
+  another type, and names it. It made the call without the argument, so a filter
+  written as text (`"params": "{\"status\": \"sold\"}"`) answered the whole list. Every
+  `inputSchema` says `additionalProperties: false`.
 - `kurama config set PATH VALUE` takes a string without quotes: `config set
   auth.pets.env_var PET_KEY`. What is TOML is read as before. An error names the key.
 - **Breaking:** `kurama api --json` prints the body as JSON (a text as a string), as

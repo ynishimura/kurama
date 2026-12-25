@@ -39,6 +39,7 @@
 //! - `mcp` - the messages, tools and command lines of `kurama mcp`
 //! - `mcp_access` - the sections `[mcp]` lets a client name, and its query limits
 //! - `mcp_answer` - the fields of a tool's answer that reach the client
+//! - `mcp_tools` - the tools it offers, and the check of a call's arguments
 //! - `mcp_http` - what an HTTP request to `kurama mcp --listen` is answered with
 //! - `cell_key` - the kind of a result column, and what orders and places its cells
 //! - `declared_type` - what the name of a column's type says of its values
@@ -70,6 +71,7 @@ pub mod mcp;
 pub mod mcp_access;
 pub mod mcp_answer;
 pub mod mcp_http;
+pub mod mcp_tools;
 pub mod oauth;
 pub mod obsidian;
 pub mod onepassword;
