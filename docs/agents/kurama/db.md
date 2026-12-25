@@ -84,7 +84,8 @@ The `[db.*]` section sets it for every write it allows, and the call may only
 be stricter; left out in both, a write is unbounded. It holds every row the
 statement changes on PostgreSQL and SQLite: also those a `WITH`, a foreign key, a
 trigger or a function changes, and the error names their number, while
-`rows_affected` of a statement that passed is its own. On MySQL, and on Aurora
+`rows_affected` of a statement that passed is its own. The rows of PostgreSQL's
+deferred triggers are held with the last statement. On MySQL, and on Aurora
 DSQL, it holds only that own number, without a foreign key or a trigger. On no
 engine it holds DDL such as `DROP TABLE`. What nobody counts is `DB_INVALID` under a
 bound, before a connection is opened: `TRUNCATE` (use `DELETE` without `WHERE`), and
@@ -136,8 +137,11 @@ float: compare one of more than 15 digits in SQL.
 `BOOLEAN` is `TINYINT(1)`, so `1` or `0`.
 A time is printed whole, midnight too (`2024-01-01 00:00:00`), and a zero date
 of MySQL is `0000-00-00`, not `null`. A PostgreSQL `timestamptz` is in UTC and
-says `+00`; a MySQL `TIMESTAMP`, like `NOW()`, is in the time zone of the server
-(`SELECT @@time_zone, @@system_time_zone`), as in any other client.
+says `+00`; the session is in UTC and reads dates as `ISO, MDY`, whatever the
+role sets, so a time you write without a zone and `now()::timestamp` are UTC,
+and `'03/04/2024'` is March 4. A MySQL `TIMESTAMP`, like `NOW()`, is in the time
+zone of the server (`SELECT @@time_zone, @@system_time_zone`), as in any other
+client.
 `columns[].data_type` is the declared type and is null when the column or the
 expression has none; `columns[].encoding` is `base64` when at least one cell
 of that column came back binary, and absent otherwise. SQLite types values and

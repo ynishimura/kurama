@@ -3,7 +3,7 @@
 //! The read guard is a read-only transaction, the statement is prepared so the
 //! server refuses a second one, and stopping it needs a second connection:
 //! dropping the future leaves the server running the statement.
-use super::change::{Progress, Ran, Transaction, run_change};
+use super::change::{Count, Progress, Ran, Transaction, run_change};
 use super::rows::{self, ColumnInfo};
 pub use super::server_access::{ServerAccess, ServerPassword};
 use super::server_parameters::{check_count, explain_refusal};
@@ -372,10 +372,7 @@ impl ServerSession {
         let Wire::Postgres(connection) = &mut self.wire else {
             return Ok(0);
         };
-        let Some(count) = postgres_changes_so_far(self.access.database.aurora_dsql) else {
-            return Ok(0);
-        };
-        let changes: i64 = sqlx::query_scalar(count)
+        let changes: i64 = sqlx::query_scalar(POSTGRES_CHANGES_SO_FAR)
             .fetch_one(&mut **connection)
             .await
             .map_err(driver_error)?;
@@ -438,19 +435,28 @@ impl Transaction for ServerSession {
         &mut self,
         statement: &DbStatement,
         limits: &DbLimits,
-        count: bool,
+        count: Count,
     ) -> Result<Ran, DbError> {
+        let database = &self.access.database;
+        let counts =
+            count != Count::Nothing && counts_changes(database.engine, database.aurora_dsql);
         let (sql, params) = (&statement.sql, &statement.params);
         let columns = self
             .prepare(sql, params.len(), StatementEnd::NotCommitted)
             .await?;
-        let before = if count {
+        let before = if counts {
             self.changes_so_far().await?
         } else {
             0
         };
         let (result, rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
-        let counted = if count {
+        let counted = if counts {
+            if count == Count::Rest {
+                // The deferred triggers, which would run at the COMMIT, where
+                // nothing counts any more. Not after each statement: the first
+                // of two rows that refer to each other needs the second one.
+                self.run("SET CONSTRAINTS ALL IMMEDIATE".to_owned()).await?;
+            }
             // A table that is dropped takes its count with it.
             self.changes_so_far().await?.saturating_sub(before)
         } else {
@@ -586,13 +592,16 @@ fn server_limit_millis(timeout_secs: u64) -> u64 {
 }
 
 /// The rows of user tables this connection changed. It grows with the session,
-/// and nothing resets it in a transaction. Whether Aurora DSQL has the view is
-/// not known, and a statement it refuses would fail every change under a bound.
-fn postgres_changes_so_far(aurora_dsql: bool) -> Option<&'static str> {
-    (!aurora_dsql).then_some(
-        "SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint \
-         FROM pg_catalog.pg_stat_xact_user_tables",
-    )
+/// and nothing resets it in a transaction.
+const POSTGRES_CHANGES_SO_FAR: &str = "\
+    SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint \
+    FROM pg_catalog.pg_stat_xact_user_tables";
+
+/// Whether the server counts the rows a statement changed through others.
+/// Whether Aurora DSQL does is not known, and a statement it refuses would fail
+/// every change under a bound.
+fn counts_changes(engine: DbEngine, aurora_dsql: bool) -> bool {
+    engine == DbEngine::Postgresql && !aurora_dsql
 }
 
 /// The server-side deadline of one PostgreSQL transaction. Aurora DSQL refuses
@@ -738,8 +747,8 @@ mod tests {
             postgres_statement_timeout(false, 2000).as_deref(),
             Some("SET LOCAL statement_timeout = 2000")
         );
-        assert_eq!(postgres_changes_so_far(true), None);
-        assert!(postgres_changes_so_far(false).is_some());
+        assert!(!counts_changes(DbEngine::Postgresql, true));
+        assert!(counts_changes(DbEngine::Postgresql, false));
         assert!(!reads_backend_pid(true));
         assert!(reads_backend_pid(false));
         // The one level DSQL has, and what the envelope says of the others.

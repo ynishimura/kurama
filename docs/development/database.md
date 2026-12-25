@@ -315,6 +315,7 @@ names before it was listed.
 | `--describe` shows the keys to a user who may only read | `db_real_describe_names_every_key_to_a_user_who_may_only_read` |
 | A `KILL` or a `SET` does not run as a read | `db_real_mysql_answers_what_it_names_the_columns_of_late` |
 | `max_affected_rows` holds what a statement changes through others, on PostgreSQL | `db_real_postgres_holds_the_bound_against_every_row_a_statement_changes` |
+| Also through a deferred trigger, and without refusing rows that refer to each other | `db_real_postgres_holds_the_bound_against_a_deferred_trigger` |
 | And on SQLite | `db_sqlite_the_bound_holds_what_a_trigger_and_a_reference_change` |
 | A statement whose rows nobody counts does not run under a bound | `db_a_bound_refuses_a_change_nobody_counts` |
 | A read on a server reports the transaction it ran in | `db_a_read_of_a_server_names_the_transaction_it_ran_in` |
@@ -434,10 +435,17 @@ says 1 of a `WITH` that deletes a table and counts it. So under a bound each eng
 asked for its own count before and after the statement, and the larger of the answer
 and the difference is held. Without a bound nothing more is sent.
 
+A deferred constraint trigger of PostgreSQL runs at the COMMIT, after the last count.
+So a change under a bound sends `SET CONSTRAINTS ALL IMMEDIATE` behind its last
+statement, which runs them there: the rows they change, whichever statement left them,
+are in the count of the last one, and a `--rollback` runs them too. It is not sent after
+each statement, because the first of two rows that refer to each other is not valid
+before the second.
+
 | Engine | Count | What is not in it |
 | --- | --- | --- |
-| PostgreSQL | `pg_stat_xact_user_tables`, which has what a `WITH`, a foreign key, a trigger, a function, `EXPLAIN ANALYZE` and `CREATE TABLE AS` change | DDL, and a deferred constraint trigger, which runs at the COMMIT. A table that the same statement drops or truncates takes its count with it |
-| SQLite | `total_changes()`, with foreign keys and triggers | DDL, except the rows of a table that others refer to |
+| PostgreSQL | `pg_stat_xact_user_tables`, which has what a `WITH`, a foreign key, a trigger, a function, `EXPLAIN ANALYZE` and `CREATE TABLE AS` change | DDL; a `TRUNCATE` in a function or a `DO` block; a foreign table that a `WITH` changes; a trigger that a function defers again (`SET CONSTRAINTS ... DEFERRED`). A table that is dropped, also a temporary one, or truncated takes the rows of this session off the count |
+| SQLite | `total_changes()`, with foreign keys and triggers | DDL, except the rows of a table that others refer to; the rows an `INSERT OR REPLACE` takes away |
 | MySQL, Aurora DSQL | none: the answer to the statement | foreign keys, triggers, functions, DDL |
 
 PostgreSQL counts the work and not the outcome: a row that moves to another partition

@@ -24,6 +24,17 @@ impl Progress {
     }
 }
 
+/// Which rows a statement is held to.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Count {
+    /// None: there is no bound.
+    Nothing,
+    /// Those it changed, also through others.
+    Statement,
+    /// Of the last statement: with those that wait for the COMMIT.
+    Rest,
+}
+
 /// What an engine gives a change. [`run_change`] decides what follows what.
 pub(super) trait Transaction {
     fn progress(&mut self) -> &mut Progress;
@@ -32,12 +43,12 @@ pub(super) trait Transaction {
     fn stop_was_asked(&self) -> bool;
     /// Open the transaction, and set the outcome as soon as one may be open.
     async fn begin(&mut self, limits: &DbLimits) -> Result<(), DbError>;
-    /// Run one statement to its end; `count` where its rows are held to a bound.
+    /// Run one statement to its end.
     async fn run_statement(
         &mut self,
         statement: &DbStatement,
         limits: &DbLimits,
-        count: bool,
+        count: Count,
     ) -> Result<Ran, DbError>;
     async fn commit(&mut self) -> Result<(), DbError>;
     async fn roll_back(&mut self) -> Result<(), DbError>;
@@ -94,7 +105,12 @@ async fn run_statements(
     let mut done = Vec::with_capacity(statements.len());
     for (index, statement) in statements.iter().enumerate() {
         refuse_after_a_stop(session)?;
-        let ran = session.run_statement(statement, limits, max_affected_rows.is_some());
+        let count = match max_affected_rows {
+            None => Count::Nothing,
+            Some(_) if index + 1 < statements.len() => Count::Statement,
+            Some(_) => Count::Rest,
+        };
+        let ran = session.run_statement(statement, limits, count);
         let ran = ran.await.map_err(|error| error.in_statement(index))?;
         if let Some(max) = max_affected_rows
             && ran.reached > max

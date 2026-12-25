@@ -1,7 +1,7 @@
 //! One read-only SQLite connection: open the file so nothing can be written
 //! through it, prove the caller's SQL is one statement, and stream a bounded
 //! result out of it.
-use super::change::{Progress, Ran, Transaction, run_change};
+use super::change::{Count, Progress, Ran, Transaction, run_change};
 use super::rows::{self, Cell, ColumnInfo};
 use super::sqlite_names::list_names;
 use super::sqlite_statements::{self, PreparedColumn};
@@ -443,7 +443,8 @@ impl Transaction for SqliteSession {
         &mut self,
         statement: &DbStatement,
         limits: &DbLimits,
-        _count: bool,
+        // SQLite counts without asking, and leaves no trigger for the COMMIT.
+        _count: Count,
     ) -> Result<Ran, DbError> {
         let (sql, params) = (&statement.sql, &statement.params);
         let columns = self.one_statement(sql, params.len(), None).await?;

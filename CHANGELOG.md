@@ -793,7 +793,8 @@ Before you upgrade:
 - `kurama db --describe` on SQLite lists generated columns.
 - `max_affected_rows` of `kurama db` counts every row a statement changes on PostgreSQL
   and SQLite, also through a `WITH`, a foreign key, a trigger or a function. It was held
-  against the number the statement itself reports.
+  against the number the statement itself reports. Under such a bound a deferred trigger
+  of PostgreSQL runs behind the last statement, and so in a `--rollback` too.
 
 ### Security
 

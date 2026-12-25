@@ -1486,6 +1486,73 @@ async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes(
     }
 }
 
+/// A deferred trigger deleted a hundred rows at the COMMIT of a change that was
+/// allowed one. Two rows that refer to each other still get in, one by one.
+#[tokio::test]
+async fn db_real_postgres_holds_the_bound_against_a_deferred_trigger() {
+    if !enabled("db_real_postgres_holds_the_bound_against_a_deferred_trigger") {
+        return;
+    }
+    let limits = DbLimits::default();
+    let statement = |sql: &str| DbStatement {
+        sql: sql.to_owned(),
+        params: vec![],
+    };
+    for server in [Server::Postgres17, Server::Postgres18] {
+        let run = async |sql: &[&str], max| {
+            let statements: Vec<_> = sql.iter().copied().map(statement).collect();
+            let mut writer = connect(server).await;
+            let done = writer.execute(&statements, &limits, true, max).await;
+            let left = writer.transaction().outcome;
+            writer.close().await;
+            (done.err().map(|error| error.to_string()), left)
+        };
+        let count = async || {
+            let mut reader = connect(server).await;
+            let sql = "SELECT count(*) FROM emptied";
+            let read = reader.query(sql, &[], &limits).await.expect("the rows");
+            reader.close().await;
+            read.rows[0][0].as_str().map(str::to_owned)
+        };
+        let drop = "DROP TABLE IF EXISTS emptying, emptied, egg, hen";
+        let made = [
+            drop,
+            "CREATE TABLE emptying (id integer)",
+            "CREATE TABLE emptied AS SELECT generate_series(1, 100) AS id",
+            "INSERT INTO emptying VALUES (1), (2)",
+            "CREATE OR REPLACE FUNCTION empty_it() RETURNS trigger LANGUAGE plpgsql \
+             AS $$ BEGIN DELETE FROM emptied; RETURN NULL; END $$",
+            "CREATE CONSTRAINT TRIGGER later AFTER DELETE ON emptying DEFERRABLE \
+             INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION empty_it()",
+            "CREATE TABLE egg (id integer PRIMARY KEY, hen integer)",
+            "CREATE TABLE hen (id integer PRIMARY KEY, egg integer REFERENCES egg \
+             DEFERRABLE INITIALLY DEFERRED)",
+            "ALTER TABLE egg ADD FOREIGN KEY (hen) REFERENCES hen \
+             DEFERRABLE INITIALLY DEFERRED",
+        ];
+        assert_eq!(run(&made, None).await, (None, DbOutcome::Committed));
+
+        let change = ["DELETE FROM emptying WHERE id = 1"];
+        let (refused, left) = run(&change, Some(1)).await;
+        let refused = refused.unwrap_or_else(|| panic!("{}: committed", server.name()));
+        assert!(refused.contains("would change 101 rows"), "{refused}");
+        assert_eq!(left, DbOutcome::RolledBack);
+        assert_eq!(count().await.as_deref(), Some("100"));
+        assert_eq!(run(&change, Some(101)).await, (None, DbOutcome::Committed));
+        assert_eq!(count().await.as_deref(), Some("0"));
+
+        let circle = [
+            "INSERT INTO egg VALUES (1, 1)",
+            "INSERT INTO hen VALUES (1, 1)",
+        ];
+        assert_eq!(run(&circle, Some(1)).await, (None, DbOutcome::Committed));
+        let (refused, left) = run(&["INSERT INTO egg VALUES (2, 2)"], Some(1)).await;
+        assert!(refused.is_some_and(|error| error.contains("23503")));
+        assert_eq!(left, DbOutcome::RolledBack);
+        run(&[drop, "DROP FUNCTION empty_it"], None).await;
+    }
+}
+
 /// A deferred trigger runs inside the COMMIT, so the cancel stops the COMMIT
 /// itself. MySQL has no such thing: what its COMMIT waits for is a lock on the
 /// whole server, which would hold every other test.

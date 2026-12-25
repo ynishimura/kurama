@@ -214,6 +214,37 @@ async fn db_a_server_holds_the_bound_against_the_rows_of_one_statement(
     assert!(!refused.seen.contains(&"run COMMIT".to_owned()));
 }
 
+/// A deferred trigger changes its rows at the COMMIT, after the last count. They
+/// run before that count, and once: after the first of two rows that refer to
+/// each other, a deferred key is not kept yet.
+#[tokio::test]
+async fn db_a_server_counts_deferred_triggers_behind_the_last_statement() {
+    let server = StandIn::start("nothing", Answer::Late).await;
+    let (first, last) = ("DELETE FROM a -- 1, 0, 100", "DELETE FROM b -- 2");
+    let change: [(&str, &[&str]); 2] = [(first, &[]), (last, &[])];
+    let refused = commit(&server, &change, Some(101)).await;
+    let failure = refused.outcome.err().expect("a refusal");
+    assert!(
+        failure.contains("statement 1 would change 102 rows"),
+        "{failure}"
+    );
+    assert_eq!(refused.left, DbOutcome::RolledBack);
+
+    let allowed = commit(&server, &change, Some(102)).await;
+    assert_eq!(allowed.left, DbOutcome::Committed);
+    let own =
+        [first, last, "SET CONSTRAINTS ALL IMMEDIATE", "COMMIT"].map(|sql| format!("run {sql}"));
+    let ran: Vec<_> = allowed
+        .seen
+        .iter()
+        .filter(|event| own.contains(event))
+        .collect();
+    assert_eq!(ran, own.iter().collect::<Vec<_>>());
+    // Without a bound the COMMIT runs them, as in any other client.
+    let unbounded = commit(&server, &change, None).await;
+    assert!(!unbounded.seen.contains(&own[2]));
+}
+
 /// What kurama itself asks before a statement and after a read has an end of
 /// its own: no deadline of a statement runs then.
 #[tokio::test]
