@@ -257,6 +257,9 @@ pub enum DbFailure {
     Locked,
     #[error("result display limit reached; narrow the statement or raise the display limits")]
     Incomplete,
+    /// Whoever takes this for a cut read runs the change twice.
+    #[error("the change was committed, and the rows it returned were cut at a display limit")]
+    ReturnedRowsCut,
     #[error(
         "column {column} has type {data_type}, which kurama cannot represent; cast it in the statement"
     )]
@@ -651,6 +654,7 @@ mod tests {
                 end: StatementEnd::RolledBack,
             }),
             DbError::Failed(DbFailure::Incomplete),
+            DbError::Failed(DbFailure::ReturnedRowsCut),
             DbError::Failed(DbFailure::Disconnected),
             DbError::Rejected(ServerError::new("42P01", "no such table")),
             DbError::Invalid(InvalidDb::UnknownDatabase),

@@ -80,6 +80,9 @@ pub struct ServerSession {
     backend: Option<i64>,
     /// Of a read as well: its guard is a transaction.
     progress: Progress,
+    /// What the server counted behind the statement before, in a change under a
+    /// bound.
+    changes: Option<u64>,
     /// Set by the `Canceller` when the caller asked to stop. A server stops
     /// the statement it is running and knows nothing of the next one, and
     /// Aurora DSQL stops none, so the session reads this before each
@@ -107,6 +110,7 @@ impl ServerSession {
             version,
             backend,
             progress: Progress::new(),
+            changes: None,
             stop_asked: Arc::default(),
         })
     }
@@ -378,10 +382,9 @@ impl ServerSession {
         let Wire::Postgres(connection) = &mut self.wire else {
             return Ok(0);
         };
-        let changes: i64 = sqlx::query_scalar(POSTGRES_CHANGES_SO_FAR)
-            .fetch_one(&mut **connection)
-            .await
-            .map_err(driver_error)?;
+        // Not prepared, which is a second round trip.
+        let row = connection.fetch_one(POSTGRES_CHANGES_SO_FAR).await;
+        let changes: i64 = row.and_then(|row| row.try_get(0)).map_err(driver_error)?;
         Ok(changes.unsigned_abs())
     }
 
@@ -407,6 +410,7 @@ impl Transaction for ServerSession {
     async fn begin(&mut self, limits: &DbLimits) -> Result<(), DbError> {
         // Before the first word, whose answer may never come.
         self.progress.outcome = DbOutcome::NotCommitted;
+        self.changes = None;
         let millis = server_limit_millis(limits.query_timeout_secs);
         let start: Vec<String> = match self.access.database.engine {
             DbEngine::Postgresql => std::iter::once("BEGIN".to_owned())
@@ -446,16 +450,19 @@ impl Transaction for ServerSession {
         let database = &self.access.database;
         let counts =
             count != Count::Nothing && counts_changes(database.engine, database.aurora_dsql);
-        let before = if counts {
-            self.changes_so_far().await?
-        } else {
-            0
+        let before = match self.changes {
+            None if counts => self.changes_so_far().await?,
+            known => known.unwrap_or(0),
         };
         let (sql, params) = (&statement.sql, &statement.params);
         let columns = self
             .prepare(sql, params.len(), StatementEnd::NotCommitted)
             .await?;
-        let (result, rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
+        let (result, mut rows_affected) = self.fetch(sql, params, columns, limits, true).await?;
+        if first_word(sql).is_some_and(|word| word.eq_ignore_ascii_case("SELECT")) {
+            // PostgreSQL answers with the number of rows it returned.
+            rows_affected = 0;
+        }
         let counted = if counts {
             if count == Count::Rest {
                 // The deferred triggers, which would run at the COMMIT, where
@@ -464,8 +471,10 @@ impl Transaction for ServerSession {
                 self.refuse_after_a_stop(StatementEnd::NotCommitted)?;
                 self.run("SET CONSTRAINTS ALL IMMEDIATE".to_owned()).await?;
             }
+            let after = self.changes_so_far().await?;
+            self.changes = Some(after);
             // A table that is dropped takes its count with it.
-            self.changes_so_far().await?.saturating_sub(before)
+            after.saturating_sub(before)
         } else {
             0
         };
@@ -651,32 +660,39 @@ fn described_parameters(prepared: &impl Statement) -> usize {
     }
 }
 
+/// The server is the one saying it, so this is the one end that is confirmed.
+const STOPPED: DbFailure = DbFailure::Interrupted {
+    end: StatementEnd::Stopped,
+};
+
+/// What only the number of a MySQL error says: its SQLSTATE is `HY000`, which
+/// means everything else too.
+fn mysql_failure(number: u16) -> Option<DbFailure> {
+    match number {
+        // A KILL, and `max_execution_time`.
+        1317 | 3024 => Some(STOPPED),
+        // A client's own numbers for a connection that ended. A pooler answers
+        // with them where it lost the server.
+        2006 | 2013 => Some(DbFailure::Disconnected),
+        _ => None,
+    }
+}
+
 /// A failure while the connection was open.
 pub(super) fn driver_error(error: sqlx::Error) -> DbError {
     if let sqlx::Error::Database(database) = &error {
+        let mysql = database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>();
+        if let Some(known) = mysql.and_then(|mysql| mysql_failure(mysql.number())) {
+            return known.into();
+        }
         let code = database
             .code()
             .map(|code| code.into_owned())
             .unwrap_or_default();
-        // The statement was stopped: by `statement_timeout`, by
-        // `max_execution_time`, or by the cancel from the second connection.
-        //
-        // PostgreSQL names that in SQLSTATE (57014), and so does MySQL for a
-        // KILL (70100). But the SQLSTATE of a `max_execution_time` stop is the
-        // catch-all HY000, which means everything else too, so that one is
-        // only knowable from the error number the driver keeps beside it.
-        // `code()` is SQLSTATE for both engines: matching 1317 or 3024 there
-        // matched nothing at all.
-        let stopped_by_mysql = database
-            .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-            .is_some_and(|mysql| matches!(mysql.number(), 1317 | 3024));
-        if matches!(code.as_str(), "57014" | "70100") || stopped_by_mysql {
-            // The server is the one saying it, so this is the one end that is
-            // confirmed.
-            return DbFailure::Interrupted {
-                end: StatementEnd::Stopped,
-            }
-            .into();
+        // PostgreSQL stopped the statement: by `statement_timeout`, or by the
+        // cancel from the second connection.
+        if code == "57014" {
+            return STOPPED.into();
         }
         return DbError::Rejected(ServerError::new(code, database.message()));
     }
@@ -686,6 +702,23 @@ pub(super) fn driver_error(error: sqlx::Error) -> DbError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn db_mysql_numbers_say_what_its_sqlstate_does_not() {
+        for stopped in [1317, 3024] {
+            assert!(matches!(
+                mysql_failure(stopped),
+                Some(DbFailure::Interrupted {
+                    end: StatementEnd::Stopped
+                })
+            ));
+        }
+        for lost in [2006, 2013] {
+            assert!(matches!(mysql_failure(lost), Some(DbFailure::Disconnected)));
+        }
+        assert!(mysql_failure(1064).is_none());
+    }
+
     use crate::adapters::config::DbAuth;
     use crate::adapters::config::{DbTls, ServerDatabase};
     use crate::adapters::database::qualified;

@@ -452,6 +452,10 @@ impl ErrorCode {
                     "the partial result is on stdout; narrow the statement, or raise --max-rows / --max-result-bytes to get the rest"
                         .to_owned(),
                 ),
+                DbError::Failed(DbFailure::ReturnedRowsCut) => Some(
+                    "some of the rows are on stdout; do not run it again, read the rows with --query"
+                        .to_owned(),
+                ),
                 DbError::Failed(DbFailure::UnsupportedType { .. }) => {
                     Some("cast the column to text in the statement".to_owned())
                 }

@@ -754,17 +754,21 @@ Before you upgrade:
   left behind: its document is on stdout now, without `statements`, beside the error on
   stderr. `unknown` was documented and never printed. `not_committed` is new: the
   change was not committed, but the database did not confirm the rollback. A COMMIT whose
-  answer is that the connection ended (SQLSTATE 08, 57P, 40003) is `unknown` too; it read
-  as a refusal that kept nothing.
+  answer is that the connection ended (SQLSTATE 08, 57P, 40003, or 2006 and 2013 of MySQL)
+  is `unknown` too; it read as a refusal that kept nothing.
+- `kurama db --execute --commit` whose returned rows were cut by `--max-rows` or
+  `--max-result-bytes` says that the change was committed, and to read the rows with
+  `--query`. It said to raise the bound to get the rest, which makes the change twice.
 - `kurama db`: a read on a PostgreSQL or MySQL server reports the read-only transaction
   it ran in as `rolled_back`, not as `not_started`.
 - `rows_affected` of an `--execute` is 0 on SQLite for a statement that changes no row,
   such as `CREATE INDEX`, `PRAGMA` or `SELECT`. It repeated the number of the change
-  before it.
+  before it. Of a `SELECT` it is 0 on PostgreSQL and MySQL too, where it was the number of
+  rows returned and counted against `--max-affected-rows`.
 - `kurama db --execute` on MySQL shows the rows of a statement whose columns MySQL names
   only when it runs it, such as `CALL` or `ANALYZE TABLE nosuch`, whose error is one of
   those rows: it was dropped, and the run said nothing. `rows_affected` of a `CALL` is
-  what it changed, and of a `SELECT` 0.
+  the number of its last statement, as in the `mysql` client.
 - `kurama db` on MySQL shows the syntax error of a cast such as `id::text`, where it said
   that the statement has a placeholder that cannot be bound.
 - `kurama db --describe` on PostgreSQL names a partitioned table that a column refers to

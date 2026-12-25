@@ -97,11 +97,10 @@ confirmed that rollback either, or the stop came before the statement was sent. 
 engine's own answer wins over the cancel's, because an engine that reported
 the stop has confirmed it even when the second connection could not be opened,
 and a rollback wins over both, because it says what became of the change
-rather than what a cancel was told. MySQL names a `KILL` in SQLSTATE (70100)
-but a `max_execution_time` stop only in its own error
-number (3024, SQLSTATE `HY000`, which means everything else too), so the
-driver's number is read for that one; matching MySQL numbers against SQLSTATE
-matched nothing at all. A write is not bounded by `max_execution_time`, which
+rather than what a cancel was told. MySQL names a stop by `max_execution_time`
+only in its own error number (3024, SQLSTATE `HY000`, which means everything else
+too), and a pooler that lost the server answers with a client's number for that (2006,
+2013), so MySQL's failures of the connection are read off the number. A write is not bounded by `max_execution_time`, which
 applies to read-only `SELECT`s: it sets `innodb_lock_wait_timeout`, which is
 what a long write really waits for, and the client deadline ends the rest. Dropping the future
 does not stop SQLite either: the statement keeps running and the connection
@@ -435,7 +434,8 @@ applies to it.
 The answer to a statement is not always the number of rows it changed: PostgreSQL
 says 1 of a `WITH` that deletes a table and counts it. So under a bound each engine is
 asked for its own count before and after the statement, and the larger of the answer
-and the difference is held. Without a bound nothing more is sent.
+and the difference is held. The number PostgreSQL answers a `SELECT` with is left out: it
+is the one of the rows it returned. Without a bound nothing more is sent.
 
 A deferred constraint trigger of PostgreSQL runs at the COMMIT, after the last count.
 So a change under a bound sends `SET CONSTRAINTS ALL IMMEDIATE` behind its last
@@ -474,8 +474,9 @@ interrupts it: the close, or the next statement, would wait for it. A preview as
 SQLite for one row past its bound, so a full window is reported as
 `truncated` and still exits 0: it is a window, not a partial answer. Any other
 truncation prints the partial result on stdout, one error document on stderr,
-and exits 1 -- including an `execute` whose `RETURNING` rows were cut: the
-change was made, and what came back is not all of what it changed.
+and exits 1 -- including an `execute` whose `RETURNING` rows were cut. Of a change
+that was committed the error is `DbFailure::ReturnedRowsCut`: raising the bound and
+running it again, which is right for a read, would make the change twice.
 `--schemas` and `--tables` page instead, with `--limit` and a
 `meta.next_cursor` bound to the database and the listing that produced it.
 

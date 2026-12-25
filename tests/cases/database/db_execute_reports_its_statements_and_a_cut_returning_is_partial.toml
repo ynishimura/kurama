@@ -1,7 +1,8 @@
 # What a write reports, and that a cut `RETURNING` is as partial as a cut
 # read; a section that bounds every write it allows refuses a wider one. The
 # writes run against a copy of the fixture, rolled back, and the copy is byte
-# for byte what it was with no journal left beside it.
+# for byte what it was with no journal left beside it. One without a
+# write is committed: nothing then says to run it again for the other rows.
 id = "db_execute_reports_its_statements_and_a_cut_returning_is_partial"
 feature = "database"
 
@@ -15,6 +16,7 @@ db_op = "execute"
 args = ["db", "writable", "--execute", "UPDATE orders SET status = 'open' RETURNING id", "--rollback", "--json"]
 then_run = [
   ["db", "writable", "--execute", "UPDATE orders SET status = 'open' RETURNING id", "--rollback", "--max-rows", "1", "--json"],
+  ["db", "writable", "--execute", "VALUES (1), (2)", "--commit", "--max-rows", "1", "--json"],
   ["db", "bounded", "--execute", "UPDATE orders SET status = 'open'", "--rollback", "--json"],
 ]
 copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/db_write.sqlite3" }]
@@ -52,3 +54,9 @@ exit_code = 1
 stderr_json = { "/error/code" = "DB_FAILED" }
 stderr_lines = 1
 stdout_json = { "/statements/0/truncated" = true, "/statements/0/stop_reason" = "max_rows", "/statements/0/rows_affected" = 4 }
+
+[[expect.runs]]
+run = 2
+exit_code = 1
+stderr_json = { "/error/code" = "DB_FAILED", "/error/message" = "the change was committed, and the rows it returned were cut at a display limit", "/error/hint" = { contains = "do not run it again" } }
+stdout_json = { "/meta/transaction/outcome" = "committed", "/statements/0/truncated" = true, "/meta/next_actions" = { length = 1 }, "/meta/next_actions/0/message" = { contains = "do not run it again" } }

@@ -94,7 +94,7 @@ bound, before a connection is opened: `TRUNCATE` (use `DELETE` without `WHERE`),
 returned, such as those of a `RETURNING` or a `SELECT`, or what `ANALYZE TABLE` says
 on MySQL; the SQL and its parameters are never reported, and the index is how to
 refer to them. `rows_affected` is 0 for a statement that changes no row, except that
-PostgreSQL counts the rows a `SELECT` returned. MySQL reports a table that `ANALYZE
+PostgreSQL gives the rows returned by a `WITH` that ends in a `SELECT`. MySQL reports a table that `ANALYZE
 TABLE` cannot find in those rows and not as an error, so read them.
 `meta.transaction.outcome` says what the change left behind, also when it
 failed: an `execute` that reached the database prints its document on stdout
@@ -104,7 +104,7 @@ either way, without `statements` when there is an error on stderr.
 | --- | --- |
 | `committed` | The database confirmed the COMMIT. |
 | `rolled_back` | The database rolled the change back. It keeps nothing but what MySQL committed by itself. |
-| `not_committed` | The change was not committed, but the database did not confirm the rollback, because the connection was lost or it went silent. It rolls back when it sees the connection closed; until then the change can hold its locks. |
+| `not_committed` | The change was not committed, but the database did not confirm the rollback, because the connection was lost or it went silent. It rolls back when it sees the connection closed, all but what MySQL committed by itself; until then the change can hold its locks. |
 | `unknown` | The COMMIT was sent, and the connection ended or went silent before the database said what became of it. Read the rows to see what the database kept, rather than sending it again. |
 | `not_started` | No transaction was opened: another process held the SQLite file. |
 
@@ -177,7 +177,8 @@ in the section. A preview that stopped at `max_rows` is a full window and
 exits 0. A `--query` cut by `max_rows` or `max_result_bytes` prints the
 partial result on stdout, one error document on stderr, and exits 1: do not
 treat it as complete. An `execute` whose `RETURNING` rows were cut the same way
-reports the same: the change was made, and what came back is not all of it.
+exits 1 too. After a `--commit` the change is made and `outcome` is `committed`:
+do not run it again for the other rows, read them with `--query`.
 `--timeout` is at most 86,400 seconds; a larger one is `DB_INVALID`.
 `meta.consistency` is `single_statement` for a read and `single_transaction`
 for an `execute`, which is one transaction of several statements.

@@ -8,8 +8,8 @@ use crate::adapters::database::{DbSession, Listing, Page};
 use crate::domain::functions::db_change::check_change;
 use crate::domain::types::database::{
     CursorTarget, DbCursor, DbEngineInfo, DbError, DbFailure, DbKind, DbLimits, DbMeta,
-    DbNextAction, DbOperation, DbOutput, DbRequest, DbResult, DbStatementResult, DbStopReason,
-    InvalidDb,
+    DbNextAction, DbOperation, DbOutcome, DbOutput, DbRequest, DbResult, DbStatementResult,
+    DbStopReason, InvalidDb,
 };
 use crate::shell::agent_policy::{check_db_commit, is_agent_run};
 use crate::shell::db_connection::{Waited, open_target, resolve, wait_for_statement};
@@ -89,7 +89,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
     };
     if command.dry_run {
         output.dry_run = Some(true);
-        return publish(&output, &command, false);
+        return publish(&output, &command, None);
     }
     // The cursor binds to this database and this listing before a connection
     // is opened: a cursor from another sequence names rows that are not here.
@@ -141,18 +141,18 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
             return Err(error.into());
         }
     };
-    let incomplete = record_run(&mut output, run, &cursor_target, operation);
-    publish(&output, &command, incomplete)
+    let cut = record_run(&mut output, run, &cursor_target, operation);
+    publish(&output, &command, cut)
 }
 
 /// Put what the call produced into the envelope with the advice it calls for,
-/// and say whether it is partial.
+/// and give the failure of one that is partial.
 fn record_run(
     output: &mut DbOutput,
     run: DbRun,
     cursor_target: &CursorTarget,
     operation: DbOperation,
-) -> bool {
+) -> Option<DbFailure> {
     // A read and a write report different things, so each arm builds its own
     // half of the envelope: neither can be left holding the other's.
     let incomplete = match run {
@@ -199,23 +199,33 @@ fn record_run(
             incomplete
         }
     };
-    if incomplete {
-        output.meta.next_actions.push(DbNextAction {
-            kind: DbKind::Db,
-            operation: DbOperation::Query,
-            message:
-                "Narrow the statement or raise --max-rows / --max-result-bytes; there is no continuation cursor for a statement."
-                    .into(),
-        });
+    if !incomplete {
+        return None;
     }
-    incomplete
+    let (failure, message) = if output.meta.transaction.outcome == DbOutcome::Committed {
+        (
+            DbFailure::ReturnedRowsCut,
+            "The change was committed: do not run it again. Read the rows it changed with --query.",
+        )
+    } else {
+        (
+            DbFailure::Incomplete,
+            "Narrow the statement or raise --max-rows / --max-result-bytes; there is no continuation cursor for a statement.",
+        )
+    };
+    output.meta.next_actions.push(DbNextAction {
+        kind: DbKind::Db,
+        operation: DbOperation::Query,
+        message: message.into(),
+    });
+    Some(failure)
 }
 
-/// Print exactly one document, and say whether the result it holds is partial.
-fn publish(output: &DbOutput, command: &DbCommand, incomplete: bool) -> anyhow::Result<()> {
+/// Print exactly one document, and fail with what `cut` the result it holds.
+fn publish(output: &DbOutput, command: &DbCommand, cut: Option<DbFailure>) -> anyhow::Result<()> {
     let printed = print_result(output, command.json);
-    if incomplete {
-        return Err(DbError::Failed(DbFailure::Incomplete).into());
+    if let Some(cut) = cut {
+        return Err(DbError::Failed(cut).into());
     }
     Ok(printed?)
 }

@@ -29,6 +29,9 @@ pub enum Answer {
     /// The statement fails with this SQLSTATE. One that ends a connection
     /// ends this one.
     Refused(&'static str),
+    /// The same, and the connection ends behind the failure.
+    #[allow(dead_code)]
+    RefusedAndLost(&'static str),
     /// The connection ends in place of an answer.
     Lost,
 }
@@ -37,7 +40,7 @@ pub enum Answer {
 ///
 /// The rows a statement changes are written behind it: `-- 1, 20, 100` says 1
 /// in its answer, changes 20 more through others, and 100 when the deferred
-/// triggers run.
+/// triggers run. The number of a `SELECT` is the one of the rows it returns.
 pub struct StandIn {
     pub port: u16,
     stop_at: &'static str,
@@ -93,14 +96,19 @@ impl StandIn {
         self.seen.lock().unwrap().push(event.clone());
         if event.starts_with(self.stop_at) {
             self.reached.notify_one();
-            if !matches!(self.answer, Answer::Refused(_) | Answer::Lost) {
+            let holds = !matches!(
+                self.answer,
+                Answer::Refused(_) | Answer::RefusedAndLost(_) | Answer::Lost
+            );
+            if holds {
                 self.cancelled.notified().await;
             }
         } else if event == CANCEL {
             self.asked_to_cancel.notify_one();
             match self.answer {
                 Answer::Late | Answer::Obeyed => self.cancelled.notify_one(),
-                Answer::Ignored | Answer::Refused(_) | Answer::Lost => {}
+                Answer::Ignored | Answer::Refused(_) | Answer::RefusedAndLost(_) | Answer::Lost => {
+                }
                 Answer::Unanswered => std::future::pending().await,
             }
         }
@@ -114,14 +122,17 @@ impl StandIn {
         let refused = match self.answer {
             _ if !event.starts_with(self.stop_at) => None,
             Answer::Lost => return Ok(false),
-            Answer::Refused(code) => Some(code),
+            Answer::Refused(code) | Answer::RefusedAndLost(code) => Some(code),
             Answer::Obeyed => Some("57014"),
             Answer::Late | Answer::Unanswered | Answer::Ignored => None,
         };
         if let Some(code) = refused {
             let error = format!("SERROR\0C{code}\0Mrefused\0\0");
             send(socket, b'E', error.as_bytes()).await?;
-            return Ok(!code.starts_with("08") && !code.starts_with("57P"));
+            let ends = matches!(self.answer, Answer::RefusedAndLost(_))
+                || code.starts_with("08")
+                || code.starts_with("57P");
+            return Ok(!ends);
         }
         let own = self.change(sql);
         if let Some((_, value)) = self.column_of(sql) {
@@ -144,19 +155,23 @@ impl StandIn {
         };
         let mut rows = rows.split(", ").map(|rows| rows.parse().unwrap());
         let own: u64 = rows.next().unwrap();
-        changed.0 += own + rows.next().unwrap_or(0);
+        if !sql.starts_with("SELECT") {
+            changed.0 += own;
+        }
+        changed.0 += rows.next().unwrap_or(0);
         changed.1 += rows.next().unwrap_or(0);
         own
     }
 
-    /// The type and the binary value of the one column a statement returns.
+    /// The type and the value of the one column a statement returns: binary, and
+    /// text for the count, which is asked for without preparing it.
     fn column_of(&self, sql: &str) -> Option<(u8, Vec<u8>)> {
         match sql {
             "SHOW server_version" => Some((25, b"17".to_vec())),
             "SELECT pg_cancel_backend($1)" => Some((16, vec![1])),
             sql if sql.contains("pg_stat_xact_user_tables") => {
                 let changed = self.changed.lock().unwrap().0;
-                Some((20, changed.to_be_bytes().to_vec()))
+                Some((20, changed.to_string().into_bytes()))
             }
             sql if sql.starts_with("SELECT") => Some((23, vec![0, 0, 0, 7])),
             _ => None,
@@ -179,6 +194,9 @@ impl StandIn {
             };
             match kind {
                 b'Q' => {
+                    if let Some((kind, _)) = self.column_of(&text(0)) {
+                        send(&mut socket, b'T', &described_column(kind, 0)).await?;
+                    }
                     if !self.end(&mut socket, &text(0)).await? {
                         return Ok(());
                     }
@@ -200,9 +218,7 @@ impl StandIn {
                     send(&mut socket, b't', &described).await?;
                     match self.column_of(sql) {
                         Some((kind, _)) => {
-                            let column = [&[0, 1, b'x', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kind][..]];
-                            let rest = [0, 4, 255, 255, 255, 255, 0, 1];
-                            send(&mut socket, b'T', &[column[0], &rest].concat()).await?;
+                            send(&mut socket, b'T', &described_column(kind, 1)).await?;
                         }
                         None => send(&mut socket, b'n', &[]).await?,
                     }
@@ -222,6 +238,14 @@ impl StandIn {
             }
         }
     }
+}
+
+/// One column `x` of the type `kind`, whose values are text (0) or binary (1).
+fn described_column(kind: u8, format: u8) -> Vec<u8> {
+    let name = [0, 1, b'x', 0];
+    let origin = [0; 6];
+    let rest = [0, 0, 0, kind, 0, 4, 255, 255, 255, 255, 0, format];
+    [&name[..], &origin, &rest].concat()
 }
 
 async fn read_body(socket: &mut TcpStream) -> std::io::Result<Vec<u8>> {

@@ -245,6 +245,32 @@ async fn db_a_server_counts_deferred_triggers_behind_the_last_statement() {
     assert!(!unbounded.seen.contains(&own[2]));
 }
 
+/// Each request to a server far away takes a tenth of a second, and the deadline
+/// is one for the whole change.
+#[tokio::test]
+async fn db_a_bound_asks_for_the_count_once_for_each_statement() {
+    let server = StandIn::start("nothing", Answer::Late).await;
+    let change = [("DELETE FROM a -- 1", &[][..]); 3];
+    let allowed = commit(&server, &change, Some(1)).await;
+    assert_eq!(allowed.left, DbOutcome::Committed);
+    let counts = allowed.seen.iter().filter(|sql| sql.contains("n_tup"));
+    assert_eq!(counts.collect::<Vec<_>>().len(), 1 + change.len());
+}
+
+/// PostgreSQL answers a `SELECT` with the number of rows it returns.
+#[tokio::test]
+async fn db_a_select_in_a_change_changes_no_row() {
+    let server = StandIn::start("nothing", Answer::Late).await;
+    let read = commit(&server, &[("SELECT x -- 10", &[])], Some(5)).await;
+    assert_eq!(read.outcome.unwrap()[0].rows_affected, 0);
+    let calls = commit(&server, &[("SELECT f() -- 1, 6", &[])], Some(5)).await;
+    assert!(
+        calls
+            .outcome
+            .is_err_and(|error| error.contains("would change 6 rows"))
+    );
+}
+
 /// A stop that comes while kurama counts, or too late for the statement, is
 /// followed by the ROLLBACK and nothing else.
 #[rstest::rstest]
@@ -408,6 +434,15 @@ async fn db_a_lost_rollback_keeps_the_failure_and_claims_nothing(
         "statement 0 would change 2 rows, more than the 1 it was allowed; the change was \
          not committed, but the database did not confirm that it rolled it back"
     );
+    assert_eq!(change.left, DbOutcome::NotCommitted);
+}
+
+/// A COMMIT that was refused kept nothing, whatever becomes of the ROLLBACK.
+#[tokio::test]
+async fn db_a_refused_commit_whose_rollback_is_lost_is_not_committed() {
+    let server = StandIn::start("run COMMIT", Answer::RefusedAndLost("23503")).await;
+    let change = commit(&server, &[("DELETE FROM a -- 1", &[])], None).await;
+    assert!(change.outcome.is_err_and(|error| error.contains("23503")));
     assert_eq!(change.left, DbOutcome::NotCommitted);
 }
 

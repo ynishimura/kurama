@@ -1438,7 +1438,7 @@ async fn db_real_postgres_holds_the_bound_against_every_row_a_statement_changes(
                     SELECT count(*) FROM gone";
         for (sql, own, reached) in [
             (with, 1, 20),
-            ("SELECT reach()", 1, 20),
+            ("SELECT reach()", 0, 20),
             ("DO 'BEGIN PERFORM reach(); END'", 0, 20),
             (
                 "EXPLAIN ANALYZE DELETE FROM reached_items WHERE id <= 5",
