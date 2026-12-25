@@ -869,6 +869,58 @@ fn completion_jq_without_a_target_is_silent() {
     );
     v.finish();
 }
+/// Its document is the description's, not the response of the operation.
+#[test]
+fn completion_jq_beside_describe_or_schema_is_silent() {
+    let config = COMPLETION_CONFIG.replace("petstore.json", "responses.json");
+    let mut v = run(Scenario::completion(
+        "completion_jq_beside_describe_or_schema_is_silent",
+        &[
+            "--",
+            "kurama",
+            "api",
+            "pets",
+            "pets/list",
+            "--describe",
+            "--jq",
+            ".",
+        ],
+        "6",
+    )
+    .with_config(&config)
+    .then_run(&[
+        "--",
+        "kurama",
+        "api",
+        "pets",
+        "--schema",
+        "pets/list",
+        "--jq",
+        ".",
+    ])
+    .then_run(&[
+        "--",
+        "kurama",
+        "api",
+        "pets",
+        "pets/list",
+        "--refresh-spec",
+        "--jq",
+        ".",
+    ]));
+    let offered: Vec<String> = v
+        .observed
+        .runs
+        .iter()
+        .map(|run| run.stdout.clone())
+        .collect();
+    v.check(
+        "jq completes the response of a call, and nothing beside --describe or --schema",
+        offered[0].is_empty() && offered[1].is_empty() && offered[2].contains(".content"),
+        format!("{offered:?}"),
+    );
+    v.finish();
+}
 #[test]
 fn completion_jq_matches_a_path_and_explicit_method_post() {
     let config = COMPLETION_CONFIG.replace("petstore.json", "jq-completion.json");
