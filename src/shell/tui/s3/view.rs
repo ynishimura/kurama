@@ -328,7 +328,6 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &S3Model, clicks: &mut Cl
             field("Range", range);
         }
         lines.push(String::new());
-        lines.extend(preview.lines.iter().cloned());
         let style = if model.focus == Focus::Preview {
             Tone::Info.title()
         } else {
@@ -337,7 +336,8 @@ fn render_detail(frame: &mut Frame, area: Rect, model: &S3Model, clicks: &mut Cl
         TextView {
             title: "Preview",
             title_style: style,
-            lines: &lines,
+            head: &lines,
+            lines: &preview.lines,
             scroll: preview.scroll,
             selected: None,
         }

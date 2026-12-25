@@ -93,7 +93,7 @@ impl Screen for explorer::model::ExplorerModel {
     }
     fn press(self, key: KeyEvent) -> Pressed {
         let key = explorer::messages::ExplorerMessage::Key(key);
-        let (after, effects) = explorer::update::update(self, key);
+        let (after, effects) = explorer::testing::update(self, key);
         Pressed {
             hints: after.hints(),
             quits: after.should_exit,
@@ -102,7 +102,7 @@ impl Screen for explorer::model::ExplorerModel {
         }
     }
     fn after(self, key: KeyEvent) -> Self {
-        explorer::update::update(self, explorer::messages::ExplorerMessage::Key(key)).0
+        explorer::testing::update(self, explorer::messages::ExplorerMessage::Key(key)).0
     }
     fn takes_text(&self) -> bool {
         self.takes_text()

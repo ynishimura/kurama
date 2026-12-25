@@ -56,17 +56,12 @@ fn read_token_expiry(model: &ExplorerModel) -> Vec<ExplorerEffect> {
     }
 }
 
-pub fn update(
-    mut model: ExplorerModel,
-    message: ExplorerMessage,
-) -> (ExplorerModel, Vec<ExplorerEffect>) {
+pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<ExplorerEffect> {
     let effects = match message {
-        ExplorerMessage::Key(key) => on_key(&mut model, key),
-        ExplorerMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => {
-            on_key(&mut model, arrow.into())
-        }
+        ExplorerMessage::Key(key) => on_key(model, key),
+        ExplorerMessage::Clicked(ClickTarget::Wheel { arrow, .. }) => on_key(model, arrow.into()),
         ExplorerMessage::Clicked(target) => {
-            on_click(&mut model, target);
+            on_click(model, target);
             Vec::new()
         }
         ExplorerMessage::Resize => Vec::new(),
@@ -80,7 +75,7 @@ pub fn update(
         }
         ExplorerMessage::SpecLoaded(result) => {
             model.loading = false;
-            let mut effects = read_token_expiry(&model);
+            let mut effects = read_token_expiry(model);
             match result {
                 Ok(spec) => {
                     if model.api.base_url.is_configured() {
@@ -90,7 +85,7 @@ pub fn update(
                     model.spec = Some(spec);
                     model.apply_search();
                     if let Some(start) = model.start.take() {
-                        open_entry(&mut model, &start);
+                        open_entry(model, &start);
                     }
                     if warnings > 0 {
                         model.notice = Some(format!(
@@ -105,11 +100,11 @@ pub fn update(
         ExplorerMessage::ResponseReceived(result) => {
             model.modal = None;
             match result {
-                Ok(info) => on_response(&mut model, info),
+                Ok(info) => on_response(model, info),
                 Err(message) => model.modal = Some(ExplorerModal::Error(message)),
             }
             // The call may have refreshed or replaced the token.
-            read_token_expiry(&model)
+            read_token_expiry(model)
         }
         ExplorerMessage::BodyEdited(result) => {
             match (result, &mut model.screen) {
@@ -170,8 +165,8 @@ pub fn update(
             Vec::new()
         }
     };
-    follow_selections(&mut model);
-    (model, effects)
+    follow_selections(model);
+    effects
 }
 
 /// See `layout::first_shown`.
@@ -203,6 +198,7 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
     // and neither shows a number the server did not send.
     let body =
         indent_json(&info.body).unwrap_or_else(|| String::from_utf8_lossy(&info.body).into_owned());
+    let body = body.lines().map(str::to_owned).collect();
     model.screen = Screen::Result(Box::new(ResultModel {
         params: form_params(operation, form),
         body_sent: form_body(form).map(str::to_string),
@@ -489,7 +485,8 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
         return Vec::new();
     };
     let operation = &spec.operations[result.form.operation];
-    let last = result_lines(result).len().saturating_sub(1);
+    let (head, lines) = result_lines(result);
+    let last = (head.len() + lines.len()).saturating_sub(1);
     match key.code {
         KeyCode::Char('q') => return quit(model),
         KeyCode::Esc | KeyCode::Backspace => {

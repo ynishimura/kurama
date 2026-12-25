@@ -3,6 +3,8 @@
 
 use ratatui::buffer::Buffer;
 
+use super::effects::ExplorerEffect;
+use super::messages::ExplorerMessage;
 use super::model::{ExplorerModal, ExplorerModel, Screen};
 use super::view::{APP_TITLE, hints, render};
 use crate::shell::tui::testing::{
@@ -84,6 +86,15 @@ fn detail_clipping_violations(lines: &[String]) -> Vec<String> {
 /// (deprecated, unsupported inputs) is above it.
 const DETAIL_LAST_ROW: &str = "Enter opens the form";
 
+/// The model after `message`, and the effects it asks for.
+pub fn update(
+    mut model: ExplorerModel,
+    message: ExplorerMessage,
+) -> (ExplorerModel, Vec<ExplorerEffect>) {
+    let effects = super::update::update(&mut model, message);
+    (model, effects)
+}
+
 /// Every explorer state the view is verified in.
 pub mod fixtures {
     use std::sync::Arc;
@@ -92,9 +103,8 @@ pub mod fixtures {
     use crate::domain::functions::openapi::normalize_spec;
     use crate::domain::types::api_spec::{ApiSpec, Operation};
     use crate::domain::types::base_url::BaseUrl;
-    use crate::shell::tui::explorer::messages::{ExplorerMessage, ResponseInfo};
+    use crate::shell::tui::explorer::messages::ResponseInfo;
     use crate::shell::tui::explorer::model::{ApiSummary, FormModel};
-    use crate::shell::tui::explorer::update::update;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
     const PETSTORE: &str = include_str!("../../../../tests/fixtures/openapi/petstore.json");

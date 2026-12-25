@@ -734,6 +734,8 @@ Before you upgrade:
   file are not told from a user's, so a cached session still signs for those.
 - A key that is held no longer goes on after it is released: a screen that is slow to
   draw, such as a long audit log or a large answer, is drawn when no further key waits.
+- The API explorer no longer copies the whole answer for every key, and an answer at
+  rest is not drawn again four times a second.
 
 ### Security
 
