@@ -31,10 +31,9 @@ impl<'d> Document<'d> {
         depth: usize,
         stack: &mut Vec<String>,
     ) -> Schema {
-        let mut known = ReferenceTypes::new();
         let (nulls, others): (Vec<_>, Vec<_>) = parts
             .iter()
-            .map(|part| (part, self.taken_types(part, 0, &mut known)))
+            .zip(self.alternative_types(parts))
             .partition(|(_, types)| types == &["null"]);
         let Some(((first, _), left_out)) = others.split_first() else {
             return self.schema(&parts[0], depth, stack);
@@ -92,6 +91,20 @@ impl<'d> Document<'d> {
         }
         listed.set_types(all_types);
         Some(listed)
+    }
+
+    /// The types of each of `parts`.
+    fn alternative_types(&mut self, parts: &'d [Value]) -> Vec<Vec<String>> {
+        if let Some(types) = self.alternative_types.get(&parts.as_ptr()) {
+            return types.clone();
+        }
+        let mut known = ReferenceTypes::new();
+        let types: Vec<_> = parts
+            .iter()
+            .map(|part| self.taken_types(part, 0, &mut known))
+            .collect();
+        self.alternative_types.insert(parts.as_ptr(), types.clone());
+        types
     }
 
     /// The types of the values a schema takes: its own, or those of its

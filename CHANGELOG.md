@@ -958,6 +958,10 @@ Before you upgrade:
   and SQLite, also through a `WITH`, a foreign key, a trigger or a function. It was held
   against the number the statement itself reports. Under such a bound a deferred trigger
   of PostgreSQL runs behind the last statement, and so in a `--rollback` too.
+- A small API description whose schemas refer to each other no longer takes seconds
+  and gigabytes to read. A parameter, a body or a response of more than 5000 schemas is
+  followed one level less deep, until it fits; each place where it is cut is a
+  `depth_bound` of `kurama api <API> --schema`.
 
 ### Security
 

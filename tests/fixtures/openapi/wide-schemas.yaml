@@ -1,0 +1,65 @@
+# Seven schemas, six of them with five references to the next one: 19531
+# schemas when followed to the depth bound, over `SHAPE.nodes`.
+openapi: "3.0.3"
+info: {title: Wide API, version: "1"}
+paths:
+  /wide:
+    get:
+      operationId: wide
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Level0"}
+components:
+  schemas:
+    Level0:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level1"}
+        b: {$ref: "#/components/schemas/Level1"}
+        c: {$ref: "#/components/schemas/Level1"}
+        d: {$ref: "#/components/schemas/Level1"}
+        e: {$ref: "#/components/schemas/Level1"}
+    Level1:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level2"}
+        b: {$ref: "#/components/schemas/Level2"}
+        c: {$ref: "#/components/schemas/Level2"}
+        d: {$ref: "#/components/schemas/Level2"}
+        e: {$ref: "#/components/schemas/Level2"}
+    Level2:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level3"}
+        b: {$ref: "#/components/schemas/Level3"}
+        c: {$ref: "#/components/schemas/Level3"}
+        d: {$ref: "#/components/schemas/Level3"}
+        e: {$ref: "#/components/schemas/Level3"}
+    Level3:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level4"}
+        b: {$ref: "#/components/schemas/Level4"}
+        c: {$ref: "#/components/schemas/Level4"}
+        d: {$ref: "#/components/schemas/Level4"}
+        e: {$ref: "#/components/schemas/Level4"}
+    Level4:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level5"}
+        b: {$ref: "#/components/schemas/Level5"}
+        c: {$ref: "#/components/schemas/Level5"}
+        d: {$ref: "#/components/schemas/Level5"}
+        e: {$ref: "#/components/schemas/Level5"}
+    Level5:
+      type: object
+      properties:
+        a: {$ref: "#/components/schemas/Level6"}
+        b: {$ref: "#/components/schemas/Level6"}
+        c: {$ref: "#/components/schemas/Level6"}
+        d: {$ref: "#/components/schemas/Level6"}
+        e: {$ref: "#/components/schemas/Level6"}
+    Level6: {type: object, properties: {end: {type: string}}}

@@ -107,7 +107,8 @@ selected response has no schema; otherwise it contains `status`,
 `content_type`, `description` and `shape` (all properties, including optional
 ones, with scalar types at the leaves). Selection is `200`, `201`, the first
 other 2xx, then `default`; `application/json` wins over other media types.
-References stop at depth six and cycles become `{}`; `oneOf` / `anyOf`
+References stop at depth six, or at the first level above it where a schema has
+no more than 5000 parts, and cycles become `{}`; `oneOf` / `anyOf`
 keep only the first branch, except that branches which only name values
 (`const`, `enum`) are one enum of them all. `--jq` applies to
 either JSON document. `--refresh-spec` fetches the description again

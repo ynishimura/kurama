@@ -6,7 +6,7 @@
 //! type and a reduced schema, its OAuth scopes (operation-level `security`
 //! over the document's), tags, summary and description. `$ref`s inside the
 //! document (`#/components/...`, `#/definitions/...`, `#/parameters/...`)
-//! are resolved to a bounded depth, cycles stop at an empty object, and
+//! are resolved to a bounded depth and size, cycles stop at an empty object, and
 //! `oneOf` / `anyOf` keep their first alternative only. A `$ref` that does
 //! not resolve (external, or a dangling local one), a `formData` or a
 //! `cookie` parameter cannot be represented: the schema or operation says

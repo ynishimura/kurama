@@ -1641,9 +1641,10 @@ of giving sample values. The response shown is the first of `200`, `201`,
 any other 2xx, then `default`. Its media type is `application/json`, or
 else the first one listed. A response without a schema has no shape.
 
-Local references are followed up to six levels deep, a cycle ends as an
-empty object, and `oneOf` / `anyOf` show their first branch only, or every
-value where the branches only name values.
+Local references are followed up to six levels deep, fewer where a schema
+would have more than 5000 parts. A cycle ends as an empty object, and `oneOf`
+/ `anyOf` show their first branch only, or every value where the branches only
+name values.
 `formData` and `cookie` parameters, and `$ref`s that do not resolve, are not
 supported: the operation says so, and a call to it is refused.
 
