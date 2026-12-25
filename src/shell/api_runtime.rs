@@ -437,12 +437,10 @@ impl ApiRuntime {
             return answer;
         }
         progress!("# The API rejected the token (HTTP 401); getting a new one and retrying once");
-        let retry = match self.ensure_token(&client, TokenMode::Reuse).await {
-            Ok(current) if current.token == token.token => {
-                self.ensure_token(&client, TokenMode::ForceRefresh).await
-            }
-            other => other,
-        };
+        let rejected = token.token.access_token.as_str().into();
+        let retry = self
+            .ensure_token(&client, TokenMode::Replace { rejected })
+            .await;
         if retry.as_ref().is_err_and(is_login_required) {
             // The rejected token is dead; `status` must not call it valid.
             let _ = self.token_store.remove(&client.name).await;

@@ -25,7 +25,7 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
                 endpoints: None,
                 secret: None,
             };
-            if session.input.mode == TokenMode::ForceGrant {
+            if matches!(session.input.mode, TokenMode::ForceGrant) {
                 return start_grant(session);
             }
             let key = session.input.client.name.clone();
@@ -261,8 +261,17 @@ pub fn step(state: TokenState, event: TokenEvent) -> (TokenState, Vec<TokenEffec
     }
 }
 
+/// Whether a token of the present configuration is used without a request.
+fn is_reusable(token: &OAuthToken, input: &TokenInput) -> bool {
+    is_token_usable(token, input.now)
+        && match &input.mode {
+            TokenMode::Reuse => true,
+            TokenMode::ForceGrant => false,
+            TokenMode::Replace { rejected } => token.access_token != rejected.expose(),
+        }
+}
+
 fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<TokenEffect>) {
-    let now = session.input.now;
     match token {
         // The entry is keyed by the source's name, and the name says nothing
         // of who issued the token, to which client or for what: a token the
@@ -290,7 +299,7 @@ fn after_load(session: Session, token: Option<OAuthToken>) -> (TokenState, Vec<T
             }
             (state, effects)
         }
-        Some(token) if session.input.mode == TokenMode::Reuse && is_token_usable(&token, now) => (
+        Some(token) if is_reusable(&token, &session.input) => (
             TokenState::Completed {
                 output: TokenOutput {
                     token,

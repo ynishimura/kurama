@@ -63,6 +63,13 @@ fn expired_refreshable_token() -> OAuthToken {
     token
 }
 
+/// The mode after the API rejected `access_token`.
+fn replace(access_token: &str) -> TokenMode {
+    TokenMode::Replace {
+        rejected: access_token.into(),
+    }
+}
+
 fn start(input: TokenInput) -> (TokenState, Vec<TokenEffect>) {
     step(TokenState::Initial, TokenEvent::Start { input })
 }
@@ -251,12 +258,12 @@ fn edited_configurations() -> Vec<(&'static str, OAuthClientConfig, OAuthClientC
 #[test]
 fn a_token_issued_under_an_edited_configuration_is_neither_reused_nor_refreshed() {
     for (what, was, now) in edited_configurations() {
-        for mode in [TokenMode::Reuse, TokenMode::ForceRefresh] {
+        for mode in [TokenMode::Reuse, replace("stored-access")] {
             for stored in [valid_token(), expired_refreshable_token()] {
                 let mut stored = stored;
                 stored.refresh_token = Some("stored-refresh".into());
                 stored.binding = Some(was.binding());
-                let (state, _) = start(input(now.clone(), mode, false));
+                let (state, _) = start(input(now.clone(), mode.clone(), false));
                 let (state, effects) = load(state, stored);
                 // The grant starts over: at the token endpoint, or at
                 // discovery when the endpoints come from an issuer.
@@ -973,10 +980,10 @@ fn rejected_invalid_and_bare_status_token_responses_are_classified() {
 }
 
 #[test]
-fn force_refresh_refreshes_a_refreshable_token_and_regrants_otherwise() {
+fn a_rejected_token_is_refreshed_where_it_can_be_and_granted_again_otherwise() {
     let (state, _) = start(input(
         client(GrantType::ClientCredentials),
-        TokenMode::ForceRefresh,
+        replace("stored-access"),
         false,
     ));
     let (refreshing, effects) = load_issued(state.clone(), expired_refreshable_token());
@@ -991,6 +998,25 @@ fn force_refresh_refreshes_a_refreshable_token_and_regrants_otherwise() {
         form_of(&effects)
             .1
             .starts_with("grant_type=client_credentials")
+    );
+}
+
+/// Another refresh would end the token the run beside this one just got.
+#[test]
+fn a_rejected_token_gives_way_to_the_one_another_run_stored_without_a_request() {
+    let (state, _) = start(input(
+        client(GrantType::AuthorizationCode),
+        replace("rejected-access"),
+        false,
+    ));
+    let mut stored = valid_token();
+    stored.refresh_token = Some("stored-refresh".into());
+    let (state, effects) = load_issued(state, stored);
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(
+        matches!(&state, TokenState::Completed { output }
+            if output.reused && output.token.access_token == "stored-access"),
+        "{state:?}"
     );
 }
 

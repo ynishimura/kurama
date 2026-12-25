@@ -7,7 +7,9 @@ AWS profile or an `[auth.*]` source (one namespace; a shared name is
 `CONFIG_INVALID`). `ApiRuntime` (`src/shell/api_runtime.rs`) runs
 `src/workflows/oauth_token` through `src/shell/oauth_executor.rs` for
 `login` / `token` / `env` / `exec` on an `oauth` source and for `api`;
-`ApiRuntime::call` adds the bearer token and retries once after a 401. A
+`ApiRuntime::call` adds the bearer token and retries once after a 401
+(`TokenMode::Replace` holds the rejected token: another one that is stored by
+then was got by a run beside this one and is used without a refresh). A
 `kind = "token"` source (`src/domain/types/token_source.rs`) has no grant
 and no token store: `ApiRuntime::ensure_credential` reads its `token` reference
 (`keychain://<name>` is a key a person pasted, `docs/development/flows/secrets.md`),

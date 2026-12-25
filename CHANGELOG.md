@@ -736,6 +736,9 @@ Before you upgrade:
   nothing against its refresh token, such as `temporarily_unavailable` or a client
   secret that is wrong. The run asked for a login (`OAUTH_LOGIN_REQUIRED`, exit 3) and,
   after an HTTP 401 of the API, deleted the token. It is `OAUTH_REJECTED` (exit 4) now.
+- Parallel `kurama api` calls whose token the API rejected at the same moment refresh it
+  once, as the README says. Each could refresh it again, and where the provider ends the
+  earlier token with each refresh, some of them ended with `API_HTTP_ERROR` (HTTP 401).
 
 ### Security
 

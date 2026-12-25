@@ -71,7 +71,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use aws_sigv4::http_request::{SignableBody, SignableRequest, SigningSettings, sign};
@@ -257,6 +257,9 @@ pub enum ApiFake {
     UnauthorizedOnce,
     /// 401 always.
     Unauthorized,
+    /// 200 for `REFRESHED_ACCESS_TOKEN`. Every other token gets a 401, and all
+    /// of them at one moment, a second after the first one came.
+    OnlyRefreshedToken,
     /// 401 unless a header of the request carries `PASTED_KEY`, or a key with
     /// an answer of its own.
     OnlyPastedKey,
@@ -3939,6 +3942,8 @@ impl Respond for TokenEndpoint {
 struct ApiEndpoint {
     fake: ApiFake,
     calls: AtomicUsize,
+    /// When `OnlyRefreshedToken` answers the tokens it refuses.
+    refusals_due: OnceLock<Instant>,
 }
 
 // Use the execution suffix to select a synthetic response, and echo the
@@ -4032,6 +4037,15 @@ impl Respond for ApiEndpoint {
                 };
             }
             ApiFake::UnauthorizedOnce if call == 0 => return unauthorized(),
+            ApiFake::OnlyRefreshedToken => {
+                let refreshed = format!("Bearer {REFRESHED_ACCESS_TOKEN}");
+                let given = request.headers.get("authorization");
+                if given.is_none_or(|given| given != refreshed.as_str()) {
+                    let in_a_second = || Instant::now() + Duration::from_secs(1);
+                    let due = self.refusals_due.get_or_init(in_a_second);
+                    return unauthorized().set_delay(due.saturating_duration_since(Instant::now()));
+                }
+            }
             ApiFake::NotFound => {
                 return ResponseTemplate::new(404)
                     .set_body_json(serde_json::json!({"message": "Not Found"}));
@@ -4353,6 +4367,7 @@ async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -
         .respond_with(ApiEndpoint {
             fake: scenario.api,
             calls: AtomicUsize::new(0),
+            refusals_due: OnceLock::new(),
         })
         .mount(&server)
         .await;

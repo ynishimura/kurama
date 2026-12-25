@@ -5,7 +5,7 @@
 
 use crate::support::tui::{self, Key};
 use crate::support::{
-    AUTH_CODE_CONFIG, FAKE_AUTH_CODE, FAKE_USER_CODE, GRANTED_ACCESS_TOKEN, OAuthFake,
+    AUTH_CODE_CONFIG, ApiFake, FAKE_AUTH_CODE, FAKE_USER_CODE, GRANTED_ACCESS_TOKEN, OAuthFake,
     REFRESHED_ACCESS_TOKEN, Sandbox, Scenario, run, stored_token_json,
 };
 
@@ -244,6 +244,41 @@ fn oauth_refresh_replaces_an_expired_token_once_across_parallel_calls() {
         "run 1: ten parallel calls print the login ten times",
         runs[1].stdout == "octocat\n".repeat(10),
         format!("stdout {:?}", runs[1].stdout),
+    );
+    v.finish();
+}
+/// The API rejects the same token for ten calls at one moment. One of them
+/// refreshes; another refresh would end the token the others go on with.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn oauth_parallel_rejected_calls_refresh_once() {
+    let mut v = run(Scenario::new(
+        "oauth_parallel_rejected_calls_refresh_once",
+        "oauth",
+        &["status", "github", "--json"],
+    )
+    .with_extra_config(AUTH_CODE_CONFIG)
+    .with_stored_token("github", &stored_token_json("rejected-token", 3600, true))
+    .api(ApiFake::OnlyRefreshedToken)
+    .with_parallel_runs(10, &["api", "github", "/user", "--jq", ".login"]));
+    v.expect_exit_code(0)
+        .expect_token_grants(&["refresh_token"]);
+    let run = v.observed.runs[1].clone();
+    let calls_with = |token: &str| {
+        let authorization = format!("Bearer {token}");
+        let sent = run.api_calls.iter();
+        sent.filter(|call| call.authorization.as_ref() == Some(&authorization))
+            .count()
+    };
+    let sent = (
+        calls_with("rejected-token"),
+        calls_with(REFRESHED_ACCESS_TOKEN),
+        run.api_calls.len(),
+    );
+    v.check(
+        "every call is sent once with the rejected token and once with the new one",
+        sent == (10, 10, 20) && run.stdout == "octocat\n".repeat(10),
+        format!("sent {sent:?} stdout {:?}", run.stdout),
     );
     v.finish();
 }

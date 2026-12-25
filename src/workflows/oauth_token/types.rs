@@ -9,15 +9,16 @@ use crate::ports::TokenStoreError;
 use crate::workflows::common::LogLevel;
 
 /// How the stored token is treated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum TokenMode {
     /// Keep a usable stored token; refresh or run the grant otherwise.
     Reuse,
     /// Ignore the stored token and run the grant (`login --force`).
     ForceGrant,
-    /// The API rejected the stored token: refresh it when a refresh token
-    /// exists, otherwise run the grant.
-    ForceRefresh,
+    /// The API rejected this access token. Another one that is stored by now,
+    /// which a run beside this one got, is used as it is; otherwise refresh
+    /// or run the grant.
+    Replace { rejected: Secret },
 }
 
 #[derive(Clone)]
