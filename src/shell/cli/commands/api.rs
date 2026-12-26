@@ -38,10 +38,9 @@ use crate::adapters::output_file::OutputFile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
-use crate::domain::functions::api_request::{
-    indent_json, json_text, parse_target, render_dry_run, response_envelope,
-};
+use crate::domain::functions::api_request::{parse_target, render_dry_run, response_envelope};
 use crate::domain::functions::graphql_call::has_graphql_errors;
+use crate::domain::functions::json_body::{indent_json, json_text};
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
@@ -554,9 +553,7 @@ fn result_lines(
     response: &HttpResponse,
     options: &ApiOutputOptions,
 ) -> Result<Option<Vec<String>>, JqFailed> {
-    let envelope = options
-        .include
-        .then(|| response_envelope(response).to_string());
+    let envelope = options.include.then(|| response_envelope(response));
     let Some(filter) = options.jq.as_deref() else {
         let text = || serde_json::Value::from(String::from_utf8_lossy(&response.body)).to_string();
         let is_text = options.json && json_text(&response.body).is_none();

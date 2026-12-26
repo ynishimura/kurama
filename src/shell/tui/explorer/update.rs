@@ -19,10 +19,9 @@ use super::model::{
     ApiSummary, ExplorerModal, ExplorerModel, ResultModel, Screen, command_of, form_body,
     form_values, new_form, output_lines, result_command, result_lines, text_lines,
 };
-use crate::domain::functions::api_request::{
-    body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
-};
+use crate::domain::functions::api_request::{missing_boundary, with_default_headers, with_headers};
 use crate::domain::functions::form_body::write_form_body;
+use crate::domain::functions::json_body::{body_as_json, indent_json};
 use crate::domain::functions::operation_command::{example_body, example_command};
 use crate::domain::functions::operation_request::{OperationRequestError, build_operation_request};
 use crate::domain::types::api_spec::Operation;

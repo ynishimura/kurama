@@ -12,9 +12,9 @@
 //! is a string, as in the `--include` envelope: its shape is `"string"`, and a
 //! sample leaves it alone. An empty body stays empty.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
-use super::api_request::body_as_json;
+use super::json_body::{body_as_json, join_json};
 
 /// Which cut `--shape` / `--sample` asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,13 +29,14 @@ pub fn fit_body(body: &[u8], fit: BodyFit) -> Vec<u8> {
     if body.trim_ascii().is_empty() {
         return Vec::new();
     }
-    match (fit, body_as_json(body)) {
-        (BodyFit::Shape, Some(value)) => shape_of(&value).to_json().to_string().into_bytes(),
-        (BodyFit::Shape, None) => Shape::Scalar("string").to_json().to_string().into_bytes(),
-        (BodyFit::Sample(keep), Some(value)) => {
-            sample(&value, keep as usize).to_string().into_bytes()
+    match fit {
+        BodyFit::Shape => {
+            let shape = body_as_json(body).map_or(Shape::Scalar("string"), |body| shape_of(&body));
+            shape.to_json().to_string().into_bytes()
         }
-        (BodyFit::Sample(_), None) => body.to_vec(),
+        BodyFit::Sample(keep) => {
+            join_json(body, keep as usize).map_or_else(|| body.to_vec(), String::into_bytes)
+        }
     }
 }
 
@@ -154,29 +155,6 @@ impl Shape {
             } => json!({ "array": count, "of": of.to_json() }),
             Shape::OneOf(shapes) => Value::Array(shapes.iter().map(Shape::to_json).collect()),
         }
-    }
-}
-
-fn sample(value: &Value, keep: usize) -> Value {
-    match value {
-        Value::Object(fields) => Value::Object(
-            fields
-                .iter()
-                .map(|(key, value)| (key.clone(), sample(value, keep)))
-                .collect::<Map<_, _>>(),
-        ),
-        Value::Array(items) => {
-            let mut kept: Vec<Value> = items
-                .iter()
-                .take(keep)
-                .map(|item| sample(item, keep))
-                .collect();
-            if items.len() > keep {
-                kept.push(json!({ "…": { "omitted": items.len() - keep } }));
-            }
-            Value::Array(kept)
-        }
-        scalar => scalar.clone(),
     }
 }
 

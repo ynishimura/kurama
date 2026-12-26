@@ -1,0 +1,44 @@
+# The envelope has the body in the words of the server, on one line: a price keeps its
+# last zero, of one answer, of a list of pages, and where `--sample` cuts it.
+id = "api_include_keeps_the_digits_of_the_server"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+pages = "link"
+output = "include"
+
+[input]
+args = ["api", "public", "/items?pages=2&list=1", "--pages", "9", "--include"]
+then_run = [
+  ["api", "public", "/items?pages=2&list=1", "--include", "--sample", "1"],
+  ["api", "public", "/items?pages=2&list=1", "--include", "--jq", ".body[0].price"],
+]
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "pages"
+
+[expect]
+exit_code = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "last" }
+stdout = { line_count = 1, contains = ['"body":[{"id":11,"price":10.00},{"id":12,"price":9.5},{"id":21,"price":10.00},{"id":22,"price":9.5}]}'] }
+api_calls = { count = 2 }
+
+[[expect.runs]]
+run = 1
+stdout = { line_count = 1, contains = ['"body":[{"id":11,"price":10.00},{"…":{"omitted":1}}]}'] }
+api_calls = { count = 1 }
+
+[[expect.runs]]
+run = 2
+stdout = { equals = "10.00\n" }
+api_calls = { count = 1 }

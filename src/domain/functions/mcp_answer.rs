@@ -7,10 +7,11 @@
 //! local paths, database hosts, response headers that carry a credential,
 //! and every line of stderr that is not kurama's one error.
 
-use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
-use serde_json::{Value, json, value::RawValue};
+use serde::{Serialize, Serializer, ser::SerializeMap};
+use serde_json::{Map, Value, json, value::RawValue};
 
 use super::mcp_access::Access;
+use super::parameter_value::Properties;
 use crate::domain::types::http::is_secret_header;
 
 /// The part of a JSON value a client is given.
@@ -194,43 +195,63 @@ fn permitted(tool: &str) -> &'static Permitted {
     }
 }
 
-/// Whether the answer is rows, held to the limits row by row instead of
-/// being refused whole.
-fn answers_rows(tool: &str) -> bool {
-    matches!(tool, "query_db" | "query_data")
-}
-
-/// The rows as the command printed them: a [`Value`] rounds a number of many
-/// digits.
-type Rows = Vec<Box<RawValue>>;
-
-fn printed_rows(stdout: &str) -> Rows {
-    #[derive(Deserialize)]
-    struct Printed {
-        rows: Rows,
+/// The member of `tool`'s answer that is data of others. It is passed on as the
+/// command printed it: a [`Value`] rounds a number of many digits.
+fn data_member(tool: &str) -> Option<&'static str> {
+    match tool {
+        "query_db" | "query_data" => Some("rows"),
+        "call_api" => Some("body"),
+        _ => None,
     }
-    serde_json::from_str::<Printed>(stdout).map_or_else(|_| Vec::new(), |printed| printed.rows)
 }
 
-/// The document, its `rows` replaced by those.
-struct WithRows<'a>(&'a Value, &'a Rows);
-
-impl Serialize for WithRows<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let Some(members) = self.0.as_object() else {
-            return self.0.serialize(serializer);
-        };
-        let mut document = serializer.serialize_map(Some(members.len()))?;
-        for (name, member) in members {
-            if name == "rows" {
-                document.serialize_entry(name, self.1)?;
-            } else {
-                document.serialize_entry(name, member)?;
-            }
+/// The document that `tool`'s command printed, and its data apart from it. The
+/// document has a null in its place.
+fn read_document(tool: &str, stdout: &str) -> Option<(Value, Option<Box<RawValue>>)> {
+    let Some(member) = data_member(tool) else {
+        let document: Value = serde_json::from_str(stdout).ok()?;
+        return (document.is_object() || document.is_array()).then_some((document, None));
+    };
+    let Properties(members) = serde_json::from_str(stdout).ok()?;
+    let (mut document, mut data) = (Map::new(), None);
+    for (name, value) in members {
+        if name == member {
+            document.insert(name, Value::Null);
+            data = Some(value);
+        } else {
+            document.insert(name, serde_json::from_str(value.get()).ok()?);
         }
-        document.end()
     }
+    Some((document.into(), data))
 }
+
+/// The JSON of `document`, with `data` in the place of its `member`.
+fn with_data(document: &Value, member: &str, data: &impl Serialize) -> String {
+    struct WithData<'a, T>(&'a Map<String, Value>, &'a str, &'a T);
+
+    impl<T: Serialize> Serialize for WithData<'_, T> {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let mut document = serializer.serialize_map(Some(self.0.len()))?;
+            for (name, value) in self.0 {
+                if name == self.1 {
+                    document.serialize_entry(name, self.2)?;
+                } else {
+                    document.serialize_entry(name, value)?;
+                }
+            }
+            document.end()
+        }
+    }
+
+    match document.as_object() {
+        Some(members) => serde_json::to_string(&WithData(members, member, data)),
+        None => serde_json::to_string(document),
+    }
+    .expect("a document serializes")
+}
+
+/// The rows as the command printed them.
+type Rows = Vec<Box<RawValue>>;
 
 /// The rows of a `query` or a `preview` held to the operator's limits,
 /// whatever limits the command ran under: a request that names none runs
@@ -410,10 +431,9 @@ pub fn tool_answer(
     stdout: &str,
     stderr: &str,
 ) -> String {
-    let printed = serde_json::from_str::<Value>(stdout.trim())
-        .ok()
-        .filter(|document| document.is_object() || document.is_array())
-        .map(|document| permit(list_within(tool, access, document), permitted(tool)));
+    let (printed, data) = read_document(tool, stdout).unzip();
+    let printed =
+        printed.map(|document| permit(list_within(tool, access, document), permitted(tool)));
     let mut document = match (success, printed) {
         (true, Some(document)) => document,
         (true, None) => {
@@ -425,8 +445,10 @@ pub fn tool_answer(
         }
         (false, _) => reported_error(stderr),
     };
-    if answers_rows(tool) {
-        let mut rows = printed_rows(stdout);
+    let (member, data) = (data_member(tool), data.flatten());
+    if member == Some("rows") {
+        let rows = data.and_then(|rows| serde_json::from_str(rows.get()).ok());
+        let mut rows: Rows = rows.unwrap_or_default();
         let cut = hold_rows(&mut document, &mut rows, access);
         // As the command itself has it: rows that were cut are partial and
         // a failure, but for a preview that stopped at `max_rows`, which is
@@ -442,10 +464,12 @@ pub fn tool_answer(
             });
         }
         let failed = !success || partial.is_some();
-        let document = serde_json::to_string(&WithRows(&document, &rows));
-        return answer(document.expect("a document serializes"), failed);
+        return answer(with_data(&document, "rows", &rows), failed);
     }
-    let document = document.to_string();
+    let document = match (member, data) {
+        (Some(member), Some(data)) => with_data(&document, member, &data),
+        _ => document.to_string(),
+    };
     let size = document.len() as u64;
     match access.max_result_bytes {
         Some(limit) if size > limit => failure(&format!(

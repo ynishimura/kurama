@@ -276,13 +276,10 @@ and again after the description changes.
   (`\u001b`). A pipe or a file gets the server's bytes exactly, with nothing
   added (not even a final newline, which `--json` adds); a terminal gets a final newline. A
   agent's run gets the pipe's bytes on a terminal too.
-- `--include` and `--jq` print the same results wherever they run. `--jq` on the
-  body and `--json` print a number with the digits the server wrote. The `--include` envelope
-  is built from the parsed body: `10.00` comes
-  back as `10.0`. Integers up to 64 bits (ids included) are exact; one beyond
-  that becomes a double and loses digits, and a number outside a double's
-  range makes the whole body a string in the envelope. Read an exact decimal
-  without `--include`.
+- `--include` and `--jq` print the same results wherever they run. Each of them, `--json`
+  and `--sample` print a number with the digits the server wrote. A body that many
+  programs cannot read (a number beyond a double such as `1e999`, half a surrogate pair,
+  more than 127 levels) is a string in the envelope, and `--sample` leaves it whole.
 - `--output PATH` writes a 2xx body to PATH byte for byte (binary, an
   empty body, the server's number notation and duplicate keys included) and
   prints nothing on stdout. The bytes go to a temporary file in PATH's

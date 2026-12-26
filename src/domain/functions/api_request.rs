@@ -1,9 +1,9 @@
 //! Pure functions of `kurama api`: the TARGET argument, the URL it resolves
-//! to, the dry-run rendering, the `--include` envelope and the layout of a JSON
-//! body for a terminal.
+//! to, the dry-run rendering and the `--include` envelope.
 
 use super::agent_policy::diagnostic_method;
 use super::form_body::is_form;
+use super::json_body::{join_json, json_text};
 use crate::domain::types::http::{HttpRequest, HttpResponse};
 use crate::domain::types::oauth_client::check_no_user_info;
 
@@ -171,131 +171,12 @@ pub fn is_form_body(request: &HttpRequest) -> bool {
     request.header("content-type").is_some_and(is_form) && json_text(body).is_none()
 }
 
-/// The body as JSON when it is JSON.
-pub fn body_as_json(body: &[u8]) -> Option<serde_json::Value> {
-    serde_json::from_slice(body).ok()
-}
-
-/// The text of a body that is exactly one JSON document, UTF-8 included,
-/// however deep it nests and whatever its numbers are: `body_as_json` has no
-/// value for `1e999`.
-pub fn json_text(body: &[u8]) -> Option<&str> {
-    // `IgnoredAny` skips the string contents, so a body that is not UTF-8
-    // gets past it.
-    let text = std::str::from_utf8(body).ok()?;
-    serde_json::from_str::<serde::de::IgnoredAny>(text).ok()?;
-    Some(text)
-}
-
-/// A JSON body laid out for a person: the tokens the server sent, with the
-/// whitespace outside strings replaced by `to_string_pretty`'s two spaces.
-/// `None` when `json_text` has none.
-///
-/// Reserializing a `serde_json::Value` would print what the server never
-/// sent: `10.00` as `10.0`, `1E5` as `100000.0`, a thirty-digit id in
-/// exponent notation, one of two duplicate keys, `\/` unescaped. Nothing but
-/// the space between tokens is touched here, so a number, a key order and an
-/// escape reach the screen as they arrived.
-pub fn indent_json(body: &[u8]) -> Option<String> {
-    let text = json_text(body)?;
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len() * 2);
-    let mut depth = 0usize;
-    let mut pending = Pending::Nothing;
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        match byte {
-            _ if byte.is_ascii_whitespace() => index += 1,
-            b':' => {
-                out.push_str(": ");
-                index += 1;
-            }
-            b',' => {
-                out.push(',');
-                pending = Pending::Break;
-                index += 1;
-            }
-            b'}' | b']' => {
-                depth -= 1;
-                if !matches!(pending, Pending::BreakUnlessEmpty) {
-                    break_line(&mut out, depth);
-                }
-                out.push(char::from(byte));
-                pending = Pending::Nothing;
-                index += 1;
-            }
-            _ => {
-                if !matches!(pending, Pending::Nothing) {
-                    break_line(&mut out, depth);
-                }
-                // A token starts and ends on an ASCII byte, so the slice is
-                // never cut through a character.
-                let end = token_end(bytes, index)?;
-                out.push_str(&text[index..end]);
-                index = end;
-                pending = if byte == b'{' || byte == b'[' {
-                    depth += 1;
-                    Pending::BreakUnlessEmpty
-                } else {
-                    Pending::Nothing
-                };
-            }
-        }
-    }
-    Some(out)
-}
-
-/// What the next token owes the line it lands on.
-enum Pending {
-    /// It continues the line it is on: the start of the document, or the
-    /// value after a `:`.
-    Nothing,
-    /// It starts a new line: the token after a `,`.
-    Break,
-    /// It starts a new line unless it closes the container that just
-    /// opened, which keeps `{}` and `[]` on one line.
-    BreakUnlessEmpty,
-}
-
-fn break_line(out: &mut String, depth: usize) {
-    out.push('\n');
-    out.extend(std::iter::repeat_n(' ', depth * 2));
-}
-
-/// The end of the token at `start`: an opening bracket, a string with its
-/// escapes, or a number or literal up to the next structural character.
-fn token_end(body: &[u8], start: usize) -> Option<usize> {
-    match body[start] {
-        b'{' | b'[' => Some(start + 1),
-        b'"' => {
-            let mut index = start + 1;
-            loop {
-                match *body.get(index)? {
-                    b'\\' => index += 2,
-                    b'"' => return Some(index + 1),
-                    _ => index += 1,
-                }
-            }
-        }
-        _ => Some(
-            body[start..]
-                .iter()
-                .position(|byte| {
-                    byte.is_ascii_whitespace()
-                        || matches!(byte, b'{' | b'}' | b'[' | b']' | b',' | b':' | b'"')
-                })
-                .map_or(body.len(), |offset| start + offset),
-        ),
-    }
-}
-
-/// The `--include` envelope: `{"status", "headers", "body"}`. Header names are
-/// lowercased and repeated headers are joined with `, `, except `set-cookie`,
-/// which is always an array with one string per cookie (RFC 6265 §3.1: an
-/// `Expires` date has a comma of its own); the body is JSON when it parses
-/// as JSON, otherwise a string.
-pub fn response_envelope(response: &HttpResponse) -> serde_json::Value {
+/// The `--include` envelope on one line: `{"status", "headers", "body"}`. Header
+/// names are lowercased and repeated headers are joined with `, `, except
+/// `set-cookie`, which is always an array with one string per cookie (RFC 6265
+/// §3.1: an `Expires` date has a comma of its own); the body is that of
+/// `join_json`, otherwise a string.
+pub fn response_envelope(response: &HttpResponse) -> String {
     let mut headers = serde_json::Map::new();
     for (name, value) in &response.headers {
         let name = name.to_ascii_lowercase();
@@ -314,14 +195,11 @@ pub fn response_envelope(response: &HttpResponse) -> serde_json::Value {
         };
         headers.insert(name, serde_json::Value::String(joined));
     }
-    let body = body_as_json(&response.body).unwrap_or_else(|| {
-        serde_json::Value::String(String::from_utf8_lossy(&response.body).into_owned())
-    });
-    serde_json::json!({
-        "status": response.status,
-        "headers": headers,
-        "body": body,
-    })
+    let headers = serde_json::Value::Object(headers);
+    let text = || serde_json::Value::from(String::from_utf8_lossy(&response.body)).to_string();
+    let body = join_json(&response.body, usize::MAX).unwrap_or_else(text);
+    let status = response.status;
+    format!(r#"{{"status":{status},"headers":{headers},"body":{body}}}"#)
 }
 
 /// The reason phrase of a status code, for messages and the explorer.
@@ -515,6 +393,9 @@ mod tests {
 
     #[test]
     fn envelope_parses_json_bodies_and_joins_repeated_headers() {
+        let envelope = |response: &HttpResponse| -> serde_json::Value {
+            serde_json::from_str(&response_envelope(response)).unwrap()
+        };
         let response = HttpResponse {
             status: 200,
             headers: vec![
@@ -529,29 +410,50 @@ mod tests {
             ],
             body: br#"{"login":"octocat"}"#.to_vec(),
         };
-        let envelope = response_envelope(&response);
-        assert_eq!(envelope["status"], 200);
-        assert_eq!(envelope["headers"]["content-type"], "application/json");
-        assert_eq!(envelope["headers"]["vary"], "Accept, Origin");
+        let whole = envelope(&response);
+        assert_eq!(whole["status"], 200);
+        assert_eq!(whole["headers"]["content-type"], "application/json");
+        assert_eq!(whole["headers"]["vary"], "Accept, Origin");
         // RFC 6265 §3.1: cookies are never folded into one field, and an
         // Expires date carries a comma of its own.
         assert_eq!(
-            envelope["headers"]["set-cookie"],
+            whole["headers"]["set-cookie"],
             json!(["a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT", "b=2"])
         );
-        let one = response_envelope(&HttpResponse {
+        let one = envelope(&HttpResponse {
             status: 200,
             headers: vec![("Set-Cookie".into(), "a=1".into())],
             body: Vec::new(),
         });
         assert_eq!(one["headers"]["set-cookie"], json!(["a=1"]));
-        assert_eq!(envelope["body"]["login"], "octocat");
-        let text = response_envelope(&HttpResponse {
+        assert_eq!(whole["body"]["login"], "octocat");
+        let text = envelope(&HttpResponse {
             status: 204,
             headers: vec![],
             body: b"plain".to_vec(),
         });
         assert_eq!(text["body"], "plain");
+    }
+
+    #[test]
+    fn envelope_has_the_numbers_of_the_server_and_a_string_for_what_is_no_json() {
+        for (body, member) in [
+            (
+                r#"{"id": 12345678901234567890123, "a": 1.10}"#,
+                r#"{"id":12345678901234567890123,"a":1.10}"#,
+            ),
+            ("{1: 2}", r#""{1: 2}""#),
+            (r#"["\ud83d"]"#, r#""[\"\\ud83d\"]""#),
+            ("", r#""""#),
+        ] {
+            let response = HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: body.into(),
+            };
+            let expected = format!(r#"{{"status":200,"headers":{{}},"body":{member}}}"#);
+            assert_eq!(response_envelope(&response), expected);
+        }
     }
 
     #[test]
@@ -654,91 +556,5 @@ mod tests {
             assert_eq!(url.port_or_known_default(), Some(443), "{path}");
             assert_eq!(url.username(), "", "{path}");
         }
-    }
-
-    fn indented(body: &str) -> Option<String> {
-        indent_json(body.as_bytes())
-    }
-
-    #[test]
-    fn indenting_opens_containers_and_leaves_scalars_and_empty_ones_on_one_line() {
-        assert_eq!(
-            indented(r#"{"login":"octocat","ids":[1,2]}"#).unwrap(),
-            "{\n  \"login\": \"octocat\",\n  \"ids\": [\n    1,\n    2\n  ]\n}"
-        );
-        assert_eq!(
-            indented(r#"[{"a":{}},[]]"#).unwrap(),
-            "[\n  {\n    \"a\": {}\n  },\n  []\n]"
-        );
-        for scalar in [r#""ok""#, "1", "null", "{}", "[]"] {
-            assert_eq!(indented(scalar).unwrap(), scalar);
-        }
-    }
-
-    #[test]
-    fn indenting_prints_the_numbers_keys_and_escapes_the_server_sent() {
-        for (body, expected) in [
-            (r#"{"amount":10.00}"#, "{\n  \"amount\": 10.00\n}"),
-            (r#"{"n":1E5}"#, "{\n  \"n\": 1E5\n}"),
-            (
-                r#"{"id":123456789012345678901234567890}"#,
-                "{\n  \"id\": 123456789012345678901234567890\n}",
-            ),
-            (r#"{"a":1,"a":2}"#, "{\n  \"a\": 1,\n  \"a\": 2\n}"),
-            (r#"{"s":"é\/"}"#, "{\n  \"s\": \"é\\/\"\n}"),
-        ] {
-            assert_eq!(indented(body).unwrap(), expected, "body {body:?}");
-        }
-    }
-
-    #[test]
-    fn indenting_never_changes_the_inside_of_a_string() {
-        assert_eq!(
-            indented(r#"{"s":"a{b, c: d \"e\" \\ ","t":"  "}"#).unwrap(),
-            "{\n  \"s\": \"a{b, c: d \\\"e\\\" \\\\ \",\n  \"t\": \"  \"\n}"
-        );
-    }
-
-    #[test]
-    fn indenting_an_already_indented_body_changes_nothing() {
-        let once = indented(r#"{"a":[1,{"b":null}],"c":{}}"#).unwrap();
-        assert_eq!(indented(&once).unwrap(), once);
-    }
-
-    #[test]
-    fn only_one_whole_json_document_is_indented() {
-        for body in [
-            "",
-            "   ",
-            "not json",
-            "{\"a\":1}\n{\"a\":2}",
-            "{\"a\":1} trailing",
-            "{\"a\":1",
-            "{\"a\":\"unterminated}",
-        ] {
-            assert!(indent_json(body.as_bytes()).is_none(), "{body:?} passed");
-        }
-        assert!(indent_json(&[b'"', 0xff, b'"']).is_none(), "not UTF-8");
-    }
-
-    /// What `--json` prints as it came, and what it has to quote.
-    #[test]
-    fn a_json_text_is_any_document_a_value_or_not() {
-        let deep = "[".repeat(5_000) + &"]".repeat(5_000);
-        for document in ["{\"n\":1e999,\"m\":10.00}", " null\n", deep.as_str()] {
-            assert_eq!(json_text(document.as_bytes()), Some(document));
-        }
-        for text in ["", "ok", "{\"a\":1}\n{\"a\":2}"] {
-            assert_eq!(json_text(text.as_bytes()), None, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_body_is_json_only_when_it_parses() {
-        assert_eq!(
-            body_as_json(br#"{"a":1}"#),
-            Some(serde_json::json!({"a": 1}))
-        );
-        assert!(body_as_json(b"not json").is_none());
     }
 }

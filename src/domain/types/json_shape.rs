@@ -218,6 +218,7 @@ mod tests {
             headers: vec![("Content-Type".into(), "application/json".into())],
             body: b"{}".to_vec(),
         });
+        let real: Value = serde_json::from_str(&real).unwrap();
         let real_fields: Vec<&str> = real
             .as_object()
             .unwrap()
