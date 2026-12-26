@@ -131,27 +131,44 @@ impl Names {
 
     /// Hold what a part says of the names it does not list for those of the
     /// other parts. Whether it forbids one of them: then nothing could be
-    /// written, which no author means, and the name stays. Over the bound of
-    /// nodes no copy is made: the schema will be dropped.
+    /// written, which no author means, and the name stays. What several parts
+    /// say is merged once for all the names they have in common. Over the bound
+    /// of nodes no copy is made: the schema will be dropped.
     fn hold_rests(&mut self, nodes: &mut usize) -> bool {
         let mut forbids = false;
-        for (listed, rest) in &self.rests {
-            let mut apart = self
-                .properties
-                .iter_mut()
-                .filter(|(property, _)| !listed.contains(&property.name));
-            if rest.is_never() {
-                forbids |= apart.next().is_some();
+        let mut rests = Vec::from_iter(&self.rests);
+        rests.retain(|(_, rest)| *rest != Schema::default());
+        let mut merged: HashMap<Vec<usize>, Schema> = HashMap::new();
+        for (property, schemas) in &mut self.properties {
+            let mut held = Vec::new();
+            for (place, (listed, rest)) in rests.iter().enumerate() {
+                if listed.contains(&property.name) {
+                    continue;
+                }
+                if rest.is_never() {
+                    forbids = true;
+                } else {
+                    held.push(place);
+                }
+            }
+            if held.is_empty() {
                 continue;
             }
-            let copied = count_nodes(rest);
-            for (_, schemas) in apart {
-                *nodes += copied;
+            if !merged.contains_key(&held) {
+                let held_rests = held.iter().map(|place| &rests[*place].1);
+                *nodes += held_rests.clone().map(count_nodes).sum::<usize>();
                 if *nodes > SHAPE.nodes {
                     break;
                 }
-                schemas.push(rest.clone());
+                let rest = merge_schemas(held_rests.cloned().collect(), nodes);
+                merged.insert(held.clone(), rest);
             }
+            let rest = &merged[&held];
+            *nodes += count_nodes(rest);
+            if *nodes > SHAPE.nodes {
+                break;
+            }
+            schemas.push(rest.clone());
         }
         forbids
     }
@@ -200,7 +217,10 @@ fn tighter_value(keyword: &str, value: &Value, other: &Value) -> Option<Value> {
         "unevaluatedItems" | "unevaluatedProperties" => return None,
         _ => {}
     }
-    let is_larger = value.as_f64()? > other.as_f64()?;
+    let is_larger = match (value.as_i64(), other.as_i64()) {
+        (Some(value), Some(other)) => value > other,
+        _ => value.as_f64()? > other.as_f64()?,
+    };
     let larger_is_tighter = if keyword.starts_with("min") || keyword == "exclusiveMinimum" {
         true
     } else if keyword.starts_with("max") || keyword == "exclusiveMaximum" {
@@ -263,6 +283,11 @@ mod tests {
             ("exclusiveMaximum", json!(9), json!(8)),
             ("maxItems", json!(9), json!(8)),
             ("readOnly", json!(false), json!(true)),
+            (
+                "maximum",
+                json!(9_007_199_254_740_993_i64),
+                json!(9_007_199_254_740_992_i64),
+            ),
         ] {
             let (loose, tight) = (limited(keyword, looser), limited(keyword, tighter));
             assert_eq!(merged(loose.clone(), tight.clone()), tight);
@@ -296,8 +321,8 @@ mod tests {
         }
     }
 
-    /// The rule for the names a part does not list is copied to each of them,
-    /// and no further once the bound is reached.
+    /// The rule for the names a part does not list is read once and copied to
+    /// each of them, and no further once the bound is reached.
     #[test]
     fn no_copy_is_made_over_the_node_bound() {
         let named = |n| Property {
@@ -316,8 +341,38 @@ mod tests {
         let mut nodes = SHAPE.nodes - 4;
         let both = merge_schemas(vec![listed, rest], &mut nodes);
         let is_copy = |property: &&Property| property.schema != Schema::default();
-        assert_eq!(both.properties.iter().filter(is_copy).count(), 4);
+        assert_eq!(both.properties.iter().filter(is_copy).count(), 3);
         assert_eq!(nodes, SHAPE.nodes + 1, "over the bound, so it is dropped");
+    }
+
+    /// Many parts with a rule for the names of the others are one rule for each
+    /// name, and a part that takes anything says nothing of them.
+    #[test]
+    fn the_rules_of_many_parts_for_other_names_are_held_as_one() {
+        for (rest, held) in [
+            (Schema::default(), Schema::default()),
+            (
+                limited("maxLength", json!(3)),
+                limited("maxLength", json!(3)),
+            ),
+        ] {
+            let part = |part: usize| Schema {
+                properties: (0..55)
+                    .map(|name| Property {
+                        name: format!("p{part}_{name}"),
+                        required: false,
+                        schema: Schema::default(),
+                    })
+                    .collect(),
+                additional_properties: Some(Box::new(rest.clone())),
+                ..Schema::default()
+            };
+            let mut nodes = 0;
+            let merged = merge_schemas((0..10).map(part).collect(), &mut nodes);
+            assert_eq!(merged.properties.len(), 550);
+            assert!(merged.properties.iter().all(|p| p.schema == held));
+            assert!(nodes < 1000, "{nodes} schemas are counted");
+        }
     }
 
     /// The second part says of `c`, which the third has, how long it is, though
