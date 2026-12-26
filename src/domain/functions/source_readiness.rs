@@ -107,14 +107,23 @@ impl Condition {
         }
     }
 
+    /// It waits for a person, who has no command to run for it.
+    fn is_stuck(&self) -> bool {
+        self.state == Readiness::NeedsHuman && self.next_actions.is_empty()
+    }
+
     /// The least ready of `self` and `other`; its reason explains the state,
-    /// and every action either needs is kept once.
+    /// and every action either needs is kept once. Beside what no command
+    /// mends, the commands of the other help nobody yet.
     fn and(self, other: Self) -> Self {
-        let (mut worst, best) = if other.state > self.state {
+        let (mut worst, best) = if (other.state, other.is_stuck()) > (self.state, self.is_stuck()) {
             (other, self)
         } else {
             (self, other)
         };
+        if worst.is_stuck() {
+            return worst;
+        }
         for action in best.next_actions {
             if !worst.next_actions.contains(&action) {
                 worst.next_actions.push(action);
@@ -240,13 +249,7 @@ pub fn aws_readiness(
                 reason: lack.reason,
                 next_actions: lack.remedy.iter().map(Remedy::command).collect(),
             };
-            // No command mends an AWS file, a login neither: it takes the keys
-            // too.
-            if lacking.next_actions.is_empty() {
-                lacking
-            } else {
-                lacking.and(condition)
-            }
+            lacking.and(condition)
         }
         (SigningKeys::Sso { login, .. }, None) => Condition::ready(match login {
             SsoLogin::Valid { expires_at: ends } => {
@@ -373,10 +376,8 @@ pub fn auth_readiness(
                         None => login(name),
                     },
                 };
-                match &status.pasted {
-                    Some(pasted) => login.and(pasted_condition(name, pasted)),
-                    None => login,
-                }
+                // The login reads the secret of the client first.
+                secret().and(login)
             } else {
                 Condition::ready(format!(
                     "{why}; the {} grant gets one without a person",
@@ -616,6 +617,37 @@ mod tests {
         assert_eq!(without_mfa.state, Readiness::Ready);
     }
 
+    /// No code and no browser helps a login that cannot read the keys or the
+    /// secret of its client.
+    #[test]
+    fn without_its_cli_1password_is_what_a_source_waits_for() {
+        let no_cli = OnePassword::NoCli("/nonexistent/op".into());
+        let ops = ProfileStatus {
+            needs_code: true,
+            ..profile(SessionState::Missing)
+        };
+        let row = row_of(&ops, SigningKeys::OnePassword, &no_cli, now());
+        assert_eq!(row.state, Readiness::NeedsHuman);
+        assert!(row.reason.contains("(/nonexistent/op)"), "{row:?}");
+        assert!(row.next_actions.is_empty(), "{row:?}");
+        let row = row_of(&ops, SigningKeys::Sdk, &no_cli, now());
+        assert!(row.reason.contains("only a person has the code"), "{row:?}");
+        assert_eq!(row.next_actions, ["kurama login ops"]);
+        let source = oauth(
+            GrantType::AuthorizationCode,
+            Some(SecretRef::OnePassword("op://v/i/f".into())),
+        );
+        let row = auth_readiness(
+            &source,
+            &status(TokenState::Missing),
+            &no_cli,
+            &no_aws,
+            now(),
+        );
+        assert!(row.reason.contains("(/nonexistent/op)"), "{row:?}");
+        assert!(row.next_actions.is_empty(), "{row:?}");
+    }
+
     /// The keys that sign can only make a row worse.
     #[test]
     fn a_profile_is_held_to_the_keys_that_sign_for_it() {
@@ -737,7 +769,9 @@ mod tests {
             }
             let row = auth_readiness(&person, &status, PROMPTING, &no_aws, now());
             assert_eq!(row.state, Readiness::NeedsHuman);
-            assert_eq!(row.next_actions, login);
+            // A login asks for the key first, and has nowhere to keep it.
+            let person = if reason == "no store" { &[] } else { login };
+            assert_eq!(row.next_actions, person);
         }
     }
 

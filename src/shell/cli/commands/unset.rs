@@ -12,14 +12,14 @@ use crate::domain::functions::export::{
     ACTIVE_AUTH_ENV_VAR, generate_unset_script, token_managed_vars,
 };
 
-/// The token variables that `env` exported into this shell, and what records
-/// them.
-pub fn exported_token_vars() -> Vec<String> {
-    token_managed_vars(std::env::var(ACTIVE_AUTH_ENV_VAR).ok().as_deref())
+/// The names of the token variables that this shell got from kurama.
+pub fn exported_token_vars() -> Option<String> {
+    std::env::var(ACTIVE_AUTH_ENV_VAR).ok()
 }
 
 pub fn run() -> Result<()> {
-    output_shell_script(&generate_unset_script(&exported_token_vars()))?;
+    let token_vars = token_managed_vars(exported_token_vars().as_deref());
+    output_shell_script(&generate_unset_script(&token_vars))?;
     progress!("# Cleared the exported variables (AWS_*, KURAMA_AWS, token variables, KURAMA_AUTH)");
     Ok(())
 }

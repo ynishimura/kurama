@@ -1,0 +1,35 @@
+# A shell that `kurama exec` starts inherits the variables of the source the outer
+# shell holds. Its KURAMA_AUTH_VAR names them beside its own, so `kurama unset` there
+# clears both.
+id = "exec_a_command_records_the_variables_it_inherits"
+feature = "exec"
+
+[combination]
+command = "exec"
+source = "token"
+secret = "onepassword"
+
+[input]
+args = ["exec", "example", "--", "/bin/sh", "-c", "env | grep -e ^KURAMA_AUTH -e ^SITE_ | sort"]
+env = { KURAMA_AUTH = "site", KURAMA_AUTH_VAR = "SITE_PASS SITE_USER", SITE_PASS = "outer", SITE_USER = "outer" }
+config = """
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+env_var = "EXAMPLE_TOKEN"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+op_calls = 1
+sts_actions = []
+no_files_written = true
+stdout = { equals = """
+KURAMA_AUTH=example
+KURAMA_AUTH_VAR=EXAMPLE_TOKEN SITE_PASS SITE_USER
+SITE_PASS=outer
+SITE_USER=outer
+""" }

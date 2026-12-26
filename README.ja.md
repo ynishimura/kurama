@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: 94ef476ae354 -->
+<!-- en: 35484e9b8f2a -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -692,7 +692,7 @@ tools = ["diagnose_execution"]
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: cea25dce3e2c -->
+<!-- en: 1ef4995b365c -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -706,7 +706,7 @@ tools = ["diagnose_execution"]
 
 既定では、エージェントの実行による `api`、`exec`、`env`、`token`、`db`、`data`、`s3`、`obsidian` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
-- 時刻、コマンド、API・ソース・データベース・ワークスペースの名前（エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
+- 時刻、コマンド、API・ソース・データベース・ワークスペース・S3 接続の名前（`s3 --aws-profile` の場合と、エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
 - HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録
 - ステータス、終了コード、所要時間
 - エージェントによる実行かどうか

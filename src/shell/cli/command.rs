@@ -254,7 +254,8 @@ impl CliCommand {
                 audited: Some(Call {
                     command: "s3",
                     target: match &command.source {
-                        S3Source::Section(name) | S3Source::Profile(name) => name,
+                        S3Source::Section(name) => name,
+                        S3Source::Profile(_) => AD_HOC,
                     },
                     program: None,
                 }),
@@ -405,6 +406,10 @@ mod tests {
         assert_eq!(
             audited(&["s3", "assets", "--buckets"]),
             call("s3", "assets", None)
+        );
+        assert_eq!(
+            audited(&["s3", "--aws-profile", "dev", "--buckets"]),
+            call("s3", AD_HOC, None)
         );
         assert_eq!(
             audited(&["db", "app", "--tables", "--json"]),

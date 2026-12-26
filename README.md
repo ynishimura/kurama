@@ -451,7 +451,8 @@ this one names and reads no configuration, so it works after a variable was rena
 or removed there, and with a file that does not load.
 
 `kurama exec` sets the same variables for one command only, then replaces
-itself with that command. The exit code and signals are the command's own.
+itself with that command. The command inherits what the shell holds of another source,
+and its `KURAMA_AUTH_VAR` names both. The exit code and signals are the command's own.
 
 </details>
 
@@ -1113,8 +1114,9 @@ By default, each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian
 of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
-- the time, the command, and the API, source, database or workspace (`ad-hoc`
-  for what an agent named that is no section of the configuration);
+- the time, the command, and the API, source, database, workspace or S3 connection
+  (`ad-hoc` for `s3 --aws-profile`, and for what an agent named that is no section of
+  the configuration);
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
 - whether an agent ran it;

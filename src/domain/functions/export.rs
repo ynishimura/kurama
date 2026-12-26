@@ -146,12 +146,35 @@ pub fn generate_unset_script(token_vars: &[String]) -> String {
 /// that is not a list of names is not read in part), then `KURAMA_AUTH` and
 /// `KURAMA_AUTH_VAR`.
 pub fn token_managed_vars(exported: Option<&str>) -> Vec<String> {
-    let mut vars: Vec<&str> = exported.unwrap_or_default().split_whitespace().collect();
-    if !vars.iter().all(|var| check_env_var(var).is_ok()) {
-        vars.clear();
+    let markers = [ACTIVE_AUTH_VAR, ACTIVE_AUTH_ENV_VAR];
+    let vars = exported_names(exported).into_iter().chain(markers);
+    vars.map(str::to_owned).collect()
+}
+
+fn exported_names(exported: Option<&str>) -> Vec<&str> {
+    let names: Vec<&str> = exported.unwrap_or_default().split_whitespace().collect();
+    let is_list = names.iter().all(|name| check_env_var(name).is_ok());
+    if is_list { names } else { vec![] }
+}
+
+/// The variables of a source for a command, which inherits those that `exported`
+/// names beside them: its `KURAMA_AUTH_VAR` names both, so that `unset` in it
+/// clears both.
+pub fn inherit_token_vars(
+    mut vars: Vec<(String, String)>,
+    exported: Option<&str>,
+) -> Vec<(String, String)> {
+    let inherited = exported_names(exported);
+    let inherited: Vec<_> = inherited
+        .into_iter()
+        .filter(|name| vars.iter().all(|(var, _)| var != name))
+        .collect();
+    for (var, names) in &mut vars {
+        if var == ACTIVE_AUTH_ENV_VAR {
+            *names = [&[names.as_str()], inherited.as_slice()].concat().join(" ");
+        }
     }
-    vars.extend([ACTIVE_AUTH_VAR, ACTIVE_AUTH_ENV_VAR]);
-    vars.into_iter().map(str::to_owned).collect()
+    vars
 }
 
 /// The variables `env` / `exec` set for the source `name`, in export order:
@@ -343,6 +366,26 @@ mod tests {
         ] {
             let cleared = [names, &markers].concat();
             assert_eq!(token_managed_vars(exported), cleared, "{exported:?}");
+        }
+    }
+
+    #[test]
+    fn a_command_records_the_variables_it_inherits_beside_its_own() {
+        for (exported, names) in [
+            (Some("SITE_USER SITE_PASS"), "TOKEN SITE_USER SITE_PASS"),
+            (Some("TOKEN SITE_PASS"), "TOKEN SITE_PASS"),
+            (Some("X; rm -rf ~"), "TOKEN"),
+            (None, "TOKEN"),
+        ] {
+            let own = auth_env_vars("gh", vec![("TOKEN".into(), "t".into())]);
+            let vars = inherit_token_vars(own, exported);
+            let expected = [
+                ("TOKEN", "t"),
+                ("KURAMA_AUTH", "gh"),
+                ("KURAMA_AUTH_VAR", names),
+            ];
+            let expected = expected.map(|(var, value)| (var.to_owned(), value.to_owned()));
+            assert_eq!(vars, expected, "{exported:?}");
         }
     }
 
