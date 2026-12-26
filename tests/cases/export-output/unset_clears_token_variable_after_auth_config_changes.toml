@@ -34,9 +34,11 @@ sts_actions = []
 [[expect.runs]]
 run = 0
 exit_code = 0
-stdout = { lines_start_with = ["export ", "unset "], contains = ["unset OLD_GITHUB_TOKEN", "unset GITHUB_TOKEN", "export GITHUB_TOKEN='{stored_access_token}'", "export KURAMA_AUTH='github'", "export KURAMA_AUTH_VAR='GITHUB_TOKEN'"] }
+stdout = { lines_start_with = ["export ", "unset "], contains = ["unset OLD_GITHUB_TOKEN", "export GITHUB_TOKEN='{stored_access_token}'", "export KURAMA_AUTH='github'", "export KURAMA_AUTH_VAR='GITHUB_TOKEN'"] }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout = { lines_start_with = ["unset "], contains = ["unset OLD_GITHUB_TOKEN", "unset GITHUB_TOKEN", "unset KURAMA_AUTH", "unset KURAMA_AUTH_VAR"] }
+stdout = { lines_start_with = ["unset "], contains = ["unset OLD_GITHUB_TOKEN", "unset KURAMA_AUTH", "unset KURAMA_AUTH_VAR"] }
+# The variable is the shell's own: this shell did not get it from kurama.
+stdout_excludes = ["unset GITHUB_TOKEN"]

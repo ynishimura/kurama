@@ -15,6 +15,7 @@ scenarios = [
   "agent_policy_exec_on_an_iam_user_needs_confirm",
   "assume_role_iam_user_exec_runs_the_command_with_the_mapped_long_term_keys",
   "exec_command_gets_its_signals_as_kurama_got_them",
+  "exec_a_command_records_the_variables_it_inherits",
   "exec_starts_no_command_after_a_signal",
 ]
 notes = "The parent OP_SERVICE_ACCOUNT_TOKEN is removed before applying the requested variables. Signals reach the command directly because kurama replaces itself, the ignored ones ignored"

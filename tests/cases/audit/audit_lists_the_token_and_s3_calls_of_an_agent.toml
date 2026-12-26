@@ -1,0 +1,50 @@
+# A token handed out and an S3 read are calls of an agent as an API call is: each has an
+# entry with the source or the section it named, and `ad-hoc` for what is neither, also
+# where S3 or kurama refused it.
+id = "audit_lists_the_token_and_s3_calls_of_an_agent"
+feature = "audit"
+
+[combination]
+command = "audit"
+agent = "env"
+audit = "agent-default"
+
+[input]
+args = ["token", "example"]
+then_run = [
+  ["s3", "assets", "s3://browse-objects/data/empty.txt", "--head", "--json"],
+  ["s3", "--aws-profile", "dev", "--buckets"],
+  ["token", "ghp_pasted"],
+  ["audit", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+
+[s3.assets]
+aws_profile = "dev"
+"""
+
+[fakes]
+op = "enabled"
+
+[expect]
+exit_code = 0
+stderr_empty = true
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_excludes = ["ghp_pasted"]
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "token", "/entries/0/target" = "example", "/entries/0/agent" = true, "/entries/0/exit_code" = 0, "/entries/1/command" = "s3", "/entries/1/target" = "assets", "/entries/1/exit_code" = 4, "/entries/1/error_code" = "S3_REJECTED", "/entries/2/command" = "s3", "/entries/2/target" = "ad-hoc", "/entries/2/error_code" = "S3_INVALID", "/entries/3/command" = "token", "/entries/3/target" = "ad-hoc", "/entries/3/exit_code" = 2 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 1
+
+[[expect.runs]]
+run = 1
+exit_code = 4
+sts_actions = ["AssumeRole"]
+op_calls = 1
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/empty.txt" }] }

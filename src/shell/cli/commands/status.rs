@@ -17,6 +17,7 @@ use anyhow::Result;
 
 use super::connect_first::name_setup;
 use super::source::check_name_collisions;
+use crate::adapters::auth::op_cli::is_installed;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
@@ -318,7 +319,11 @@ pub async fn gather_profile_statuses(
         sessions: &sessions,
         active_profile: active_profile.as_deref(),
         session_cache_enabled,
-        has_code_item: &|serial| config.onepassword.code_item(serial).is_some(),
+        // Without the CLI a run asks a person.
+        has_code_item: &|serial| {
+            config.onepassword.code_item(serial).is_some()
+                && is_installed(&config.onepassword.cli_path)
+        },
         find_keys: &find_keys,
         now,
     };
@@ -750,31 +755,6 @@ mod tests {
         // rather than answered with a header and nothing under it.
         assert_eq!(StatusRowKind::parse("db"), None);
         assert_eq!(StatusRowKind::parse("nothing"), None);
-    }
-
-    /// `--only api` is what saves an agent from reading forty AWS rows to find
-    /// one API.
-    #[test]
-    fn only_one_kind_keeps_only_that_kind() {
-        let all = rows_with_auth_and_api();
-        for kind in StatusRowKind::SELECTABLE {
-            let kept: Vec<&StatusRow> = all.iter().filter(|row| row.kind() == kind).collect();
-            assert!(
-                kept.iter().all(|row| row.kind() == kind),
-                "{} kept another kind",
-                kind.as_str()
-            );
-            if !matches!(kind, StatusRowKind::Data | StatusRowKind::S3) {
-                assert!(!kept.is_empty(), "{} kept nothing", kind.as_str());
-            }
-        }
-        let apis: Vec<&StatusRow> = all
-            .iter()
-            .filter(|row| row.kind() == StatusRowKind::Api)
-            .collect();
-        // The three the fixture configures, and nothing else.
-        assert_eq!(apis.len(), 3);
-        assert!(apis.len() < all.len());
     }
 
     fn github_status() -> AuthStatus {

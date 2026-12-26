@@ -1,0 +1,39 @@
+# The `headers` of an API go with a description on its own origin. Its `Accept`
+# is preferred, as it can name a version, and is not the only one: a server
+# whose description has another type would answer 406. Another origin gets none
+# of the headers.
+id = "api_a_description_is_fetched_with_the_configured_headers"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "url"
+headers = "configured"
+output = "ops"
+
+[input]
+args = ["api", "own", "--ops"]
+then_run = [["api", "other", "--ops"]]
+config = """
+[api.own]
+base_url = "{server}/api"
+openapi = "{server}/spec/petstore.json"
+headers = { Accept = "application/vnd.x+json", X-Api-Version = "2" }
+
+[api.other]
+base_url = "https://api.example.com"
+openapi = "{server}/spec/petstore.json"
+headers = { Accept = "application/vnd.x+json", X-Api-Version = "2" }
+"""
+
+[expect]
+exit_code = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+spec_calls = { count = 1, status = 200, headers = { accept = "application/vnd.x+json, application/json;q=0.2, */*;q=0.1", "x-api-version" = "2" } }
+
+[[expect.runs]]
+run = 1
+spec_calls = { count = 1, status = 200, headers = { accept = "application/json, application/yaml, application/x-yaml, text/yaml;q=0.9, */*;q=0.8" } }

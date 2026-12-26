@@ -6,7 +6,7 @@
 use base64::Engine;
 
 use super::SecretRef;
-use super::http::{HttpRequest, is_header_name};
+use super::http::{HttpRequest, is_header_name, with_query_param};
 
 /// The only placeholder `format` substitutes the resolved value for.
 pub const TOKEN_PLACEHOLDER: &str = "{token}";
@@ -109,7 +109,10 @@ impl TokenSourceConfig {
                 (DEFAULT_TOKEN_HEADER.to_string(), format!("Basic {encoded}"))
             }
             TokenPlacement::Query { param } => {
-                request.url = with_query_param(&request.url, param, value);
+                // The request fails on a URL that does not parse either way.
+                if let Ok(url) = with_query_param(&request.url, param, value) {
+                    request.url = url;
+                }
                 return request;
             }
         };
@@ -119,25 +122,6 @@ impl TokenSourceConfig {
         request.headers.push(header);
         request
     }
-}
-
-/// `url` with `param=value` as the only value of `param`. A URL that does
-/// not parse is returned as it is: the request fails on it either way.
-fn with_query_param(url: &str, param: &str, value: &str) -> String {
-    let Ok(mut parsed) = url::Url::parse(url) else {
-        return url.to_string();
-    };
-    let kept: Vec<(String, String)> = parsed
-        .query_pairs()
-        .filter(|(name, _)| name != param)
-        .map(|(name, value)| (name.into_owned(), value.into_owned()))
-        .collect();
-    parsed
-        .query_pairs_mut()
-        .clear()
-        .extend_pairs(kept)
-        .append_pair(param, value);
-    parsed.into()
 }
 
 fn check_header_name(header: &str) -> Result<(), String> {
@@ -315,14 +299,14 @@ mod tests {
         let sent = config.apply(
             HttpRequest::new(
                 "GET",
-                "https://x.backlog.com/api/v2/issues?count=1&apiKey=old&a=b",
+                "https://x.backlog.com/api/v2/issues?count=1&apiKey=old&a=b%20c&d=%FF",
             ),
             "k&y",
         );
 
         assert_eq!(
             sent.url,
-            "https://x.backlog.com/api/v2/issues?count=1&a=b&apiKey=k%26y"
+            "https://x.backlog.com/api/v2/issues?count=1&a=b%20c&d=%FF&apiKey=k%26y"
         );
         assert!(sent.headers.is_empty());
         assert_eq!(config.header_name(), None);

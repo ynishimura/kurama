@@ -1,0 +1,29 @@
+# A number of an answer reaches the client of `kurama mcp` as the server wrote it, in
+# the text and in the structured result: an id that lost its digits is another record.
+id = "mcp_call_api_answers_with_the_digits_of_the_server"
+feature = "mcp"
+
+[combination]
+command = "mcp"
+transport = "stdio"
+source = "none"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"public","target":"/user"}}}
+"""
+config = """
+[api.public]
+base_url = "{server}/api"
+"""
+
+[fakes]
+api = "compact-array"
+
+[expect]
+exit_code = 0
+stderr_empty = true
+stdout = { line_count = 1, contains = ['\"amount\":10.00', '"amount":10.00'] }
+api_calls = { count = 1 }
+files_written = ["home/.local/state/kurama/audit.jsonl"]

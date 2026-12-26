@@ -1,4 +1,4 @@
-//! `[audit]`: whether a call of `api`, `exec`, `env`, `db` or `data` is appended to the audit log, and the size the log rotates at.
+//! `[audit]`: whether a call is appended to the audit log, and the size the log rotates at.
 //!
 //! ```toml
 //! [audit]

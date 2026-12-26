@@ -1,5 +1,5 @@
 [audit]
-summary = "`kurama audit [--since] [--json]`: the api, exec, env, db and data calls recorded in ~/.local/state/kurama/audit.jsonl, without a secret, a query string, a header or a body; `--watch` opens the activity monitor (src/shell/tui/activity/, feature tui) on them"
+summary = "`kurama audit [--since] [--json]`: the calls that use a connection (api, exec, env, token, db, data, s3, obsidian) recorded in ~/.local/state/kurama/audit.jsonl, without a secret, a query string, a header or a body; `--watch` opens the activity monitor (src/shell/tui/activity/, feature tui) on them"
 entry = "src/shell/audit.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
@@ -14,6 +14,7 @@ files = [
 scenarios = [
   "audit_records_an_api_call_without_its_query_or_headers",
   "audit_lists_the_calls_as_json",
+  "audit_lists_the_token_and_s3_calls_of_an_agent",
   "audit_counts_the_lines_it_cannot_read",
   "audit_writes_out_what_a_terminal_would_obey",
   "audit_write_failure_does_not_fail_the_command",

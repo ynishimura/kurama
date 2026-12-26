@@ -1,4 +1,4 @@
-//! One line of the audit log: what a call of `api`, `exec`, `env`, `db` or `data` was and how it ended, never a secret, a query string, a header or a body.
+//! One line of the audit log: what a call was and how it ended, never a secret, a query string, a header or a body.
 
 use crate::domain::types::Timestamp;
 use serde::{Deserialize, Serialize};

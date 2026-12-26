@@ -483,7 +483,10 @@ mod tests {
             run.stdin.as_deref(),
             Some(r#"{"id":1234567890123456789012345}"#)
         );
-        assert_eq!(read, Ok(read_message(call, &every(), &Access::open())));
+        assert_eq!(
+            read,
+            Ok(read_message(call.as_bytes(), &every(), &Access::open()))
+        );
     }
 
     #[test]

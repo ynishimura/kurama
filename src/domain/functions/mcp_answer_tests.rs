@@ -568,6 +568,25 @@ fn every_tool_has_a_rule_or_is_named_as_answered_whole() {
     );
 }
 
+/// As of a row, also in a failure, and none of a header goes with it.
+#[test]
+fn a_body_reaches_the_client_as_the_server_wrote_it() {
+    let body = r#"{"id":1234567890123456789012345,"price":1.10,"most":1E5,"id":null}"#;
+    let printed = |headers| format!(r#"{{"status":200,"headers":{headers},"body":{body}}}"#);
+    let stdout = printed(r#"{"set-cookie":["a=1"],"etag":"x"}"#);
+    let whole = super::tool_answer("call_api", &Access::open(), true, &stdout, "");
+    let structured = format!(
+        r#""structuredContent":{},"isError":false"#,
+        printed(r#"{"etag":"x"}"#)
+    );
+    assert!(whole.contains(&structured), "{whole}");
+    let failed = super::tool_answer("call_api", &Access::open(), false, &stdout, "error[X]: y\n");
+    assert!(
+        failed.contains(&format!(r#""body":{body},"error":{{"code":"X""#)),
+        "{failed}"
+    );
+}
+
 /// A `Value` between the command and the client would round these.
 #[test]
 fn a_number_of_a_row_reaches_the_client_with_every_digit() {

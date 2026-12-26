@@ -1,8 +1,8 @@
 //! Process bootstrap for commands that need configuration: load `config.toml`
 //! and initialize logging.
 //!
-//! `init` and `agent` skip this (see `CliCommand::needs_bootstrap`)
-//! because they run at every shell startup.
+//! `init`, `agent` and `unset` skip this (see `CliCommand::needs_bootstrap`):
+//! they work without a configuration, and beside a broken one.
 
 use anyhow::Result;
 use tracing::debug;

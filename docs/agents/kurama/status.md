@@ -96,14 +96,17 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   instance is not seen: on one, a profile without keys that names neither a
   `credential_source` nor an `mfa_serial` says `true`, although the run works. No command mends a
   setting, `"session":"unusable"` among them: tell the person the `reason`.
-  Or MFA is required and no 1Password item has the code; ask a person to run
+  Or MFA is required and no 1Password item has the code, or `op`, the CLI of
+  1Password, is not installed, which `status --ready` says and a person mends first; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
   `[onepassword]`. With `"session":"cache_disabled"` there is no session to
   keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a
   person to run `kurama login <source>` in a terminal, or with `not_kept` the
   `next_actions` of `status --ready` (the command itself where it has none).
   `client_credentials`
-  and `auth_kind: "token"` / `"secrets"` sources never need a person. An API with `aws_profile` follows the AWS
+  and `auth_kind: "token"` / `"secrets"` sources have no login. Where keys or secrets
+  are in 1Password and `op` is not installed, `false` is too good: `status --ready`
+  looks for it. An API with `aws_profile` follows the AWS
   profile it names: read that profile's `needs_human`.
 - `active: true` marks the profile (`KURAMA_AWS`) or source (`KURAMA_AUTH`)
   whose credentials the calling shell holds.
@@ -146,7 +149,8 @@ person can be asked before the first exit code 3:
   an SSO profile, or of the one a role goes through, is missing or has ended;
   with none, `reason` says what to change, or that
   no login helps and a person runs the command itself in a terminal, where it
-  asks for an MFA code; `kurama env <profile>`, where no session is kept, is
+  asks for an MFA code, or that the 1Password CLI is not installed; `kurama env
+  <profile>`, where no session is kept, is
   for the programs of the shell it runs in, not for kurama) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama status`, which lists those that do).

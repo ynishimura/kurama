@@ -1,113 +1,181 @@
-//! Two schemas that both hold for one value, as one schema: the parts of an
+//! Schemas that all hold for one value, as one schema: the parts of an
 //! `allOf`, what stands beside a combinator or a `$ref`, and a property that
-//! two of them describe. Of a rule that both have the tighter one is kept;
+//! several of them describe. Of a rule that two have the tighter one is kept;
 //! where no one value says both, the rule is left out and a limitation names
 //! it, so a value is limited the same way whichever comes first.
+
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use crate::domain::types::api_spec::{Property, Schema, SchemaLimitation};
 use crate::domain::types::limits::SHAPE;
 
-/// What `first` and `second` say together. `default` and `example`, which
-/// limit nothing, are those of `first`. The schemas that are copied are added
-/// to `nodes`.
-pub(super) fn merge_schemas(mut first: Schema, mut second: Schema, nodes: &mut usize) -> Schema {
-    if first == Schema::default() || second.is_never() {
-        return second;
+/// What all `parts` say together, whatever their order. `default` and
+/// `example`, which limit nothing, are those of the first that has one. The
+/// schemas that are copied are added to `nodes`.
+pub(super) fn merge_schemas(mut parts: Vec<Schema>, nodes: &mut usize) -> Schema {
+    if parts.iter().any(Schema::is_never) {
+        return Schema::never();
     }
-    if second == Schema::default() || first.is_never() {
-        return first;
+    parts.retain(|part| *part != Schema::default());
+    if parts.len() < 2 {
+        return parts.pop().unwrap_or_default();
     }
+    let mut merged = Schema::default();
+    let mut types: Vec<String> = Vec::new();
+    let mut names = Names::default();
+    let mut items: Vec<Schema> = Vec::new();
+    let mut unresolved: Vec<SchemaLimitation> = Vec::new();
+    // A rule that no value says for all parts is left out at the end, so that
+    // the part after them does not bring half of it back.
     let mut unread: Vec<String> = Vec::new();
-
-    let types = match (first.own_types(), second.own_types()) {
-        (types, none) | (none, types) if none.is_empty() => types,
-        (types, others) => shared_types(&types, &others),
-    };
-    if types.is_empty() && !first.type_name.is_empty() {
-        unread.push("type".into());
-    }
-    if first.enum_values.is_empty() {
-        first.enum_values = second.enum_values;
-    } else if !second.enum_values.is_empty() {
-        first
-            .enum_values
-            .retain(|value| second.enum_values.contains(value));
-        if first.enum_values.is_empty() {
-            unread.push("enum".into());
-        }
-    }
-    for (keyword, value) in second.constraints {
-        let tighter = match first.constraints.get(&keyword) {
-            Some(other) => tighter_value(&keyword, other, &value),
-            None => Some(value),
-        };
-        match tighter {
-            Some(value) => {
-                first.constraints.insert(keyword, value);
+    for part in parts {
+        let others = part.own_types();
+        if types.is_empty() || others.is_empty() {
+            types.extend(others);
+        } else {
+            types = shared_types(&types, &others);
+            if types.is_empty() {
+                unread.push("type".into());
             }
-            None => unread.push(keyword),
         }
+        if merged.enum_values.is_empty() || part.enum_values.is_empty() {
+            merged.enum_values.extend(part.enum_values);
+        } else {
+            let is_shared = |value: &Value| part.enum_values.contains(value);
+            merged.enum_values.retain(is_shared);
+            if merged.enum_values.is_empty() {
+                unread.push("enum".into());
+            }
+        }
+        for (keyword, value) in part.constraints {
+            let tighter = match merged.constraints.get(&keyword) {
+                Some(other) => tighter_value(&keyword, other, &value),
+                None => Some(value),
+            };
+            match tighter {
+                Some(value) => {
+                    merged.constraints.insert(keyword, value);
+                }
+                None => unread.push(keyword),
+            }
+        }
+        names.add_part(part.properties, part.additional_properties);
+        items.extend(part.items.map(|items| *items));
+        merged.default = merged.default.or(part.default);
+        merged.example = merged.example.or(part.example);
+        merged.limitations.extend(part.limitations);
+        let limitation = |reference| SchemaLimitation::UnresolvedPart { reference };
+        unresolved.extend(part.unresolved_ref.map(limitation));
     }
-
-    let names = |properties: &[Property]| -> Vec<String> {
-        properties.iter().map(|p| p.name.clone()).collect()
-    };
-    let (listed, others) = (names(&first.properties), names(&second.properties));
-    let first_rest = first.additional_properties.as_deref();
-    let second_rest = second.additional_properties.as_deref();
-    if hold_rest(first_rest, &listed, &mut second.properties, nodes)
-        | hold_rest(second_rest, &others, &mut first.properties, nodes)
-    {
+    if names.hold_rests(nodes) {
         unread.push("additionalProperties".into());
     }
-    for property in second.properties {
-        match first
-            .properties
-            .iter_mut()
-            .find(|known| known.name == property.name)
-        {
-            Some(known) => {
-                known.required |= property.required;
-                let own = std::mem::take(&mut known.schema);
-                known.schema = merge_schemas(own, property.schema, nodes);
-            }
-            None => first.properties.push(property),
-        }
-    }
-    merge_nested(
-        &mut first.additional_properties,
-        second.additional_properties,
+    merged.items = merge_nested(items, nodes);
+    merged.additional_properties = merge_nested(
+        names.rests.into_iter().map(|(_, rest)| rest).collect(),
         nodes,
     );
-    merge_nested(&mut first.items, second.items, nodes);
-
-    first.default = first.default.or(second.default);
-    first.example = first.example.or(second.example);
-    let parts = [first.unresolved_ref.take(), second.unresolved_ref];
-    let new = second
-        .limitations
-        .into_iter()
-        .chain(
-            parts
-                .into_iter()
-                .flatten()
-                .map(|reference| SchemaLimitation::UnresolvedPart { reference }),
-        )
-        .chain(
-            unread
-                .into_iter()
-                .map(|keyword| SchemaLimitation::KeywordNotRead { keyword }),
-        );
-    for limitation in new {
-        if !first.limitations.contains(&limitation) {
-            first.limitations.push(limitation);
+    for (mut property, schemas) in names.properties {
+        property.schema = merge_schemas(schemas, nodes);
+        merged.properties.push(property);
+    }
+    let unread = unread.into_iter();
+    let unread = unread.map(|keyword| SchemaLimitation::KeywordNotRead { keyword });
+    let mut limitations = std::mem::take(&mut merged.limitations);
+    limitations.extend(unresolved.into_iter().chain(unread));
+    for limitation in limitations {
+        if !merged.limitations.contains(&limitation) {
+            merged.limitations.push(limitation);
         }
     }
-    first.set_types(types);
-    leave_out_unread(&mut first);
-    first
+    merged.set_types(types);
+    leave_out_unread(&mut merged);
+    merged
+}
+
+/// The names that the parts list, and what each part says of the others.
+#[derive(Default)]
+struct Names {
+    /// Each name once, with the schemas that hold for it.
+    properties: Vec<(Property, Vec<Schema>)>,
+    /// Where in `properties` a name is.
+    places: HashMap<String, usize>,
+    /// The `additionalProperties` of a part, with the names it lists.
+    rests: Vec<(HashSet<String>, Schema)>,
+}
+
+impl Names {
+    fn add_part(&mut self, properties: Vec<Property>, rest: Option<Box<Schema>>) {
+        let listed = properties.iter().map(|property| property.name.clone());
+        if let Some(rest) = rest {
+            self.rests.push((listed.collect(), *rest));
+        }
+        for mut property in properties {
+            let schema = std::mem::take(&mut property.schema);
+            match self.places.get(&property.name) {
+                Some(place) => {
+                    let (known, schemas) = &mut self.properties[*place];
+                    known.required |= property.required;
+                    schemas.push(schema);
+                }
+                None => {
+                    let place = self.properties.len();
+                    self.places.insert(property.name.clone(), place);
+                    self.properties.push((property, vec![schema]));
+                }
+            }
+        }
+    }
+
+    /// Hold what a part says of the names it does not list for those of the
+    /// other parts. Whether it forbids one of them: then nothing could be
+    /// written, which no author means, and the name stays. What several parts
+    /// say is merged once for all the names they have in common. Over the bound
+    /// of nodes no copy is made: the schema will be dropped.
+    fn hold_rests(&mut self, nodes: &mut usize) -> bool {
+        let mut forbids = false;
+        let mut rests = Vec::from_iter(&self.rests);
+        rests.retain(|(_, rest)| *rest != Schema::default());
+        let mut merged: HashMap<Vec<usize>, Schema> = HashMap::new();
+        for (property, schemas) in &mut self.properties {
+            let mut held = Vec::new();
+            for (place, (listed, rest)) in rests.iter().enumerate() {
+                if listed.contains(&property.name) {
+                    continue;
+                }
+                if rest.is_never() {
+                    forbids = true;
+                } else {
+                    held.push(place);
+                }
+            }
+            if held.is_empty() {
+                continue;
+            }
+            if !merged.contains_key(&held) {
+                let held_rests = held.iter().map(|place| &rests[*place].1);
+                *nodes += held_rests.clone().map(count_nodes).sum::<usize>();
+                if *nodes > SHAPE.nodes {
+                    break;
+                }
+                let rest = merge_schemas(held_rests.cloned().collect(), nodes);
+                merged.insert(held.clone(), rest);
+            }
+            let rest = &merged[&held];
+            *nodes += count_nodes(rest);
+            if *nodes > SHAPE.nodes {
+                break;
+            }
+            schemas.push(rest.clone());
+        }
+        forbids
+    }
+}
+
+fn merge_nested(schemas: Vec<Schema>, nodes: &mut usize) -> Option<Box<Schema>> {
+    (!schemas.is_empty()).then(|| Box::new(merge_schemas(schemas, nodes)))
 }
 
 /// The schemas in `schema`, itself included.
@@ -149,7 +217,10 @@ fn tighter_value(keyword: &str, value: &Value, other: &Value) -> Option<Value> {
         "unevaluatedItems" | "unevaluatedProperties" => return None,
         _ => {}
     }
-    let is_larger = value.as_f64()? > other.as_f64()?;
+    let is_larger = match (value.as_i64(), other.as_i64()) {
+        (Some(value), Some(other)) => value > other,
+        _ => value.as_f64()? > other.as_f64()?,
+    };
     let larger_is_tighter = if keyword.starts_with("min") || keyword == "exclusiveMinimum" {
         true
     } else if keyword.starts_with("max") || keyword == "exclusiveMaximum" {
@@ -165,45 +236,7 @@ fn tighter_value(keyword: &str, value: &Value, other: &Value) -> Option<Value> {
     Some(kept.clone())
 }
 
-/// What a schema says of the names it does not list (`rest`), held for those
-/// of the other schema. Whether it forbids one of them: then nothing could be
-/// written, which no author means, and the name stays. Over the bound of nodes
-/// no copy is made: the schema will be dropped.
-fn hold_rest(
-    rest: Option<&Schema>,
-    listed: &[String],
-    others: &mut [Property],
-    nodes: &mut usize,
-) -> bool {
-    let Some(rest) = rest else { return false };
-    let mut apart = others
-        .iter_mut()
-        .filter(|property| !listed.contains(&property.name))
-        .peekable();
-    if rest.is_never() {
-        return apart.peek().is_some();
-    }
-    let copied = count_nodes(rest);
-    for property in apart {
-        *nodes += copied;
-        if *nodes > SHAPE.nodes {
-            break;
-        }
-        let own = std::mem::take(&mut property.schema);
-        property.schema = merge_schemas(own, rest.clone(), nodes);
-    }
-    false
-}
-
-fn merge_nested(first: &mut Option<Box<Schema>>, second: Option<Box<Schema>>, nodes: &mut usize) {
-    *first = match (first.take(), second) {
-        (Some(one), Some(other)) => Some(Box::new(merge_schemas(*one, *other, nodes))),
-        (one, other) => one.or(other),
-    };
-}
-
-/// Take out what a limitation says was not read, so that a third schema does
-/// not bring half of it back.
+/// Take out what a limitation says was not read.
 fn leave_out_unread(schema: &mut Schema) {
     let unread: Vec<String> = schema
         .limitations
@@ -231,7 +264,7 @@ mod tests {
     use serde_json::json;
 
     fn merged(first: Schema, second: Schema) -> Schema {
-        merge_schemas(first, second, &mut 0)
+        merge_schemas(vec![first, second], &mut 0)
     }
 
     fn limited(keyword: &str, value: Value) -> Schema {
@@ -250,6 +283,11 @@ mod tests {
             ("exclusiveMaximum", json!(9), json!(8)),
             ("maxItems", json!(9), json!(8)),
             ("readOnly", json!(false), json!(true)),
+            (
+                "maximum",
+                json!(9_007_199_254_740_993_i64),
+                json!(9_007_199_254_740_992_i64),
+            ),
         ] {
             let (loose, tight) = (limited(keyword, looser), limited(keyword, tighter));
             assert_eq!(merged(loose.clone(), tight.clone()), tight);
@@ -283,8 +321,8 @@ mod tests {
         }
     }
 
-    /// The rule for the names a part does not list is copied to each of them,
-    /// and no further once the bound is reached.
+    /// The rule for the names a part does not list is read once and copied to
+    /// each of them, and no further once the bound is reached.
     #[test]
     fn no_copy_is_made_over_the_node_bound() {
         let named = |n| Property {
@@ -301,10 +339,82 @@ mod tests {
             ..Schema::default()
         };
         let mut nodes = SHAPE.nodes - 4;
-        let both = merge_schemas(listed, rest, &mut nodes);
+        let both = merge_schemas(vec![listed, rest], &mut nodes);
         let is_copy = |property: &&Property| property.schema != Schema::default();
-        assert_eq!(both.properties.iter().filter(is_copy).count(), 4);
+        assert_eq!(both.properties.iter().filter(is_copy).count(), 3);
         assert_eq!(nodes, SHAPE.nodes + 1, "over the bound, so it is dropped");
+    }
+
+    /// Many parts with a rule for the names of the others are one rule for each
+    /// name, and a part that takes anything says nothing of them.
+    #[test]
+    fn the_rules_of_many_parts_for_other_names_are_held_as_one() {
+        for (rest, held) in [
+            (Schema::default(), Schema::default()),
+            (
+                limited("maxLength", json!(3)),
+                limited("maxLength", json!(3)),
+            ),
+        ] {
+            let part = |part: usize| Schema {
+                properties: (0..55)
+                    .map(|name| Property {
+                        name: format!("p{part}_{name}"),
+                        required: false,
+                        schema: Schema::default(),
+                    })
+                    .collect(),
+                additional_properties: Some(Box::new(rest.clone())),
+                ..Schema::default()
+            };
+            let mut nodes = 0;
+            let merged = merge_schemas((0..10).map(part).collect(), &mut nodes);
+            assert_eq!(merged.properties.len(), 550);
+            assert!(merged.properties.iter().all(|p| p.schema == held));
+            assert!(nodes < 1000, "{nodes} schemas are counted");
+        }
+    }
+
+    /// The second part says of `c`, which the third has, how long it is, though
+    /// the first forbids every name.
+    #[test]
+    fn no_order_of_the_parts_changes_what_they_say() {
+        let rest = |rest: Schema| Schema {
+            additional_properties: Some(Box::new(rest)),
+            ..Schema::default()
+        };
+        let named = |schema: Schema| Schema {
+            properties: vec![Property {
+                name: "c".into(),
+                required: false,
+                schema,
+            }],
+            ..Schema::default()
+        };
+        let parts = [
+            rest(Schema::never()),
+            rest(limited("maxLength", json!(3))),
+            named(limited("minLength", json!(1))),
+        ];
+        let mut both = limited("maxLength", json!(3));
+        both.constraints.insert("minLength".into(), json!(1));
+        let expected = Schema {
+            limitations: vec![SchemaLimitation::KeywordNotRead {
+                keyword: "additionalProperties".into(),
+            }],
+            ..named(both)
+        };
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let parts = order.map(|part| parts[part].clone()).to_vec();
+            assert_eq!(merge_schemas(parts, &mut 0), expected, "{order:?}");
+        }
     }
 
     #[test]

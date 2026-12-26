@@ -1,4 +1,4 @@
-//! The audit entry of this process: opened when `api`, `exec`, `env`, `db`, `data` or `obsidian` starts, filled in as the call learns its request and status, and appended once when it ends.
+//! The audit entry of this process: opened when a command starts that uses a connection (`contract` in `cli/command.rs`), filled in as the call learns its request and status, and appended once when it ends.
 //!
 //! `[audit] enabled` decides whether a run is recorded: absent, only a run
 //! under `KURAMA_AGENT` or a diagnosis is. The log is a record, never a requirement: an
@@ -64,6 +64,8 @@ pub fn begin(call: Call<'_>, config: &Config, agent_run: bool) {
         "api" => config.api.contains_key(call.target),
         "db" => config.db.contains_key(call.target),
         "data" => config.data.contains_key(call.target),
+        "s3" => config.s3.contains_key(call.target),
+        "token" => config.auth.contains_key(call.target),
         _ => true,
     };
     let call = Call {

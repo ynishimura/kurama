@@ -73,7 +73,7 @@ sts_actions = ["AssumeRole"]
 # env exports the credential into the configured variable.
 [[expect.runs]]
 run = 3
-stdout = { contains = ["export EXAMPLE_TOKEN='parameter-of/kurama/api-key'", "export KURAMA_AUTH='example'", "unset EXAMPLE_TOKEN"] }
+stdout = { contains = ["export EXAMPLE_TOKEN='parameter-of/kurama/api-key'", "export KURAMA_AUTH='example'"] }
 sts_actions = ["AssumeRole"]
 
 # exec runs the command with the credential in its environment.

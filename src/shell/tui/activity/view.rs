@@ -138,7 +138,7 @@ fn render_list(frame: &mut Frame, area: Rect, model: &ActivityModel) -> ListRows
                 .to_owned(),
         ),
         (None, true, true) => Some(
-            "Nothing recorded yet. An agent's run of api, exec, env, db or data is recorded, and every run with [audit] enabled = true; it appears here as it ends."
+            "Nothing recorded yet. An agent's run that uses a connection is recorded, and every run with [audit] enabled = true; it appears here as it ends."
                 .to_owned(),
         ),
         _ => None,

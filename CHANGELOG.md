@@ -31,6 +31,11 @@ skips it.
 
 ### Fixed
 
+- The `headers` of `[api.<name>]` go with a GraphQL introspection and with an `openapi` or
+  `discovery` URL on the origin of `base_url`, where a header can name the version of the
+  schema. Its cached copy is for these headers alone.
+- A credential in the query of a URL (`query` of `kind = "token"`) leaves the rest of the
+  query as it was typed: `b%20c` became `b+c` and `%FF` `%EF%BF%BD`.
 - A JSON object given for an operation whose body is `application/x-www-form-urlencoded`
   is sent as a form, where the JSON text went out under that media type and a server read
   nothing. `-d '{"amount": 100, "metadata": {"order": 1}}'` is
@@ -102,7 +107,13 @@ skips it.
     is an error, where it dropped the element.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
+- The order of the parts of an `allOf` changes nothing in `kurama api <API> --schema` and
+  `--describe`. Where one part forbids other names and another has a rule for them, a
+  property of a third part could be without that rule.
 - `INDEX` and `IN` work in a `--jq` filter.
+- The body in the envelope of `--include`, in the answer of the MCP tool `call_api` and
+  under `--sample` has the numbers as the server wrote them. An id of 25 digits was
+  `1.2345678901234568e+24`, and `1.10` was `1.1`.
 - A `--jq` filter that recurses too deep or never ends is `JQ_ERROR`. It ended kurama, or
   went on for ever: after a `POST` nothing said that the call was made, and the audit log
   did not have it; the explorer left the terminal in raw mode, also from a preview while
@@ -117,6 +128,16 @@ skips it.
 - `kurama data` says when it guessed the order of a date: `01/02/2024` in a CSV is mostly
   read with the day first, where no date settles it. `meta.sources` has
   `guessed_date_format` or `guessed_timestamp_format`, and the text output a note.
+- `kurama status --ready` says `needs_human` where a source needs the 1Password CLI and it
+  is not installed, with the path it looked at. It said `ready` or `will_prompt`, and the
+  run failed. The hint of `SECRET_UNAVAILABLE` names `[onepassword] cli_path`.
+- `kurama unset` works with a configuration that does not load. It clears the variables
+  that `kurama env` set in this shell, and no longer every `env_var` of the
+  configuration, which can be variables of your own.
+- The audit log has the `kurama token` and `kurama s3` calls of an agent.
+- `aws_profile` of an `[api.*]` signs for hosts of the AWS European Sovereign Cloud
+  (`amazonaws.eu`) without `service` and `region`.
+- `kurama mcp` answers a line that is not UTF-8 with a parse error, where it ended.
 
 ## 0.5.1 - 2026-12-26
 

@@ -21,7 +21,7 @@ use super::commands::profile::{
 use super::commands::source::{CredentialSource, resolve_or_connect, resolve_source};
 use super::commands::status::handle_status_command;
 use super::commands::token::handle_token_command;
-use super::commands::{bash_init_script, handle_unset_command, zsh_completions, zsh_init_script};
+use super::commands::{bash_init_script, zsh_completions, zsh_init_script};
 use super::executor::CliExecutorError;
 use crate::adapters::config::Config;
 use crate::shell::agent_policy::is_agent_run;
@@ -123,7 +123,7 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
             json,
         } => handle_status_command(profile.as_deref(), only, json, &config).await,
         CliCommand::Logout(target) => handle_logout_command(&target, &config).await,
-        CliCommand::Unset => handle_unset_command(&config),
+        CliCommand::Unset => super::commands::unset::run(),
         CliCommand::Config(command) => command.run().await,
         CliCommand::Preset(command) => command.run().await,
         CliCommand::Tui => {

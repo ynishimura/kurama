@@ -446,11 +446,13 @@ Each switch first unsets stale credential and profile variables, including
 For an `[auth.*]` source, `kurama env` exports the token into the source's
 `env_var` -- or, for a `kind = "secrets"` source, each secret into its own
 variable. It also sets `KURAMA_AUTH` to the source name and `KURAMA_AUTH_VAR`
-to the variables' names, space separated. That way `kurama unset` can still
-clear them after the configuration renames or removes a variable.
+to the variables' names, space separated. `kurama unset` clears the variables that
+this one names and reads no configuration, so it works after a variable was renamed
+or removed there, and with a file that does not load.
 
 `kurama exec` sets the same variables for one command only, then replaces
-itself with that command. The exit code and signals are the command's own.
+itself with that command. The command inherits what the shell holds of another source,
+and its `KURAMA_AUTH_VAR` names both. The exit code and signals are the command's own.
 
 </details>
 
@@ -820,7 +822,8 @@ base_url = "https://api.github.com"
 auth = "github"                # default: the [auth.*] with the same name, else no authentication
 openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 headers = { Accept = "application/vnd.github+json", "X-GitHub-Api-Version" = "2022-11-28" }
-                               # sent with every request, the explorer's too; -H replaces one of the same name.
+                               # sent with every request, the explorer's too, and for a description or GraphQL
+                               # introspection on the origin of base_url; -H replaces one of the same name in a call.
                                # Authorization and other credential headers are CONFIG_INVALID, and so is a
                                # value that is not printable ASCII on one line
 
@@ -1108,12 +1111,13 @@ stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
 
-By default, each `api`, `exec`, `env`, `db` and `data` call of an agent run is
-appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
+By default, each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call
+of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
-- the time, the command, and the API, source, database or workspace (`ad-hoc`
-  for what an agent named that is no section of the configuration);
+- the time, the command, and the API, source, database, workspace or S3 connection
+  (`ad-hoc` for `s3 --aws-profile`, and for what an agent named that is no section of
+  the configuration);
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
 - whether an agent ran it;
@@ -1547,7 +1551,10 @@ reference, fetches its own. kurama does not see a change behind those
 settings, such as a new `role_arn` under the same profile name, another login,
 or another 1Password account behind the same `op://` reference:
 `--refresh-spec` fetches the copy again. A description fetched
-without a credential has one copy for every section. The cache holds the
+without a credential has one copy for every section. The `headers` of the
+section go to a description on the origin of `base_url` as well, since one of
+them can name the version that is described, and each set of them has its own
+copy. The cache holds the
 document only, never a credential, and its files have mode 600.
 
 <p align="center">

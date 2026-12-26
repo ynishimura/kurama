@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: def509a59cd7 -->
+<!-- en: 35484e9b8f2a -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -329,7 +329,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 切り替えのたびに、まず古い認証情報とプロファイルの変数を削除します。`AWS_CREDENTIAL_EXPIRATION` と `AWS_DEFAULT_PROFILE` も対象です。`AWS_CA_BUNDLE` は TLS を制御する変数なので残します。
 
-`[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。こうしておくと、設定で変数の名前を変えたり削除したりした後でも、`kurama unset` で消せます。
+`[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。`kurama unset` は設定を読まず、`KURAMA_AUTH_VAR` にある変数を消します。そのため、設定で変数の名前を変えたり削除したりした後でも、設定ファイルを読み込めないときでも使えます。
 
 `kurama exec` は同じ変数を 1 つのコマンドにだけ設定し、自身をそのコマンドに置き換えます。終了コードとシグナルはコマンド自身のものになります。
 
@@ -424,7 +424,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: de1bc20c1d27 -->
+<!-- en: 9f5db5b8d22e -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -566,7 +566,8 @@ base_url = "https://api.github.com"
 auth = "github"                # default: the [auth.*] with the same name, else no authentication
 openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 headers = { Accept = "application/vnd.github+json", "X-GitHub-Api-Version" = "2022-11-28" }
-                               # sent with every request, the explorer's too; -H replaces one of the same name.
+                               # sent with every request, the explorer's too, and for a description or GraphQL
+                               # introspection on the origin of base_url; -H replaces one of the same name in a call.
                                # Authorization and other credential headers are CONFIG_INVALID, and so is a
                                # value that is not printable ASCII on one line
 
@@ -692,7 +693,7 @@ tools = ["diagnose_execution"]
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 729774beee0c -->
+<!-- en: 1ef4995b365c -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -704,9 +705,9 @@ tools = ["diagnose_execution"]
 
 `call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
 
-既定では、エージェントの実行による `api`、`exec`、`env`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
+既定では、エージェントの実行による `api`、`exec`、`env`、`token`、`db`、`data`、`s3`、`obsidian` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
-- 時刻、コマンド、API・ソース・データベース・ワークスペースの名前（エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
+- 時刻、コマンド、API・ソース・データベース・ワークスペース・S3 接続の名前（`s3 --aws-profile` の場合と、エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
 - HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録
 - ステータス、終了コード、所要時間
 - エージェントによる実行かどうか
@@ -923,13 +924,13 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 5fcdd7630089 -->
+<!-- en: 55b0891b847f -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。YAML の値の型は、OpenAPI の決まりどおり JSON と同じです。`NO` や `on` は真偽値ではなく文字列、`0123` や `1_000` は数値ではなく文字列として読みます。
 
 URL の場合は API の HTTP クライアントで取得し、`~/.cache/kurama/openapi/` にキャッシュします。キャッシュは 1 時間、リクエストなしで再利用します。この間隔は `[openapi] revalidate_after` に秒数で設定でき、`0` にすると毎回再検証します。間隔が過ぎると、kurama は `ETag` / `Last-Modified` を送って更新を確認し、304 が返れば次の間隔が始まります。サーバーに届かない場合は、期限切れのキャッシュを警告付きで使います。`--refresh-spec` は、単独でも `--ops`、`--describe`、TARGET と併用しても、常に取得し直します。`-v` を付けると、定義の取得元と取得日時を表示します。
 
-`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュは、取得に使った設定のものです。設定とは、config.toml に書かれた `[auth.*]` セクション、または AWS プロファイルの名前です。別のソースも、クライアントやトークンの参照を変えた同じソースも、自分用に取得し直します。同じプロファイル名のまま `role_arn` を変えた、別のアカウントでログインした、同じ `op://` の参照が別の 1Password アカウントを指すようになった、といった設定の先の変化は、kurama にはわかりません。その場合は `--refresh-spec` で取得し直してください。認証情報なしで取得した定義のキャッシュは 1 つで、すべてのセクションが共有します。キャッシュに入るのはドキュメントだけで、認証情報は含みません。ファイルのモードは 600 です。
+`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュは、取得に使った設定のものです。設定とは、config.toml に書かれた `[auth.*]` セクション、または AWS プロファイルの名前です。別のソースも、クライアントやトークンの参照を変えた同じソースも、自分用に取得し直します。同じプロファイル名のまま `role_arn` を変えた、別のアカウントでログインした、同じ `op://` の参照が別の 1Password アカウントを指すようになった、といった設定の先の変化は、kurama にはわかりません。その場合は `--refresh-spec` で取得し直してください。認証情報なしで取得した定義のキャッシュは 1 つで、すべてのセクションが共有します。`base_url` と同じオリジンにある定義の取得には、セクションの `headers` も送ります。定義のバージョンを指定するヘッダーがありうるためです。キャッシュは `headers` の内容ごとに分かれます。キャッシュに入るのはドキュメントだけで、認証情報は含みません。ファイルのモードは 600 です。
 
 <p align="center">
   <img src="docs/assets/kurama-explorer.png" alt="Swagger Petstore を開いた OpenAPI エクスプローラー。左に 19 個のオペレーション、getPetById を選択中で、右にそのリクエスト、スコープ、パラメーター、レスポンスの形" width="100%">
@@ -1016,7 +1017,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: 3d5d8087cbf1 -->
+<!-- en: c571a7c6d64e -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 

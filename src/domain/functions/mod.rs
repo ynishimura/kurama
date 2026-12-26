@@ -28,7 +28,7 @@
 //! - `openapi` - OpenAPI 3.x / Swagger 2.0 documents normalized into an `ApiSpec`
 //! - `schema_alternatives` - the alternatives of `oneOf` / `anyOf` as one schema
 //! - `schema_keywords` - what becomes of each keyword of a schema object
-//! - `schema_merge` - two schemas that both hold for one value, as one
+//! - `schema_merge` - schemas that all hold for one value, as one
 //! - `discovery` - Google Discovery Documents normalized into an `ApiSpec`
 //! - `graphql` - GraphQL introspection results normalized into an `ApiSpec`
 //! - `skill_install` - where `agent install` puts each Agent Skill and whether it rewrites one
@@ -71,6 +71,7 @@ pub mod fuzzy_match;
 pub mod graphql;
 pub mod graphql_call;
 pub mod jq_completion;
+pub mod json_body;
 pub mod mcp;
 pub mod mcp_access;
 pub mod mcp_answer;

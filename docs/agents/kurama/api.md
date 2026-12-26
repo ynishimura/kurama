@@ -38,7 +38,8 @@ YAML is read with the types of JSON: `NO`, `on`, `0123` and `1_000` are texts.
 A copy fetched with a credential (`openapi_auth`, `graphql`) belongs to the
 `[auth.*]` section as config.toml has it, or to the name of the AWS profile. What
 changes behind them (a `role_arn`, a login, the value of a secret reference) is
-not seen: run `--refresh-spec` then. A public description has one copy for all.
+not seen: run `--refresh-spec` then. A public description has one copy for all
+(one per set of `headers` on the origin of `base_url`).
 
 `<API>` is an `[api.<name>]` section, or a path to a description file: a value
 that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`
@@ -276,13 +277,10 @@ and again after the description changes.
   (`\u001b`). A pipe or a file gets the server's bytes exactly, with nothing
   added (not even a final newline, which `--json` adds); a terminal gets a final newline. A
   agent's run gets the pipe's bytes on a terminal too.
-- `--include` and `--jq` print the same results wherever they run. `--jq` on the
-  body and `--json` print a number with the digits the server wrote. The `--include` envelope
-  is built from the parsed body: `10.00` comes
-  back as `10.0`. Integers up to 64 bits (ids included) are exact; one beyond
-  that becomes a double and loses digits, and a number outside a double's
-  range makes the whole body a string in the envelope. Read an exact decimal
-  without `--include`.
+- `--include` and `--jq` print the same results wherever they run. Each of them, `--json`
+  and `--sample` print a number with the digits the server wrote. A body that many
+  programs cannot read (a number beyond a double such as `1e999`, half a surrogate pair,
+  more than 127 levels) is a string in the envelope, and `--sample` leaves it whole.
 - `--output PATH` writes a 2xx body to PATH byte for byte (binary, an
   empty body, the server's number notation and duplicate keys included) and
   prints nothing on stdout. The bytes go to a temporary file in PATH's
@@ -463,7 +461,10 @@ and again after the description changes.
 - A `METHOD /path` that the description does not know is sent as a plain
   request when no `-P` is given, so undocumented paths still work.
 - `headers` under `[api.<name>]` go with every request, over the default
-  `Accept`; `-H` replaces one of the same name (case does not matter). Beside a
+  `Accept`; `-H` replaces one of the same name (case does not matter). They go
+  with the request for a description or a GraphQL introspection on the origin of
+  `base_url` as well, whose cached copy is for these headers alone and which
+  `-H` does not change. Beside a
   credential, `Host` is set here only: `-H 'Host: ...'` is refused.
   `--dry-run` and `-v` omit their values. They are signed like any other header
   on an `aws_profile` API. A recognized credential header or a
