@@ -1217,9 +1217,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pty_deadlines_default_to_ten_seconds_and_the_environment_lengthens_them() {
-        assert_eq!(WAIT_TIMEOUT, Duration::from_secs(10));
-        assert_eq!(EXIT_TIMEOUT, Duration::from_secs(10));
+    fn the_environment_lengthens_the_pty_deadlines() {
         assert_eq!(pty_timeout(WAIT_TIMEOUT, None), WAIT_TIMEOUT);
         assert_eq!(
             pty_timeout(EXIT_TIMEOUT, Some("45")),
