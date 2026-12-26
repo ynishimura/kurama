@@ -2,7 +2,7 @@
 
 # Claude Code notes
 
-- `.claude/settings.json` runs `cargo fmt` on every `.rs` file you edit.
+- `.claude/settings.json` runs `rustfmt` on every `.rs` file you edit.
 - Think in English, generate responses in English.
 - TDD: write the failing test before the implementation.
 - Install or update the daily-use binary with `cargo xtask install-signed`,
