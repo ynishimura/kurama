@@ -18,6 +18,7 @@ then_run = [
   ["api", "pay", "charges/create", "-d", "{\"amount\": 100, \"currency\": \"jpy\"}", "--dry-run"],
   ["api", "pay", "charges/create", "--describe"],
   ["api", "pay", "charges/create", "-d", "{\"amount\":0,\"currency\":\"\",\"metadata\":{\"order\":\"\"}}"],
+  ["api", "pay", "charges/create", "-d", "{\"amount\": 100}", "--dry-run", "--json"],
   ["api", "pay", "charges/create", "-d", "{\"tags\": []}"],
 ]
 config = """
@@ -57,3 +58,9 @@ api_calls = { count = 0 }
 run = 4
 exit_code = 0
 api_calls = { count = 1, calls = [{ method = "POST", body = "amount=0&currency=&metadata%5Border%5D=" }] }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout_json = { "/request/body" = { "bytes" = 10, "json" = false, "form" = true } }
+api_calls = { count = 0 }
