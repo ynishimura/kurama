@@ -95,6 +95,13 @@ skips it.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
 - `INDEX` and `IN` work in a `--jq` filter.
+- `kurama data 'rep[1].csv'` reads that file. It read `rep1.csv` where there was one, and
+  refused the file where there was none. A name with `?` or `*`, and a file in a directory
+  like `app [slug]`, are read too, and the home screen lists them. The S3 explorer no
+  longer offers `kurama data` for a key with such a character, which it cannot read.
+- `kurama data` says when it guessed the order of day and month: a CSV with `01/02/2024` is
+  read with the day first where no date settles it. `meta.sources` has
+  `guessed_date_format` or `guessed_timestamp_format`, and the text output a note.
 
 ## 0.5.1 - 2026-12-26
 

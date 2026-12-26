@@ -1,0 +1,47 @@
+# Dates that fit both orders of day and month are read with the day first. The
+# result says so until an option decides it, and says nothing where one date of the
+# file settles it.
+id = "data_an_ambiguous_date_names_the_guessed_format"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+home_files = { "both.csv" = "day,n\n01/02/2024,1\n03/04/2024,2\n", "month.csv" = "day,n\n01/02/2024,1\n03/14/2024,2\n" }
+args = ["data", "{home}/both.csv", "--query", "SELECT day FROM data"]
+then_run = [
+  ["data", "{home}/both.csv", "--query", "SELECT day FROM data", "--json"],
+  ["data", "{home}/both.csv", "--query", "SELECT day FROM data", "--json", "--date-format", "%m/%d/%Y"],
+  ["data", "{home}/month.csv", "--query", "SELECT day FROM data", "--json"],
+]
+
+[expect]
+exit_code = 0
+stdout_json = { "/rows" = [["2024-01-02"], ["2024-03-14"]], "/meta/sources/0/guessed_date_format" = "<null>" }
+stderr_empty = true
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "day\n2024-02-01\n2024-04-03\n" }
+stderr_contains = ["# the dates of data are read as %d/%m/%Y, and day and month could be the other way round. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*])."]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/rows" = [["2024-02-01"], ["2024-04-03"]], "/meta/sources/0/guessed_date_format" = "%d/%m/%Y" }
+stderr_empty = true
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/rows" = [["2024-01-02"], ["2024-03-04"]], "/meta/sources/0/guessed_date_format" = "<null>" }
+stderr_empty = true

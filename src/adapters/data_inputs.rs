@@ -1,9 +1,12 @@
 //! Resolve local patterns to bounded input files, with size and modification evidence.
-use crate::domain::functions::found_file::is_pattern;
 use crate::domain::types::dataset::{
     DataError, DataLimits, DataRequest, DataSource, InputFile, InvalidInput,
 };
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub fn local_file(source: &str, path: &Path) -> Result<InputFile, DataError> {
     let path = path.canonicalize().map_err(|error| DataError::InputIo {
@@ -21,7 +24,6 @@ pub fn local_file(source: &str, path: &Path) -> Result<InputFile, DataError> {
         .into());
     }
     let uri = path.to_string_lossy().into_owned();
-    validate_resolved_path(&uri)?;
     Ok(InputFile {
         source: source.into(),
         uri,
@@ -35,15 +37,30 @@ pub fn local_file(source: &str, path: &Path) -> Result<InputFile, DataError> {
     })
 }
 
-/// `examined` counts the candidates of the whole request, so the limit stops
-/// resolution before the first candidate past it is opened.
+/// The path or the pattern `path` of a source in `directory`, whose own name is
+/// no part of the pattern.
+pub fn path_in(directory: &Path, path: &str) -> PathBuf {
+    let whole = directory.join(path);
+    if whole.exists() || Path::new(path).is_absolute() {
+        return whole;
+    }
+    PathBuf::from(glob::Pattern::escape(&directory.to_string_lossy())).join(path)
+}
+
+/// A path that is there is that file, whatever characters it has; any other is
+/// a pattern. `examined` counts the candidates of the whole request, so the
+/// limit stops resolution before the first candidate past it is opened.
 pub fn resolve_local(
     source: &DataSource,
     limits: &DataLimits,
     examined: &mut usize,
 ) -> Result<Vec<InputFile>, DataError> {
     let mut files = Vec::new();
-    let paths = glob::glob(&source.path).map_err(|_| InvalidInput::InvalidGlob {
+    let pattern = match Path::new(&source.path).exists() {
+        true => glob::Pattern::escape(&source.path),
+        false => source.path.clone(),
+    };
+    let paths = glob::glob(&pattern).map_err(|_| InvalidInput::InvalidGlob {
         source_name: source.name.clone(),
         pattern: source.path.clone(),
     })?;
@@ -66,14 +83,6 @@ pub fn resolve_local(
         .into());
     }
     Ok(files)
-}
-
-/// DuckDB expands glob characters even after kurama has resolved an exact file.
-pub fn validate_resolved_path(path: &str) -> Result<(), DataError> {
-    if is_pattern(path) {
-        return Err(InvalidInput::InputContainsGlob { path: path.into() }.into());
-    }
-    Ok(())
 }
 
 /// `max_source_objects` bounds enumeration for every operation.
@@ -269,13 +278,37 @@ mod tests {
     }
 
     #[test]
-    fn data_local_resolved_glob_characters_are_rejected() {
+    fn data_a_path_that_is_there_is_that_file_and_else_a_pattern() {
         let directory = tempfile::tempdir().unwrap();
-        for name in ["a[1].csv", "a?.csv", "a*.csv"] {
-            let path = directory.path().join(name);
-            fs::write(&path, "amount\n1\n").unwrap();
-            let error = local_file("orders", &path).unwrap_err();
-            assert!(error.to_string().contains(name));
+        let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+        let found = |name: &str| -> Vec<String> {
+            let resolved = resolve_local(&source(at(name)), &DataLimits::default(), &mut 0);
+            let name = |file: InputFile| file.uri.rsplit('/').next().unwrap().to_owned();
+            resolved.unwrap().into_iter().map(name).collect()
+        };
+        for name in ["a1.csv", "ab.csv", "a[1].csv"] {
+            fs::write(at(name), "amount\n1\n").unwrap();
         }
+        assert_eq!(found("a[1].csv"), ["a[1].csv"]);
+        assert_eq!(found("a?.csv"), ["a1.csv", "ab.csv"]);
+        fs::write(at("a?.csv"), "amount\n1\n").unwrap();
+        assert_eq!(found("a?.csv"), ["a?.csv"]);
+        fs::remove_file(at("a[1].csv")).unwrap();
+        assert_eq!(found("a[1].csv"), ["a1.csv"]);
+    }
+
+    #[test]
+    fn data_the_name_of_a_directory_is_no_pattern() {
+        let directory = tempfile::tempdir().unwrap();
+        let odd = directory.path().join("app [slug]");
+        fs::create_dir(&odd).unwrap();
+        fs::write(odd.join("a.csv"), "amount\n1\n").unwrap();
+        for path in ["a.csv", "*.csv", "./[a].csv"] {
+            let path = path_in(&odd, path).to_string_lossy().into_owned();
+            let files = resolve_local(&source(path), &DataLimits::default(), &mut 0).unwrap();
+            assert!(files[0].uri.ends_with("/app [slug]/a.csv"));
+        }
+        let absolute = "/elsewhere/[ab].csv";
+        assert_eq!(path_in(&odd, absolute), Path::new(absolute));
     }
 }

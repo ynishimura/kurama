@@ -1,5 +1,5 @@
 //! Bounded S3 input enumeration with explicit credentials; never use a default AWS chain.
-use crate::adapters::data_inputs::validate_resolved_path;
+use crate::domain::functions::found_file::is_pattern;
 use crate::domain::types::{
     Credentials,
     dataset::{DataError, DataLimits, DataSource, InputFile, InvalidInput},
@@ -249,13 +249,21 @@ pub fn split_uri(uri: &str) -> Result<(&str, &str), DataError> {
     Ok((bucket, key))
 }
 
+/// DuckDB takes such a key for a pattern, and lists the bucket for it.
+fn refuse_pattern(uri: &str) -> Result<(), DataError> {
+    match is_pattern(uri) {
+        true => Err(InvalidInput::KeyIsPattern { uri: uri.into() }.into()),
+        false => Ok(()),
+    }
+}
+
 pub async fn head(
     clients: &mut BucketClients,
     source: &str,
     uri: &str,
 ) -> Result<InputFile, DataError> {
     let (bucket, key) = split_uri(uri)?;
-    validate_resolved_path(uri)?;
+    refuse_pattern(uri)?;
     let (owned_bucket, owned_key) = (bucket.to_owned(), key.to_owned());
     let object = clients
         .call(bucket, move |client| {
@@ -358,7 +366,7 @@ pub async fn resolve(
                 .filter(|key| pattern.matches_with(key, S3_GLOB))
             {
                 let uri = format!("s3://{bucket}/{key}");
-                validate_resolved_path(&uri)?;
+                refuse_pattern(&uri)?;
                 files.push(InputFile {
                     source: source.name.clone(),
                     uri,

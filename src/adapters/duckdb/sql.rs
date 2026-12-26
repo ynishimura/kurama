@@ -5,13 +5,23 @@ use crate::domain::types::dataset::{
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+/// `file` as the engine finds that one: it reads each path as a pattern, in
+/// which a class of one character is that character.
+pub(super) fn path_sql(file: &InputFile) -> String {
+    let mut pattern = String::new();
+    for character in file.uri.chars() {
+        match character {
+            '*' | '?' | '[' => pattern.extend(['[', character, ']']),
+            _ => pattern.push(character),
+        }
+    }
+    sql_string(&pattern)
+}
+
 /// The view `name` that a source is queried as, over its `files`.
 pub(super) fn view_sql(name: &str, source: &DataSource, files: &[&InputFile]) -> String {
-    let paths = files
-        .iter()
-        .map(|f| sql_string(&f.uri))
-        .collect::<Vec<_>>()
-        .join(",");
+    let paths = files.iter().map(|file| path_sql(file));
+    let paths = paths.collect::<Vec<_>>().join(",");
     let mut options = vec![
         format!("union_by_name={}", source.union_by_name),
         format!("hive_partitioning={}", source.hive_partitioning),
@@ -66,12 +76,24 @@ fn csv_options(source: &DataSource) -> Vec<String> {
     options
 }
 
-/// How many leading lines of a CSV `file` its view does not read, and the
-/// character that begins a comment in it.
+/// How a CSV `file` is read: how many leading lines are not, the character that
+/// begins a comment, how dates and timestamps are written, and how many columns
+/// have them. A column that the source gives another type does not count.
 pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
+    let is_date = |name: &str| ["DATE", "TIMESTAMP"].contains(&name.to_ascii_uppercase().as_str());
+    let typed = source.types.iter().filter(|(_, name)| !is_date(name));
+    let typed: Vec<_> = typed.map(|(column, _)| sql_string(column)).collect();
+    let typed = typed.join(",");
+    let count = |name: &str| {
+        format!(
+            "len(list_filter(Columns, lambda c: c.type='{name}' AND NOT list_contains([{typed}]::VARCHAR[], c.name)))"
+        )
+    };
     format!(
-        "SELECT SkipRows,Comment FROM sniff_csv({},{})",
-        sql_string(&file.uri),
+        "SELECT SkipRows,Comment,DateFormat,{},TimestampFormat,{} FROM sniff_csv({},{})",
+        count("DATE"),
+        count("TIMESTAMP"),
+        path_sql(file),
         csv_options(source).join(",")
     )
 }

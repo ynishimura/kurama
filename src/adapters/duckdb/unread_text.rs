@@ -1,6 +1,6 @@
-//! What DuckDB leaves out of a CSV file and says only in `sniff_csv`: leading
-//! lines that do not fit the columns it settles on, and what it takes for a
-//! comment.
+//! What DuckDB decides about a CSV file and says only in `sniff_csv`: the leading
+//! lines it leaves out as they do not fit the columns it settles on, what it takes
+//! for a comment, and whether a date begins with its day or its month.
 use super::{connection::Connection, result, sql};
 use crate::domain::types::CellValue;
 use crate::domain::types::dataset::{
@@ -8,9 +8,9 @@ use crate::domain::types::dataset::{
 };
 use serde_json::Value;
 
-/// Note in `source` what is not read of the first of `files`. DuckDB reads the
-/// others as it does that one or each in its own way, and a question for every
-/// file would take longer than the read.
+/// Note in `source` what is not read or was guessed of the first of `files`.
+/// DuckDB reads the others as it does that one or each in its own way, and a
+/// question for every file would take longer than the read.
 pub(super) fn note_unread(
     connection: &Connection,
     request: &DataRequest,
@@ -26,10 +26,8 @@ pub(super) fn note_unread(
     if source.format != Some(DataFormat::Csv) || !is_read(request, statement, source) {
         return Ok(());
     }
-    let question = sql::sniff_sql(source, first);
-    let answer = result::collect_complete(connection, &question, &DataLimits::default())?;
-    let answer = answer.first().ok_or(DataError::Engine("source schema"))?;
-    let skipped = result::number(answer.first()).ok_or(DataError::Engine("source schema"))?;
+    let sniffed = sniff(connection, source, first)?;
+    let skipped = sniffed.skipped;
     // A line that is not in the format given is an error, wherever it is.
     if skipped > 0 && (source.header.is_some() || source.delimiter.is_some()) {
         let source_name = source.name.clone();
@@ -37,11 +35,79 @@ pub(super) fn note_unread(
     }
     source.skipped_lines = (skipped > 0).then_some(skipped);
     if source.comment.is_none() {
-        let guess = answer.get(1).and_then(CellValue::as_str);
-        source.guessed_comment = guess.filter(|text| *text != "(empty)").map(Into::into);
+        source.guessed_comment = sniffed.comment;
+    }
+    if let (None, Some(guess)) = (&source.date_format, sniffed.dates.format)
+        && let Some(exchanged) = exchange_day_and_month(&guess)
+    {
+        let mut other = source.clone();
+        other.date_format = Some(exchanged);
+        let fitting = sniff(connection, &other, first)?.dates.columns;
+        source.guessed_date_format = (fitting >= sniffed.dates.columns).then_some(guess);
+    }
+    if let (None, Some(guess)) = (&source.timestamp_format, sniffed.timestamps.format)
+        && let Some(exchanged) = exchange_day_and_month(&guess)
+    {
+        let mut other = source.clone();
+        other.timestamp_format = Some(exchanged);
+        let fitting = sniff(connection, &other, first)?.timestamps.columns;
+        source.guessed_timestamp_format = (fitting >= sniffed.timestamps.columns).then_some(guess);
     }
     source.file_count = files.len();
     Ok(())
+}
+
+struct Sniffed {
+    skipped: u64,
+    comment: Option<String>,
+    dates: Written,
+    timestamps: Written,
+}
+
+/// How dates are written, and how many columns have them.
+struct Written {
+    format: Option<String>,
+    columns: u64,
+}
+
+fn sniff(
+    connection: &Connection,
+    source: &DataSource,
+    file: &InputFile,
+) -> Result<Sniffed, DataError> {
+    let question = sql::sniff_sql(source, file);
+    let answer = result::collect_complete(connection, &question, &DataLimits::default())?;
+    let answer = answer.first().ok_or(DataError::Engine("source schema"))?;
+    let number =
+        |at: usize| result::number(answer.get(at)).ok_or(DataError::Engine("source schema"));
+    let text = |at: usize| {
+        answer
+            .get(at)
+            .and_then(CellValue::as_str)
+            .map(str::to_owned)
+    };
+    let written = |at: usize| -> Result<Written, DataError> {
+        let columns = number(at + 1)?;
+        let format = text(at).filter(|_| columns > 0);
+        Ok(Written { format, columns })
+    };
+    Ok(Sniffed {
+        skipped: number(0)?,
+        comment: text(1).filter(|text| text != "(empty)"),
+        dates: written(2)?,
+        timestamps: written(4)?,
+    })
+}
+
+/// `%d/%m/%Y` for `%m/%d/%Y` and the other way round. Nobody writes a day
+/// between a year and a month.
+fn exchange_day_and_month(format: &str) -> Option<String> {
+    let rest = &format.get(2..)?;
+    match &format[..2] {
+        "%d" => Some(format!("%m{}", rest.replacen("%m", "%d", 1))),
+        "%m" => Some(format!("%d{}", rest.replacen("%d", "%m", 1))),
+        _ => None,
+    }
 }
 
 /// Whether the request reads rows or columns of `source`.

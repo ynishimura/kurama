@@ -1016,7 +1016,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: 4f7d89d4fc13 -->
+<!-- en: bcf624781225 -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
@@ -1059,6 +1059,14 @@ DuckDB は `#` をコメントの始まりと見なすことがあります。�
 ```
 
 `--comment '#'` はコメントとして扱うこと、`--comment ''` はコメントのないファイルであることを指定します。`--comment ''` では、行の形になっていない行があるとクエリが失敗します。
+
+`01/02/2024` は 2 月 1 日とも 1 月 2 日とも読めます。ファイルのどの日付からも決まらないとき、DuckDB は日を先に読み、結果にはその旨が示されます (`meta.sources` の各ソースの `guessed_date_format` または `guessed_timestamp_format`)。
+
+```text
+# the dates of data are read as %d/%m/%Y, and day and month could be the other way round. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).
+```
+
+実在するパスは、名前にどんな文字があってもそのファイルを指します (`kurama data 'report[1].csv'`)。それ以外で `*`、`?`、`[` を含むパスはパターンです。これらの文字を含む S3 のキーは読めません。
 
 実行できない SELECT は、行を読む前に、何がどこで間違っているかを示して終わります。
 

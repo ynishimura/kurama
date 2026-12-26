@@ -47,6 +47,16 @@ pub struct DataSource {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[schemars(!skip_deserializing)]
     pub guessed_comment: Option<String>,
+    /// How the dates of its first CSV file are read, where `date_format` is not
+    /// set and they are dates too with day and month exchanged. Its other files
+    /// can have another order.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[schemars(!skip_deserializing)]
+    pub guessed_date_format: Option<String>,
+    /// The same for `timestamp_format`.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[schemars(!skip_deserializing)]
+    pub guessed_timestamp_format: Option<String>,
     /// How many files there are where the first one is not read whole.
     #[serde(skip)]
     pub file_count: usize,

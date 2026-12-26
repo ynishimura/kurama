@@ -46,6 +46,8 @@ fn local(sql: &str) -> Analysis {
         skipped_lines: None,
         comment: None,
         guessed_comment: None,
+        guessed_date_format: None,
+        guessed_timestamp_format: None,
         file_count: 0,
     };
     Analysis {
@@ -581,6 +583,8 @@ fn parquet_analysis(directory: &Path, rows: &[usize]) -> Analysis {
         skipped_lines: None,
         comment: None,
         guessed_comment: None,
+        guessed_date_format: None,
+        guessed_timestamp_format: None,
         file_count: 0,
     };
     Analysis {

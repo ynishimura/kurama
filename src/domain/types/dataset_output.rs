@@ -161,6 +161,28 @@ impl DataMeta {
         self.join_notes(of_source)
     }
 
+    /// Whose dates are read in one of two orders of day and month.
+    pub fn guessed_dates(&self) -> Option<String> {
+        let of_source = |source: &DataSource| {
+            let formats = [
+                &source.guessed_date_format,
+                &source.guessed_timestamp_format,
+            ];
+            let formats: Vec<_> = formats.into_iter().flatten().map(String::as_str).collect();
+            let (formats, name) = (formats.join(" and "), &source.name);
+            let place = match source.file_count {
+                1 => name.clone(),
+                files => format!("the first of {files} files of {name}"),
+            };
+            (!formats.is_empty()).then(|| {
+                format!(
+                    "the dates of {place} are read as {formats}, and day and month could be the other way round"
+                )
+            })
+        };
+        self.join_notes(of_source)
+    }
+
     fn join_notes(&self, of_source: impl Fn(&DataSource) -> Option<String>) -> Option<String> {
         let notes: Vec<_> = self.sources.iter().filter_map(of_source).collect();
         (!notes.is_empty()).then(|| notes.join("; "))

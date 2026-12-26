@@ -1801,6 +1801,17 @@ the source in `meta.sources`):
 `--comment '#'` says that these are comments, and `--comment ''` that the file has
 none. A line that is no row then fails the query.
 
+`01/02/2024` is February 1st or January 2nd. Where no date of the file settles it,
+DuckDB takes the day first, and the result says so (`guessed_date_format` or
+`guessed_timestamp_format` of the source in `meta.sources`):
+
+```text
+# the dates of data are read as %d/%m/%Y, and day and month could be the other way round. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).
+```
+
+A path that is there is that file, whatever its name: `kurama data 'report[1].csv'`. Any
+other path with `*`, `?` or `[` is a pattern. S3 keys with these characters are not read.
+
 A SELECT that does not run says why, and where, before a row is read:
 
 ```text

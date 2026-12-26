@@ -103,6 +103,17 @@ decides it instead: `#` keeps the comments without a note, and an empty one has
 none, so each line is a row or fails the request. Without a `delimiter`, DuckDB may
 then settle on one that fits such lines too, and read a single column.
 
+The same answer has the format of the dates (`DateFormat`, `TimestampFormat`), day
+first where both orders fit. Where the format begins with a day or a month and is not
+given, kurama asks a second time with the two exchanged. When as many columns are
+dates then, the order was a guess: `meta.sources[].guessed_date_format` or
+`guessed_timestamp_format`, and a note. DuckDB answers from the beginning of the file.
+
+A path that names a file that is there is that file, and any other a pattern
+(`data_inputs.rs`). DuckDB reads every path as a pattern, so it gets each `*`, `?` and
+`[` of a file as a class of one character (`path_sql`). In S3 it would list the bucket
+for such a class, so a key that has one is refused.
+
 The number is about the first file alone, and a note about several files says that
 the others may lose lines too. kurama does not change how DuckDB reads a glob, and
 that depends on the files:
