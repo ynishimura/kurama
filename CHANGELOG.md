@@ -79,6 +79,8 @@ skips it.
 - A statement of `kurama data` that fails because a value does not fit a type says
   `check the input format`, and no longer that memory or disk can be the reason.
   One that fails over a broken row says that the row of the CSV or JSONL input is at fault.
+- The jq box knows the fields of the first 100 items of a list, and no longer those of the
+  first one alone, where a field can be `null` or missing.
 - `env` is not in the jq of kurama, as `$ENV` was not: a filter reads the response and
   nothing of the machine.
 - A SQLite file whose writer crashed in the middle of a change is `DB_FAILED` with

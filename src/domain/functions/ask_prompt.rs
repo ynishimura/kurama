@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::jq_completion::field_path;
 use crate::domain::types::json_shape::JsonShape;
-use crate::domain::types::limits::ASK;
+use crate::domain::types::limits::{ASK, SHAPE};
 
 /// The first line of each prompt, by which one that is pasted back is known.
 const SQL_TASK: &str = "Write one SQL statement that answers a question about my data.";
@@ -288,12 +288,13 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
     text.push_str(&format!(
         "\nThe filter runs as in {JQ_VERSION}, but without {}.\n\n\
          - I see the results as text, a line for each: a string without its quotes, anything else as JSON.\n\
-         - Use only the paths below. A list has the types of its first item, and so has an object \
-         whose keys I leave out: in another one, a field can be null or missing.\n\
+         - Use only the paths below. The types are those of the first {} items of a list, and of \
+         one value where I leave out the keys of an object: any field can be null or missing.\n\
          - Answer with the filter in one ```jq code block, without the jq command around it.\n\
          - {NO_VALUES}\n\n\
          The paths of the response and their types:\n\n",
-        JQ_WITHOUT.join(", ")
+        JQ_WITHOUT.join(", "),
+        SHAPE.items,
     ));
     let mut paths = Vec::new();
     list_paths(asked.shape, ".", &mut paths);

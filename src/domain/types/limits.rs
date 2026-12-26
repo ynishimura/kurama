@@ -16,6 +16,9 @@ pub struct ShapeLimits {
     /// few that refer to each other are millions at `depth`, so one with more
     /// is read again with a level less, until it fits.
     pub nodes: usize,
+    /// Items of a list that its type is read of, so that a long one costs no
+    /// more than a page.
+    pub items: usize,
     /// Characters of a scalar kept as its sample; the rest is never shown.
     pub sample_chars: usize,
 }
@@ -23,6 +26,7 @@ pub struct ShapeLimits {
 pub const SHAPE: ShapeLimits = ShapeLimits {
     depth: 6,
     nodes: 5000,
+    items: 100,
     sample_chars: 48,
 };
 
@@ -241,6 +245,7 @@ mod tests {
         let ShapeLimits {
             depth,
             nodes,
+            items,
             sample_chars,
         } = SHAPE;
 
@@ -249,6 +254,8 @@ mod tests {
         assert_eq!(depth, 6, "changing this changes what --describe prints");
         // `openapi_schema::tests` holds 19531 schemas to it with a level less.
         assert_eq!(nodes, 5000, "changing this changes what --describe prints");
+        // `json_shape::tests` pins the 100th and 101st item.
+        assert_eq!(items, 100, "the prompt to an AI names this number");
         // `json_shape::tests` pins the 48th and 49th character.
         assert_eq!(sample_chars, 48, "a candidate's sample is one line of it");
 

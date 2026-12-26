@@ -176,7 +176,10 @@ fn ask_prompt_names_a_table_as_its_engine_reads_it() {
 fn ask_prompt_of_a_response_has_paths_and_no_value() {
     let body = json!({
         "total": 2,
-        "items": [{"id": 7, "e-mail": "hana@example.com", "tags": ["vip"], "note": null, "of": {"x": 1.5}}],
+        "items": [
+            {"id": 7, "e-mail": "hana@example.com", "tags": [], "note": null, "of": null},
+            {"id": 8, "e-mail": null, "tags": ["vip"], "note": null, "of": {"x": 1.5}},
+        ],
         "none": [],
     });
     let shape = JsonShape::from_value(&body);
