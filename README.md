@@ -1605,7 +1605,9 @@ the description's path template, is an operation call:
 - A missing required parameter or body stops the call before anything is
   sent (exit code 2), and the missing names are listed.
 - An unknown operation is reported with up to three candidates.
-- The body (`-d`) is sent with the operation's media type. A multipart body
+- The body (`-d`) is sent with the operation's media type. Where that is a form
+  (`application/x-www-form-urlencoded`), a JSON object is sent as one:
+  `-d '{"amount": 100}'` is `amount=100`, and `-d 'amount=100'` stays as it is. A multipart body
   needs its boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`.
 
 A `METHOD /path` the description does not know is still sent as a plain

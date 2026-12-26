@@ -14,6 +14,7 @@ use crate::domain::functions::api_request::{
     ApiTarget, TargetLocation, join_base_path, missing_boundary, parse_target, resolve_url,
     with_default_headers, with_headers,
 };
+use crate::domain::functions::form_body::write_form_body;
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_lookup::{
@@ -325,6 +326,11 @@ pub fn build_target_request(
     };
     let base_url = request_base_url(api, Some(spec))?;
     let body = input.body.clone();
+    let refuse = |error| ApiError::OperationInput {
+        api: api.name.clone(),
+        base_url: api.argument().base_url.map(String::from),
+        error,
+    };
     let request = match (&operation.graphql, select) {
         (Some(field), select) => {
             build_graphql_request(&base_url, operation, field, params, body, select)
@@ -333,13 +339,10 @@ pub fn build_target_request(
         (None, None) => place_values(operation, params)
             .and_then(|values| build_operation_request(&base_url, operation, &values, body)),
     }
-    .map_err(|error| ApiError::OperationInput {
-        api: api.name.clone(),
-        base_url: api.argument().base_url.map(String::from),
-        error,
-    })?;
+    .map_err(refuse)?;
+    let request = apply_options(request, api, input.options)?;
     Ok(TargetRequest {
-        request: apply_options(request, api, input.options)?,
+        request: write_form_body(request, operation).map_err(refuse)?,
         route: operation.graphql.is_none().then(|| operation.path.clone()),
         graphql: operation.graphql.as_ref().map(|field| field.root.clone()),
     })

@@ -153,12 +153,20 @@ fn an_object_or_a_list_is_written_wherever_the_schema_has_it() {
 
 #[test]
 fn what_no_style_has_a_form_for_is_refused() {
-    let nested = "is a list, an object or null, which a query has no form for";
+    let nested = "is a list, an object or null, which name=value pairs have no form for";
     let not_an_object = "the value is not a JSON object, such as {\"key\": 1}";
     for style in STYLES {
         for (type_name, value, message) in [
-            ("array", "[]", "[] is empty, which a query has no form for"),
-            ("object", "{}", "{} is empty, which a query has no form for"),
+            (
+                "array",
+                "[]",
+                "[] is empty, which name=value pairs have no form for",
+            ),
+            (
+                "object",
+                "{}",
+                "{} is empty, which name=value pairs have no form for",
+            ),
             ("array", r#"["a", ["b"]]"#, &format!("item 2 {nested}")),
             ("array", "[null]", &format!("item 1 {nested}")),
             (

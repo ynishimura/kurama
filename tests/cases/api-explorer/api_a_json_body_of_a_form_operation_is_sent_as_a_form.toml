@@ -1,0 +1,80 @@
+# An operation whose body is a form takes the JSON that every other operation takes:
+# each member is a pair, written as the `encoding` of the description says, and an
+# object without one in brackets. The dry run says that the body is a form, and the
+# command of --describe can be sent. An empty list has no pair, and is refused, as is
+# JSON with a mistake. The form can be one that -H chooses among the media types.
+id = "api_a_json_body_of_a_form_operation_is_sent_as_a_form"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+openapi = "file-yaml"
+target = "operation"
+body = "inline"
+
+[input]
+args = ["api", "pay", "charges/create", "-d", "{\"amount\": 1.50, \"currency\": \"jpy\", \"tags\": [\"a\", \"b c\"], \"metadata\": {\"order\": 1}}"]
+then_run = [
+  ["api", "pay", "POST /charges", "-d", "{\"expand\": [\"card\", \"payer\"], \"ids\": [2, 3], \"filter\": {\"a\":1}, \"memo\": null}"],
+  ["api", "pay", "charges/create", "-d", "{\"amount\": 100, \"currency\": \"jpy\"}", "--dry-run"],
+  ["api", "pay", "charges/create", "--describe"],
+  ["api", "pay", "charges/create", "-d", "{\"amount\":0,\"currency\":\"\",\"metadata\":{\"order\":\"\"}}"],
+  ["api", "pay", "charges/create", "-d", "{\"amount\": 100}", "--dry-run", "--json"],
+  ["api", "pay", "refunds/create", "-H", "Content-Type: application/x-www-form-urlencoded", "-d", "{\"expand\": [\"card\"], \"note\": {\"a\":1}}"],
+  ["api", "pay", "charges/create", "-d", "{\"amount\": 100,}"],
+  ["api", "pay", "charges/create", "-d", "{\"tags\": []}"],
+]
+config = """
+[api.pay]
+base_url = "{server}/api"
+openapi = "{fixtures}/forms.yaml"
+"""
+
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["-d: \"tags\" is empty, which name=value pairs have no form for"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", path = "/api/charges", body = "amount=1.50&currency=jpy&tags=a&tags=b+c&metadata%5Border%5D=1", headers = { "content-type" = "application/x-www-form-urlencoded" } }] }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", body = "expand%5B%5D=card&expand%5B%5D=payer&ids=2,3&filter=%7B%22a%22%3A1%7D&memo=" }] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stderr_contains = ["> body (23 bytes, a form)"]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { contains = ["kurama api pay charges/create -d '{\"amount\":0,\"currency\":\"\",\"metadata\":{\"order\":\"\"}}'"] }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", body = "amount=0&currency=&metadata%5Border%5D=" }] }
+
+[[expect.runs]]
+run = 5
+exit_code = 0
+stdout_json = { "/request/body" = { "bytes" = 10, "json" = false, "form" = true } }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", path = "/api/refunds", body = "expand%5B%5D=card&note%5Ba%5D=1" }] }
+
+[[expect.runs]]
+run = 7
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["-d: not a JSON object: trailing comma at line 1 column 16"]
+api_calls = { count = 0 }

@@ -64,6 +64,7 @@ fn create_issue() -> Operation {
         request_body: Some(RequestBody {
             content_type: "application/json".into(),
             other_content_types: vec![],
+            encoding: Default::default(),
             required: true,
             schema: Schema {
                 properties: vec![Property {
@@ -454,7 +455,7 @@ fn a_query_value_without_a_form_names_the_call_to_write() {
         refused(&operation, &[(1 - place, "a b".into()), list.clone()]),
         OperationRequestError::InvalidQueryValue {
             name: "id".into(),
-            message: "[] is empty, which a query has no form for".into(),
+            message: "[] is empty, which name=value pairs have no form for".into(),
             target: "POST /same/a%20b?kind=a&id=<value>".into(),
         }
     );

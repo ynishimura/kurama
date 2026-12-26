@@ -57,7 +57,7 @@ api_calls = { count = 1, calls = [{ method = "GET", path = "/api/events?at%5Bgte
 [[expect.runs]]
 run = 4
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["parameter created: \"in\" is a list, an object or null, which a query has no form for"]
+stderr_contains = ["parameter created: \"in\" is a list, an object or null, which name=value pairs have no form for"]
 hint = "write the query yourself: kurama api pay 'GET /charges?created%5Bin%5D=<value>'"
 api_calls = { count = 0 }
 
@@ -69,7 +69,7 @@ api_calls = { count = 1, calls = [{ method = "GET", path = "/api/charges?created
 [[expect.runs]]
 run = 6
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
-stderr_contains = ["parameter ids: [] is empty, which a query has no form for"]
+stderr_contains = ["parameter ids: [] is empty, which name=value pairs have no form for"]
 api_calls = { count = 0 }
 
 [[expect.runs]]

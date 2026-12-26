@@ -108,6 +108,7 @@ fn operation_contract(api: ApiArgument, operation: &Operation) -> Value {
         let RequestBody {
             content_type,
             other_content_types,
+            encoding: _,
             required,
             schema,
             description,

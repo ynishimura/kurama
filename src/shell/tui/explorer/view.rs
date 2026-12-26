@@ -337,6 +337,7 @@ fn detail_entries(
         let RequestBody {
             content_type,
             other_content_types: _,
+            encoding: _,
             required,
             schema: _,
             description: _,
