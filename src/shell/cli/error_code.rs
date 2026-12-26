@@ -895,6 +895,17 @@ impl ErrorCode {
                         .find_map(|cause| cause.downcast_ref::<ApiError>()?.argument_hint()),
                 );
             }
+            Self::StsAccessDenied
+                if matches!(
+                    find_executor_error(error),
+                    Some(ExecutorError::StsFailed {
+                        kind: StsErrorKind::RoleNotAssigned,
+                        ..
+                    })
+                ) =>
+            {
+                "correct `sso_role_name` and `sso_account_id` in ~/.aws/config, or ask the administrator of your IAM Identity Center to assign the permission set; to see what is assigned, press `a` on the home screen of `kurama` and choose `connect aws`"
+            }
             Self::StsAccessDenied => {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"
             }
@@ -1220,7 +1231,7 @@ impl ErrorCode {
 
     fn from_sts_kind(kind: &StsErrorKind) -> Self {
         match kind {
-            StsErrorKind::AccessDenied => Self::StsAccessDenied,
+            StsErrorKind::AccessDenied | StsErrorKind::RoleNotAssigned => Self::StsAccessDenied,
             StsErrorKind::InvalidMfaToken => Self::StsInvalidMfaToken,
             StsErrorKind::InvalidCredentials => Self::StsInvalidCredentials,
             StsErrorKind::RoleNotFound => Self::StsRoleNotFound,

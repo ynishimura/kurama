@@ -201,9 +201,9 @@ the new binary. A new binary may ask for keychain access once per entry; see
 Grant that first access from a terminal. macOS grants keychain access per
 binary signature, and without a terminal there is no prompt to approve. In
 that case the read fails with
-`macOS denied this build access to the keychain entry`, `kurama status`
-reports the session as `unreadable`, and `env` / `exec` get a fresh MFA
-session instead of reusing the cached one. A key you pasted cannot be fetched
+`macOS denied this build access to the keychain entry`, and `env` / `exec` get a
+fresh MFA session instead of reusing the cached one. `kurama status` shows the
+session as `stored, macOS asks`, in a terminal too: a list asks for nothing. A key you pasted cannot be fetched
 again, so a run that needs it stops with exit code 3. One approval in a terminal
 fixes this; `kurama login <source>` asks for it.
 

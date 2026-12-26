@@ -63,13 +63,15 @@ impl FederationService {
         }
     }
 
-    /// The console URL that signs in with these role credentials. The console
-    /// stays open as long as they last: the request asks for no other time.
+    /// The console URL that signs in with these role credentials, in the
+    /// region of the profile. The console stays open as long as they last: the
+    /// request asks for no other time.
     pub async fn console_url(
         &self,
         access_key_id: &str,
         secret_access_key: &str,
         session_token: &str,
+        region: Option<&str>,
     ) -> Result<String, FederationError> {
         let session = build_session_credentials(access_key_id, secret_access_key, session_token);
         let params = [
@@ -97,7 +99,7 @@ impl FederationService {
             .json()
             .await
             .map_err(|e| FederationError::InvalidResponse(describe(e)))?;
-        Ok(build_console_url(&token.signin_token, None))
+        Ok(build_console_url(&token.signin_token, region))
     }
 }
 
@@ -134,7 +136,10 @@ mod tests {
             endpoint: server.uri(),
             ..FederationService::new()
         };
-        service.console_url("ASIAKEY", "s", "t").await.unwrap();
+        service
+            .console_url("ASIAKEY", "s", "t", None)
+            .await
+            .unwrap();
         let request = &server.received_requests().await.unwrap()[0];
         let names: Vec<_> = request.url.query_pairs().map(|(name, _)| name).collect();
         assert_eq!(names, ["Action", "SessionType", "Session"]);
@@ -148,7 +153,7 @@ mod tests {
             endpoint: format!("http://{}/federation", silent.local_addr().unwrap()),
             ..FederationService::new()
         };
-        let request = service.console_url("ASIAKEY", "a-secret", "a-token");
+        let request = service.console_url("ASIAKEY", "a-secret", "a-token", None);
         let error = tokio::time::timeout(Duration::from_secs(3600), request)
             .await
             .expect("the time limit ends the request")

@@ -94,6 +94,7 @@ with what to do, and is `SECRET_UNAVAILABLE` (exit 3) on every path.
 | A client secret is kept once its grant worked | `secrets_a_new_client_secret_is_kept_once_its_grant_worked` |
 | An agent's run is not asked for a key | `secrets_an_agents_run_cannot_paste_a_key` |
 | An agent's run does not remove a pasted key | `secrets_an_agents_run_does_not_remove_a_pasted_key` |
+| An agent's run opens no dialog of the keychain, in a terminal either | `secrets_an_agents_run_opens_no_keychain_dialog_in_a_terminal` |
 | A key is removed by its name without a section | `secrets_a_key_without_a_section_is_removed_by_its_name` |
 | `logout --all` leaves a pasted key | `secrets_a_pasted_key_is_kept_in_the_keychain` |
 

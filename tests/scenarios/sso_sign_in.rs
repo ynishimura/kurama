@@ -5,8 +5,8 @@
 use std::collections::BTreeSet;
 
 use crate::support::identity_center::{
-    AWS_CONFIG, CORP_LOGIN, DEVICE_CODE, ENDED_LOGIN, LEGACY_LOGIN, SSO_USER_CODE, WAITING_LOGIN,
-    expect_logins_written, in_home, paths, sso_scenario,
+    AWS_CONFIG, CORP_LOGIN, DEVICE_CODE, ENDED_LOGIN, LEGACY_LOGIN, SSO_TOKEN, SSO_USER_CODE,
+    WAITING_LOGIN, expect_logins_written, in_home, paths, sso_scenario,
 };
 use crate::support::tui::{self, Key};
 use crate::support::{AwsSecrets, RESULT_ACCESS_KEY, Scenario, pkce_challenge_of, query_of, run};
@@ -397,5 +397,47 @@ fn assume_role_sso_parallel_runs_renew_a_login_once() {
         .with_parallel_runs(10, &["login", "corp"]));
     v.expect_exit_code(0).expect_oauth_paths(&[TOKEN]);
     expect_logins_written(&mut v, &[CORP_LOGIN]);
+    v.finish();
+}
+
+#[test]
+// The federation endpoint is the fake only in a `test-fakes` build.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_console_of_an_sso_profile_opens_in_its_region() {
+    // The console opens in the region of the profile, not in the one of its
+    // Identity Center. `other` names a permission set the person who signed in
+    // does not have.
+    let other = "\n[profile other]\nsso_session = corp\nsso_account_id = 111122223333\n\
+                 sso_role_name = Admin\n";
+    let login = format!(r#"{{"accessToken":"{SSO_TOKEN}","expiresAt":"2099-01-01T00:00:00Z"}}"#);
+    let mut t = tui::launch(
+        sso_scenario("tui_console_of_an_sso_profile_opens_in_its_region")
+            .for_feature("console-federation")
+            .with_aws_config(format!("{AWS_CONFIG}{other}").leak())
+            .with_home_file(in_home(CORP_LOGIN), login.leak()),
+        tui::SMALL,
+    );
+    t.wait_for("What you can use (7)")
+        .expect_row_with(&["▸", "aws", "corp"])
+        .key(Key::Char('o'))
+        .wait_for("Opened console for corp")
+        .key(Key::Char('/'))
+        .type_text("aws other")
+        .key(Key::Enter)
+        .expect_row_with(&["▸", "aws", "other"])
+        .key(Key::Char('o'))
+        .wait_for("STS_ACCESS_DENIED")
+        .expect_no_text("trust policy")
+        .snapshot("refused")
+        .key(Key::Enter)
+        .wait_for("o console");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sso_role_calls(&["111122223333/Reader", "111122223333/Admin"])
+        .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY)])
+        .expect_open_calls_containing(&[&[
+            "Action=login",
+            "Destination=https%3A%2F%2Fap-northeast-1.console.aws.amazon.com%2Fconsole%2Fhome%3Fregion%3Dap-northeast-1&",
+        ]]);
     v.finish();
 }

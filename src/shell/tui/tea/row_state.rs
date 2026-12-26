@@ -4,7 +4,9 @@
 //! details. Pure.
 
 use crate::domain::functions::auth_status::{AuthStatus, PastedKey, TokenState};
-use crate::domain::functions::profile_status::{ProfileStatus, describe_remaining};
+use crate::domain::functions::profile_status::{
+    MACOS_ASKS, ProfileStatus, SessionState, describe_remaining,
+};
 use crate::domain::types::{SigningKeys, Timestamp};
 
 const READY: &str = "ready";
@@ -16,7 +18,10 @@ pub fn state_of_profile(status: &ProfileStatus, now: Timestamp) -> String {
         SigningKeys::Unusable(_) => Some("needs fixing"),
         SigningKeys::Sso { .. } if status.lack().is_some() => Some(NEEDS_LOGIN),
         SigningKeys::Sso { .. } | SigningKeys::Sdk | SigningKeys::OnePassword => {
-            status.needs_code.then_some("needs an MFA code")
+            match status.session {
+                SessionState::StoredUnreadable => Some(MACOS_ASKS),
+                _ => status.needs_code.then_some("needs an MFA code"),
+            }
         }
     };
     needed.map_or_else(
@@ -32,6 +37,7 @@ pub fn state_of_source(status: &AuthStatus, now: Timestamp) -> String {
         (_, Some(PastedKey::Missing)) => "needs a key",
         (_, Some(PastedKey::Unreadable(_))) => "key unreadable",
         (_, Some(PastedKey::NoStore(_))) => "key not kept",
+        (TokenState::StoredUnreadable, _) | (_, Some(PastedKey::StoredUnreadable)) => MACOS_ASKS,
         (TokenState::Stored | TokenState::Expired { refreshable: true }, _) => READY,
         // A run gets it, or reads it, on its own.
         _ if !status.needs_human => "",
@@ -60,7 +66,6 @@ mod tests {
     use super::*;
     use crate::adapters::config::Config;
     use crate::domain::functions::auth_status::{AuthDetail, auth_status};
-    use crate::domain::functions::profile_status::SessionState;
     use crate::domain::types::{AuthSource, GrantType, NotKept, SsoLogin, TimeDelta};
     use crate::shell::tui::testing::fixtures::{now, profile};
 
@@ -69,6 +74,8 @@ mod tests {
         let expires_at = now() + TimeDelta::minutes(719);
         let sso = |login| SigningKeys::Sso {
             profile: "corp".into(),
+            account_id: String::new(),
+            role_name: String::new(),
             portal: Default::default(),
             login,
         };
@@ -80,7 +87,9 @@ mod tests {
             };
             state_of_profile(&status, now())
         };
-        use SessionState::{CacheDisabled, Missing, NotRequired, Sso, Unusable, Valid};
+        use SessionState::{
+            CacheDisabled, Missing, NotRequired, Sso, StoredUnreadable, Unusable, Valid,
+        };
         for (session, keys, needs_code, expected) in [
             (NotRequired, SigningKeys::Sdk, false, "ready"),
             (
@@ -93,7 +102,26 @@ mod tests {
             (Missing, SigningKeys::OnePassword, false, "ready"),
             (Missing, SigningKeys::Sdk, true, "needs an MFA code"),
             (CacheDisabled, SigningKeys::Sdk, true, "needs an MFA code"),
+            // Whoever has the code, the session may do without it.
+            (
+                StoredUnreadable,
+                SigningKeys::Sdk,
+                true,
+                "stored, macOS asks",
+            ),
+            (
+                StoredUnreadable,
+                SigningKeys::OnePassword,
+                false,
+                "stored, macOS asks",
+            ),
             // First the keys, then the code.
+            (
+                StoredUnreadable,
+                SigningKeys::Missing("dev".into()),
+                true,
+                "needs access keys",
+            ),
             (
                 Missing,
                 SigningKeys::Missing("dev".into()),
@@ -150,6 +178,8 @@ mod tests {
             (TokenState::Missing, true, "needs login"),
             (TokenState::OtherConfiguration, true, "needs login"),
             (TokenState::Unreadable("why".into()), true, "needs login"),
+            (TokenState::StoredUnreadable, true, "stored, macOS asks"),
+            (TokenState::StoredUnreadable, false, "stored, macOS asks"),
             (TokenState::NotKept(not_kept), true, "login not kept"),
             (TokenState::Missing, false, ""),
             (TokenState::NotKept(not_kept), false, ""),
@@ -173,6 +203,7 @@ mod tests {
             (PastedKey::Missing, "needs a key"),
             (PastedKey::Unreadable("why".into()), "key unreadable"),
             (PastedKey::NoStore("why".into()), "key not kept"),
+            (PastedKey::StoredUnreadable, "stored, macOS asks"),
         ] {
             for source in &sources {
                 assert_eq!(state(source, pasted.clone()), expected, "{}", source.name());

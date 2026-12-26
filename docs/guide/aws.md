@@ -83,8 +83,12 @@ it does not revoke sessions AWS has already issued.
 
 ### Keychain prompts and unattended use
 
-macOS asks for keychain access the first time a binary reads an entry.
-Choose **Always Allow**. Refusing is safe for sessions and tokens: there the keychain
+macOS asks for keychain access the first time a binary uses an entry: a command
+that needs it, or Enter on its row in `kurama`, and for that entry alone. The list
+of the home screen and `kurama status` ask for nothing. They show such an entry as
+`stored, macOS asks`, which is neither "not logged in" nor "expired": when the login
+ends is known once you allowed it. Choose **Always Allow**; **Allow** is for one
+read, and the next one asks again. Refusing is safe for sessions and tokens: there the keychain
 is only a cache, and kurama fetches again what it cannot read. A key you pasted is
 no cache. A run that cannot read it stops with `SECRET_UNAVAILABLE` (exit code 3)
 and never replaces it: allow kurama in a terminal, or paste a new key with
@@ -95,8 +99,8 @@ code-signing identity instead, and
 [the setup guide](../development/setup.md#keychain-prompts) has the
 one-time certificate steps. `cargo install` replaces that signature.
 
-Headless runs turn off keychain interaction while reading the cache. A
-locked keychain, or an entry that needs approval, then returns an error
+Headless runs, an agent's runs also in a terminal, and the lists above turn off keychain
+interaction while reading the cache. A locked keychain, or an entry that needs approval, then returns an error
 instead of waiting on a dialog. Before unattended use, unlock the keychain
 and authorize the binary interactively. The keychain adapter reads and writes
 generic passwords in the login keychain through Keychain Services.

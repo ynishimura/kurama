@@ -24,6 +24,7 @@ use anyhow::Result;
 use super::source::check_name_collisions;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
+use crate::adapters::keychain::Dialogs;
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::{find_profile, list_profiles};
 use crate::adapters::session_cache::create_session_cache;
@@ -61,7 +62,7 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             let token = if stored_token_sources(config).contains(name) {
                 Ok(true)
             } else {
-                find_token(name, create_token_store().as_ref()).await
+                find_token(name, create_token_store(Dialogs::Allowed).as_ref()).await
             };
             let has_token = token == Ok(true);
             if profile.is_none() && !has_token {
@@ -94,10 +95,10 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
         return Ok(());
     }
     // Removing must work even when caching is disabled in configuration.
-    let cache = create_session_cache(true);
+    let cache = create_session_cache(true, Dialogs::Allowed);
     let mut removed = clear_sessions(&aws_profiles, cache.as_ref()).await?;
     if !auth_names.is_empty() {
-        let store = create_token_store();
+        let store = create_token_store(Dialogs::Allowed);
         removed.extend(clear_tokens(&auth_names, store.as_ref(), &get_locks_dir()?).await?);
     }
     let left = match target {

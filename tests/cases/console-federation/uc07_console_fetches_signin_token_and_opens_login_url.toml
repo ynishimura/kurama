@@ -1,5 +1,6 @@
 # `console` assumes the role, trades its credentials for a signin token at
-# the federation endpoint once, and opens the browser once on the login URL.
+# the federation endpoint once, and opens the browser once on the login URL,
+# which leads to the console home of the region of the profile.
 id = "uc07_console_fetches_signin_token_and_opens_login_url"
 feature = "console-federation"
 
@@ -19,7 +20,7 @@ browser = true
 exit_code = 0
 sts_actions = ["AssumeRole"]
 federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
-open_calls_containing = [["Action=login", "SigninToken={signin_token}"]]
+open_calls_containing = [["Action=login", "Destination=https%3A%2F%2Fap-northeast-1.console.aws.amazon.com%2Fconsole%2Fhome%3Fregion%3Dap-northeast-1&", "SigninToken={signin_token}"]]
 stdout = "empty"
 stderr_contains = ["# AWS console opened in browser"]
 stderr_excludes = ["{signin_token}"]

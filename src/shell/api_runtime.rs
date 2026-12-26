@@ -25,6 +25,7 @@ use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::error::CoreError;
 use crate::adapters::http::ReqwestHttpClient;
+use crate::adapters::keychain::Dialogs;
 use crate::adapters::profile_lock::ProfileLock;
 use crate::adapters::secret_resolver::ConfiguredSecrets;
 use crate::adapters::sigv4::sign_request;
@@ -131,7 +132,7 @@ impl ApiRuntime {
             http: Arc::new(http),
             accept_invalid_certs: options.accept_invalid_certs,
             token_http: Arc::new(token_http),
-            token_store: create_token_store(),
+            token_store: create_token_store(Dialogs::Allowed),
             secrets: Arc::new(secrets),
             interactive: crate::shell::tui::terminal::can_prompt_a_person(),
             open_browser: options.open_browser,

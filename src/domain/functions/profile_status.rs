@@ -14,6 +14,9 @@ use crate::domain::types::{KeysLack, NotKept, Profile, ProfileAuth, SigningKeys,
 pub enum SessionLookup {
     /// A session is stored; it may already be expired.
     Cached { expires_at: Timestamp },
+    /// One is stored, and macOS lets this build read it only after it asked
+    /// the person, which nothing does before the session is used.
+    StoredUnreadable,
     /// Why the cache could not be read (for example a locked keychain).
     Unreadable(String),
     /// The cache keeps nothing in this run.
@@ -27,6 +30,8 @@ pub enum SessionState {
     NotRequired,
     /// `[aws.session_cache] enabled = false`.
     CacheDisabled,
+    /// One is stored that this build may not read before macOS asked.
+    StoredUnreadable,
     /// No session is kept between runs, so a login would not change it.
     NotKept(NotKept),
     /// Why the cache could not be read.
@@ -58,6 +63,7 @@ impl SessionState {
             Self::NotRequired => "not_required",
             Self::CacheDisabled => "cache_disabled",
             Self::NotKept(_) => "not_kept",
+            Self::StoredUnreadable => "stored_unreadable",
             Self::Unreadable(_) => "unreadable",
             Self::Missing | Self::Sso(SsoLogin::Missing) => "missing",
             Self::Valid { .. } | Self::Sso(SsoLogin::Valid { .. }) => "valid",
@@ -130,6 +136,7 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
                     expires_at: *expires_at,
                 }
             }
+            Some(SessionLookup::StoredUnreadable) => SessionState::StoredUnreadable,
             Some(SessionLookup::Unreadable(why)) => SessionState::Unreadable(why.clone()),
             Some(SessionLookup::NotKept(reason)) => SessionState::NotKept(*reason),
             _ => SessionState::Missing,
@@ -152,12 +159,16 @@ pub fn profile_status(profile: &Profile, inputs: &StatusInputs) -> ProfileStatus
     }
 }
 
+/// Of an entry this build may not read by itself: whoever uses it is asked.
+pub const MACOS_ASKS: &str = "stored, macOS asks";
+
 /// Short text for a session column: `-`, `none`, `valid (11h 59m)`, ...
 pub fn describe_session(session: &SessionState, now: Timestamp) -> String {
     match session {
         SessionState::NotRequired => "-".to_string(),
         SessionState::CacheDisabled => "cache disabled".to_string(),
         SessionState::NotKept(_) => "not kept".to_string(),
+        SessionState::StoredUnreadable => MACOS_ASKS.to_string(),
         SessionState::Unreadable(_) => "unreadable".to_string(),
         SessionState::Unusable => "unusable".to_string(),
         SessionState::Missing | SessionState::Sso(SsoLogin::Missing) => "none".to_string(),
@@ -315,6 +326,8 @@ mod tests {
         let unusable = SigningKeys::Unusable("no sso_region".into());
         let ended = SigningKeys::Sso {
             profile: "corp".into(),
+            account_id: String::new(),
+            role_name: String::new(),
             portal: Default::default(),
             login: SsoLogin::Missing,
         };
@@ -376,6 +389,11 @@ mod tests {
     #[rstest::rstest]
     #[case(None, true, SessionState::Missing)]
     #[case(Some(SessionLookup::Unreadable("why".into())), true, SessionState::Unreadable("why".into()))]
+    #[case(
+        Some(SessionLookup::StoredUnreadable),
+        true,
+        SessionState::StoredUnreadable
+    )]
     #[case(None, false, SessionState::CacheDisabled)]
     #[case(
         Some(SessionLookup::NotKept(NotKept::NotOptedIn)),
@@ -398,6 +416,7 @@ mod tests {
     #[case(SessionState::NotRequired, "-")]
     #[case(SessionState::CacheDisabled, "cache disabled")]
     #[case(SessionState::NotKept(NotKept::NotOptedIn), "not kept")]
+    #[case(SessionState::StoredUnreadable, "stored, macOS asks")]
     #[case(SessionState::Unreadable("why".into()), "unreadable")]
     #[case(SessionState::Missing, "none")]
     #[case(SessionState::Unusable, "unusable")]

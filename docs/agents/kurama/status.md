@@ -46,15 +46,22 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   `expired` or `missing`, or `unusable` where the settings of the profile lead
   to no login. `expired` with `"needs_human":false` is renewed by
   the next run. Its token is never shown.
-- `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `unreadable`
-  (keychain error), `cache_disabled`, `not_kept`, or `unusable` where a setting
+- `session` (aws) is `not_required` (no MFA), `valid`, `missing`, `stored_unreadable`,
+  `unreadable` (keychain error), `cache_disabled`, `not_kept`, or `unusable` where a setting
   keeps every session from the profile, such as an `mfa_serial` where a role
   signs. `token` (auth) is `valid`,
-  `expired`, `missing`, `unreadable`, `not_kept`, `stored` or `not_checked`;
+  `expired`, `missing`, `stored_unreadable`, `unreadable`, `not_kept`, `stored` or
+  `not_checked`;
   `refreshable` means an expired
   token can be refreshed without a person. `missing` is also what a token
   stored under another configuration of the source reports (its issuer,
   client, grant or scopes were edited since): no call uses it, and `status --ready` says so in `reason`.
+- `stored_unreadable` is an entry in the keychain that macOS lets this build of
+  kurama read only once a person allowed it, as after an upgrade. It is neither
+  "not logged in" nor "expired", and when it ends is not known. Neither `status` nor
+  your run can ask for it, so `logged_in` is false and your run goes on without it;
+  where `needs_human` is true, ask the person for `kurama login <name>` in a terminal
+  and Always Allow in the dialog. No new login is needed unless the old one ended.
 - `auth_kind` is `oauth` (a grant issues the token, which is cached),
   `token` (a credential issued elsewhere, read from its secret store on every
   use) or `secrets` (several values for the environment of `exec`, each read
@@ -62,7 +69,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   `"token":"not_checked"` and never `"missing"`: `status` does not read
   secret stores, and there is nothing to log in to. The exception is a `token`
   source with a `keychain://` reference: `stored` when the key a person pasted
-  is there, `missing` or `unreadable` otherwise, with `needs_human`. `grant_type`
+  is there, `missing`, `stored_unreadable` or `unreadable` otherwise, with `needs_human`. `grant_type`
   is null for
   both; `header` names the header a `token` source's credential is sent in
   and is null for the other kinds. `env_vars` lists the variables `env` /
@@ -142,7 +149,8 @@ person can be asked before the first exit code 3:
 ```
 
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
-  person to approve a read first: no service account is configured),
+  person to approve a read first: no service account is configured, or
+  macOS does not let this build of kurama read its token yet),
   `needs_human` (only a person can go on: your run exits 3 until one runs
   `next_actions`, `aws configure` where neither the AWS files nor 1Password
   has keys for the profile, `kurama login <name>` where the login of

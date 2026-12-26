@@ -315,6 +315,7 @@ fn generate_console_url(granted: &CredentialsInfo) -> TuiEffect {
             secret_access_key: credentials.secret_access_key().to_string(),
             session_token: credentials.session_token().map(str::to_string),
         },
+        region: granted.region.clone(),
     })
 }
 

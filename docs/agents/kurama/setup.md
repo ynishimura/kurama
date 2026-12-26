@@ -203,7 +203,8 @@ decrypted, and binary is refused, because bytes are not a password.
 `CONFIG_INVALID`. `kurama login <name>` in a terminal asks for the key without
 showing it and keeps it in the login keychain (on Linux, in the keyring of a
 desktop with `KURAMA_SESSION_STORE=secret-service`), and `--force` asks for a new
-one. `kurama status` says `stored`, `missing` or `unreadable`. A key that is
+one. `kurama status` says `stored`, `missing`, `stored_unreadable` (macOS asks the
+person first) or `unreadable`. A key that is
 missing or cannot be read is `SECRET_UNAVAILABLE` (exit 3) with what the person
 does. Your run uses the key and can neither write it nor print it.
 

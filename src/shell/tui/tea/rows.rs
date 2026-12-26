@@ -10,7 +10,7 @@ use crate::domain::functions::auth_status::{
 };
 use crate::domain::functions::found_file::FoundKind;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::functions::profile_status::{ProfileStatus, describe_session};
+use crate::domain::functions::profile_status::{ProfileStatus, SessionState, describe_session};
 use crate::domain::types::dataset::DataFormat;
 use crate::domain::types::preset::Preset;
 use crate::domain::types::{KeysLack, ProfileAuth, Remedy, Timestamp};
@@ -299,6 +299,9 @@ impl HomeRow {
                         reason.next_step(&shell_quote(name))
                     )),
                     (_, Some(PastedKey::NoStore(why))) => explain(why.clone()),
+                    (TokenState::StoredUnreadable, _) => {
+                        run_login(format!("Enter {}", reads_stored("login")))
+                    }
                     _ => run_login(format!("Enter runs kurama login {name}")),
                 },
             ),
@@ -313,6 +316,9 @@ impl HomeRow {
                     Some(PastedKey::NoStore(why)) => explain(why.clone()),
                     Some(PastedKey::Missing) => {
                         run_login("Enter asks for the key and keeps it".to_owned())
+                    }
+                    Some(PastedKey::StoredUnreadable) => {
+                        run_login(format!("Enter {}", reads_stored("key")))
                     }
                     Some(PastedKey::Unreadable(_)) => {
                         run_login("Enter tries to read the key again".to_owned())
@@ -358,11 +364,17 @@ impl HomeRow {
         let login_first = auth.filter(|auth| auth.needs_human && keeps_a_login(auth));
         let key = login_first.and_then(|auth| auth.pasted.as_ref());
         let lacks_key = matches!(key, Some(PastedKey::Missing));
-        let first = match key {
-            Some(PastedKey::Missing) => "asks for the key",
-            // macOS may let kurama this time.
-            Some(PastedKey::Unreadable(_)) => "tries to read the key again",
-            Some(PastedKey::Kept | PastedKey::NoStore(_)) | None => "logs in",
+        let stored = login_first.and_then(|auth| match (&auth.token, key) {
+            (_, Some(PastedKey::StoredUnreadable)) => Some("key"),
+            (TokenState::StoredUnreadable, _) => Some("login"),
+            _ => None,
+        });
+        let first = match (key, stored) {
+            (Some(PastedKey::Missing), _) => "asks for the key".to_owned(),
+            (_, Some(what)) => reads_stored(what),
+            // The keychain may be unlocked by now.
+            (Some(PastedKey::Unreadable(_)), None) => "tries to read the key again".to_owned(),
+            (_, None) => "logs in".to_owned(),
         };
         let login_first = login_first.map(|auth| auth.name.clone());
         let explore = vec!["api".to_owned(), name.clone()];
@@ -378,10 +390,11 @@ impl HomeRow {
             ),
             (Some(source), Some(_)) => (
                 Enter::Run(vec![login(&source), explore]),
-                if lacks_key {
-                    "paste the key and explore"
-                } else {
-                    "log in and explore"
+                match stored {
+                    _ if lacks_key => "paste the key and explore",
+                    // The login finds it there, as a rule.
+                    Some(_) => Kind::Api.verb(),
+                    None => "log in and explore",
                 },
                 format!("Enter {first}, then explores it"),
             ),
@@ -519,6 +532,12 @@ fn keeps_a_login(status: &AuthStatus) -> bool {
         && !matches!(status.pasted, Some(PastedKey::NoStore(_)))
 }
 
+/// What Enter does with an entry this build may not read before macOS asked.
+/// Allowed for this time only, the next run is asked about again.
+fn reads_stored(what: &str) -> String {
+    format!("reads the stored {what} (macOS asks first: choose Always Allow)")
+}
+
 fn next_of_profile(status: &ProfileStatus) -> String {
     match (status.lack(), &status.auth) {
         (Some(KeysLack { reason, remedy }), _) => match remedy {
@@ -526,6 +545,9 @@ fn next_of_profile(status: &ProfileStatus) -> String {
             Some(configure) => format!("Run `{}`", configure.command()),
             None => format!("Correct ~/.aws: {reason}"),
         },
+        (None, _) if status.session == SessionState::StoredUnreadable => {
+            format!("Enter {}", reads_stored("MFA session"))
+        }
         (None, _) if status.needs_code => "Enter asks for the MFA code (not in 1Password)".into(),
         (None, ProfileAuth::Sso(_)) => "Enter gets its credentials".into(),
         (None, ProfileAuth::IamUser) => "Enter gives this shell its access keys".into(),

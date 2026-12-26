@@ -223,16 +223,8 @@ async fn run_steps(
     ));
 
     let mut failure = None;
-    match readiness_rows(&config).await {
-        Ok(rows) => {
-            let row = named(&rows, "api", api_name);
-            let state = match row.state {
-                Readiness::Ready | Readiness::WillPrompt => StepState::Done,
-                Readiness::NeedsHuman => StepState::NeedsAction,
-                Readiness::Misconfigured => StepState::Failed,
-            };
-            steps.push(Step::new("credential", state, row.reason).next(row.next_actions));
-        }
+    match credential_step(&config, api_name).await {
+        Ok(step) => steps.push(step),
         Err(error) => failure = Some(failed(steps, "credential", error)),
     }
 
@@ -262,11 +254,32 @@ async fn run_steps(
             if configured.untried.is_some() {
                 ask(TRYING_THE_CLIENT_SECRET);
             }
-            read_first(preset, &api, config).await
+            read_first(preset, &api, config.clone()).await
         }
     };
+    let answered = step.state == StepState::Done;
     steps.push(step);
+    // The step before asked nobody, and macOS may have asked for the read.
+    let waits =
+        |step: &&mut Step| step.step == "credential" && step.state == StepState::NeedsAction;
+    if answered && let Some(step) = steps.iter_mut().find(waits) {
+        match credential_step(&config, api_name).await {
+            Ok(again) => *step = again,
+            Err(error) => return Some(error),
+        }
+    }
     failure.or(error)
+}
+
+/// What the credential of `[api.<api_name>]` waits for. Nobody is asked.
+async fn credential_step(config: &Config, api_name: &str) -> Result<Step> {
+    let row = named(&readiness_rows(config).await?, "api", api_name);
+    let state = match row.state {
+        Readiness::Ready | Readiness::WillPrompt => StepState::Done,
+        Readiness::NeedsHuman => StepState::NeedsAction,
+        Readiness::Misconfigured => StepState::Failed,
+    };
+    Ok(Step::new("credential", state, row.reason).next(row.next_actions))
 }
 
 /// The command that runs the setup again for the same sections: the names

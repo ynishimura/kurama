@@ -23,6 +23,8 @@ pub enum StsErrorKind {
     AccessDenied,
     /// Role was not found
     RoleNotFound,
+    /// IAM Identity Center has not assigned the role to the person who signed in
+    RoleNotAssigned,
     /// Credentials are invalid
     InvalidCredentials,
     /// Generic service error

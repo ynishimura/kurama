@@ -26,6 +26,7 @@ mod cli_entry;
 mod config;
 mod connect_first;
 mod database;
+mod keychain_dialogs;
 mod local_analytics;
 mod mcp;
 mod mfa_login;

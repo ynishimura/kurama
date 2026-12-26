@@ -870,6 +870,17 @@ impl Tui {
         )
     }
 
+    /// macOS asked for exactly these entries so far, `<service>/<key>` each,
+    /// in this order.
+    pub fn expect_keychain_dialogs(&mut self, entries: &[&str]) -> &mut Self {
+        let opened = self.sandbox.keychain_dialogs();
+        self.check(
+            &format!("the keychain dialogs are exactly {entries:?}"),
+            opened == entries,
+            format!("{opened:?}"),
+        )
+    }
+
     /// The file `KURAMA_CONFIG_PATH` names.
     pub fn config_path(&self) -> &Path {
         self.sandbox.kurama_config()

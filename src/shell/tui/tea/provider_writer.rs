@@ -34,8 +34,8 @@ pub struct Machine<'a> {
     pub aws_profile: Option<&'a str>,
     /// The store that would keep a pasted key.
     pub keeps_keys_in: Option<&'static str>,
-    /// Whether it keeps one for this name, which one that cannot be read does
-    /// not say.
+    /// Whether it keeps one for this name, which a store that fails does not
+    /// say. Nobody is asked.
     pub has_key: fn(&str) -> Result<bool, PastedKeyError>,
 }
 
