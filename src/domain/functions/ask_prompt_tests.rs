@@ -90,6 +90,29 @@ fn ask_prompt_of_a_failure_needs_no_words() {
     assert_eq!(contents, "0 tables, 0 columns, no rows");
 }
 
+/// DuckDB writes the keys of a JSON object into the type of its column.
+#[test]
+fn ask_prompt_leaves_out_the_fields_of_a_type_that_are_data() {
+    let dialect = Dialect::new(SqlEngine::DuckDb, None, None);
+    let written = |keys: usize| {
+        let field = |n| format!("\"user-{n}, x@example.com\" STRUCT(id BIGINT)");
+        let fields: Vec<_> = (0..keys).map(field).collect();
+        let data_type = format!("STRUCT({})[]", fields.join(", "));
+        let columns = [column("by_user", &data_type, None)];
+        let name = "data".into();
+        let table = AskedTable {
+            name,
+            columns: &columns,
+        };
+        sql_prompt(&question(&dialect, vec![table])).text
+    };
+    assert!(written(50).contains("STRUCT(\"user-0, x@example.com\" STRUCT(id BIGINT), "));
+    let text = written(51);
+    let left = "data(by_user STRUCT(many fields, which I leave out)[])\n";
+    assert!(text.contains(left), "{text}");
+    assert!(!text.contains("example.com"), "{text}");
+}
+
 /// Its characters are those of the tables and the paths, and what does not fit
 /// is counted.
 #[test]
@@ -294,6 +317,11 @@ fn ask_prompt_has_the_error_without_what_it_repeats_of_a_row() {
             "42P01",
             "la relation « orders » n'existe pas",
             kept("SQLSTATE 42P01: … relation … orders …"),
+        ),
+        (
+            "42883",
+            "operator does not exist: integer @> text",
+            kept("SQLSTATE 42883: operator does not exist: integer @> text"),
         ),
         // Any other can have a value anywhere in it.
         (

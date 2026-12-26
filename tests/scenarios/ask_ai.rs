@@ -172,12 +172,22 @@ fn tui_db_a_paste_replaces_the_statement_and_comes_back() {
         .wait_for("SELECT 40 + 2 AS first▏")
         .key(Key::Ctrl('z'))
         .wait_for("SELECT 'other' AS second▏")
-        .paste_text(", 7 AS\nthird")
+        .type_text(", 7 ")
+        .paste_text("AS\nthird")
         .wait_for("third▏")
         .expect_row_with(&["┃ SELECT 'other' AS second, 7 AS"])
         .key(Key::Enter)
         .wait_for("[Result]")
-        .expect_row_with(&["other", "7"]);
+        .expect_row_with(&["other", "7"])
+        // The next answer is one, although the cursor is behind the last one.
+        .key(Key::Char('s'))
+        .wait_for("third▏")
+        .paste_text("SELECT 8 AS fourth")
+        .wait_for("▏SELECT 8 AS fourth")
+        .expect_no_text("second")
+        .key(Key::Enter)
+        .wait_for("fourth")
+        .expect_row_with(&["▸ 8"]);
     let mut v = t.quit();
     v.expect_exit_code(0)
         .expect_sts_actions(&[])

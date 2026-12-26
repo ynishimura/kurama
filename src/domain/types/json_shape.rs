@@ -1,7 +1,5 @@
 //! JSON structure and representative scalar values used by jq completion.
 
-use std::collections::HashMap;
-
 use serde_json::Value;
 
 use super::api_spec::Schema;
@@ -84,32 +82,36 @@ impl JsonShape {
     }
 
     /// The shape of what one path leads to in several items of a list: the first
-    /// one can have `null` or an empty list where the next one has fields.
+    /// one can have `null` or an empty list where the next one has fields. The
+    /// names are of one object, the one with the most: they can be data, as IDs
+    /// are, and joined there would be more of them than in any item.
     fn of_values(values: &[&Value], depth: usize) -> Self {
         let told = values.iter().find(|value| !value.is_null());
         let Some(first) = told.or(values.first()).filter(|_| depth < SHAPE.depth) else {
             return Self::Unknown;
         };
         match first {
-            Value::Object(_) => {
-                let mut names: Vec<&String> = Vec::new();
-                let mut found: HashMap<&String, Vec<&Value>> = HashMap::new();
-                for (name, value) in values.iter().filter_map(|v| v.as_object()).flatten() {
-                    let same = found.entry(name).or_default();
-                    if same.is_empty() {
-                        names.push(name);
+            Value::Object(first) => {
+                let objects: Vec<_> = values.iter().filter_map(|v| v.as_object()).collect();
+                let fullest = objects.iter().fold(first, |fullest, object| {
+                    if object.len() > fullest.len() {
+                        object
+                    } else {
+                        fullest
                     }
-                    same.push(value);
-                }
-                let field = |name: &String| (name.clone(), Self::of_values(&found[name], depth + 1));
-                Self::Object(names.into_iter().map(field).collect())
+                });
+                let field = |name: &String| {
+                    let same: Vec<_> = objects.iter().filter_map(|o| o.get(name)).collect();
+                    (name.clone(), Self::of_values(&same, depth + 1))
+                };
+                Self::Object(fullest.keys().map(field).collect())
             }
-            Value::Array(items) => {
+            Value::Array(_) => {
                 let lists = values.iter().filter_map(|value| value.as_array());
-                let read: Vec<&Value> = lists.flatten().take(SHAPE.items).collect();
+                let items: Vec<_> = lists.clone().flatten().take(SHAPE.items).collect();
                 Self::Array {
-                    item: Box::new(Self::of_values(&read, depth + 1)),
-                    length: Some(items.len()),
+                    item: Box::new(Self::of_values(&items, depth + 1)),
+                    length: lists.map(Vec::len).max(),
                 }
             }
             value => Self::Scalar {
@@ -335,7 +337,7 @@ mod tests {
         let shape = JsonShape::from_value(&json!([
             {"id": 1, "assignee": null, "labels": []},
             {"id": 2, "assignee": {"login": "hana"}, "labels": [{"name": "bug"}]},
-            {"id": 3, "assignee": {"login": "ren", "bot": true}, "due": null},
+            {"id": 3, "assignee": {"login": "ren", "bot": true}, "labels": [], "due": null},
         ]));
         let item = shape.item().unwrap();
         let described = |path: &[&str]| {
@@ -356,6 +358,22 @@ mod tests {
         ] {
             assert_eq!(described(path).as_deref(), Some(expected), "{path:?}");
         }
+    }
+
+    /// The keys of `votes` are IDs.
+    #[test]
+    fn json_shape_has_the_names_of_one_object_and_not_of_all() {
+        let shape = JsonShape::from_value(&json!([
+            {"votes": {"hana": 1}},
+            {"votes": {"ren": 1, "sora": 2}},
+            {"votes": {"yui": 1, "mio": 2}},
+        ]));
+        let votes = shape.item().unwrap().field("votes").unwrap();
+        let JsonShape::Object(fields) = votes else {
+            panic!("{votes:?}");
+        };
+        let names: Vec<_> = fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["ren", "sora"]);
     }
 
     #[test]

@@ -239,8 +239,9 @@ fn table_line(dialect: &Dialect, table: &AskedTable, room: usize) -> (String, us
     let mut shown = 0;
     for column in table.columns {
         let name = dialect.identifier(&column.name);
-        let words = [Some(&name), column.data_type.as_ref(), column.note.as_ref()];
-        let words: Vec<_> = words.into_iter().flatten().map(String::as_str).collect();
+        let data_type = column.data_type.as_deref().map(without_many_fields);
+        let words = [Some(name), data_type, column.note.clone()];
+        let words: Vec<_> = words.into_iter().flatten().collect();
         let separator = if shown == 0 { "" } else { ", " };
         let column = format!("{separator}{}", words.join(" "));
         length += column.chars().count();
@@ -258,6 +259,21 @@ fn table_line(dialect: &Dialect, table: &AskedTable, room: usize) -> (String, us
     }
     line.push(')');
     (line, shown)
+}
+
+/// DuckDB writes the keys of a JSON object into the type of its column. Where
+/// they are many, they are data, as in [`value_of_map`].
+fn without_many_fields(data_type: &str) -> String {
+    let outside_names = data_type.split('"').step_by(2);
+    let commas: usize = outside_names.map(|text| text.matches(',').count()).sum();
+    match (data_type.find('('), data_type.rfind(')')) {
+        (Some(start), Some(end)) if commas >= ASK.object_keys => format!(
+            "{}(many fields, which I leave out{}",
+            &data_type[..start],
+            &data_type[end..]
+        ),
+        _ => data_type.to_owned(),
+    }
 }
 
 pub struct JqQuestion<'a> {
@@ -288,8 +304,9 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
     text.push_str(&format!(
         "\nThe filter runs as in {JQ_VERSION}, but without {}.\n\n\
          - I see the results as text, a line for each: a string without its quotes, anything else as JSON.\n\
-         - Use only the paths below. The types are those of the first {} items of a list, and of \
-         one value where I leave out the keys of an object: any field can be null or missing.\n\
+         - Use only the paths below. They are those of the fullest of the first {} items of a list, \
+         and of one value of an object whose keys I leave out: in another one, a field can be null, \
+         missing or of another type.\n\
          - Answer with the filter in one ```jq code block, without the jq command around it.\n\
          - {NO_VALUES}\n\n\
          The paths of the response and their types:\n\n",
@@ -437,7 +454,7 @@ const WITHHELD: &str = "I leave out its text, which can repeat a value";
 pub fn describe_rejection(code: &str, message: &str, statement: &str) -> String {
     let is_state = code.len() == 5;
     // Of the account it is where a user is named, as `'app'@'10.0.0.9'`.
-    if is_state && (!code.starts_with("42") || message.contains('@')) {
+    if is_state && (!code.starts_with("42") || message.contains("'@'")) {
         return format!("SQLSTATE {code} ({WITHHELD})");
     }
     let message = known_words(message, statement);

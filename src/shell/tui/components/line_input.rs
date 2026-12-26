@@ -22,6 +22,8 @@ pub struct LineInput {
     /// The text that the last [`LineInput::replace`] took away, which Ctrl-Z
     /// puts back.
     replaced: Option<String>,
+    /// See [`LineInput::is_edited`].
+    is_edited: bool,
 }
 
 impl From<String> for LineInput {
@@ -30,6 +32,7 @@ impl From<String> for LineInput {
             cursor: text.len(),
             text,
             replaced: None,
+            is_edited: false,
         }
     }
 }
@@ -61,6 +64,26 @@ impl LineInput {
             self.replaced = Some(before);
         }
         self.set(text, cursor);
+        self.is_edited = false;
+    }
+
+    /// Put a paste at the cursor, which Ctrl-Z takes out again.
+    pub fn insert_paste(&mut self, text: &str) {
+        let (before, after) = self.text.split_at(self.cursor);
+        let cursor = self.cursor + text.len();
+        self.replace(format!("{before}{text}{after}"), cursor);
+        self.is_edited = true;
+    }
+
+    /// Whether a person is in the middle of a change to the text: they typed in
+    /// it since it was replaced or [settled](LineInput::settle).
+    pub fn is_edited(&self) -> bool {
+        self.is_edited && !self.is_empty()
+    }
+
+    /// The text is a whole now: it was run, or asked about.
+    pub fn settle(&mut self) {
+        self.is_edited = false;
     }
 
     pub fn has_replaced(&self) -> bool {
@@ -90,11 +113,6 @@ impl LineInput {
         Self::with_cursor(dots(&self.text), dots(&self.text[..self.cursor]).len())
     }
 
-    /// Put a paste at the cursor.
-    pub fn insert_text(&mut self, text: &str) {
-        text.chars().for_each(|ch| self.insert(ch));
-    }
-
     fn insert(&mut self, ch: char) {
         if self.text.len() + ch.len_utf8() > self.text.capacity() {
             let mut roomier = String::with_capacity(64.max(self.text.len() * 2));
@@ -115,6 +133,7 @@ impl LineInput {
                 if let Some(replaced) = &mut self.replaced {
                     std::mem::swap(replaced, &mut self.text);
                     self.cursor = self.text.len();
+                    self.settle();
                     return true;
                 }
             }
@@ -144,7 +163,9 @@ impl LineInput {
             },
             _ => {}
         }
-        self.text.len() != old_len
+        let is_changed = self.text.len() != old_len;
+        self.is_edited |= is_changed;
+        is_changed
     }
 
     fn previous(&self) -> usize {

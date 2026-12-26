@@ -119,15 +119,18 @@ A statement or a filter that failed goes back with its error: `a` on the error (
 `Ctrl-G`) and Enter, without a word. A pasted statement never runs before Enter. The jq
 box shows the first outputs of a pasted filter at once, as it does while you type: a
 filter only reads the response that is on the screen. `Ctrl-Z` brings back what a paste
-replaced, and with another press the pasted one. Inside a statement or filter that you
-type, a paste without a code block goes where the cursor is.
+replaced, and with another press the pasted one. While you are changing a statement or a
+filter, a paste without a code block goes where the cursor is, and `Ctrl-Z` takes it out.
+Once it has run or you have asked about it, the next paste is the answer again.
 
 kurama sends nothing to an AI: the question is on the clipboard, and only after Enter.
 It has names and types, and no host, user, path of a file or credential. No value of a
 row or of a response is in it, but where a value is a name: the columns of a CSV without a
-header are named by its first row, and the field names of a response can be IDs. So an
-object with more than 50 keys, of which nine in ten have the same type of value, goes as
-one path (`.users[]`) with the number of its keys, and none of them is named.
+header are named by its first row, and the field names of a response or of a JSONL file can
+be IDs. So an object of a response with more than 50 keys, of which nine in ten have the
+same type of value, goes as one path (`.users[]`) with the number of its keys, and none of
+them is named. Nor are the fields of a column with more than 50. The columns themselves
+are always named, and a JSONL file has one for each key of its objects.
 
 The statement or the filter that failed goes as it is. Its error goes without what it can
 repeat of a row or of your login: of a PostgreSQL or MySQL error whose `SQLSTATE` does not

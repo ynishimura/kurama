@@ -27,7 +27,7 @@ pub struct AskModal {
     from: Option<JqInputModel>,
 }
 
-pub fn open(model: &mut ExplorerModel, from: Option<JqInputModel>) {
+pub fn open(model: &mut ExplorerModel, mut from: Option<JqInputModel>) {
     let Screen::Result(result) = &model.screen else {
         return;
     };
@@ -48,6 +48,9 @@ pub fn open(model: &mut ExplorerModel, from: Option<JqInputModel>) {
         code: filter.to_owned(),
         error: reason(filter, error).to_owned(),
     });
+    if let Some(input) = &mut from {
+        input.input.settle();
+    }
     model.ask.step = AskStep::Question;
     model.modal = Some(ExplorerModal::Ask(AskModal {
         shape: Arc::new(JsonShape::from_value(body)),
@@ -132,7 +135,7 @@ pub fn on_paste(model: &mut ExplorerModel, pasted: &str) -> Vec<ExplorerEffect> 
     model.notice = matches!(read, Paste::Answer(_)).then(|| PASTED.into());
     input.paste(|line| match read {
         Paste::Answer(filter) => line.replace(filter, 0),
-        Paste::Text(text) => line.insert_text(&text),
+        Paste::Text(text) => line.insert_paste(&text),
         Paste::Refused(_) => {}
     });
     let effects = preview_effect(&input, result);

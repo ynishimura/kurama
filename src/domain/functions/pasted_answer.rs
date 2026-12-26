@@ -35,7 +35,7 @@ const LABELS: [&str; 10] = [
 ];
 
 /// A statement that writes is one too: running it says that it is refused.
-const FIRST_WORDS: [&str; 16] = [
+const FIRST_WORDS: [&str; 20] = [
     "select",
     "with",
     "values",
@@ -52,7 +52,14 @@ const FIRST_WORDS: [&str; 16] = [
     "update",
     "delete",
     "create",
+    "alter",
+    "drop",
+    "replace",
+    "truncate",
 ];
+
+/// A statement ends with none of them, but in a text or a comment.
+const SENTENCE_ENDS: [char; 8] = ['.', ':', '?', '!', '。', '：', '？', '！'];
 
 pub fn read_answer(pasted: &str, language: AnswerLanguage) -> PastedAnswer {
     // A copy can have marks that nobody sees.
@@ -60,7 +67,7 @@ pub fn read_answer(pasted: &str, language: AnswerLanguage) -> PastedAnswer {
         .replace("\r\n", "\n")
         .replace('\r', "\n")
         .replace(['\u{feff}', '\u{200b}'], "");
-    let (before, blocks) = split_at_fences(&text);
+    let (before, mut blocks) = split_at_fences(&text);
     if blocks.is_empty() {
         let code = without_label(&text, language);
         return match is_code(&code, language) {
@@ -69,8 +76,14 @@ pub fn read_answer(pasted: &str, language: AnswerLanguage) -> PastedAnswer {
             false => PastedAnswer::Text(code),
         };
     }
+    // A sample of the data can be in a block before the one that is asked for.
+    let name = match language {
+        AnswerLanguage::Sql => "sql",
+        AnswerLanguage::Jq => "jq",
+    };
+    blocks.sort_by_key(|block| !block.label.eq_ignore_ascii_case(name));
     // A selection that begins behind the first fence has the code before one.
-    let codes = blocks.iter().chain([&before]);
+    let codes = blocks.iter().map(|block| &block.code).chain([&before]);
     codes
         .map(|code| without_label(code, language))
         .find(|code| is_code(code, language))
@@ -104,9 +117,10 @@ fn is_code(text: &str, language: AnswerLanguage) -> bool {
     match language {
         AnswerLanguage::Sql => {
             let last = code.lines().last().unwrap_or_default();
-            let last = last.split("--").next().unwrap_or_default().trim_end();
+            let last = last.split("--").next().unwrap_or_default();
+            let last = last.split('#').next().unwrap_or_default().trim_end();
             FIRST_WORDS.contains(&word.to_ascii_lowercase().as_str())
-                && !last.ends_with(['.', ':', '?', '!'])
+                && !last.ends_with(SENTENCE_ENDS)
         }
         AnswerLanguage::Jq if word.is_empty() => !code.is_empty() && !code.starts_with(['`', '*']),
         AnswerLanguage::Jq => {
@@ -126,9 +140,15 @@ fn after_comments(code: &str) -> &str {
     end.map_or("", |(_, code)| after_comments(code))
 }
 
+struct CodeBlock {
+    /// The word behind the fence, which names the language.
+    label: String,
+    code: String,
+}
+
 /// What is before the first fence, and the code behind each one that opens a
 /// block. Both ends of a block can have text before them on their line.
-fn split_at_fences(text: &str) -> (String, Vec<String>) {
+fn split_at_fences(text: &str) -> (String, Vec<CodeBlock>) {
     let (mut before, mut blocks) = (Vec::new(), Vec::new());
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
@@ -141,15 +161,20 @@ fn split_at_fences(text: &str) -> (String, Vec<String>) {
         if blocks.is_empty() {
             before.push(start);
         }
+        let label = after
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_owned();
         if let Some((code, _)) = after.split_once(fence) {
-            blocks.push(after_language(code).to_owned());
+            let code = after_language(code).to_owned();
+            blocks.push(CodeBlock { label, code });
             continue;
         }
         let is_quoted = start.trim_start().starts_with('>');
         let body = |line| if is_quoted { after_quote(line) } else { line };
         // Of a list, the block is as far to the right as its fence.
-        let is_mark = |c: char| c.is_whitespace() || c.is_ascii_digit() || ".)-*+".contains(c);
-        let indent = body(start).len() - body(start).trim_start_matches(is_mark).len();
+        let indent = body(start).len() - after_list_mark(body(start)).len();
         // One word is the name of a language.
         let first = after_language(after.trim());
         let mut block = vec![if first.contains(' ') { first } else { "" }];
@@ -162,18 +187,31 @@ fn split_at_fences(text: &str) -> (String, Vec<String>) {
                 break;
             }
         }
-        blocks.push(block.join("\n"));
+        let code = block.join("\n");
+        blocks.push(CodeBlock { label, code });
     }
     (before.join("\n"), blocks)
 }
 
-/// A line with a fence: what is before it, the fence, and what is behind it.
+/// A line with a fence: what is before it, the fence, and what is behind it. A
+/// fence begins its line, or is of backticks with only a language or one line of
+/// code behind it: others are in a text or a comment of a statement.
 fn split_at_fence(line: &str) -> Option<(&str, &str, &str)> {
     let fences = ["```", "~~~"].into_iter();
     let at = fences.filter_map(|fence| line.find(fence)).min()?;
     let (start, rest) = line.split_at(at);
     let after = rest.trim_start_matches(&rest[..1]);
-    Some((start, &rest[..rest.len() - after.len()], after))
+    let begins_line = after_list_mark(after_quote(start)).is_empty() && !start.contains("--");
+    let first = after.split_whitespace().next();
+    let is_behind_text =
+        rest.starts_with('`') && (first.is_none_or(is_label) || after.trim_end().ends_with("```"));
+    (begins_line || is_behind_text).then(|| (start, &rest[..rest.len() - after.len()], after))
+}
+
+fn after_list_mark(line: &str) -> &str {
+    line.trim_start_matches(|c: char| {
+        c.is_whitespace() || c.is_ascii_digit() || ".)-*+".contains(c)
+    })
 }
 
 /// Of the line that ends a block, the code before the fence.
@@ -328,6 +366,21 @@ mod tests {
                 "SELECT 1",
             ),
             (
+                "tildes in it",
+                "```sql\nSELECT 1 -- ~~~ all ~~~\n```",
+                "SELECT 1 -- ~~~ all ~~~",
+            ),
+            (
+                "of its own language before a sample",
+                "```json\nselect\n```\n```sql\nSELECT 1\n```",
+                "SELECT 1",
+            ),
+            (
+                "one that writes",
+                "```sql\nDROP TABLE a\n```",
+                "DROP TABLE a",
+            ),
+            (
                 "comments keep their lines",
                 "```sql\n-- all of them\nSELECT 1 -- one\nFROM a; \n\n```",
                 "-- all of them\nSELECT 1 -- one\nFROM a",
@@ -344,6 +397,17 @@ mod tests {
             ("a statement", " SELECT 1;\n", "SELECT 1"),
             ("a mark that nobody sees", "\u{feff}SELECT 1", "SELECT 1"),
             ("its last word", "SELECT 1 -- all.", "SELECT 1 -- all."),
+            ("the other comment", "SELECT 1 # all.", "SELECT 1 # all."),
+            (
+                "tildes in a comment",
+                "SELECT 1\n-- ~~~ paid ones ~~~\nWHERE a = 2",
+                "SELECT 1\n-- ~~~ paid ones ~~~\nWHERE a = 2",
+            ),
+            (
+                "fences in a text",
+                "SELECT 1 WHERE a LIKE '~~~%' OR a LIKE '```%'",
+                "SELECT 1 WHERE a LIKE '~~~%' OR a LIKE '```%'",
+            ),
             (
                 "what it says first",
                 "-- all\n/* of\nthem */ (select 1)",
@@ -369,6 +433,7 @@ mod tests {
             "`orders` has no such column",
             "With these tables:\nit cannot be told.",
             "先に表を見せてください",
+            "SELECT 1;\n\nこれは件数を数えます。",
         ] {
             for language in [AnswerLanguage::Sql, AnswerLanguage::Jq] {
                 let read = read_answer(sentence, language);
@@ -433,6 +498,11 @@ mod tests {
                 "jq --arg id '7' '.a[$id]'",
             ),
             ("a name in capitals", "INDEX(.[]; .id)", "INDEX(.[]; .id)"),
+            (
+                "behind a sample of the response",
+                "It is like\n```json\n{\"a\": [1]}\n```\nso\n```jq\n.a[]\n```",
+                ".a[]",
+            ),
             ("a filter with quotes", r#".a | "x'y'z""#, r#".a | "x'y'z""#),
         ] {
             let (PastedAnswer::Block(read) | PastedAnswer::Code(read)) =

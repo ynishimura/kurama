@@ -146,6 +146,17 @@ fn explorer_a_paste_into_a_filter_goes_where_the_cursor_is() {
         [ExplorerEffect::PreviewJq { .. }]
     ));
     assert_eq!(filter(&model), ".tags[]");
+    // Once it is applied, the next one takes its place, wherever the cursor is.
+    key(&mut model, KeyCode::Enter);
+    model.modal = None;
+    key(&mut model, KeyCode::Char('j'));
+    assert_eq!(cursor(&model), filter(&model).len());
+    let next = ".tags\n| length";
+    assert_eq!(paste(&mut model, next).as_deref(), Some(next));
+    key(&mut model, KeyCode::Down);
+    assert_eq!(paste(&mut model, ".id").as_deref(), Some(".id"));
+    key(&mut model, CTRL_Z);
+    assert_eq!(filter(&model), next);
 }
 
 /// Where there is no response, or none that jq reads, nothing is replaced.

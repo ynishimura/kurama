@@ -79,11 +79,11 @@ pub enum Paste {
     Refused(&'static str),
 }
 
-/// Read a paste; `typed` is the statement or filter where one is being typed.
-/// A code block is the answer in any case. Other text goes where the cursor is,
-/// but not before one that is there: that is the next answer to be looked at.
+/// Read a paste; `typed` is the statement or filter where it has the keys. A
+/// code block is the answer in any case, and so is any other text unless the
+/// person is in the middle of a change: then it goes where the cursor is.
 pub fn read_paste(pasted: &str, language: AnswerLanguage, typed: Option<&LineInput>) -> Paste {
-    let is_inside = typed.is_some_and(|input| input.cursor() > 0);
+    let is_inside = typed.is_some_and(LineInput::is_edited);
     match read_answer(pasted, language) {
         _ if is_prompt(pasted) => Paste::Refused(PASTED_PROMPT),
         PastedAnswer::Block(code) => Paste::Answer(code),

@@ -114,7 +114,7 @@ fn db_tui_a_question_says_which_columns_cannot_be_read() {
         (
             Err(locked),
             "0 tables, 0 columns, 4 more by name, no rows",
-            "Without the columns of 4 tables: DB_FAILED: the file stayed locked",
+            "Without the columns of 4 tables. aws_accounts: DB_FAILED: the file stayed locked",
         ),
     ] {
         let mut model = fixtures::loaded();
@@ -268,26 +268,26 @@ fn db_tui_a_paste_replaces_the_statement_and_it_comes_back() {
 #[test]
 fn db_tui_a_paste_into_a_statement_goes_where_the_cursor_is() {
     let mut model = fixtures::sql();
-    model.sql = "SELECT  FROM orders".into();
+    model.sql.clear();
+    "SELECT  FROM orders".chars().for_each(|ch| {
+        key(&mut model, KeyCode::Char(ch));
+    });
     (0..12).for_each(|_| press(&mut model, KeyCode::Left));
     paste(&mut model, " id,\r\n  total ");
     assert_eq!(model.sql.as_str(), "SELECT id,\n  total FROM orders");
     // Whatever is pasted there is typed, but for what has code blocks.
     paste(&mut model, "+ 1");
     assert_eq!(model.sql.as_str(), "SELECT id,\n  total+ 1 FROM orders");
+    // `Ctrl-Z` takes it out again, and puts it back.
+    key(&mut model, CTRL_Z);
+    assert_eq!(model.sql.as_str(), "SELECT id,\n  total FROM orders");
+    key(&mut model, CTRL_Z);
     paste(&mut model, "It is:\n```\nnothing\n```");
     assert_eq!(model.sql.as_str(), "SELECT id,\n  total+ 1 FROM orders");
     assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
     model.sql.clear();
     paste(&mut model, "orders");
     assert_eq!(model.sql.as_str(), "orders");
-    // Before one that is there it is the next answer, or none.
-    press(&mut model, KeyCode::Home);
-    paste(&mut model, "Which orders?");
-    assert_eq!(model.sql.as_str(), "orders");
-    assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
-    paste(&mut model, "SELECT 1");
-    assert_eq!(model.sql.as_str(), "SELECT 1");
     // The box says that the next paste is the answer.
     press(&mut model, KeyCode::Esc);
     let mut asked = asked();
@@ -295,6 +295,49 @@ fn db_tui_a_paste_into_a_statement_goes_where_the_cursor_is() {
     asked.ask.step = AskStep::Copied;
     paste(&mut asked, "SELECT 2");
     assert_eq!(asked.sql.as_str(), "SELECT 2");
+}
+
+/// Wherever the cursor is, once the statement was read, run or asked about.
+#[test]
+fn db_tui_the_next_answer_replaces_a_statement_that_nobody_is_typing() {
+    let read = |model: &mut DbModel| {
+        paste(model, "SELECT 1\nFROM a\nWHERE b");
+        press(model, KeyCode::Down);
+        press(model, KeyCode::Right);
+    };
+    let typed = |model: &mut DbModel| {
+        read(model);
+        key(model, KeyCode::Char('x'));
+    };
+    let run = |model: &mut DbModel| {
+        typed(model);
+        assert!(!key(model, KeyCode::Enter).is_empty());
+        answer(model, Err(failure(Some("no such column: b"))));
+        press(model, KeyCode::Esc);
+    };
+    let asked_about = |model: &mut DbModel| {
+        typed(model);
+        key(model, CTRL_G);
+        key(model, KeyCode::Char('q'));
+        model.running = None;
+        copied(&key(model, KeyCode::Enter));
+        press(model, KeyCode::Esc);
+    };
+    let steps: [&dyn Fn(&mut DbModel); 3] = [&read, &run, &asked_about];
+    for (at, step) in steps.into_iter().enumerate() {
+        let mut model = fixtures::sql();
+        model.sql.clear();
+        step(&mut model);
+        assert!(model.sql.cursor() > 0 && model.types_sql(), "{at}");
+        let before = model.sql.as_str().to_owned();
+        paste(&mut model, "Which orders?");
+        assert_eq!(model.sql.as_str(), before, "{at}");
+        assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
+        paste(&mut model, "SELECT 2");
+        assert_eq!((model.sql.as_str(), model.sql.cursor()), ("SELECT 2", 0));
+        key(&mut model, CTRL_Z);
+        assert_eq!(model.sql.as_str(), before, "{at}");
+    }
 }
 
 /// The clipboard still has the question, or a picture, or an answer that is a

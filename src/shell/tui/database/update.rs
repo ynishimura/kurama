@@ -490,6 +490,7 @@ fn run_sql(model: &mut DbModel) -> Vec<DbEffect> {
         model.notice = Some("type a statement first; s opens the SQL tab".into());
         return Vec::new();
     }
+    model.sql.settle();
     let sql = model.sql.as_str().to_owned();
     ask(model, DbAsk::Query { sql })
 }

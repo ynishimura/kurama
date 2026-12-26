@@ -21,6 +21,7 @@ pub fn open(model: &mut DbModel) -> Vec<DbEffect> {
     for table in &mut model.tables {
         table.columns.take_if(|columns| columns.is_err());
     }
+    model.sql.settle();
     model.ask.step = AskStep::Question;
     model.modal = Some(DbModal::Ask);
     read_next(model)
@@ -180,7 +181,7 @@ fn not_read(model: &DbModel) -> Option<String> {
     let (name, reason) = failed.first()?;
     let of = match failed.len() {
         1 => (*name).clone(),
-        count => format!("{count} tables"),
+        count => format!("{count} tables. {name}"),
     };
     Some(format!("Without the columns of {of}: {reason}"))
 }
@@ -193,7 +194,7 @@ pub fn on_paste(model: &mut DbModel, pasted: &str) -> Vec<DbEffect> {
     let sql = match read_paste(pasted, AnswerLanguage::Sql, typed) {
         Paste::Answer(sql) => sql,
         Paste::Text(text) => {
-            model.sql.insert_text(&text);
+            model.sql.insert_paste(&text);
             return Vec::new();
         }
         Paste::Refused(why) => {

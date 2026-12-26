@@ -276,7 +276,7 @@ pub fn start_adding(mut model: TuiModel, preset: &'static Preset) -> UpdateResul
         chosen_in: None,
     };
     let plan = dialog.plan();
-    model.screen = Screen::AddProvider(dialog);
+    model.screen = Screen::AddProvider(Box::new(dialog));
     UpdateResult::with_effect(model, plan)
 }
 
