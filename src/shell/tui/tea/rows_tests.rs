@@ -113,6 +113,14 @@ fn the_next_step_is_the_command_that_helps_or_what_to_correct() {
         next(SigningKeys::Sdk, true),
         "Enter asks for the MFA code (not in 1Password)"
     );
+    let stored = ProfileStatus {
+        needs_code: true,
+        ..profile("ops-mfa", SessionState::StoredUnreadable)
+    };
+    assert_eq!(
+        HomeRow::from_profile(&stored, now()).next,
+        "Enter reads the stored MFA session (macOS asks first: choose Always Allow)"
+    );
     let renewable = login(SsoLogin::Expired { renewable: true });
     assert_eq!(next(renewable, false), "Enter gets its credentials");
 }
@@ -135,6 +143,17 @@ fn a_source_whose_token_is_not_kept_offers_no_login() {
         (row.state.as_str(), row.verb),
         ("needs login", "log in and explore")
     );
+
+    // The login reads it, and only one that ended starts a new one.
+    status.token = TokenState::StoredUnreadable;
+    let reads = "Enter reads the stored login (macOS asks first: choose Always Allow)";
+    let stored = source(&status);
+    assert_eq!(stored.enter, run(&["login github"]));
+    assert_eq!(stored.next, reads);
+    let row = HomeRow::from_api(&api, Some(&status), now());
+    assert_eq!(row.enter, run(&["login github", "api github"]));
+    assert_eq!(row.next, format!("{reads}, then explores it"));
+    assert_eq!(row.verb, "explore");
 
     let reason = NotKept::OutOfReach("SSH_CONNECTION is set");
     status.token = TokenState::NotKept(reason);
@@ -176,6 +195,13 @@ fn enter_asks_for_a_pasted_key_that_is_not_kept() {
             "Enter asks for the key, then explores it"
         )
     );
+
+    let (source, api_row) = rows(PastedKey::StoredUnreadable);
+    let reads = "Enter reads the stored key (macOS asks first: choose Always Allow)";
+    assert_eq!(source.enter, run(&["login linear"]));
+    assert_eq!(source.next, reads);
+    assert_eq!(api_row.enter, login_then_open);
+    assert_eq!(api_row.next, format!("{reads}, then explores it"));
 
     // The login says why it cannot be read, or finds that it can by now.
     let (source, api_row) = rows(PastedKey::Unreadable("the keychain is locked".into()));

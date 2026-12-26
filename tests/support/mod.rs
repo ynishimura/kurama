@@ -467,6 +467,8 @@ pub struct Scenario {
     pub corrupt_token_store: bool,
     /// See [`Scenario::with_pasted_key`].
     pub pasted_keys: Vec<&'static str>,
+    /// See [`Scenario::with_keychain_that_asks`].
+    pub keychain_asks: bool,
     /// After `runs`, start this many processes with these arguments at once
     /// and record them as one run.
     pub parallel: Option<(usize, &'static [&'static str])>,
@@ -543,6 +545,7 @@ impl Scenario {
             stored_tokens: Vec::new(),
             corrupt_token_store: false,
             pasted_keys: Vec::new(),
+            keychain_asks: false,
             parallel: None,
             spec: SpecFake::Etag,
             seeded_spec: None,
@@ -783,6 +786,14 @@ impl Scenario {
     /// `PASTED_KEY` in the store before the first run, for `[auth.<name>]`.
     pub fn with_pasted_key(mut self, name: &'static str) -> Self {
         self.pasted_keys.push(name);
+        self
+    }
+
+    /// This build may read no entry before a person allowed it in the dialog
+    /// of macOS, as after an upgrade: a run that asks opens one for the entry,
+    /// and the person there chooses Always Allow.
+    pub fn with_keychain_that_asks(mut self) -> Self {
+        self.keychain_asks = true;
         self
     }
 
@@ -1307,12 +1318,13 @@ pub struct Verification {
 
 /// Files the harness itself owns: their writes are the record, not a leak.
 /// `completion-stderr.log` has its own check, which prints what landed in it.
-const FAKE_LOGS: [&str; 9] = [
+const FAKE_LOGS: [&str; 10] = [
     "op.log",
     "pids.log",
     "lookup.log",
     "open.log",
     "asked.log",
+    "keychain-dialogs.log",
     "obsidian.log",
     "pbcopy.log",
     "editor.log",
@@ -1351,6 +1363,8 @@ pub struct Sandbox {
     session_cache_file: PathBuf,
     token_store_file: PathBuf,
     pasted_keys_file: PathBuf,
+    /// The entries a keychain dialog opened for, where the scenario has one.
+    keychain_dialogs: Option<PathBuf>,
     seeded_spec_fetched_at: Option<String>,
     /// Set only when the scenario seeded a service account token.
     keychain_secrets: Option<PathBuf>,
@@ -1571,6 +1585,9 @@ impl Sandbox {
             session_cache_file,
             token_store_file,
             pasted_keys_file,
+            keychain_dialogs: scenario
+                .keychain_asks
+                .then(|| dir.path().join("keychain-dialogs.log")),
             seeded_spec_fetched_at,
             keychain_secrets: scenario
                 .service_account_keychain
@@ -1746,6 +1763,9 @@ impl Sandbox {
             "KURAMA_TEST_PASTED_KEYS_FILE".into(),
             self.pasted_keys_file.clone().into(),
         ));
+        if let Some(log) = &self.keychain_dialogs {
+            env.push(("KURAMA_TEST_KEYCHAIN_DIALOGS".into(), log.clone().into()));
+        }
         if let Some(dir) = &self.keychain_secrets {
             env.push(("KURAMA_TEST_KEYCHAIN_SECRET_DIR".into(), dir.clone().into()));
             // The entry is keyed by account too, so the lookup has to use it.
@@ -1893,6 +1913,18 @@ impl Sandbox {
     /// Whether 1Password was asked with `needle` in the call.
     pub fn asked_op_for(&self, needle: &str) -> bool {
         std::fs::read_to_string(&self.op_log).is_ok_and(|calls| calls.contains(needle))
+    }
+
+    /// The entries a keychain dialog opened for so far, in order, as
+    /// `<service>/<key>`.
+    pub fn keychain_dialogs(&self) -> Vec<String> {
+        let log = self.keychain_dialogs.as_ref();
+        let opened = log.and_then(|log| std::fs::read_to_string(log).ok());
+        opened
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
     }
 
     /// Whether the token store holds anything.

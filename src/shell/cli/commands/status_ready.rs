@@ -13,7 +13,6 @@ use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
 use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
 use crate::adapters::profile::{listed_profiles, load_profiles, named_profiles};
 use crate::adapters::program_path::find_program;
-use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
@@ -87,7 +86,7 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let aws = |name: &str| named(&aws_rows, "aws", name);
     let mut rows = aws_rows.clone();
     rows.retain(|row| listed.iter().any(|profile| profile.name() == row.name));
-    let statuses = gather_auth_statuses(&sources, create_token_store().as_ref(), now).await;
+    let statuses = gather_auth_statuses(&sources, now).await;
     for source in &sources {
         let status = &statuses[source.name()];
         rows.push(auth_readiness(source, status, one_password, &aws, now));

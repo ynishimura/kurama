@@ -5,7 +5,7 @@
 use crate::domain::types::Timestamp;
 
 use super::oauth::TOKEN_REUSE_MARGIN;
-use super::profile_status::describe_remaining;
+use super::profile_status::{MACOS_ASKS, describe_remaining};
 use crate::domain::types::{AuthKind, AuthSource, GrantType, NotKept, TokenBinding};
 
 /// What the token store holds for one credential source, without the secret.
@@ -17,6 +17,9 @@ pub enum TokenLookup {
         /// The configuration the entry names as the one it was issued under.
         binding: Option<TokenBinding>,
     },
+    /// One is stored, and macOS lets this build read it only after it asked
+    /// the person, which nothing does before the token is used.
+    StoredUnreadable,
     /// Why the store could not be read (for example a locked keychain).
     Unreadable(String),
     /// The store keeps nothing in this run.
@@ -29,6 +32,8 @@ pub enum TokenLookup {
 pub enum PastedKey {
     Kept,
     Missing,
+    /// It is there, and macOS asks the person before this build reads it.
+    StoredUnreadable,
     /// It is there and cannot be read: why, and what to do about it.
     Unreadable(String),
     /// Nothing keeps one in this run, which a login does not change: likewise.
@@ -51,6 +56,8 @@ pub enum TokenState {
     /// A token is stored under the source's name, but another configuration
     /// got it: the section was edited since. No call uses it.
     OtherConfiguration,
+    /// One is stored that this build may not read before macOS asked.
+    StoredUnreadable,
     /// Why the store could not be read.
     Unreadable(String),
     /// No token is kept between runs, so a login would not change it.
@@ -71,6 +78,7 @@ impl TokenState {
             // To a caller it is the same as no entry: there is no token to
             // use, and `status --ready` says why.
             Self::Missing | Self::OtherConfiguration => "missing",
+            Self::StoredUnreadable => "stored_unreadable",
             Self::Unreadable(_) => "unreadable",
             Self::NotKept(_) => "not_kept",
             Self::NotChecked => "not_checked",
@@ -140,6 +148,7 @@ pub fn auth_status(
             None => TokenState::NotChecked,
             Some(PastedKey::Kept) => TokenState::Stored,
             Some(PastedKey::Missing | PastedKey::NoStore(_)) => TokenState::Missing,
+            Some(PastedKey::StoredUnreadable) => TokenState::StoredUnreadable,
             Some(PastedKey::Unreadable(why)) => TokenState::Unreadable(why.clone()),
         },
         pasted: pasted.clone(),
@@ -157,6 +166,7 @@ pub fn auth_status(
     };
     let token = match lookup {
         None => TokenState::Missing,
+        Some(TokenLookup::StoredUnreadable) => TokenState::StoredUnreadable,
         Some(TokenLookup::Unreadable(why)) => TokenState::Unreadable(why.clone()),
         Some(TokenLookup::NotKept(reason)) => TokenState::NotKept(*reason),
         Some(TokenLookup::Stored { binding, .. })
@@ -197,7 +207,7 @@ pub fn auth_status(
 
 /// Short text for a session column: `valid (1h 52m)`, `valid`, `stored`,
 /// `expired (refreshable)`, `expired`, `none`, `none (other configuration)`,
-/// `unreadable`, `not kept`, `not_checked`.
+/// `stored, macOS asks`, `unreadable`, `not kept`, `not_checked`.
 pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
     match state {
         TokenState::Valid {
@@ -209,6 +219,7 @@ pub fn describe_token(state: &TokenState, now: Timestamp) -> String {
         TokenState::Expired { refreshable: false } => "expired".to_string(),
         TokenState::Missing => "none".to_string(),
         TokenState::OtherConfiguration => "none (other configuration)".to_string(),
+        TokenState::StoredUnreadable => MACOS_ASKS.to_string(),
         TokenState::Unreadable(_) => "unreadable".to_string(),
         TokenState::NotKept(_) => "not kept".to_string(),
         TokenState::NotChecked => "not_checked".to_string(),
@@ -269,6 +280,7 @@ mod tests {
                 refreshable,
                 binding: Some(client.binding()),
             },
+            TokenLookup::StoredUnreadable => TokenLookup::StoredUnreadable,
             TokenLookup::Unreadable(why) => TokenLookup::Unreadable(why),
             TokenLookup::NotKept(reason) => TokenLookup::NotKept(reason),
         }
@@ -318,6 +330,12 @@ mod tests {
                 PastedKey::NoStore("w".into()),
                 TokenState::Missing,
                 "none",
+                true,
+            ),
+            (
+                PastedKey::StoredUnreadable,
+                TokenState::StoredUnreadable,
+                "stored, macOS asks",
                 true,
             ),
             (
@@ -457,6 +475,18 @@ mod tests {
         true
     )]
     #[case(
+        Some(TokenLookup::StoredUnreadable),
+        GrantType::DeviceCode,
+        TokenState::StoredUnreadable,
+        true
+    )]
+    #[case(
+        Some(TokenLookup::StoredUnreadable),
+        GrantType::ClientCredentials,
+        TokenState::StoredUnreadable,
+        false
+    )]
+    #[case(
         Some(TokenLookup::NotKept(NotKept::NotOptedIn)),
         GrantType::DeviceCode,
         TokenState::NotKept(NotKept::NotOptedIn),
@@ -490,6 +520,7 @@ mod tests {
     #[case(TokenState::Expired { refreshable: true }, "expired (refreshable)")]
     #[case(TokenState::Expired { refreshable: false }, "expired")]
     #[case(TokenState::Missing, "none")]
+    #[case(TokenState::StoredUnreadable, "stored, macOS asks")]
     #[case(TokenState::Unreadable("why".into()), "unreadable")]
     #[case(TokenState::NotKept(NotKept::NotOptedIn), "not kept")]
     fn token_descriptions(#[case] state: TokenState, #[case] expected: &str) {

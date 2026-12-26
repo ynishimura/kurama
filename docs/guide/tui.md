@@ -8,7 +8,10 @@
 - one list. First comes what you can use, whatever its kind: AWS profiles, APIs,
   databases, data, S3 connections and the files found here. Each row says whether
   you can use it now: `ready`, with the time left where a login ends, or what it
-  needs first, such as `needs login`, `needs a key` or `needs an MFA code`. It says
+  needs first, such as `needs login`, `needs a key` or `needs an MFA code`.
+  `stored, macOS asks` is a login that is there, and Enter brings the
+  [dialog of macOS](aws.md#keychain-prompts-and-unattended-use) for it; the list brings
+  none. It says
   nothing where kurama does not know, such as for a key it reads from 1Password on
   each use. A `*` marks what this shell holds. What you can connect follows, marked
   `+`;

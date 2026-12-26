@@ -19,7 +19,7 @@ use super::connect_first::name_setup;
 use super::source::check_name_collisions;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
-use crate::adapters::keychain::log_denied;
+use crate::adapters::keychain::{Dialogs, log_denied};
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::list_profiles;
 use crate::adapters::program_path::find_program;
@@ -32,7 +32,8 @@ use crate::domain::functions::auth_status::{
 };
 use crate::domain::functions::export::{ACTIVE_AUTH_VAR, ACTIVE_AWS_PROFILE_VAR};
 use crate::domain::functions::profile_status::{
-    ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session, profile_status,
+    MACOS_ASKS, ProfileStatus, SessionLookup, SessionState, StatusInputs, describe_session,
+    profile_status,
 };
 use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::{AuthSource, NotKept, ProfileAuth};
@@ -172,8 +173,7 @@ pub async fn handle_status_command(
         .into_iter()
         .map(StatusRow::Aws)
         .collect();
-    let mut auth_statuses =
-        gather_auth_statuses(&clients, create_token_store().as_ref(), now).await;
+    let mut auth_statuses = gather_auth_statuses(&clients, now).await;
     let api_rows: Vec<StatusRow> = apis
         .into_iter()
         .map(|api| {
@@ -219,6 +219,13 @@ pub async fn handle_status_command(
         for why in reasons {
             progress!("# unreadable: {why}");
         }
+        if rows.iter().any(waits_for_macos) {
+            progress!(
+                "# {MACOS_ASKS}: the keychain has the entry, and this build of kurama may not \
+                 read it before you allow it; run `kurama login <profile>` in a terminal and \
+                 choose Always Allow"
+            );
+        }
     }
     Ok(())
 }
@@ -244,6 +251,22 @@ fn find_unreadable(row: &StatusRow) -> Vec<&str> {
         reasons.push(why.as_str());
     }
     reasons
+}
+
+/// Whether macOS asks before this build reads the session, the token or the
+/// pasted key of `row`.
+fn waits_for_macos(row: &StatusRow) -> bool {
+    match row {
+        StatusRow::Aws(status) => status.session == SessionState::StoredUnreadable,
+        StatusRow::Auth(auth)
+        | StatusRow::Api {
+            auth: Some(auth), ..
+        } => {
+            auth.token == TokenState::StoredUnreadable
+                || auth.pasted == Some(PastedKey::StoredUnreadable)
+        }
+        _ => false,
+    }
 }
 
 /// Why the store keeps nothing for `row`.
@@ -281,7 +304,7 @@ pub fn print_rows(rows: &[StatusRow], now: Timestamp, json: bool) -> Result<()> 
 
 /// Status of each AWS profile from the session cache, the logins of `aws sso
 /// login` and `KURAMA_AWS`. A session that cannot be read is reported as
-/// unreadable instead of failing.
+/// that instead of failing, and macOS asks nobody for one.
 pub async fn gather_profile_statuses(
     profiles: &[Profile],
     config: &Config,
@@ -290,7 +313,7 @@ pub async fn gather_profile_statuses(
     let session_cache_enabled = config.aws.session_cache.enabled;
     let mut sessions = BTreeMap::new();
     if session_cache_enabled {
-        let cache = create_session_cache(true);
+        let cache = create_session_cache(true, Dialogs::Off);
         let serials: BTreeSet<&str> = profiles
             .iter()
             .filter_map(Profile::mfa_serial_raw)
@@ -306,7 +329,7 @@ pub async fn gather_profile_statuses(
                 }
                 Err(SessionCacheError(StoreError::Denied(denied))) => {
                     log_denied(&format!("MFA session {serial}"), denied);
-                    SessionLookup::Unreadable(denied.to_string())
+                    SessionLookup::StoredUnreadable
                 }
                 Err(error) => SessionLookup::Unreadable(error.to_string()),
             };
@@ -334,8 +357,15 @@ pub async fn gather_profile_statuses(
 }
 
 /// Status of each `[auth.*]` source from the token store and `KURAMA_AUTH`,
-/// by name. A token that cannot be read is reported as unreadable.
+/// by name. As for the profiles, macOS asks nobody.
 pub async fn gather_auth_statuses(
+    clients: &[AuthSource],
+    now: Timestamp,
+) -> BTreeMap<String, AuthStatus> {
+    read_auth_statuses(clients, create_token_store(Dialogs::Off).as_ref(), now).await
+}
+
+async fn read_auth_statuses(
     clients: &[AuthSource],
     store: &dyn TokenStore,
     now: Timestamp,
@@ -361,7 +391,7 @@ pub async fn gather_auth_statuses(
                 }
                 Err(TokenStoreError(StoreError::Denied(denied))) => {
                     log_denied(&format!("token of [auth.{}]", client.name()), denied);
-                    Some(TokenLookup::Unreadable(denied.to_string()))
+                    Some(TokenLookup::StoredUnreadable)
                 }
                 Err(error) => Some(TokenLookup::Unreadable(error.to_string())),
             },
@@ -384,9 +414,17 @@ pub async fn gather_auth_statuses(
 /// source that reads none.
 fn find_pasted_key(source: &AuthSource) -> Option<PastedKey> {
     source.pasted_noun()?;
-    Some(match pasted_keys::load(source.name()) {
-        Ok(_) => PastedKey::Kept,
-        Err(PastedKeyError::Missing { .. }) => PastedKey::Missing,
+    Some(match pasted_keys::look_up(source.name()) {
+        Ok(true) => PastedKey::Kept,
+        Ok(false) => PastedKey::Missing,
+        Err(PastedKeyError::Unreadable {
+            name,
+            why: StoreError::Denied(denied),
+            ..
+        }) => {
+            log_denied(&format!("pasted key of [auth.{name}]"), denied);
+            PastedKey::StoredUnreadable
+        }
         Err(error @ PastedKeyError::NoStore { .. }) => {
             PastedKey::NoStore(format!("{error}; {}", error.hint()))
         }
@@ -1043,7 +1081,7 @@ mod tests {
         store
             .expect_load()
             .returning(move |_| Ok(Some(issued.clone())));
-        let statuses = gather_auth_statuses(std::slice::from_ref(&client), &store, now()).await;
+        let statuses = read_auth_statuses(std::slice::from_ref(&client), &store, now()).await;
         assert_eq!(
             statuses["svc"].token,
             TokenState::Valid { expires_at: None }
@@ -1053,13 +1091,13 @@ mod tests {
         earlier
             .expect_load()
             .returning(|_| Ok(Some(OAuthToken::bearer("at"))));
-        let statuses = gather_auth_statuses(std::slice::from_ref(&client), &earlier, now()).await;
+        let statuses = read_auth_statuses(std::slice::from_ref(&client), &earlier, now()).await;
         assert_eq!(statuses["svc"].token, TokenState::OtherConfiguration);
         let mut locked = MockTokenStore::new();
         locked
             .expect_load()
             .returning(|_| Err(TokenStoreError(StoreError::Backend("locked".into()))));
-        let statuses = gather_auth_statuses(&[client], &locked, now()).await;
+        let statuses = read_auth_statuses(&[client], &locked, now()).await;
         assert!(matches!(&statuses["svc"].token, TokenState::Unreadable(why) if !why.is_empty()));
     }
 }

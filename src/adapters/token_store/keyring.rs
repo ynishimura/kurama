@@ -2,17 +2,21 @@
 //! `[auth.*]` source name.
 
 use crate::adapters::credential_store;
+use crate::adapters::keychain::Dialogs;
 use crate::domain::types::OAuthToken;
 use crate::ports::token_store::{TokenStore, TokenStoreError};
 
 const SERVICE: &str = "kurama-token";
 
-pub struct KeyringTokenStore;
+pub struct KeyringTokenStore {
+    /// Of `load`.
+    pub dialogs: Dialogs,
+}
 
 #[async_trait::async_trait]
 impl TokenStore for KeyringTokenStore {
     async fn load(&self, key: &str) -> Result<Option<OAuthToken>, TokenStoreError> {
-        credential_store::load_json(SERVICE, key).map_err(TokenStoreError)
+        credential_store::load_json(SERVICE, key, self.dialogs).map_err(TokenStoreError)
     }
     async fn store(&self, key: &str, token: &OAuthToken) -> Result<(), TokenStoreError> {
         credential_store::store_json(SERVICE, key, token).map_err(TokenStoreError)

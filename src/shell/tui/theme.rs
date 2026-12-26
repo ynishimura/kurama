@@ -8,7 +8,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::border;
 
 use crate::domain::functions::audit::AuditOutcome;
-use crate::domain::functions::profile_status::Expiry;
+use crate::domain::functions::profile_status::{Expiry, MACOS_ASKS};
 
 /// What the finished frame is painted with. Screens and components always
 /// draw in the dark tokens below; `apply` rewrites them before the backend
@@ -267,7 +267,7 @@ impl Tone {
 pub fn session_style(session: &str) -> Style {
     if session.starts_with("valid") || session.starts_with("ready") {
         Style::new().fg(SUCCESS)
-    } else if session == "none" || session == "expired" || session.starts_with("needs ") {
+    } else if ["none", "expired", MACOS_ASKS].contains(&session) || session.starts_with("needs ") {
         Style::new().fg(WARNING)
     } else if session == "unreadable" || session == "unusable" {
         Style::new().fg(DANGER)
@@ -428,6 +428,7 @@ mod tests {
         assert_eq!(session_style("needs login").fg, Some(WARNING));
         assert_eq!(session_style("none").fg, Some(WARNING));
         assert_eq!(session_style("expired").fg, Some(WARNING));
+        assert_eq!(session_style("stored, macOS asks").fg, Some(WARNING));
         assert_eq!(session_style("unreadable").fg, Some(DANGER));
         assert_eq!(session_style("unusable").fg, Some(DANGER));
         assert_eq!(session_style("-").fg, Some(MUTED));

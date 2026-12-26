@@ -11,7 +11,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use super::{Run, Store, decide_store};
-use crate::adapters::keychain::fake_denial;
+use crate::adapters::keychain::{Dialogs, ask_the_fake_person, fake_denial};
 use crate::domain::types::NotKept;
 use crate::ports::StoreError;
 
@@ -89,6 +89,7 @@ impl FileStore {
         &self,
         service: &str,
         key: &str,
+        dialogs: Dialogs,
     ) -> Result<Option<T>, StoreError> {
         if let Some(denied) = fake_denial() {
             return Err(StoreError::Denied(denied));
@@ -96,10 +97,11 @@ impl FileStore {
         if self.state.as_deref() == Some("fails-to-read") {
             return Err(NotKept::NoUnlockedKeyring.into());
         }
-        let entry = self.read(service)?.remove(key);
-        entry
-            .map(|value| serde_json::from_value(value).map_err(|_| StoreError::InvalidData))
-            .transpose()
+        let Some(entry) = self.read(service)?.remove(key) else {
+            return Ok(None);
+        };
+        ask_the_fake_person(service, key, dialogs)?;
+        serde_json::from_value(entry).map_err(|_| StoreError::InvalidData)
     }
 
     pub fn store_json<T: Serialize>(

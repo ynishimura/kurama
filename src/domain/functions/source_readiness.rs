@@ -161,6 +161,11 @@ fn authenticate(status: &ProfileStatus) -> Vec<String> {
     }
 }
 
+/// An agent's run goes on without the entry, as nobody is there to allow it.
+fn macos_asks(entry: &str) -> String {
+    format!("macOS asks a person before this build of kurama reads {entry}")
+}
+
 /// The end of a reason that waits for a person: what `not_kept` asks of them.
 fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
     not_kept
@@ -177,6 +182,7 @@ pub fn aws_readiness(
 ) -> SourceReadiness {
     let name = &status.name;
     let (why, not_kept) = match &status.session {
+        SessionState::StoredUnreadable => (macos_asks("the cached MFA session"), None),
         SessionState::Unreadable(why) => (
             format!("the cached MFA session cannot be read ({why})"),
             None,
@@ -292,6 +298,7 @@ fn pasted_condition(name: &str, pasted: &PastedKey) -> Condition {
             "no key is kept, and only a person has it".to_owned(),
             login(name),
         ),
+        PastedKey::StoredUnreadable => (macos_asks("the pasted key"), login(name)),
         PastedKey::Unreadable(why) => (why.clone(), login(name)),
         PastedKey::NoStore(why) => (why.clone(), vec![]),
     };
@@ -358,6 +365,7 @@ pub fn auth_readiness(
             };
             let why = match token {
                 TokenState::Expired { .. } => "the token expired and there is no refresh token",
+                TokenState::StoredUnreadable => &macos_asks("the stored token"),
                 TokenState::Unreadable(why) => &format!("the stored token cannot be read ({why})"),
                 TokenState::OtherConfiguration => {
                     "the stored token was not issued under the current configuration"
@@ -619,6 +627,54 @@ mod tests {
         assert_eq!(without_mfa.state, Readiness::Ready);
     }
 
+    /// An agent's run asks nobody: it does without the entry, and only where
+    /// it gets nothing else a person has to allow it.
+    #[test]
+    fn an_entry_macos_asks_about_waits_for_a_person_who_alone_can_replace_it() {
+        for (needs_code, one_password, state, actions) in [
+            (
+                true,
+                HEADLESS,
+                Readiness::NeedsHuman,
+                &["kurama login ops"][..],
+            ),
+            (false, HEADLESS, Readiness::Ready, &[]),
+        ] {
+            let ops = ProfileStatus {
+                needs_code,
+                ..profile(SessionState::StoredUnreadable)
+            };
+            let row = row_of(&ops, SigningKeys::Sdk, one_password, now());
+            assert_eq!(row.state, state, "{row:?}");
+            assert_eq!(row.next_actions, actions);
+            assert!(
+                row.reason.contains(
+                    "macOS asks a person before this build of kurama reads the cached MFA session"
+                ),
+                "{row:?}"
+            );
+        }
+        for (grant, state, actions) in [
+            (
+                GrantType::AuthorizationCode,
+                Readiness::NeedsHuman,
+                &["kurama login gh"][..],
+            ),
+            (GrantType::ClientCredentials, Readiness::Ready, &[]),
+        ] {
+            let stored = status(TokenState::StoredUnreadable);
+            let row = auth_readiness(&oauth(grant, None), &stored, HEADLESS, &no_aws, now());
+            assert_eq!(row.state, state, "{row:?}");
+            assert_eq!(row.next_actions, actions);
+            assert!(
+                row.reason.starts_with(
+                    "macOS asks a person before this build of kurama reads the stored token; "
+                ),
+                "{row:?}"
+            );
+        }
+    }
+
     /// A login that cannot read the keys, or the secret of its client, ends
     /// there: the reason is the missing CLI, and the login is the step after it.
     #[test]
@@ -744,6 +800,12 @@ mod tests {
                 PastedKey::Missing,
                 Readiness::NeedsHuman,
                 "no key is kept",
+                login,
+            ),
+            (
+                PastedKey::StoredUnreadable,
+                Readiness::NeedsHuman,
+                "macOS asks a person before this build of kurama reads the pasted key",
                 login,
             ),
             (

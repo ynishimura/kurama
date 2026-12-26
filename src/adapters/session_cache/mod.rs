@@ -1,6 +1,7 @@
 //! The session cache on the credential store this process chose, or a no-op when
 //! `[aws.session_cache]` is disabled.
 
+use crate::adapters::keychain::Dialogs;
 use crate::domain::types::CachedSession;
 use crate::ports::session_cache::{SessionCache, SessionCacheError};
 use std::sync::Arc;
@@ -22,9 +23,9 @@ impl SessionCache for NoopSessionCache {
 
 pub mod keyring;
 
-pub fn create_session_cache(enabled: bool) -> Arc<dyn SessionCache> {
+pub fn create_session_cache(enabled: bool, dialogs: Dialogs) -> Arc<dyn SessionCache> {
     if enabled {
-        Arc::new(keyring::KeyringSessionCache)
+        Arc::new(keyring::KeyringSessionCache { dialogs })
     } else {
         Arc::new(NoopSessionCache)
     }

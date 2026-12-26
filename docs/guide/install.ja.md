@@ -104,7 +104,7 @@ Alpine Linux（x86_64、aarch64）向けに [musl の動的リンクによるソ
 - 任意: `op://` シークレットと、MFA コードの自動入力のための [1Password CLI](https://developer.1password.com/docs/cli/)（`op`）。アイテムの用意は[設定](configuration.ja.md)で説明します。アイテムがなければ、kurama が端末で[コードを尋ねます](aws.ja.md#mfa-セッションキャッシュ)
 
 ## アップデート
-<!-- en: 6f973476e96f -->
+<!-- en: 050406b4b8c6 -->
 
 ```bash
 brew upgrade kurama                          # a Homebrew install
@@ -113,7 +113,7 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 
 シェルインストーラーで入れた場合は、インストーラーをもう一度実行します。そのあと新しいシェルを開くか `eval` の行を実行し直し、ラッパーと補完を新しいバイナリのものにしてください。新しいバイナリは、キーチェーン項目ごとに一度アクセスの許可を求めることがあります。[キーチェーンのプロンプト](aws.ja.md#キーチェーンのプロンプトと無人実行)を参照してください。
 
-この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`kurama status` はセッションを `unreadable` と表示し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
+この最初の許可はターミナルから行ってください。macOS はキーチェーンへのアクセスをバイナリの署名ごとに許可しますが、ターミナルがないと承認するプロンプトが出ません。その場合は読み取りが `macOS denied this build access to the keychain entry` で失敗し、`env` / `exec` はキャッシュを使わずに新しい MFA セッションを取得します。`kurama status` はセッションを `stored, macOS asks` と表示します。一覧は許可を求めないので、ターミナルで実行しても同じです。貼り付けたキーは取得し直せないため、それを使う実行は終了コード 3 で止まります。ターミナルで一度承認すれば解決します。`kurama login <source>` を実行すると確認が出ます。
 
 ## アンインストール
 <!-- en: e455a1c96dfb -->

@@ -18,7 +18,6 @@ use crate::adapters::config::{Config, DbConnection, SpecSource};
 use crate::adapters::data_inputs::path_in;
 use crate::adapters::openapi::expand_home;
 use crate::adapters::profile::list_profiles;
-use crate::adapters::token_store::create_token_store;
 use crate::adapters::working_directory::{WorkingDirectory, find_files};
 use crate::domain::functions::auth_status::AuthStatus;
 use crate::domain::functions::found_file::{FoundKind, is_pattern};
@@ -53,10 +52,9 @@ pub async fn load_rows(
         }
         Err(error) => Some(describe(&error)),
     };
-    let (sources, store) = (config.auth_sources(), create_token_store());
     let facts = Facts {
         profiles: profiles.clone(),
-        sources: gather_auth_statuses(&sources, store.as_ref(), now).await,
+        sources: gather_auth_statuses(&config.auth_sources(), now).await,
         found: find_unnamed_files(config),
         claude_code_lacks_the_skill: claude_code_lacks_the_skill(),
     };

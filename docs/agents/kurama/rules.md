@@ -99,7 +99,7 @@
   as `macOS denied this build access to the keychain entry`, one line per
   process however many entries were refused (each is named at debug under
   `RUST_LOG=kurama=debug`): `status` shows
-  the session as `unreadable`, `env` and `exec` fetch a fresh session (one
+  the session as `stored_unreadable` in every run, `env` and `exec` fetch a fresh session (one
   more `op` call), and a stored token that cannot be read counts as no token;
   a grant that needs a person then exits 3 with the `kurama login <source>`
   hint, while a `client_credentials` source fetches a new token and succeeds.

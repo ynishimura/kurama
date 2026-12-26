@@ -83,6 +83,12 @@ skips it.
   - `API_PARAMETER_MISSING`, the Skill of `--skill` and the MCP server use the new form.
     For a Skill that is installed, run `kurama api <API> --skill` and `kurama agent
     install` again.
+- The home screen and `kurama status` open no keychain dialog. After an upgrade macOS
+  asked for every stored session, token and pasted key, one dialog after the other,
+  before the list was there. Now it asks when an entry is used, for that entry alone.
+  Until then its row says `stored, macOS asks`, and `kurama status --json`
+  `stored_unreadable` in `session` or `token`, where it said `unreadable`: that is a
+  keychain error now, such as an entry that is no JSON.
 
 ### Fixed
 

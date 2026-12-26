@@ -1,0 +1,30 @@
+ 鞍馬 kurama  AWS roles, APIs and data                                        readonly   auto-open
+  0 All   1 AWS   2 Auth   3 API   4 DB   5 Data   6 S3
+┏ What you can use (5)  + 13 to connect ━━━━━━━━━━━━━┓┏ Details ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃     KIND NAME          STATE                       ┃┃ API         github                         ┃
+┃     aws  dev           ready                       ┃┃ Base URL    https://api.github.com         ┃
+┃     aws  ops-mfa       stored, macOS asks          ┃┃ About       -                              ┃
+┃     aws  sandbox-mfa   needs an MFA code           ┃┃ Auth        github                         ┃
+┃ ▸   api  github        stored, macOS asks          ┃┃ Token       stored, macOS asks             ┃
+┃     auth linear        stored, macOS asks          ┃┃ AWS profile -                              ┃
+┃   + api  google-sheets Google Sheets API v4 (read… ┃┃ OpenAPI     https://raw.githubusercontent. ┃
+┃   + api  google-docs   Google Docs API v1 (read-o… ┃┃             com/github/rest-api-descriptio ┃
+┃   + api  google-drive  Google Drive API v3 (read-… ┃┃             n/main/descriptions/api.github ┃
+┃   + api  linear        Linear GraphQL API with a … ┃┃             .com/api.github.com.json       ┃
+┃   + api  linear-oauth  Linear GraphQL API through… ┃┃ Shell       not active                     ┃
+┃   + api  elevenlabs    ElevenLabs API with an API… ┃┃                                            ┃
+┃   + api  openai        OpenAI API with an API key  ┃┃ Next        Enter reads the stored login   ┃
+┃   + api  slack         Slack Web API with a bot t… ┃┃             (macOS asks first: choose      ┃
+┃   + api  contentful    Contentful Content Managem… ┃┃             Always Allow), then explores   ┃
+┃   + api  fireworks     Fireworks AI inference API… ┃┃             it                             ┃
+┃   + api  jira          Jira Cloud REST API with a… ┃┃                                            ┃
+┃   + api  zendesk       Zendesk Support API with a… ┃┃                                            ┃
+┃   + api  backlog       Backlog API with an API key ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┃                                                    ┃┃                                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ ↑↓ move  Enter explore  q quit  / search  ^K go to  ? help  a connect more  Tab next tab

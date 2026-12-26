@@ -13,8 +13,7 @@ use serde::{Serialize, de::DeserializeOwned};
 
 #[cfg(target_os = "linux")]
 use super::kernel_keyring;
-#[cfg(target_os = "macos")]
-use super::keychain;
+use super::keychain::{self, Dialogs};
 use super::secret_service;
 use crate::domain::types::{CachedSession, NotKept, OAuthToken, Timestamp};
 use crate::ports::StoreError;
@@ -176,11 +175,18 @@ impl Kept for OAuthToken {
     }
 }
 
-/// The value of one entry; a missing entry is `None`.
-pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option<T>, StoreError> {
+/// The value of one entry; a missing entry is `None`. The stores of Linux
+/// open no dialog.
+pub fn load_json<T: DeserializeOwned>(
+    service: &str,
+    key: &str,
+    dialogs: Dialogs,
+) -> Result<Option<T>, StoreError> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = dialogs;
     match choose_store()? {
         #[cfg(target_os = "macos")]
-        Store::Keychain => keychain::load_json(service, key),
+        Store::Keychain => keychain::load_json(service, key, dialogs),
         #[cfg(not(target_os = "macos"))]
         Store::Keychain => unreachable!("chosen on macOS only"),
         Store::SecretService { bus } => secret_service::load_json(bus, service, key),
@@ -189,7 +195,7 @@ pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option
         #[cfg(not(target_os = "linux"))]
         Store::KernelKeyring => unreachable!("chosen on Linux only"),
         #[cfg(feature = "test-fakes")]
-        Store::File(file) => file.load_json(service, key),
+        Store::File(file) => file.load_json(service, key, dialogs),
     }
 }
 
