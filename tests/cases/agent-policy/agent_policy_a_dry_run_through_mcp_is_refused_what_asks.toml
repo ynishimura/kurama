@@ -1,0 +1,24 @@
+# `kurama mcp` asks nobody, so the plan of a call it started says refused where
+# another agent's run asks the person.
+id = "agent_policy_a_dry_run_through_mcp_is_refused_what_asks"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "none"
+mode = "dry-run"
+agent = "approval"
+
+[input]
+args = ["api", "pets", "/pet", "-d", "{}", "--dry-run", "--json"]
+env = { KURAMA_AGENT = "1", KURAMA_MCP_CALL_ID = "mcp-1" }
+config = """
+[api.pets]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+asked = []
+api_calls = { count = 0 }
+stdout_json = { "/agent" = { decision = "refused", reason = "POST is not in allow_methods; a call through `kurama mcp` asks nobody" } }

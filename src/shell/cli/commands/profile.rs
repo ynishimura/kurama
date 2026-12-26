@@ -6,9 +6,8 @@
 //!
 //! ```text
 //! plan_profile_command(config) -> Vec<ProfileEffect>          (pure)
-//!   [LoadProfiles, SelectProfile, AssumeRole,
-//!    OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole]
-//! execute_profile_effects(effects, runtime)                   (I/O)
+//!   [AssumeRole, OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole]
+//! execute_profile_effects(effects, profile, runtime)          (I/O)
 //! ```
 //!
 //! ## `[auth.*]` sources
@@ -17,17 +16,19 @@
 //! `kind = "secrets"` source, each secret into its own variable -- with the
 //! source name in `KURAMA_AUTH` and the variable names in `KURAMA_AUTH_VAR`;
 //! `exec` puts them in the command's environment, after every value was
-//! read. `console`, `--readonly` and `--json` do not apply to any kind:
-//! `token --json` is the one way a source's credential reaches stdout as a
-//! document, and a `secrets` source's values are for `exec`.
+//! read. `console`, `--readonly`, `--full-access` and `--json` do not apply to
+//! any kind: `token --json` is the one way a source's credential reaches stdout
+//! as a document, and a `secrets` source's values are for `exec`.
 
 use super::source::{ensure_source_credential, resolve_source_secrets};
 use super::unset::exported_token_vars;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
+use crate::adapters::program_path::find_program;
 use crate::console::progress;
 use crate::domain::OutputFormat;
 use crate::domain::Profile;
+use crate::domain::functions::approval_question::{ProfileUse, ask_for_profile};
 use crate::domain::functions::export::{
     auth_env_vars, generate_auth_export_script, inherit_token_vars, token_env_vars,
     token_managed_vars,
@@ -35,7 +36,7 @@ use crate::domain::functions::export::{
 use crate::domain::types::ProfileAuth;
 use crate::domain::types::{AuthKind, AuthSource};
 use crate::shell::agent_policy::{
-    AgentPolicyDenied, ConsoleUrlDenied, check_printing, is_agent_run, role_is_read_only,
+    AgentPolicyDenied, AskPerson, ConsoleUrlDenied, check_printing, is_agent_run,
 };
 use crate::shell::api_runtime::ApiRuntimeOptions;
 use crate::shell::cli::effects::{ConsoleHandoff, ProfileEffect};
@@ -79,17 +80,24 @@ impl ProfileAction {
     }
 }
 
+/// Which permissions of a role the credentials carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// All of them, or in an agent's run what `[agent] exec_readonly` leaves.
+    Configured,
+    /// `--readonly`: ReadOnlyAccess is attached (AWS only).
+    ReadOnly,
+    /// `--full-access` of `exec` and `env`: all of them, in an agent's run once
+    /// the person at this Mac agreed (AWS only).
+    Full,
+}
+
 /// Inputs of `env`, `exec` and `console`.
 #[derive(Debug, Clone)]
 pub struct ProfileCommandConfig {
     /// Name of the credential source
     pub profile_name: String,
-    /// Whether to attach the readonly policy (AWS only)
-    pub readonly: bool,
-    /// `--confirm` of `exec` and `env`: a person agreed, so an agent's run
-    /// keeps the role's own permissions instead of the `[agent]
-    /// exec_readonly` ReadOnlyAccess.
-    pub confirm: bool,
+    pub access: Access,
     /// Say each secret store read on stderr (`[auth.*]` only)
     pub verbose: bool,
     pub action: ProfileAction,
@@ -102,35 +110,28 @@ impl ProfileCommandConfig {
             ProfileAction::OpenConsole(_) | ProfileAction::Export(OutputFormat::Json) => true,
             ProfileAction::Export(OutputFormat::Shell) | ProfileAction::Exec { .. } => false,
         };
-        self.readonly || action
+        self.access != Access::Configured || action
     }
 }
 
 /// Plan the effects of `env` / `exec` / `console` on an AWS profile (pure function).
 pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect> {
+    let readonly = config.access == Access::ReadOnly;
     let mut effects = vec![
         ProfileEffect::info(format!(
             "Starting profile command: profile={}, readonly={}, action={}",
             config.profile_name,
-            config.readonly,
+            readonly,
             config.action.name()
         )),
         ProfileEffect::print_stderr(format!("# Loading profile: {}", config.profile_name)),
     ];
 
-    if config.readonly {
+    if readonly {
         effects.push(ProfileEffect::print_stderr("# Running in readonly mode"));
     }
 
-    effects.extend([
-        ProfileEffect::LoadProfiles,
-        ProfileEffect::SelectProfile {
-            profile_name: config.profile_name.clone(),
-        },
-        ProfileEffect::AssumeRole {
-            readonly: config.readonly,
-        },
-    ]);
+    effects.push(ProfileEffect::AssumeRole { readonly });
 
     match &config.action {
         ProfileAction::Export(output_format) => effects.extend([
@@ -153,9 +154,11 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
 }
 
 /// `exec` and `env` of an agent's run attach ReadOnlyAccess unless `[agent]
-/// exec_readonly = false` or `--confirm` says a person agreed. A profile
-/// kurama assumes no role for has nothing to attach it to, so that run is
-/// refused rather than handing the agent all its permissions.
+/// exec_readonly = false`. For all permissions of the role, `--full-access`, the
+/// person at this Mac is asked, and for every profile kurama assumes no role
+/// for: there is nothing to attach it to. So they are about `console`, whose
+/// browser an agent can reach. `--readonly` hands out no more than that, so it
+/// asks nobody.
 /// `console --no-browser` prints a URL that signs its holder in to the
 /// console with the role: that is a person's to open, and an agent's run is
 /// refused it before any credential is read.
@@ -164,31 +167,49 @@ pub fn apply_agent_policy(
     app_config: &Config,
     agent_run: bool,
     profile: &Profile,
+    ask: AskPerson,
 ) -> Result<ProfileCommandConfig> {
     if agent_run && config.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout) {
         return Err(ConsoleUrlDenied(profile.name().to_string()).into());
     }
-    if !matches!(config.action, ProfileAction::OpenConsole(_))
-        && role_is_read_only(app_config, agent_run, config.confirm)
-    {
-        if !profile.can_assume_role() {
-            return Err(AgentPolicyDenied {
-                what: format!("{} on '{}'", config.action.name(), profile.name()),
-                why: format!(
-                    "the profile {}, so ReadOnlyAccess cannot narrow its permissions",
-                    profile.why_not_read_only()
-                ),
-            }
-            .into());
-        }
-        if !config.readonly {
-            progress!(
-                "# An agent runs this: the role gets ReadOnlyAccess. --confirm, once a person \
-                 agreed, keeps its own permissions"
-            );
-        }
-        config.readonly = true;
+    if !agent_run || !app_config.agent.exec_readonly || config.access == Access::ReadOnly {
+        return Ok(config);
     }
+    let is_console = matches!(config.action, ProfileAction::OpenConsole(_));
+    if profile.can_assume_role() && config.access == Access::Configured && !is_console {
+        progress!(
+            "# An agent runs this: the role gets ReadOnlyAccess. --full-access asks the person at \
+             this Mac for all its permissions"
+        );
+        config.access = Access::ReadOnly;
+        return Ok(config);
+    }
+    let why = match profile.can_assume_role() {
+        true if is_console => "it signs a browser in with all permissions of the role".to_owned(),
+        true => "--full-access gives an agent all permissions of the role".to_owned(),
+        false => format!(
+            "the profile {}, so ReadOnlyAccess cannot narrow its permissions",
+            profile.why_not_read_only()
+        ),
+    };
+    let what = format!("{} on '{}'", config.action.name(), profile.name());
+    let wanted = match &mut config.action {
+        ProfileAction::Exec { command, .. } => {
+            // An agent's `PATH` decides what a name is: the file is shown, and runs.
+            let program =
+                find_program(&command[0]).map_err(|source| CliExecutorError::ExecFailed {
+                    program: command[0].clone(),
+                    source,
+                })?;
+            command[0] = program.display().to_string();
+            ProfileUse::Command(command)
+        }
+        ProfileAction::Export(_) => ProfileUse::Credentials,
+        ProfileAction::OpenConsole(_) => ProfileUse::Console,
+    };
+    AgentPolicyDenied::new(what, why)
+        .allowed_by("set exec_readonly = false in [agent] of config.toml")
+        .unless_approved(ask, ask_for_profile(profile, &wanted).as_deref())?;
     Ok(config)
 }
 
@@ -222,10 +243,11 @@ pub fn check_aws_profile(
 /// Plan and execute `env` / `exec` / `console` on an AWS profile.
 pub async fn handle_aws_profile_command(
     config: ProfileCommandConfig,
+    profile: Profile,
     runtime: &Runtime,
 ) -> Result<()> {
     let effects = plan_profile_command(&config);
-    execute_profile_effects(effects, runtime).await?;
+    execute_profile_effects(effects, profile, runtime).await?;
     Ok(())
 }
 
@@ -241,8 +263,10 @@ pub async fn handle_auth_profile_command(
         kind: source.kind().as_str(),
         verb,
     };
-    if config.readonly {
-        return Err(unsupported("--readonly").into());
+    match config.access {
+        Access::Configured => {}
+        Access::ReadOnly => return Err(unsupported("--readonly").into()),
+        Access::Full => return Err(unsupported("--full-access").into()),
     }
     match config.action {
         ProfileAction::OpenConsole(_) => return Err(unsupported("console").into()),
@@ -307,6 +331,7 @@ pub async fn handle_auth_profile_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::types::approval::Answer;
 
     fn exec(command: &[&str]) -> ProfileAction {
         ProfileAction::Exec {
@@ -315,11 +340,10 @@ mod tests {
         }
     }
 
-    fn config(action: ProfileAction, readonly: bool) -> ProfileCommandConfig {
+    fn config(action: ProfileAction, access: Access) -> ProfileCommandConfig {
         ProfileCommandConfig {
             profile_name: "dev".to_string(),
-            readonly,
-            confirm: false,
+            access,
             verbose: false,
             action,
         }
@@ -329,75 +353,99 @@ mod tests {
         Profile::new("dev").with_role_arn_raw("arn:aws:iam::123456789012:role/Dev")
     }
 
-    /// What an agent's run hands out of a role is read-only unless a person
-    /// confirmed it or the configuration says otherwise; a person's run is
-    /// untouched.
+    /// Nobody is asked in the runs that must not.
+    fn nobody(question: Option<&str>) -> Answer {
+        panic!("asked: {question:?}")
+    }
+
+    /// What an agent's run hands out of a role is read-only unless the person
+    /// agrees or the configuration says otherwise; a person's run is untouched.
     #[rstest::rstest]
     #[case(exec(&["true"]))]
     #[case(ProfileAction::Export(OutputFormat::Shell))]
     #[case(ProfileAction::Export(OutputFormat::Json))]
-    fn an_agent_gets_read_only_access_unless_confirmed(#[case] action: ProfileAction) {
+    fn an_agent_gets_read_only_access_unless_a_person_agrees(#[case] action: ProfileAction) {
+        use Access::{Configured, Full, ReadOnly};
         let defaults = Config::default();
-        let applied = |config: ProfileCommandConfig, app: &Config, agent: bool| {
-            apply_agent_policy(config, app, agent, &role())
-                .unwrap()
-                .readonly
-        };
-        assert!(applied(config(action.clone(), false), &defaults, true));
-        assert!(!applied(config(action.clone(), false), &defaults, false));
-        let confirmed = ProfileCommandConfig {
-            confirm: true,
-            ..config(action.clone(), false)
-        };
-        assert!(!applied(confirmed, &defaults, true));
         let off = Config::parse("[agent]\nexec_readonly = false\n").unwrap();
-        assert!(!applied(config(action, false), &off, true));
+        let yes: AskPerson = |question| {
+            assert!(question.unwrap().contains("all"));
+            Answer::Yes
+        };
+        for (access, app, agent, ask, expected) in [
+            (Configured, &defaults, true, nobody as AskPerson, ReadOnly),
+            (ReadOnly, &defaults, true, nobody, ReadOnly),
+            (Full, &defaults, true, yes, Full),
+            (Configured, &off, true, nobody, Configured),
+            (Full, &off, true, nobody, Full),
+            (Configured, &defaults, false, nobody, Configured),
+            (Full, &defaults, false, nobody, Full),
+        ] {
+            let config = config(action.clone(), access);
+            let applied = apply_agent_policy(config, app, agent, &role(), ask).unwrap();
+            assert_eq!(applied.access, expected, "{access:?} agent={agent}");
+        }
+        let full = config(action, Full);
+        let error = apply_agent_policy(full, &defaults, true, &role(), |_| Answer::No).unwrap_err();
+        assert!(error.to_string().ends_with("did not agree"), "{error}");
     }
 
     /// The sign-in URL is a console session for whoever holds it: an agent's
-    /// run does not get it on stdout, while the browser of the person at the
-    /// machine still opens.
+    /// run does not get it on stdout, and the browser opens once the person at
+    /// the machine agrees, or read-only.
     #[test]
     fn an_agents_console_no_browser_is_refused_and_a_persons_is_not() {
         let defaults = Config::parse("").unwrap();
-        let printed = || config(ProfileAction::OpenConsole(ConsoleHandoff::Stdout), false);
-        let error = apply_agent_policy(printed(), &defaults, true, &role()).unwrap_err();
+        let apply_with = |handoff, access, agent, ask| {
+            let config = config(ProfileAction::OpenConsole(handoff), access);
+            apply_agent_policy(config, &defaults, agent, &role(), ask)
+        };
+        let apply = |handoff, agent| apply_with(handoff, Access::Configured, agent, nobody);
+        let error = apply(ConsoleHandoff::Stdout, true).unwrap_err();
         assert!(
             error.to_string().contains("console --no-browser on 'dev'"),
             "{error}"
         );
-        assert!(apply_agent_policy(printed(), &defaults, false, &role()).is_ok());
-        let opened = config(ProfileAction::OpenConsole(ConsoleHandoff::Browser), false);
-        assert!(apply_agent_policy(opened, &defaults, true, &role()).is_ok());
+        assert!(apply(ConsoleHandoff::Stdout, false).is_ok());
+        assert!(apply(ConsoleHandoff::Browser, false).is_ok());
+        let browser = |access, ask| apply_with(ConsoleHandoff::Browser, access, true, ask);
+        assert!(browser(Access::Configured, |_| Answer::No).is_err());
+        let opened = browser(Access::Configured, |_| Answer::Yes).unwrap();
+        assert_eq!(opened.access, Access::Configured);
+        assert!(browser(Access::ReadOnly, nobody).is_ok());
     }
 
-    /// The keys of an IAM user cannot be narrowed, so an agent is refused them;
-    /// a confirmed run and a person's pass.
+    /// The keys of an IAM user cannot be narrowed, so the person is asked, also
+    /// without `--full-access`.
     #[rstest::rstest]
     #[case(exec(&["true"]), "exec on 'uploader'")]
     #[case(ProfileAction::Export(OutputFormat::Json), "env on 'uploader'")]
-    fn an_agent_needs_a_confirmation_for_an_iam_user_profile(
+    fn an_iam_user_profile_is_the_persons_to_hand_out(
         #[case] action: ProfileAction,
         #[case] refused: &str,
     ) {
         let user = Profile::new("uploader");
         let defaults = Config::default();
-        let run = || config(action.clone(), false);
-        let error = apply_agent_policy(run(), &defaults, true, &user).unwrap_err();
-        assert!(error.to_string().contains(refused), "{error}");
-        assert!(error.to_string().contains("no role_arn"), "{error}");
-        let confirmed = ProfileCommandConfig {
-            confirm: true,
-            ..run()
+        let apply = |access, agent, ask| {
+            apply_agent_policy(config(action.clone(), access), &defaults, agent, &user, ask)
         };
-        let passed = apply_agent_policy(confirmed, &defaults, true, &user).unwrap();
-        assert!(!passed.readonly);
-        assert!(apply_agent_policy(run(), &defaults, false, &user).is_ok());
+        for access in [Access::Configured, Access::Full] {
+            let error = apply(access, true, |_| Answer::Timeout).unwrap_err();
+            assert!(error.to_string().contains(refused), "{error}");
+            assert!(error.to_string().contains("no role_arn"), "{error}");
+            let passed = apply(access, true, |_| Answer::Yes).unwrap();
+            assert_eq!(passed.access, access);
+        }
+        assert!(apply(Access::Configured, false, nobody).is_ok());
+        assert!(apply(Access::ReadOnly, true, nobody).is_ok());
     }
 
     #[test]
     fn the_console_needs_a_role() {
-        let console = config(ProfileAction::OpenConsole(ConsoleHandoff::Browser), false);
+        let console = config(
+            ProfileAction::OpenConsole(ConsoleHandoff::Browser),
+            Access::Configured,
+        );
         assert!(matches!(
             check_aws_profile(&console, &Profile::new("uploader")),
             Err(CliExecutorError::KindUnsupported {
@@ -407,7 +455,7 @@ mod tests {
             })
         ));
         assert!(check_aws_profile(&console, &role()).is_ok());
-        let run = config(exec(&["true"]), false);
+        let run = config(exec(&["true"]), Access::Configured);
         assert!(check_aws_profile(&run, &Profile::new("uploader")).is_ok());
     }
 
@@ -417,7 +465,10 @@ mod tests {
 
     #[test]
     fn the_log_names_the_action_and_not_the_exec_arguments() {
-        let effects = plan_profile_command(&config(exec(&["curl", "--token=secret"]), false));
+        let effects = plan_profile_command(&config(
+            exec(&["curl", "--token=secret"]),
+            Access::Configured,
+        ));
 
         let ProfileEffect::Log { message } = &effects[0] else {
             panic!("the first effect is the log line");
@@ -430,14 +481,11 @@ mod tests {
 
     #[test]
     fn env_assumes_the_role_then_outputs_credentials() {
-        let effects =
-            plan_profile_command(&config(ProfileAction::Export(OutputFormat::Json), false));
+        let effects = plan_profile_command(&config(
+            ProfileAction::Export(OutputFormat::Json),
+            Access::Configured,
+        ));
 
-        let load = position(&effects, |e| matches!(e, ProfileEffect::LoadProfiles));
-        let select = position(
-            &effects,
-            |e| matches!(e, ProfileEffect::SelectProfile { profile_name } if profile_name == "dev"),
-        );
         let assume = position(&effects, |e| {
             matches!(e, ProfileEffect::AssumeRole { readonly: false })
         });
@@ -452,7 +500,7 @@ mod tests {
         let success = position(&effects, |e| {
             matches!(e, ProfileEffect::PrintSuccess { .. })
         });
-        assert!(load < select && select < assume && assume < output);
+        assert!(assume < output);
         assert!(output < success);
         assert!(
             !effects
@@ -464,7 +512,10 @@ mod tests {
     #[test]
     fn console_hands_the_url_to_the_receiver_asked_for_without_exporting() {
         for handoff in [ConsoleHandoff::Browser, ConsoleHandoff::Stdout] {
-            let effects = plan_profile_command(&config(ProfileAction::OpenConsole(handoff), false));
+            let effects = plan_profile_command(&config(
+                ProfileAction::OpenConsole(handoff),
+                Access::Configured,
+            ));
 
             let assume = position(&effects, |e| matches!(e, ProfileEffect::AssumeRole { .. }));
             let console = effects
@@ -489,7 +540,7 @@ mod tests {
                 command: command.clone(),
                 env_var: None,
             },
-            false,
+            Access::Configured,
         ));
 
         let assume = position(&effects, |e| matches!(e, ProfileEffect::AssumeRole { .. }));
@@ -508,7 +559,7 @@ mod tests {
     fn readonly_is_announced_and_passed_to_assume_role() {
         let effects = plan_profile_command(&config(
             ProfileAction::OpenConsole(ConsoleHandoff::Browser),
-            true,
+            Access::ReadOnly,
         ));
 
         assert!(
@@ -530,28 +581,32 @@ mod tests {
         .unwrap()
         .typed("svc")
         .unwrap();
-        for (action, readonly, verb) in [
+        for (action, access, verb) in [
             (
                 ProfileAction::OpenConsole(ConsoleHandoff::Browser),
-                false,
+                Access::Configured,
                 "console",
             ),
             (
                 ProfileAction::Export(OutputFormat::Json),
-                false,
+                Access::Configured,
                 "env --json",
             ),
             (
                 ProfileAction::Export(OutputFormat::Shell),
-                true,
+                Access::ReadOnly,
                 "--readonly",
+            ),
+            (
+                ProfileAction::Export(OutputFormat::Shell),
+                Access::Full,
+                "--full-access",
             ),
         ] {
             let error = handle_auth_profile_command(
                 ProfileCommandConfig {
                     profile_name: "svc".into(),
-                    readonly,
-                    confirm: false,
+                    access,
                     verbose: false,
                     action,
                 },

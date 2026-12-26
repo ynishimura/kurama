@@ -46,7 +46,7 @@ use crate::domain::types::oauth_client::{
 };
 use crate::domain::types::{ApiHeaders, AuthKind};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApiToml {
     #[serde(default)]

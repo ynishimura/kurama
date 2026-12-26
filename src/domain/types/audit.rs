@@ -1,6 +1,7 @@
 //! One line of the audit log: what a call was and how it ended, never a secret, a query string, a header or a body.
 
 use crate::domain::types::Timestamp;
+use crate::domain::types::approval::Answer;
 use serde::{Deserialize, Serialize};
 
 /// What was decided about a call before its command had a result.
@@ -82,4 +83,7 @@ pub struct AuditEntry {
     /// of the command it started. Never one a client sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_id: Option<String>,
+    /// What came of asking the person at this Mac about an agent's call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<Answer>,
 }

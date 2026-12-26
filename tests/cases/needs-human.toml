@@ -59,3 +59,9 @@ reason = "the Obsidian CLI reaches the running Obsidian app through $HOME/.obsid
 prepare = "start Obsidian with Settings > General > Command line interface enabled, add [obsidian] (vault, allow_paths with one folder, cli_path = \"/Applications/Obsidian.app/Contents/MacOS/obsidian\") to a config named by KURAMA_CONFIG_PATH, then run `kurama obsidian search WORD --json`, `kurama obsidian read <a note in the folder> --json` and `kurama obsidian read <a note outside it> --json` (OBSIDIAN_PATH_REFUSED), and the same three as obsidian_* tool calls through `kurama mcp --listen` from the remote client"
 [needs_human.combination]
 obsidian_app = "running"
+
+[[needs_human]]
+reason = "the dialog of an agent's write takes a finger or the login password of the person at the Mac; a `test-fakes` build has a stand-in that answers and cannot open the dialog"
+prepare = "in a scratch config named by KURAMA_CONFIG_PATH put `[api.scratch]` with base_url = \"http://127.0.0.1:9\", where nothing listens; run `KURAMA_AGENT=1 kurama api scratch /items -d '{\"a\":1}'` with a build without test-fakes and answer it with a finger (the connection is refused), with the password, with Cancel, and not at all (60 seconds), then again after locking the screen (`sleep 10;` before it) and over SSH; nothing is sent after any answer but a yes. Then one that has more than macOS shows, which is 512 characters: with `[db.scratch]` of engine = \"sqlite\", allow_write = true and the path of a new file, `jq -nc '{operation: \"execute\", args: {statements: [range(11) | {sql: (\"DELETE FROM t -- \" + \"x\" * 400)}]}}' | KURAMA_AGENT=1 kurama db scratch --request - --commit`, answered with Cancel: the dialog has to end with `more statements`, or macOS cut it"
+[needs_human.combination]
+approval = "touch-id"

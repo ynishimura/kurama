@@ -1,9 +1,9 @@
 # MCP サーバー
-<!-- en: f442782defd5 -->
+<!-- en: 6be3f3f1457a -->
 
 [ガイド](README.ja.md) · [English](mcp.md)
 
-`kurama mcp` は、stdio 経由で MCP クライアントに kurama を提供します。提供するツールは `ready`、`list_apis`、`list_operations`、`describe_operation`、`call_api`、`query_data`、`query_db`（読み取り専用）です。各ツールは kurama 自身の JSON コマンドの 1 つを `KURAMA_AGENT=1` で実行します。そのため、どの呼び出しにも[`[agent]` ポリシー](agents.ja.md#エージェント向けのガードレールagent)が適用され、監査ログに記録されます。失敗したときは、人が実行すべき `next_actions` を含む同じ JSON エラードキュメントを返します。プロンプトは一切出ず、MCP 経由では `--confirm` もありません。`[mcp] tools` で提供するツールを絞り、`[mcp] call_timeout`（既定 600 秒）で 1 回の呼び出しの上限を決めます。stdio でも HTTP でも同じです。設定は起動時に読むので、不正な設定では `kurama mcp` は `CONFIG_INVALID` で止まります。
+`kurama mcp` は、stdio 経由で MCP クライアントに kurama を提供します。提供するツールは `ready`、`list_apis`、`list_operations`、`describe_operation`、`call_api`、`query_data`、`query_db`（読み取り専用）です。各ツールは kurama 自身の JSON コマンドの 1 つを `KURAMA_AGENT=1` で実行します。そのため、どの呼び出しにも[`[agent]` ポリシー](agents.ja.md#エージェント向けのガードレールagent)が適用され、監査ログに記録されます。失敗したときは、人が実行すべき `next_actions` を含む同じ JSON エラードキュメントを返します。プロンプトも Touch ID での確認も出ません。ポリシーが許可していない呼び出しは拒否します。`[mcp] tools` で提供するツールを絞り、`[mcp] call_timeout`（既定 600 秒）で 1 回の呼び出しの上限を決めます。stdio でも HTTP でも同じです。設定は起動時に読むので、不正な設定では `kurama mcp` は `CONFIG_INVALID` で止まります。
 
 `[mcp] apis`、`databases`、`workspaces` には、クライアントが到達できる `[api.*]`、`[db.*]`、`[data.*]` のセクション名を書きます。一覧を返すツール（`ready`、`list_apis`）はそのセクションだけを表示し、それ以外のセクション、パスで指定した SQLite ファイル、その場限りの `args.from` への呼び出しは、何も実行する前に拒否します。`max_rows` と `max_result_bytes` は、リクエストが何を指定しても問い合わせの上限になります。後者はほかのすべてのツールの応答にも適用されます。ツールの応答には、そのツールに許可されたフィールドだけが入ります。問い合わせが通ったファイル・ホスト・トンネル、API 記述を読んだパス、認証情報を運ぶレスポンスヘッダーは手元のマシンに残り、失敗時に返るのは kurama のエラードキュメントだけで、stderr のほかの行は返しません（エラーメッセージ自体がパスやホスト名を含むことはあります）。問い合わせの文は `args.sql` で送ります。`args.file` は MCP 経由では受け付けません。コマンドライン自体の JSON は変わりません。Claude Code に登録するには次のようにします。
 

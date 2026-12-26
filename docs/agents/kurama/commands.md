@@ -41,7 +41,7 @@
 | `kurama agent [TOPIC]` | the first page of this guide, or one chapter; `all` prints every page | Before the first use of kurama, or when a command's behavior is unclear |
 | `kurama agent --skill` | the Agent Skill that points at this guide | Install it by hand; `kurama agent install` writes it |
 | `kurama agent --json` | one JSON catalog of every subcommand | Build a command line from the binary's own definition instead of from this guide |
-| `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms, decision, client, call_id}], unreadable_lines}` | See the `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` calls the audit log recorded, and what `kurama mcp` decided about its calls: an agent's run by default, every run's with `[audit] enabled = true`. `unreadable_lines` counts lines of the whole log, also with `--since` |
+| `kurama audit [--since 1h] --json` | `{entries: [{time, command, target, agent, method, route, status, program, sql_sha256, exit_code, error_code, duration_ms, approval, decision, client, call_id}], unreadable_lines}` | See the `api`, `exec`, `env`, `console`, `token`, `db`, `data`, `s3` and `obsidian` calls and the `config` changes of the rules that the audit log recorded, and what `kurama mcp` decided about its calls: an agent's run by default, every run's with `[audit] enabled = true`. `approval` is what the person at the Mac answered (`yes`, `no`, `timeout`, or why nobody could be asked). `unreadable_lines` counts lines of the whole log, also with `--since` |
 | `kurama mcp [--listen]` | JSON-RPC on stdout, one message per line; with `--listen`, MCP Streamable HTTP on `[mcp] listen` and nothing on stdout | Register kurama as an MCP server: its tools run `api`, `data`, `db`, `status` and `status --ready` as an agent (`kurama agent mcp`) |
 
 `kurama agent --json` is read off the binary's argument definition, so it
@@ -83,8 +83,8 @@ command as its hint. The same error without a command names the setting of
 `~/.aws` a person corrects.
 
 Any other profile without `role_arn` is an IAM user (`"auth":"iam_user"` in
-`status --json`): `exec` / `env` (in your run only with `--confirm`, see
-`kurama agent rules`) hand out the keys it signs with (its
+`status --json`): `exec` / `env` (in your run only when the person agrees
+with Touch ID, see `kurama agent rules`) hand out the keys it signs with (its
 `[onepassword]` / `[onepassword.mappings]` item, else its own entry in the
 shared credentials file) with no session token, or, with `mfa_serial`, the
 MFA session GetSessionToken gives them, cached like any other MFA session

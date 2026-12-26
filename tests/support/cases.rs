@@ -25,7 +25,7 @@
 //! `[expect]` speaks of the last run; `[[expect.runs]]` with `run = N` says
 //! the same things about run N. A run that made a call the harness keeps a list
 //! of (STS, `op`, the authorization server, an API, a description, the
-//! browser, a secret store and so on) fails where no block about it has the
+//! browser, the person at the Mac, a secret store and so on) fails where no block about it has the
 //! key of that list, on the fake and the local layer; `secret_reads` stands in
 //! one block for all runs. `op_calls_containing` and `api_requests_matching`
 //! count some of the calls and are no such key; `may_call` names a kind that a
@@ -256,6 +256,9 @@ struct Fakes {
     /// `fails-to-read`, or is `full`.
     linux_store: Option<String>,
     browser: bool,
+    /// The answers of the person at the Mac, in order and over all runs
+    /// (`Scenario::person`).
+    person: Vec<String>,
     tools: bool,
     federation_fails: bool,
     federation_invalid_json: bool,
@@ -434,6 +437,9 @@ struct Expect {
     open_calls: Option<Vec<String>>,
     /// Exactly this many browser calls, call N containing all of list N.
     open_calls_containing: Option<Vec<Vec<String>>>,
+    /// Exactly this many questions put to the person at the Mac, question N
+    /// with all of list N; `[]` is none.
+    asked: Option<Vec<Vec<String>>>,
     /// Systems Manager operations, in order; `[]` is none.
     ssm_calls: Option<Vec<String>>,
     /// The roles IAM Identity Center was asked for the credentials of, in
@@ -887,6 +893,7 @@ impl Expect {
             op_reads,
             open_calls,
             open_calls_containing,
+            asked,
             ssm_calls,
             sso_role_calls,
             obsidian_calls,
@@ -933,6 +940,7 @@ impl Expect {
             || op_reads.is_some()
             || open_calls.is_some()
             || open_calls_containing.is_some()
+            || asked.is_some()
             || ssm_calls.is_some()
             || sso_role_calls.is_some()
             || obsidian_calls.is_some()
@@ -972,6 +980,7 @@ impl Expect {
                 "open_calls_containing",
                 self.open_calls_containing.is_some(),
             ),
+            ("asked", self.asked.is_some()),
             ("ssm_calls", self.ssm_calls.is_some()),
             ("sso_role_calls", self.sso_role_calls.is_some()),
             ("obsidian_calls", self.obsidian_calls.is_some()),
@@ -1288,6 +1297,7 @@ fn scenario(case: &Case, layer: Option<&Layer>) -> Scenario {
     if fakes.browser {
         scenario = scenario.with_fake_browser();
     }
+    scenario = scenario.with_person(leak(fakes.person.join(",")));
     if fakes.tools {
         scenario = scenario.with_fake_tools();
     }
@@ -1341,7 +1351,7 @@ fn check_calls_are_named(v: &mut Verification, expect: &Expect) {
         // A parameter is on the list of the secret reads as well, with its name.
         let mut ssm_calls = run.ssm_calls.clone();
         ssm_calls.retain(|operation| operation != "GetParameter");
-        let kinds: [(&[&str], Vec<String>); 13] = [
+        let kinds: [(&[&str], Vec<String>); 14] = [
             (
                 &["sts_actions", "sts_calls"],
                 run.sts_calls
@@ -1381,6 +1391,7 @@ fn check_calls_are_named(v: &mut Verification, expect: &Expect) {
                     .map(|call| call.id.clone())
                     .collect(),
             ),
+            (&["asked"], run.asked.clone()),
             (&["ssm_calls"], ssm_calls),
             (&["sso_role_calls"], run.sso_role_calls.clone()),
             (&["obsidian_calls"], run.obsidian_calls.clone()),
@@ -1623,6 +1634,14 @@ fn apply_block(v: &mut Verification, expect: &Expect, prefix: &str) {
         v.keyed(&key("open_calls_containing"), |v| {
             v.expect_open_calls_containing(&calls)
         });
+    }
+    if let Some(questions) = &expect.asked {
+        let questions: Vec<Vec<&str>> = questions
+            .iter()
+            .map(|parts| parts.iter().map(String::as_str).collect())
+            .collect();
+        let questions: Vec<&[&str]> = questions.iter().map(Vec::as_slice).collect();
+        v.keyed(&key("asked"), |v| v.expect_asked(&questions));
     }
     if let Some(operations) = &expect.ssm_calls {
         let operations: Vec<&str> = operations.iter().map(String::as_str).collect();

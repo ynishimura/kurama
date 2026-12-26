@@ -20,6 +20,7 @@ use crate::adapters::config::input::InputError;
 use crate::adapters::config::saved::Saved;
 use crate::adapters::config::writer::ConfigFile;
 use crate::console::progress;
+use crate::shell::approval::{foresee_question, save_config};
 use crate::shell::cli::client::{RequestReadFailure, read_request_text};
 
 pub fn command() -> Command {
@@ -79,9 +80,11 @@ pub async fn run(input: &str, dry_run: bool, json: bool) -> Result<()> {
     let file = ConfigFile::open()?;
     let appended = file.append(&fragment)?;
     let validated = file.validate(&appended).await?;
-    let warnings = validated.warnings.clone();
-    if !dry_run {
-        file.save(validated)?;
+    let mut warnings = validated.warnings.clone();
+    if dry_run {
+        warnings.extend(foresee_question(&file, &validated)?);
+    } else {
+        save_config(&file, validated)?;
     }
     let report = SaveReport {
         path: file.path().display().to_string(),

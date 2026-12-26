@@ -43,6 +43,7 @@ api_calls = { count = 1 }
 [[expect.runs]]
 run = 1
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["send POST"]]
 
 [[expect.runs]]
 run = 3
@@ -50,9 +51,9 @@ sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 4
-stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "api", "/entries/0/agent" = true, "/entries/0/method" = "GET", "/entries/0/status" = 200, "/entries/0/exit_code" = 0, "/entries/0/error_code" = "<null>", "/entries/1/method" = "POST", "/entries/1/status" = "<null>", "/entries/1/exit_code" = 3, "/entries/1/error_code" = "AGENT_POLICY_DENIED", "/entries/2/command" = "db", "/entries/2/target" = "app", "/entries/2/sql_sha256" = "sha256:a82418a16c77ffbd4e34a013e06efa56f567f38d6ca800f21af95b60cb34c41e", "/entries/2/exit_code" = 0, "/entries/3/command" = "exec", "/entries/3/target" = "dev", "/entries/3/program" = "/bin/sh", "/entries/3/exit_code" = "<null>" }
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "api", "/entries/0/agent" = true, "/entries/0/method" = "GET", "/entries/0/status" = 200, "/entries/0/exit_code" = 0, "/entries/0/error_code" = "<null>", "/entries/1/method" = "POST", "/entries/1/status" = "<null>", "/entries/1/exit_code" = 3, "/entries/1/error_code" = "AGENT_POLICY_DENIED", "/entries/1/approval" = "no_screen", "/entries/2/command" = "db", "/entries/2/target" = "app", "/entries/2/sql_sha256" = "sha256:a82418a16c77ffbd4e34a013e06efa56f567f38d6ca800f21af95b60cb34c41e", "/entries/2/exit_code" = 0, "/entries/3/command" = "exec", "/entries/3/target" = "dev", "/entries/3/program" = "/bin/sh", "/entries/3/exit_code" = "<null>" }
 stdout_excludes = ["SELECT", "exit 0", "exec-argument-secret", "name"]
 
 [[expect.runs]]
 run = 5
-stdout = { lines_start_with = ["TIME", "20", "20", "20", "20"], line_containing = [["agent", "api", "public", "GET", "200", "0"], ["agent", "api", "public", "POST", "3"], ["agent", "db", "app", "sha256:a82418a1"], ["agent", "exec", "dev", "/bin/sh"]] }
+stdout = { lines_start_with = ["TIME", "20", "20", "20", "20"], line_containing = [["agent", "api", "public", "GET", "200", "0"], ["agent", "api", "public", "POST", "no_screen", "3"], ["agent", "db", "app", "sha256:a82418a1"], ["agent", "exec", "dev", "/bin/sh"]] }

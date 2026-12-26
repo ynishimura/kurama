@@ -6,6 +6,7 @@ use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::{TimeDelta, Timestamp};
 use sha2::{Digest, Sha256};
 
+use crate::domain::types::approval::Answer;
 use crate::domain::types::audit::{AuditEntry, Decision};
 
 /// For policy matching only. The path of `url`, without its query or fragment; a URL that does not
@@ -19,6 +20,16 @@ pub fn path_of(url: &str) -> String {
 
 /// What an entry calls a target that is no section of the configuration.
 pub const AD_HOC: &str = "ad-hoc";
+
+/// How many characters of a name an entry keeps.
+const NAME_CHARS: usize = 200;
+
+/// What an entry keeps of the name of a target or a program. An agent chooses
+/// them, and a long one would push older entries out of the log.
+pub fn cut_name(name: &str) -> &str {
+    let end = name.char_indices().nth(NAME_CHARS);
+    end.map_or(name, |(end, _)| &name[..end])
+}
 
 /// The `target` of an entry: the section's name. What else an agent, or a
 /// client of `kurama mcp`, wrote there is any text at all and is left out; a
@@ -195,11 +206,11 @@ pub fn duration_text(milliseconds: u64) -> String {
     }
 }
 
-/// One line per entry, oldest first: time, who, command, target, what, and
-/// how it ended. An agent chose some of the names, so what a terminal would
+/// One line per entry, oldest first: time, who, command, target, what, what the
+/// person at this Mac answered, and how it ended. An agent chose some of the names, so what a terminal would
 /// obey is written out.
 pub fn render_listing(entries: &[AuditEntry]) -> String {
-    let rows: Vec<[String; 7]> = entries
+    let rows: Vec<[String; 8]> = entries
         .iter()
         .map(|entry| {
             let what = request_text(entry);
@@ -210,6 +221,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
                 entry.command.clone(),
                 entry.target.clone(),
                 what,
+                entry.approval.map_or("-", Answer::as_str).to_owned(),
                 if entry.command == "mcp" {
                     outcome_text(entry)
                 } else {
@@ -221,7 +233,7 @@ pub fn render_listing(entries: &[AuditEntry]) -> String {
         })
         .collect();
     let header = [
-        "TIME", "BY", "COMMAND", "TARGET", "REQUEST", "STATUS", "EXIT",
+        "TIME", "BY", "COMMAND", "TARGET", "REQUEST", "ASKED", "STATUS", "EXIT",
     ]
     .map(str::to_owned);
     let widths: Vec<usize> = (0..header.len())
@@ -269,6 +281,7 @@ mod tests {
             caller_uid: None,
             client: None,
             call_id: None,
+            approval: None,
         }
     }
 
@@ -458,6 +471,12 @@ mod tests {
     }
 
     #[test]
+    fn a_long_name_is_cut_between_two_characters() {
+        assert_eq!(cut_name("/usr/bin/true"), "/usr/bin/true");
+        assert_eq!(cut_name(&"\u{3042}".repeat(1000)), "\u{3042}".repeat(200));
+    }
+
+    #[test]
     fn the_sql_fingerprint_is_its_sha256_and_not_the_sql() {
         let fingerprint = sql_fingerprint("SELECT 1");
         assert_eq!(
@@ -499,12 +518,16 @@ mod tests {
 
     #[test]
     fn the_listing_has_a_header_and_one_aligned_line_per_entry() {
-        let listing = render_listing(&[entry(1, Some("GET")), entry(2, None)]);
+        let asked = AuditEntry {
+            approval: Some(Answer::Yes),
+            ..entry(1, Some("GET"))
+        };
+        let listing = render_listing(&[asked, entry(2, None)]);
         let lines: Vec<&str> = listing.lines().collect();
         assert_eq!(lines.len(), 3, "{listing}");
         assert!(lines[0].starts_with("TIME"), "{listing}");
         assert!(
-            lines[1].contains("agent  api      pets    GET /pets  200"),
+            lines[1].contains("agent  api      pets    GET /pets  yes    200"),
             "{listing}"
         );
         assert!(lines[2].contains(" -  "), "{listing}");

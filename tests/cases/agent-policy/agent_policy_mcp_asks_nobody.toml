@@ -1,0 +1,41 @@
+# What a client of `kurama mcp` calls is refused as the policy says, though a
+# person is at the Mac and would agree: a remote client opens no dialog here.
+# Nor does an agent's run that says it is such a call.
+id = "agent_policy_mcp_asks_nobody"
+feature = "agent-policy"
+
+[combination]
+command = "mcp"
+source = "none"
+agent = "approval"
+
+[input]
+args = ["mcp"]
+stdin = """
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"harness","version":"0"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"pets","target":"/pet","body":{"name":"x"}}}}
+"""
+then_run = [["audit", "--json"]]
+config = """
+[api.pets]
+base_url = "{server}/api"
+"""
+
+[fakes]
+person = ["yes"]
+
+[expect]
+exit_code = 0
+token_grants = []
+api_calls = { count = 0 }
+asked = []
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries/1/command" = "api", "/entries/1/approval" = "mcp", "/entries/1/exit_code" = 3 }
+
+[[expect.runs]]
+run = 0
+asked = []
+stdout = { line_count = 2, line_containing = [
+  ["\"id\":2", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST is not in allow_methods; a call through `kurama mcp` asks nobody", "a person runs the same command themselves in a terminal of this machine; to allow it"],
+] }

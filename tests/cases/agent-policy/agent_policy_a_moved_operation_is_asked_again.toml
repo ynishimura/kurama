@@ -1,0 +1,105 @@
+# A yes is for the method and the path that were shown. Fetching a private
+# description takes the API's credential, so the question comes before it, with
+# the path of the old copy; the fetched document has the operation at another
+# path, and that one is asked too. So is a next page the answer puts elsewhere,
+# while one on the path agreed to is not. The audit log keeps the yes for what was
+# sent, though a no ended the run.
+id = "agent_policy_a_moved_operation_is_asked_again"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "url"
+openapi_auth = "true"
+agent = "approval"
+target = "operation-method-path-and-path"
+cache = "expired"
+pages = "link"
+
+[input]
+args = ["api", "shop", "--ops"]
+then_run = [
+  ["api", "shop", "show", "-P", "petId=1"],
+  ["api", "shop", "show", "-P", "petId=1"],
+  ["api", "paged", "/items?pages=2&next_path=/api/admin", "--pages", "3"],
+  ["api", "paged", "/items?pages=2", "--pages", "3"],
+  ["audit", "--json", "--jq", "[.entries[] | \"\\(.approval) \\(.status)\"] | join(\", \")"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[agent]
+allow_paths = ["/api/none"]
+
+[openapi]
+revalidate_after = 0
+
+[auth.shop]
+kind = "token"
+token = "op://Agent/shop/credential"
+
+[api.shop]
+base_url = "{server}/api"
+auth = "shop"
+openapi = "{server}/spec/shop.json"
+openapi_auth = true
+
+[api.paged]
+base_url = "{server}/api"
+"""
+
+[fakes]
+op = "enabled"
+api = "pages"
+spec = "revised"
+person = ["yes", "no", "yes", "yes", "no", "yes"]
+
+[expect]
+exit_code = 0
+token_grants = []
+stdout = { equals = "null null, yes null, yes 200, yes 200, yes 200\n" }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 1
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 0 }
+
+# `show` was at /pets/{petId} and is at /admin/pets/{petId}.
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern; the person at this Mac did not agree" }
+asked = [
+  ["send GET", "\nPath: /api/pets/1\nOperation: show\nParameters: petId=1"],
+  ["send GET", "\nPath: /api/admin/pets/1\nOperation: show\nParameters: petId=1"],
+]
+op_calls = 1
+spec_calls = { count = 1, conditional = true, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 0 }
+
+# The copy is the new document now, and the fetch confirms what was shown.
+[[expect.runs]]
+run = 2
+exit_code = 0
+asked = [["\nPath: /api/admin/pets/1\n"]]
+op_calls = 1
+spec_calls = { count = 1, conditional = true, status = 304, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/admin/pets/1" }] }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+asked = [
+  ["\nPath: /api/items\nQuery: pages=2&next_path=/api/admin\nPages: up to 3 from this path"],
+  ["\nPath: /api/admin"],
+]
+stderr_contains = ["the person at this Mac did not agree"]
+api_calls = { count = 1, calls = [{ path = "/api/items?pages=2&next_path=/api/admin" }] }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+asked = [["\nPath: /api/items\nQuery: pages=2\nPages: up to 3 from this path"]]
+api_calls = { count = 2 }

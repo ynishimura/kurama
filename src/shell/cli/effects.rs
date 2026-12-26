@@ -8,8 +8,6 @@
 //! fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect> {
 //!     vec![
 //!         ProfileEffect::info("Loading profile..."),
-//!         ProfileEffect::LoadProfiles,
-//!         ProfileEffect::SelectProfile { profile_name: "prod".into() },
 //!         ProfileEffect::AssumeRole { readonly: false },
 //!         ProfileEffect::OutputCredentials { output_format: OutputFormat::Shell },
 //!     ]
@@ -29,8 +27,7 @@ pub enum ConsoleHandoff {
 }
 
 /// Effects of `env`, `exec` and `console`, in execution order:
-/// LoadProfiles -> SelectProfile -> AssumeRole ->
-/// OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole.
+/// AssumeRole -> OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole.
 #[derive(Debug, Clone)]
 pub enum ProfileEffect {
     /// Log a message at info level (to tracing)
@@ -38,12 +35,6 @@ pub enum ProfileEffect {
 
     /// Print a progress line for the user on stderr
     PrintMessage { message: String },
-
-    /// Load all available profiles from AWS config
-    LoadProfiles,
-
-    /// Select a specific profile from loaded profiles
-    SelectProfile { profile_name: String },
 
     /// Execute the AssumeRole workflow via Runtime
     AssumeRole { readonly: bool },
@@ -62,13 +53,12 @@ pub enum ProfileEffect {
 }
 
 /// State accumulated while executing profile effects.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ProfileEffectContext {
-    /// All loaded profiles (set by LoadProfiles effect)
-    pub profiles: Vec<Profile>,
-
-    /// Selected profile (set by SelectProfile effect)
-    pub selected_profile: Option<Profile>,
+    /// The profile as it was when the policy was checked and the person asked: the
+    /// AWS files can say something else by now. For a role that the AWS SDK gets
+    /// itself, the SDK reads them again.
+    pub profile: Profile,
 
     /// Retrieved credentials (set by AssumeRole effect)
     pub credentials: Option<Credentials>,
@@ -82,12 +72,13 @@ pub struct ProfileEffectContext {
 }
 
 impl ProfileEffectContext {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn profile(&self) -> Option<&Profile> {
-        self.selected_profile.as_ref()
+    pub fn new(profile: Profile) -> Self {
+        Self {
+            profile,
+            credentials: None,
+            session_name: None,
+            readonly: false,
+        }
     }
 }
 
@@ -119,23 +110,5 @@ mod tests {
             ProfileEffect::print_stderr("user message"),
             ProfileEffect::PrintMessage { message } if message == "user message"
         ));
-    }
-
-    #[test]
-    fn test_profile_effect_context_default() {
-        let ctx = ProfileEffectContext::default();
-        assert!(ctx.profiles.is_empty());
-        assert!(ctx.selected_profile.is_none());
-        assert!(ctx.credentials.is_none());
-        assert!(!ctx.readonly);
-    }
-
-    #[test]
-    fn test_profile_effect_context_profile() {
-        let mut ctx = ProfileEffectContext::default();
-        assert!(ctx.profile().is_none());
-
-        ctx.selected_profile = Some(Profile::new("test"));
-        assert_eq!(ctx.profile().unwrap().name(), "test");
     }
 }

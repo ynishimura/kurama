@@ -56,10 +56,10 @@ opened.** The `[db.*]` section needs `allow_write = true` -- a SQLite file
 named as a path never has it -- and the call needs exactly one of `--rollback`
 and `--commit`; neither is accepted on a read. Nothing prompts: writing
 `--commit` is the decision, and a script that wants a confirmation asks for
-one itself. In an agent's run, `--commit` also
-needs `--confirm`, which says a person agreed: without it the call is
-`AGENT_POLICY_DENIED` (exit 3) before a connection is opened, whatever
-`allow_write` says; `--rollback` needs nothing more. A request writes several statements at once:
+one itself. In your run, macOS asks the person about `--commit`, with the statements
+and their values, before a connection is opened, and without their yes the call is
+`AGENT_POLICY_DENIED` (exit 3, `kurama agent rules`); `--rollback` asks nobody, so
+measure the change with it first. A request writes several statements at once:
 
 ```json
 {"operation":"execute","args":{"statements":[

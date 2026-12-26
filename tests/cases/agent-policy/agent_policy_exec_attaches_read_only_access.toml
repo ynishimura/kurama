@@ -1,6 +1,6 @@
 # An agent's `exec` on an AWS profile assumes the role with ReadOnlyAccess
 # attached ([agent] exec_readonly defaults to true), and says so on stderr;
-# `exec --confirm` says a person agreed and keeps the role's own permissions.
+# `exec --full-access` keeps the role's own permissions after a person's yes.
 id = "agent_policy_exec_attaches_read_only_access"
 feature = "agent-policy"
 
@@ -12,8 +12,11 @@ agent = "exec-readonly"
 
 [input]
 args = ["exec", "dev", "--", "/bin/sh", "-c", "exit 0"]
-then_run = [["exec", "dev", "--confirm", "--", "/bin/sh", "-c", "exit 0"]]
+then_run = [["exec", "dev", "--full-access", "--", "/bin/sh", "-c", "exit 0"]]
 env = { KURAMA_AGENT = "1" }
+
+[fakes]
+person = ["yes"]
 
 [expect]
 exit_code = 0
@@ -27,5 +30,6 @@ stderr_contains = ["# Running in readonly mode"]
 
 [[expect.runs]]
 run = 1
+asked = [["AWS profile dev"]]
 sts_calls = [{ action = "AssumeRole", policy_arns = [] }]
 stderr_excludes = ["# Running in readonly mode"]

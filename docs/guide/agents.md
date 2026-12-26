@@ -51,25 +51,80 @@ Every command that Claude Code or Codex runs is an agent run, without any setup:
 kurama knows it by the variable each of them sets on its commands
 (`CLAUDE_CODE_CHILD_SESSION`, since Claude Code 2.1.172, and `CODEX_THREAD_ID`).
 For another agent, set `KURAMA_AGENT=1` in its own settings; so too for an MCP
-server that runs kurama, unless it is `kurama mcp`. `KURAMA_AGENT=0` before a
-command makes that run a person's. Do not export it: an agent you start from that
-shell would have it too. An agent can change these variables and config.toml itself,
-so they are no boundary against one that means to.
+server that runs kurama, unless it is `kurama mcp`. Any value that is not empty marks
+the run, `0` too, and none makes the command of an agent a person's.
 
-An agent run is held to the `[agent]` policy; a person's run never is. A refused
-call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
-read. The person can let it through with `--confirm`.
+An agent run is held to the `[agent]` policy; a person's run never is. For a call that
+the policy does not allow, macOS asks the person at this Mac.
+
+### What you are asked
+
+The dialog of macOS takes Touch ID or your login password, and comes before any
+credential is read. It says what kurama would do, then where, then what the agent wrote:
+
+```text
+kurama is trying to let an agent send POST to https://api.github.com
+
+API: github
+Credential: token of github
+Path: /repos/acme/shop/issues/12/comments
+Body: {"body":"Fixed in 1.4."}
+```
+
+- One yes is for one call, and nothing is stored. A request that changes after it, such
+  as an operation that moved or a page on another path, is asked again.
+- `API` is the section and `Credential` whose token or AWS profile (`AWS profile prod`)
+  goes with the request. Two sections can have one host.
+- Read it before you agree: the agent wrote or chose everything after the first line. A line
+  break, a character that does not print and the spaces of a long run are shown as `\n`,
+  `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's.
+- macOS shows 512 characters. Where a call has more, you see the beginning of its query,
+  parameters, headers, body, command or statements and how much is missing:
+  `... and 1200 more characters`. With a long path that count can be all there is of an API
+  call. Say no if that is not enough, and have the agent show you the rest.
+- The method, the host, the path and whose credential it is are never cut. Of a
+  statement and a command you see 60 characters or more. A call without room for that is
+  refused and nobody is asked: you run the command.
+- The value of a header that carries a credential is shown as `****`. For `exec` you see
+  the file that runs, whatever `PATH` the agent set. What a script says, in a file or on
+  stdin, is not shown.
+- `error[AGENT_POLICY_DENIED]` (exit code 3) is the end of the call when you say no, when
+  60 seconds pass without an answer, and when nobody can be asked: the screen is locked or
+  another user has it, the agent runs over SSH, the Mac has no login password, or it is
+  Linux. The message says which it was. Nothing was sent.
+- A call through `kurama mcp` asks nobody and is refused.
+- `kurama config` asks too, before it saves, when an agent changes the rules for agents:
+  `[agent]`, an `[api.<name>]` that has rules of its own, `allow_write = true` of a
+  database, what is logged (`[audit]`), what `kurama mcp` offers (`[mcp]`) and which notes
+  it reads (`[obsidian]`). The dialog has a line for each key that changes, such as
+  `+agent.allow_methods = ["GET","POST"]`. A change that does not fit is refused and nobody
+  is asked: the agent changes fewer keys at once, or you run the command. A `--dry-run`
+  says whether you would be asked.
+
+It keeps an agent from answering for you. It does not stop a program that sets out to get
+around kurama: that runs as you, so it can remove the variable that marks its run, edit
+config.toml by hand, name another file with other rules (`KURAMA_CONFIG_PATH`, `HOME`,
+`XDG_CONFIG_HOME`), or read a credential without kurama. The rules of
+`[api.<name>.agent]` hold for that section: an agent can add another one for the same
+service, give one without rules another `auth`, or change what an `[auth.*]` reads, and
+nobody is asked. What has to hold for every API belongs in `[agent]`. For a profile whose
+role the AWS SDK gets itself (IAM Identity Center, `web_identity_token_file`,
+`credential_source`, a role that only `~/.aws/credentials` names), the SDK reads `~/.aws/config` once more after your answer. **What makes something impossible
+is a token or a role without the permission for it.** `kurama exec`, `env` and `token` with
+an `[auth.*]` source hand the agent a token, and nobody is asked.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
 the API description. Where fetching that takes the API's credential
 (`openapi_auth`), the cached copy decides before the fetch, however old it is.
 An operation the copy does not have ends with `error[API_SPEC_UNAVAILABLE]`
-(exit code 1), and one that has moved since may be refused at its old path. For
-both, run `kurama api <API> --ops --refresh-spec`, which fetches the description
-with that credential, lists the operations and is open to an agent, then try
-again. A target given as `METHOD /path/{param}` needs no lookup. An operation
-that has moved to a denied method or path is refused only after the description
-was fetched again; it is not sent.
+(exit code 1), and one that has changed since may be refused at its old path, or for a
+parameter that is new. For these, run `kurama api <API> --ops --refresh-spec`, which
+fetches the description with that credential, lists the operations and is open to an
+agent, then try again. Where only the parameters have changed, `--refresh-spec` on the
+call itself is enough: you are asked, and the new description checks them. A target given
+as `METHOD /path/{param}` needs no lookup. For an operation
+that has moved to a denied method or path you are asked after the description was
+fetched again, and nothing is sent before your answer.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
@@ -81,7 +136,7 @@ code is asked for. OAuth logins and 1Password prompts are not affected.
 allow_methods = ["GET", "HEAD"]  # the default: what `kurama api` may send
 allow_paths = []                 # empty: every path; `*` is any run of characters
 deny_paths = ["/admin*"]         # matched against the URL path, never the query
-exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess
+exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess, `console` asks
 
 [api.github]
 base_url = "https://api.github.com"
@@ -102,19 +157,23 @@ what you deny. The method a header names in place of the request's
 (`X-HTTP-Method-Override` and its like) is held to `allow_methods` too; one that a
 query or a body names (`_method=DELETE`) is not seen.
 
-In an agent run, `db --execute --commit` needs `--confirm` whatever
-`allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
+In an agent run, `db --execute --commit` asks you, and only where the section has
+`allow_write = true`. `--rollback` and every `--dry-run` ask nothing. To try your
 rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
-agent's run may send the request, needs `--confirm` or is refused, and which rule
+agent's run may send the request, asks you or is refused, and which rule
 decides. With
 `exec_readonly`, `exec` and `env` of an AWS profile get the role with
-ReadOnlyAccess, and `--confirm` keeps its own permissions. An IAM user, a
+ReadOnlyAccess. `--full-access` asks you for the role's own permissions; in a person's
+run it changes nothing. `console` asks you too, as the agent may reach the browser that is
+signed in; `console --readonly` asks nobody. An IAM user, a
 profile of IAM Identity Center, as the home screen makes them, and a profile with a
-source of its own have no role session kurama could attach it to, so there both are
-refused, and `--confirm` gives all their permissions. A
+source of its own have no role session kurama could attach ReadOnlyAccess to, so there
+both ask you for all their permissions. A yes to `exec` is for the command that was
+shown and whatever it starts, and `env` gives the agent the credentials until they
+expire. A
 `credential_process = kurama env <profile> --json` in `~/.aws/config` is held to
-this when an agent runs the tool; what the tool may then do with the role's own
-permissions needs the `--confirm` in that line.
+this when an agent runs the tool: with `--full-access` in that line you are asked each
+time the tool needs credentials.
 
 ## Audit log (`kurama audit`)
 
@@ -142,16 +201,18 @@ stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
 
-By default, each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call
-of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
+By default, each `api`, `exec`, `env`, `console`, `token`, `db`, `data`, `s3` and `obsidian`
+call of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600), and
+each `kurama config` command that asks you about its rules. `[audit] enabled`
 changes that, as shown below. An entry records:
 
 - the time, the command, and the API, source, database, workspace or S3 connection
   (`ad-hoc` for `s3 --aws-profile`, and for what an agent named that is no section of
-  the configuration);
+  the configuration), or for `config` the sections you were asked about;
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
-- whether an agent ran it;
+- whether an agent ran it, and what the person who was asked answered: `yes`, `no`,
+  `timeout`, or why nobody could be asked (never the question);
 - `exec`'s program (never its arguments);
 - the SHA-256 of the SQL for `db` and `data`.
 
@@ -238,8 +299,8 @@ tools = ["diagnose_execution"]
 The profile's role, account, region and machine must match before credentials
 are resolved. Without a terminal, and in an agent's run, missing configuration denies
 access. A refusal names the key that
-does not fit, and `kurama config check` finds it without a run. `--confirm`
-cannot override this policy. The local UID identifies the OS user. Clients
+does not fit, and `kurama config check` finds it without a run. Nobody is
+asked with Touch ID here. The local UID identifies the OS user. Clients
 sharing the user share access. Use a trusted launcher and configuration. A
 client with shell access as that user can run other commands, including `exec`,
 which gives credentials to its child.

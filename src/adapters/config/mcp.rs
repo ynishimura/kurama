@@ -24,7 +24,7 @@ use crate::domain::functions::mcp::{TOOL_NAMES, reads_obsidian};
 use crate::domain::functions::mcp_access::{Access, Named};
 use crate::domain::types::SecretRef;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct McpClient {
     token: SecretRef,
@@ -37,7 +37,7 @@ struct McpClient {
     workspaces: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct McpConfig {
     /// Named HTTP clients. Each can only narrow the listener's lists.

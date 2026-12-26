@@ -353,18 +353,25 @@ mod tests {
     use crate::adapters::utils::test_env;
     use crate::shell::agent_policy::AGENT_ENV;
 
+    /// The tests may themselves run under an agent.
     #[test]
     #[serial_test::serial]
     fn an_agent_run_is_no_person_whatever_its_streams_are() {
-        let before = std::env::var_os(AGENT_ENV);
-        for (value, person) in [("0", true), ("1", false)] {
-            test_env::set_or_remove(AGENT_ENV, Some(value));
+        const MARKS: [&str; 3] = [AGENT_ENV, "CLAUDE_CODE_CHILD_SESSION", "CODEX_THREAD_ID"];
+        let before = MARKS.map(std::env::var_os);
+        for mark in MARKS {
+            test_env::set_or_remove(mark, None::<&str>);
+        }
+        for (value, person) in [(None, true), (Some("0"), false), (Some("1"), false)] {
+            test_env::set_or_remove(AGENT_ENV, value);
             assert_eq!(person_at(true), person, "KURAMA_AGENT={value:?}");
             assert!(
                 !person_at(false),
                 "a pipe is never a person, KURAMA_AGENT={value:?}"
             );
         }
-        test_env::set_or_remove(AGENT_ENV, before);
+        for (mark, value) in MARKS.iter().zip(before) {
+            test_env::set_or_remove(mark, value);
+        }
     }
 }

@@ -1,9 +1,15 @@
 [agent-policy]
-summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit and exec's full permissions need --confirm, and console --no-browser is refused"
+summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit, the full permissions of exec, env and console, and a config command that changes these rules ask the person at the Mac with Touch ID or the login password, and are refused where nobody agrees; console --no-browser is refused"
 entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
   "src/shell/agent_policy.rs",
+  "src/shell/approval.rs",
+  "src/domain/functions/approval_question.rs",
+  "src/domain/types/approval.rs",
+  "src/adapters/device_owner.rs",
+  "src/adapters/device_owner.m",
+  "src/adapters/person_stand_in.rs",
   "src/shell/cli/commands/api_target.rs",
   "src/shell/cli/commands/api_target_tests.rs",
   "tests/scenarios/agent_policy.rs",
@@ -28,11 +34,26 @@ scenarios = [
   "agent_policy_a_dry_run_says_what_an_agent_may_do",
   "agent_policy_exec_attaches_read_only_access",
   "agent_policy_env_attaches_read_only_access",
-  "agent_policy_env_on_an_iam_user_needs_confirm",
-  "agent_policy_db_commit_needs_a_persons_confirmation",
+  "agent_policy_env_on_an_iam_user_asks_a_person",
+  "agent_policy_db_commit_asks_a_person",
+  "agent_policy_a_person_approves_one_request",
+  "agent_policy_a_question_names_the_api_and_its_credential",
+  "agent_policy_an_old_copy_refuses_with_the_fetch_that_settles_it",
+  "agent_policy_a_no_sends_nothing",
+  "agent_policy_nobody_to_ask_refuses",
+  "agent_policy_a_moved_operation_is_asked_again",
+  "agent_policy_full_access_of_a_role_is_asked",
+  "agent_policy_mcp_asks_nobody",
+  "agent_policy_config_asks_before_the_rules_change",
+  "agent_policy_config_add_asks_for_the_rules_of_a_new_section",
+  "agent_policy_config_asks_where_the_old_rules_cannot_be_read",
+  "agent_policy_a_question_masks_a_credential_and_writes_spaces_out",
+  "agent_policy_console_asks_a_person",
+  "agent_policy_a_dry_run_through_mcp_is_refused_what_asks",
+  "agent_policy_a_long_call_shows_where_it_goes",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
-notes = "An agent run is KURAMA_AGENT set to anything but empty or 0, or without it a variable Claude Code or Codex sets on its commands; a person's run, a pipe included, is never held to the policy. An operation TARGET is decided by its own METHOD /path before the description is fetched, an operationId by the cached copy where the fetch takes the credential (commands/api_target.rs, asked by shell/spec_loader.rs), and both again once it is loaded; a plain TARGET is decided before anything is read"
+notes = "An agent run is KURAMA_AGENT, or a variable Claude Code or Codex sets on its commands, set to anything but empty; a person's run, a pipe included, is never held to the policy. `ask_person` (shell/approval.rs) asks once for what the question shows, and never for a call of `kurama mcp`; tests answer with `[fakes] person`, and a test-fakes build cannot open the dialog. Where fetching the description takes the credential, an operation TARGET is decided before it by its own METHOD /path, an operationId by the cached copy (commands/api_target.rs, asked by shell/spec_loader.rs), and every one once it is loaded; a plain TARGET is decided before anything is read"
 
 [agent-policy.real]
 not_applicable = "Policy decisions are local. The Step Functions pilot uses synthetic execution histories and signed requests against a fake endpoint. No production execution is a test fixture."

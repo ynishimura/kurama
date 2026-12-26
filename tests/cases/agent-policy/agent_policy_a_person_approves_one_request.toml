@@ -1,0 +1,62 @@
+# An agent's DELETE asks the person at the Mac before the credential is read,
+# with the method, the host, the path and the body in the question. The yes is
+# for that request: the same call is asked again, and nothing is stored. The
+# audit log says that a person agreed and has no text of the request.
+id = "agent_policy_a_person_approves_one_request"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+agent = "approval"
+
+[input]
+args = ["api", "example", "DELETE /items/1?force=yes", "-d", "{\"reason\":\"spring\"}", "-H", "X-Team: core"]
+then_run = [
+  ["api", "example", "DELETE /items/1?force=yes", "-d", "{\"reason\":\"spring\"}", "-H", "X-Team: core"],
+  ["api", "example", "/items/1"],
+  ["audit", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+
+[api.example]
+base_url = "{server}/api"
+"""
+
+[fakes]
+op = "enabled"
+person = ["yes", "no"]
+
+[expect]
+token_grants = []
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries" = { length = 3 }, "/entries/0/approval" = "yes", "/entries/0/method" = "DELETE", "/entries/0/exit_code" = 0, "/entries/1/approval" = "no", "/entries/1/error_code" = "AGENT_POLICY_DENIED", "/entries/2/approval" = "<null>" }
+stdout_excludes = ["spring", "core", "force"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+asked = [["let an agent send DELETE to http://127.0.0.1:", "\n\nAPI: example\nCredential: token of example\nPath: /api/items/1\nQuery: force=yes\nHeaders: X-Team: core\nBody: {\"reason\":\"spring\"}"]]
+stderr_contains = ["# Asking the person at this Mac with Touch ID, for at most 60 seconds"]
+op_calls = 1
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "DELETE", path = "/api/items/1?force=yes" }] }
+
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; the person at this Mac did not agree" }
+asked = [["send DELETE"]]
+op_calls = 0
+api_calls = { count = 0 }
+
+# What the policy lets through asks nobody.
+[[expect.runs]]
+run = 2
+exit_code = 0
+asked = []
+op_calls = 1
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/items/1" }] }

@@ -1,0 +1,26 @@
+# An edit can repair a file kurama refuses. Which rules that file meant is not
+# known, so an agent's repair asks the person whatever it changes, and shows that.
+id = "agent_policy_config_asks_where_the_old_rules_cannot_be_read"
+feature = "agent-policy"
+
+[combination]
+command = "config-unset"
+agent = "rules"
+config = "rejected"
+
+[input]
+args = ["config", "unset", "core.nope"]
+env = { KURAMA_AGENT = "1" }
+config = """
+[core]
+log_level = "info"
+nope = 1
+"""
+
+[fakes]
+person = ["no"]
+
+[expect]
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\n-core.nope = 1"]]
+files_written = ["home/.local/state/kurama/audit.jsonl"]

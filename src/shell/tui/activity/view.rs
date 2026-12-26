@@ -239,6 +239,9 @@ fn detail_entries<'a>(entry: &AuditEntry, client: Option<&str>) -> Vec<(String, 
         ("Took".into(), Span::raw(duration_text(entry.duration_ms))),
         ("Run again".into(), optional(rerun)),
     ];
+    if let Some(answer) = entry.approval {
+        entries.push(("Asked".into(), Span::raw(answer.reason())));
+    }
     if let Some(id) = &entry.call_id {
         let call = match client {
             Some(client) => format!("{id} of client {client}"),

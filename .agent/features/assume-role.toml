@@ -33,7 +33,7 @@ tests = ["assume_role", "executor::", "aws_profile_credentials"]
 scenarios = [
   "secrets_a_tunnel_an_iam_token_and_a_reference_assume_the_role_once",
   "console_federation_iam_user_is_kind_unsupported",
-  "agent_policy_exec_on_an_iam_user_needs_confirm",
+  "agent_policy_exec_on_an_iam_user_asks_a_person",
   "status_reports_a_profile_without_role_as_an_iam_user",
   "assume_role_sso_signs_in_and_goes_on",
   "assume_role_sso_a_sign_in_shares_no_random_value",

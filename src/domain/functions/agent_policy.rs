@@ -1,4 +1,4 @@
-//! The `[agent]` policy: whose run it is, and which HTTP requests an agent's may send without `--confirm`.
+//! The `[agent]` policy: whose run it is, and which HTTP requests an agent's may send without a person.
 //!
 //! A request passes when its method is one of `allow_methods`, its path
 //! matches no `deny_paths` pattern, and `allow_paths` is empty or one of its
@@ -10,7 +10,9 @@ use std::ffi::OsString;
 
 use percent_encoding::percent_decode_str;
 
-/// The variable that says whose run it is: an agent's, or with `0` a person's.
+use crate::domain::types::HttpRequest;
+
+/// The variable that marks an agent's run, whatever its value.
 pub const AGENT_ENV: &str = "KURAMA_AGENT";
 
 /// What Claude Code and Codex set on each command they run. Not `CLAUDECODE`:
@@ -18,15 +20,12 @@ pub const AGENT_ENV: &str = "KURAMA_AGENT";
 const SET_BY_AGENTS: [&str; 2] = ["CLAUDE_CODE_CHILD_SESSION", "CODEX_THREAD_ID"];
 
 /// The variable that marks this run as an agent's. An empty one counts as
-/// unset.
+/// unset, and none says that the run is a person's: an agent could set it.
 pub fn find_agent_mark(var: impl Fn(&str) -> Option<OsString>) -> Option<&'static str> {
-    let value_of = |name| var(name).filter(|value| !value.is_empty());
-    match value_of(AGENT_ENV) {
-        Some(value) => (value != "0").then_some(AGENT_ENV),
-        None => SET_BY_AGENTS
-            .into_iter()
-            .find(|name| value_of(name).is_some()),
-    }
+    [AGENT_ENV]
+        .into_iter()
+        .chain(SET_BY_AGENTS)
+        .find(|name| var(name).is_some_and(|value| !value.is_empty()))
 }
 
 /// The methods an agent run may send when the configuration names none.
@@ -34,6 +33,24 @@ pub const DEFAULT_ALLOW_METHODS: [&str; 2] = ["GET", "HEAD"];
 
 /// The HTTP methods `allow_methods` may name.
 pub const KNOWN_METHODS: [&str; 7] = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"];
+
+/// The headers in which a request names the method a server takes it for. A
+/// server behind CGI reads `_` in a name as `-`.
+const METHOD_HEADERS: [&str; 3] = [
+    "x-http-method-override",
+    "x-http-method",
+    "x-method-override",
+];
+
+/// The headers of `request` that name another method, in lower case, with it.
+pub fn method_headers(request: &HttpRequest) -> impl Iterator<Item = (String, &str)> {
+    request.headers.iter().filter_map(|(name, method)| {
+        let name = name.to_ascii_lowercase().replace('_', "-");
+        METHOD_HEADERS
+            .contains(&name.as_str())
+            .then_some((name, method.as_str()))
+    })
+}
 
 /// The rules one request is held to, after `[api.<name>.agent]` has
 /// replaced the `[agent]` keys it names.
@@ -217,19 +234,19 @@ mod tests {
     }
 
     #[test]
-    fn kurama_agent_decides_and_what_an_agent_sets_does_without_it() {
+    fn each_mark_holds_and_no_value_takes_it_away() {
         const CLAUDE: &str = "CLAUDE_CODE_CHILD_SESSION";
         const CODEX: &str = "CODEX_THREAD_ID";
         let none: &[(&str, &str)] = &[];
         for (set, expected) in [
             (none, None),
             (&[(AGENT_ENV, "")], None),
-            (&[(AGENT_ENV, "0")], None),
+            (&[(AGENT_ENV, "0")], Some(AGENT_ENV)),
             (&[(AGENT_ENV, "1")], Some(AGENT_ENV)),
             (&[(CLAUDE, "1")], Some(CLAUDE)),
             (&[(CODEX, "0199")], Some(CODEX)),
             (&[(AGENT_ENV, ""), (CLAUDE, "1")], Some(CLAUDE)),
-            (&[(AGENT_ENV, "0"), (CLAUDE, "1")], None),
+            (&[(AGENT_ENV, "0"), (CLAUDE, "1")], Some(AGENT_ENV)),
             (&[(CLAUDE, "")], None),
             // A person types in the terminal of an IDE that has this one.
             (&[("CLAUDECODE", "1")], None),
@@ -240,6 +257,22 @@ mod tests {
             };
             assert_eq!(find_agent_mark(var), expected, "{set:?}");
         }
+    }
+
+    #[test]
+    fn a_header_that_names_a_method_is_known_in_any_spelling() {
+        let request = HttpRequest::new("POST", "https://pets.example")
+            .with_header("X_HTTP-Method_Override", "DELETE")
+            .with_header("X-Trace", "PUT")
+            .with_header("x-http-method", "merge");
+        let found: Vec<_> = method_headers(&request).collect();
+        assert_eq!(
+            found,
+            [
+                ("x-http-method-override".to_owned(), "DELETE"),
+                ("x-http-method".to_owned(), "merge")
+            ]
+        );
     }
 
     #[test]

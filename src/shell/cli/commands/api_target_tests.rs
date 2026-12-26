@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::adapters::config::{ApiToml, Config};
+use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::types::ApiHeaders;
+use crate::domain::types::approval::Answer;
 use crate::shell::spec_loader::parse_spec;
 
 fn options() -> ApiRequestOptions {
@@ -11,7 +13,6 @@ fn options() -> ApiRequestOptions {
         headers: vec![],
         data: None,
         params: vec![],
-        confirm: false,
         select: None,
     }
 }
@@ -272,36 +273,43 @@ fn a_target_that_is_read_about_names_the_operation_the_call_does() {
     );
 }
 
-const POST: &str = "the [agent] policy refuses this call: POST is not in allow_methods";
-const PATH: &str = "the [agent] policy refuses this call: GET matches deny_paths";
+const POST: &str = "the [agent] policy refuses this call: POST is not in allow_methods; the \
+                    person at this Mac did not agree";
+const PATH: &str = "the [agent] policy refuses this call: GET matches deny_paths; the person at \
+                    this Mac did not agree";
 const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that no cached API \
                          description has, and fetching one takes the API's credential";
 
+/// `policy` where the person says no to what it refuses.
+fn gate_of(policy: AgentPolicy) -> ApiGate {
+    ApiGate::new(Some(policy), CallWords::default(), |_| Answer::No)
+}
+
 /// What the check before the fetch says of `target`, with `id` as its
-/// `petId`: `allowed`, or the error's message. No operation takes the rest of
-/// the input, which is not for this check to say.
+/// `petId`: `allowed`, or the error's messages.
 fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec>) -> String {
     let config = Config::parse("[agent]\ndeny_paths = [\"/v1/pets/secret*\"]\n").unwrap();
-    let mut options = options();
-    options.select = Some("no selection".into());
-    let mut params = vec![("unknown".to_owned(), "1".to_owned())];
-    params.extend(id.map(|id| ("petId".to_owned(), id.to_owned())));
+    let is_write = target.contains("create") || target.starts_with("post");
+    let params: Vec<_> = id
+        .map(|id| ("petId".to_owned(), id.to_owned()))
+        .into_iter()
+        .collect();
     let input = TargetInput {
         target,
-        options: &options,
+        options: &options(),
         params: &params,
-        body: None,
+        body: is_write.then(|| b"{\"name\":\"x\"}".to_vec()),
     };
-    let policy = config.agent.policy_for(None);
-    match check_before_fetch(api, &input, Some(&policy), copy) {
+    let gate = gate_of(config.agent.policy_for(None));
+    match check_before_fetch(api, &input, None, false, &gate, copy) {
         Ok(()) => "allowed".to_owned(),
-        Err(error) => error.to_string(),
+        Err(error) => format!("{error:#}"),
     }
 }
 
 /// An operationId says neither its method nor its path. An old copy may be
 /// wrong about them, so it decides only where fetching the description takes
-/// the credential; a public one is fetched to find out.
+/// the credential; a public one is fetched to find out, whatever the target is.
 #[test]
 fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
     let public = api_with("openapi = \"https://api.example.com/spec.json\"");
@@ -314,7 +322,6 @@ fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
         ("pets/create", None, POST),
         ("pets/get", Some("secret"), PATH),
         ("pets/get", Some("1"), "allowed"),
-        ("pets/get", None, "allowed"),
         ("not/described", None, UNDECIDED),
     ] {
         assert_eq!(check(&private, target, id, Some(&spec)), expected);
@@ -322,20 +329,29 @@ fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
         assert_eq!(check(&public, target, id, Some(&spec)), "allowed");
         assert_eq!(check(&public, target, id, None), "allowed");
     }
-    for api in [&public, &private] {
-        for (target, id, expected) in [
-            ("post /pets", None, POST),
-            ("GET /pets/{petId}", Some("secret"), PATH),
-            ("GET /pets/{petId}", Some("1"), "allowed"),
-            ("GET /pets/{+petId}", Some("secret/x"), PATH),
-            ("GET /pets/secret", None, PATH),
-            ("GET /not/described/{petId}", Some("1"), "allowed"),
-        ] {
-            for copy in [None, Some(&*spec)] {
-                assert_eq!(check(api, target, id, copy), expected, "{target}");
-            }
+    for (target, id, expected) in [
+        ("post /pets", None, POST),
+        ("GET /pets/{petId}", Some("secret"), PATH),
+        ("GET /pets/{petId}", Some("1"), "allowed"),
+        ("GET /pets/{+petId}", Some("secret/x"), PATH),
+        ("GET /pets/secret", None, PATH),
+        ("GET /not/described/{petId}", Some("1"), "allowed"),
+        ("GET /pets/secret/{petId}", Some("1"), PATH),
+    ] {
+        for copy in [None, Some(&*spec)] {
+            assert_eq!(check(&private, target, id, copy), expected, "{target}");
+            assert_eq!(check(&public, target, id, copy), "allowed", "{target}");
         }
     }
+    // The copy says that these are no calls, and nobody is asked about them; an
+    // allowed one is for the fetched description to refuse.
+    let refused = check(&private, "DELETE /pets/{petId}", None, Some(&spec));
+    assert!(
+        refused.starts_with("the cached API description refuses this call: ")
+            && refused.contains("petId"),
+        "{refused}"
+    );
+    assert_eq!(check(&private, "pets/get", None, Some(&spec)), "allowed");
 }
 
 /// The method that a header names is held to the policy before the secret is
@@ -345,7 +361,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
     let private = api_with(
         "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
     );
-    let policy = Config::parse("").unwrap().agent.policy_for(None);
+    let gate = gate_of(Config::parse("").unwrap().agent.policy_for(None));
     for (method, allowed) in [("GET", true), ("DELETE", false)] {
         let mut by_option = options();
         by_option.headers = vec![format!("X-HTTP-Method-Override: {method}")];
@@ -357,7 +373,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
                 params,
                 body: None,
             };
-            let checked = check_before_fetch(&private, &input, Some(&policy), None);
+            let checked = check_before_fetch(&private, &input, None, false, &gate, None);
             assert_eq!(checked.is_ok(), allowed, "{method}");
         }
         // Beside an option that no request can be built from, nothing is read.
@@ -368,7 +384,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
             params: &[],
             body: None,
         };
-        let refused = check_before_fetch(&private, &input, Some(&policy), None);
+        let refused = check_before_fetch(&private, &input, None, false, &gate, None);
         let refused = refused.unwrap_err();
         assert!(refused.is::<ApiError>(), "{method}: {refused}");
     }

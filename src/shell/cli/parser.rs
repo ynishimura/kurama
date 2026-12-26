@@ -9,7 +9,7 @@ use super::command::{CliCommand, Shell};
 use super::commands::agent::AgentPage;
 use super::commands::api_command::ApiCommand;
 use super::commands::logout::LogoutTarget;
-use super::commands::profile::{ProfileAction, ProfileCommandConfig};
+use super::commands::profile::{Access, ProfileAction, ProfileCommandConfig};
 use super::commands::status::StatusRowKind;
 use super::effects::ConsoleHandoff;
 
@@ -175,14 +175,20 @@ fn profile_command(
     action: ProfileAction,
     verbose: bool,
 ) -> ProfileCommandConfig {
-    let takes_confirm = !matches!(action, ProfileAction::OpenConsole(_));
+    let is_console = matches!(action, ProfileAction::OpenConsole(_));
+    let access = if matches.get_flag("readonly") {
+        Access::ReadOnly
+    } else if !is_console && matches.get_flag("full-access") {
+        Access::Full
+    } else {
+        Access::Configured
+    };
     ProfileCommandConfig {
         profile_name: matches
             .get_one::<String>("profile")
             .expect("clap requires PROFILE")
             .clone(),
-        readonly: matches.get_flag("readonly"),
-        confirm: takes_confirm && matches.get_flag("confirm"),
+        access,
         verbose,
         action,
     }
@@ -211,22 +217,35 @@ mod tests {
     fn env_exports_shell_script_by_default() {
         let config = profile_command_of(&["env", "dev"]);
         assert_eq!(config.profile_name, "dev");
-        assert!(!config.readonly);
+        assert_eq!(config.access, Access::Configured);
         assert_eq!(config.action, ProfileAction::Export(OutputFormat::Shell));
     }
 
     #[test]
     fn env_json_and_readonly() {
         let config = profile_command_of(&["env", "dev", "--json", "-r"]);
-        assert!(config.readonly);
+        assert_eq!(config.access, Access::ReadOnly);
         assert_eq!(config.action, ProfileAction::Export(OutputFormat::Json));
+    }
+
+    #[test]
+    fn full_access_and_readonly_exclude_each_other() {
+        for args in [&["env", "dev"][..], &["exec", "dev", "--", "true"]] {
+            let with = |option| [&args[..2], &[option], &args[2..]].concat();
+            let config = profile_command_of(&with("--full-access"));
+            assert_eq!(config.access, Access::Full);
+            let mut both = with("--full-access");
+            both.insert(2, "-r");
+            assert!(parse(&both).is_err());
+        }
+        assert!(parse(&["console", "dev", "--full-access"]).is_err());
     }
 
     #[test]
     fn console_opens_the_console_only() {
         let config = profile_command_of(&["console", "prod", "--readonly"]);
         assert_eq!(config.profile_name, "prod");
-        assert!(config.readonly);
+        assert_eq!(config.access, Access::ReadOnly);
         assert_eq!(
             config.action,
             ProfileAction::OpenConsole(ConsoleHandoff::Browser)
@@ -242,7 +261,7 @@ mod tests {
     fn exec_takes_the_command_after_double_dash() {
         let config =
             profile_command_of(&["exec", "dev", "-r", "--", "aws", "s3", "ls", "--recursive"]);
-        assert!(config.readonly);
+        assert_eq!(config.access, Access::ReadOnly);
         assert_eq!(
             config.action,
             ProfileAction::Exec {

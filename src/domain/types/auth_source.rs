@@ -103,6 +103,14 @@ impl RequestAuth {
             Self::Token(source) => &source.env_var,
         }
     }
+
+    /// The header that carries the credential, where the source names it.
+    pub fn header_name(&self) -> Option<&str> {
+        match self {
+            Self::OAuth(_) => None,
+            Self::Token(source) => source.header_name(),
+        }
+    }
 }
 
 impl AuthSource {

@@ -379,7 +379,7 @@ async fn read_first(
             None,
         );
     };
-    let policy = api_policy(&config, &api.name, is_agent_run(), false);
+    let policy = api_policy(&config, &api.name, is_agent_run());
     let sent = async {
         let runtime = ApiRuntime::from_config(Arc::new(config), ApiRuntimeOptions::default())?;
         let response = send_first_read(&runtime, api, policy.as_ref(), request).await?;

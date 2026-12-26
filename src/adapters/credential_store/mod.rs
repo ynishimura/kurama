@@ -351,14 +351,12 @@ mod tests {
         }
     }
 
-    /// `KURAMA_AGENT=0` is a person's run, as everywhere else.
+    /// An empty `KURAMA_AGENT` is a person's run, as everywhere else.
     #[test]
     fn an_agent_is_what_the_agent_rule_says() {
-        assert_eq!(
-            decide("linux", true, &[("KURAMA_AGENT", "0")], ""),
-            Ok("secret_service")
-        );
-        assert!(decide("linux", true, &[("KURAMA_AGENT", "1")], "").is_err());
+        let run_with = |value| decide("linux", true, &[("KURAMA_AGENT", value)], "");
+        assert_eq!(run_with(""), Ok("secret_service"));
+        assert!(run_with("0").is_err());
     }
 
     /// What was found is named as it was found, and before the opt-in, which

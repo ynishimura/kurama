@@ -16,8 +16,8 @@ pub const ADD_SKILL: [&str; 3] = ["agent", "install", "--offline"];
 
 pub const SKILL_ADDED: &str = "Claude Code knows kurama from its next session on. Ask it in \
     plain words, for example:\n\n  which of my AWS profiles and APIs can you use?\n\n\
-    It reads: kurama api sends GET and HEAD for it, and AWS roles are read-only, unless you \
-    agree (--confirm) or [agent] in config.toml allows more.";
+    It reads: kurama api sends GET and HEAD for it, and AWS roles are read-only. For more, \
+    macOS asks you with Touch ID or your password, unless [agent] in config.toml allows it.";
 
 const CLAUDE_CODE: &str = "claude-code";
 const CLAUDE_CODE_TITLE: &str = "let it read with kurama";
@@ -56,8 +56,8 @@ pub fn claude_code_row() -> HomeRow {
             (
                 "Allows",
                 "reads with what is listed here, as before: kurama api sends GET and HEAD, and AWS \
-                 roles are read-only, unless you agree (--confirm) or [agent] in config.toml \
-                 allows more"
+                 roles are read-only. For more, macOS asks you with Touch ID or your password, \
+                 unless [agent] in config.toml allows it"
                     .to_owned(),
             ),
         ],

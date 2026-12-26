@@ -78,7 +78,13 @@ fn run_command() -> ExitCode {
                 let message = one_line(&format!("{error:#}"));
                 eprintln!("error[{code}]: {message}");
                 if let Some(hint) = code.hint(&error) {
-                    eprintln!("hint: {}{}", one_line(&hint), explain_inherited_mark());
+                    // What the policy refuses, a person agrees to, and no agent
+                    // needs to read what would end it.
+                    let mark = match code {
+                        ErrorCode::AgentPolicyDenied => String::new(),
+                        _ => explain_inherited_mark(),
+                    };
+                    eprintln!("hint: {}{mark}", one_line(&hint));
                 }
                 ExitCode::from(code.exit_code())
             }

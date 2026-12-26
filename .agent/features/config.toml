@@ -1,5 +1,5 @@
 [config]
-summary = "~/.config/kurama/config.toml: [core] / [aws] / [onepassword] / [auth.*] (kind oauth or token) / [api.*] layout (auth or aws_profile per API), validation, unknown-key errors, environment overrides, `kurama config check [--json]`, which reads each section on its own and lists every problem without a secret store, a keychain or the network, `kurama config path|list|show` (the saved file read for syntax only, literal secrets redacted) `kurama config add`, which appends sections, and `kurama config set|unset|remove`, which edit keys and sections in place (`src/adapters/config/edit.rs`: only the target changes, comments and order kept, an [auth.*] still used is not removed; `layout.rs` decides which comments a removed unit or key takes; `diff.rs` prints the `--dry-run` hunks), all through the one config writer (`src/adapters/config/writer.rs`: validate the whole candidate once; `src/adapters/edited_file.rs`, which `~/.aws/config` is saved with too: lock, detect a change since the read, atomic rename keeping mode and symlinks)"
+summary = "~/.config/kurama/config.toml: [core] / [aws] / [onepassword] / [auth.*] (kind oauth or token) / [api.*] layout (auth or aws_profile per API), validation, unknown-key errors, environment overrides, `kurama config check [--json]`, which reads each section on its own and lists every problem without a secret store, a keychain or the network, `kurama config path|list|show` (the saved file read for syntax only, literal secrets redacted) `kurama config add`, which appends sections, and `kurama config set|unset|remove`, which edit keys and sections in place (`src/adapters/config/edit.rs`: only the target changes, comments and order kept, an [auth.*] still used is not removed; `layout.rs` decides which comments a removed unit or key takes; `diff.rs` prints the `--dry-run` hunks, `changed_keys.rs` the keys a person is asked about), all through the one config writer (`src/adapters/config/writer.rs`: validate the whole candidate once; `src/adapters/edited_file.rs`, which `~/.aws/config` is saved with too: lock, detect a change since the read, atomic rename keeping mode and symlinks)"
 entry = "src/adapters/config/mod.rs"
 docs = ["docs/development/flows/config.md"]
 files = [
@@ -28,6 +28,7 @@ scenarios = [
   "secrets_an_arn_and_a_region_that_disagree_are_refused_before_anything_is_read",
   "config_check_reports_a_valid_configuration_in_text_and_json",
   "config_check_lists_every_independent_problem_in_one_run",
+  "config_a_table_written_as_a_list_is_refused",
   "config_check_names_the_effective_path_and_its_override",
   "config_check_reads_no_secret_store_keychain_sts_or_network",
   "config_check_reports_a_corrupt_openapi_cache_with_its_path",

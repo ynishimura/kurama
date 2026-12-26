@@ -47,7 +47,7 @@ that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`
 Google Discovery Document. It needs no configuration, and `--ops`,
 `--describe`, `--schema` and `--dry-run` work on it. An agent's run reads it and never sends
 a request to it: that is `API_ARGUMENT_INVALID` (exit 2) before anything is
-sent, and `--confirm` does not change it. Name the `[api.*]` section, whose
+sent, and nobody is asked about it. Name the `[api.*]` section, whose
 `[agent]` policy applies, or ask a person to add one. A person's request goes
 to the description's first absolute server URL, or to `--base-url URL`, and
 carries no configured credential or header; without either URL it is
@@ -101,9 +101,8 @@ deprecated}` for the operations matching QUERY (id, method, path, summary
 or tag; every operation without QUERY).
 
 `--describe` and `--schema` are flags: the operation is the TARGET, as in a call, and is
-not called. Put one of them on the command that calls it, `-P`, `-X`, `-d` and `--confirm`
-included, and the call is not sent, so an agent's run may do it where it may not make the
-call. The description is loaded as for `--ops`, which can take the API's credential
+not called. Put one of them on the command that calls it, `-P`, `-X` and `-d`
+included, and the call is not sent, so nobody is asked about it. The description is loaded as for `--ops`, which can take the API's credential
 (`openapi_auth`, `graphql`). A bare `/path` is the operation that command calls: of GET, of
 `-X`, or of POST with `-d`; what follows its `?` is left out. The endpoint of a GraphQL API
 is no operation. `--describe` without an operation, `--skill` with one, and an option about
@@ -417,10 +416,11 @@ and again after the description changes.
   "validated" | "stale" | "unchecked", ...}, "cache_hit", "network"}`,
   where `network` says whether this dry run reached the server for it.
   `agent` is what an agent's run of the same call is told, by the rules it
-  is held to (`kurama agent rules`): `{"decision": "allowed" | "needs_confirm" | "refused",
-  "reason"}`, `reason` where it is not allowed. It is a preview and lets nothing
-  through, whether or not `--confirm` is given: on `needs_confirm` ask the person
-  before you call. With `--pages` it is about the first page. With
+  is held to (`kurama agent rules`): `{"decision": "allowed" | "needs_approval" | "refused",
+  "reason"}`, `reason` where it is not allowed. On `needs_approval` macOS asks the
+  person when the call is made; the dry run asks nobody. A call that they would have to
+  allow is `refused` through `kurama mcp`, and where its path is too long for the dialog.
+  With `--pages` it is about the first page. With
   `description.source.kind` `unchecked` it goes by an old copy, and the run reads
   the description again: list it with `--ops --refresh-spec` first. Without
   `--json` the last line on stderr says it.

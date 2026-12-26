@@ -18,16 +18,15 @@ use super::api_command::{ApiOutputOptions, ApiPages};
 use super::api_target::TargetRequest;
 use crate::adapters::config::ApiProfile;
 use crate::console::progress;
-use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_pages::{
     ListOf, NextPage, PageStyle, StopReason, check_page, join_pages, next_page,
 };
 use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::limits;
 use crate::ports::HttpResponse;
-use crate::shell::agent_policy::check_api_request;
 use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
+use crate::shell::approval::ApiGate;
 
 /// The version of the stop report's shape.
 const SCHEMA_VERSION: u32 = 1;
@@ -37,11 +36,11 @@ pub(super) async fn fetch_pages(
     api: &ApiProfile,
     options: &ApiOutputOptions,
     pages: &ApiPages,
-    policy: Option<&AgentPolicy>,
+    gate: &ApiGate,
     call: TargetRequest,
 ) -> Result<()> {
     let mut answers = Answers::default();
-    let stopped = follow_pages(runtime, api, options, pages, policy, call, &mut answers).await;
+    let stopped = follow_pages(runtime, api, options, pages, gate, call, &mut answers).await;
     let Answers { fetched, refused } = answers;
     let (body, list_of) = join_pages(&fetched);
     let count = fetched.len();
@@ -96,7 +95,7 @@ async fn follow_pages(
     api: &ApiProfile,
     options: &ApiOutputOptions,
     pages: &ApiPages,
-    policy: Option<&AgentPolicy>,
+    gate: &ApiGate,
     call: TargetRequest,
     answers: &mut Answers,
 ) -> Result<(StopReason, Option<String>)> {
@@ -149,7 +148,7 @@ async fn follow_pages(
                 requested.push(url.clone());
                 request.url = url;
                 // The response chose this path, not the call that was allowed.
-                match check_api_request(policy, &request) {
+                match gate.check(&request) {
                     Ok(()) => continue,
                     Err(denied) => (StopReason::Refused, Some(denied.to_string())),
                 }

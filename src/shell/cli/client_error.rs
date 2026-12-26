@@ -3,6 +3,7 @@
 use super::error_code::ErrorCode;
 use crate::domain::functions::terminal_text::one_line;
 use crate::domain::types::{
+    approval::Answer,
     database::ServerError,
     dataset::{DataError, SqlFault},
     limits::INPUT_LIST,
@@ -80,6 +81,7 @@ pub(super) fn document(
     data: Option<&DataError>,
     database: Option<&crate::domain::types::database::DbError>,
     oauth: Option<&OAuthError>,
+    approval: Option<Answer>,
 ) -> serde_json::Value {
     let exit = code.exit_code();
     let scan = data.and_then(DataError::scan_context);
@@ -131,6 +133,8 @@ pub(super) fn document(
                 }
                 // The API got no request, or answered it with a 401.
                 _ if matches!(oauth, Some(OAuthError::Unavailable(_))) => Retry::ReadOnly,
+                // The person was asked and has answered.
+                _ if approval == Some(Answer::No) => Retry::Never,
                 _ if exit == 3 => Retry::AfterHuman,
                 _ => Retry::Never,
             },

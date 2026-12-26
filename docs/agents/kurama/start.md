@@ -12,8 +12,9 @@ local data files. You name a source; you never see, ask for or write a secret.
 - A failure is `error[CODE]: message` and a `hint:`; do what the hint says. Exit code
   1: a tool failed. 2: your arguments or config.toml are wrong. 3: a person must act,
   so give them the hint and stop. 4: the other side refused the request.
-- Reading is free. A call that writes is `AGENT_POLICY_DENIED` (exit code 3): say what
-  you want to do, and only after the person's yes run it again with `--confirm`.
+- Reading is free. For a call that writes, macOS asks the person with Touch ID and shows
+  them the call. Say what you are about to do and run it; do not ask in the chat first.
+  Where they did not agree it is `AGENT_POLICY_DENIED`: do not repeat it.
 - Never print a key. `kurama exec` and `kurama api` use it without showing it.
 
 ## See what is there
@@ -115,7 +116,7 @@ kurama audit --since 1h --jq '.entries[] | select(.error_code) | [.command, .tar
 | `db` | databases, writing, limits, tunnels; `kurama agent db --json` is the schema of a request |
 | `s3` | listing, searching and reading objects |
 | `setup` | sources, secret references, presets, editing and checking config.toml |
-| `rules` | the `[agent]` policy, `--confirm`, prompts, keychains, the audit log |
+| `rules` | the `[agent]` policy, what a person is asked, prompts, keychains, the audit log |
 | `exit-codes` | each exit code and what to do |
 | `recipes` | why a Lambda function fails, step by step |
 | `mcp` | kurama as an MCP server |

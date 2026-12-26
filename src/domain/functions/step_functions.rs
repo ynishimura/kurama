@@ -6,7 +6,7 @@ use crate::domain::types::Profile;
 use serde::{Deserialize, Serialize};
 
 /// One local principal, role and machine. No wildcards or caller-selected limits.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     pub uid: u32,

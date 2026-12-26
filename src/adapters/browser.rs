@@ -1,5 +1,6 @@
-//! Open a URL in the person's browser: `open` on macOS, `xdg-open`
-//! elsewhere. Runtime scenarios put a fake `open` on `PATH`.
+//! Open a URL in the person's browser: `/usr/bin/open` on macOS, whatever
+//! `PATH` an agent set, as the URL can sign its holder in; `xdg-open`
+//! elsewhere. A `test-fakes` build takes the `open` that scenarios put on `PATH`.
 
 use std::process::{Command, ExitStatus, Stdio};
 
@@ -31,10 +32,10 @@ pub fn open_url(url: &str) -> Result<(), BrowserError> {
     if !is_web_page(url) {
         return Err(BrowserError::NotAWebPage);
     }
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
+    let program = match (cfg!(target_os = "macos"), cfg!(feature = "test-fakes")) {
+        (true, false) => "/usr/bin/open",
+        (true, true) => "open",
+        (false, _) => "xdg-open",
     };
     let status = Command::new(program)
         .arg(url)

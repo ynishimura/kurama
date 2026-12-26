@@ -11,6 +11,7 @@
 //! - **Builder Pattern**: Fluent construction via `with_*()` methods
 
 pub mod api_spec;
+pub mod approval;
 pub mod audit;
 pub mod auth_source;
 pub mod base_url;

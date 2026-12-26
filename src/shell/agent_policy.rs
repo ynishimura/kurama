@@ -1,15 +1,19 @@
-//! Whether this run is an agent's, and the `[agent]` refusal of a call made without `--confirm`.
+//! Whether this run is an agent's, and what the `[agent]` policy refuses it.
 //!
 //! A person is never held to the policy: only a process whose environment
 //! `find_agent_mark` recognises is. The decision is made before any credential
-//! is read, so a refused call reaches no STS, no 1Password and no API.
+//! is read, so a refused call reaches no STS, no 1Password and no API. The
+//! person at this Mac can let one through (`approval`).
 
 use serde::Serialize;
 
 use crate::adapters::config::Config;
-use crate::domain::functions::agent_policy::{AgentPolicy, describe_refusal, find_agent_mark};
+use crate::domain::functions::agent_policy::{
+    AgentPolicy, describe_refusal, find_agent_mark, method_headers,
+};
 use crate::domain::functions::audit::path_of;
 use crate::domain::functions::operation_command::shell_quote;
+use crate::domain::types::approval::Answer;
 use crate::domain::types::http::HttpRequest;
 use crate::domain::types::{AuthSource, SecretRef};
 use crate::shell::tui::terminal::stderr_is_a_terminal;
@@ -40,15 +44,92 @@ pub fn is_agent_run() -> bool {
 
 /// A call the `[agent]` policy does not let an agent make on its own.
 #[derive(Debug, thiserror::Error)]
-#[error("the [agent] policy refuses {what}: {why}")]
+#[error("the [agent] policy refuses {what}: {why}{}", answer_text(.answer))]
 pub struct AgentPolicyDenied {
     pub what: String,
     pub why: String,
+    /// `None` where nobody is asked.
+    pub answer: Option<Answer>,
+    /// What a person does to allow it for every agent run, where a key does.
+    pub allowed_by: Option<&'static str>,
+    /// What an agent does to fit a question that is too long, where it can.
+    pub shortened_by: Option<&'static str>,
 }
 
+fn answer_text(answer: &Option<Answer>) -> String {
+    answer.map_or_else(String::new, |answer| format!("; {}", answer.reason()))
+}
+
+/// Shows a question to the person at this Mac; `None` is one without room for
+/// what they have to see.
+pub type AskPerson = fn(Option<&str>) -> Answer;
+
+impl AgentPolicyDenied {
+    pub fn new(what: impl Into<String>, why: impl Into<String>) -> Self {
+        Self {
+            what: what.into(),
+            why: why.into(),
+            answer: None,
+            allowed_by: None,
+            shortened_by: None,
+        }
+    }
+
+    pub fn allowed_by(self, change: &'static str) -> Self {
+        Self {
+            allowed_by: Some(change),
+            ..self
+        }
+    }
+
+    pub fn shortened_by(self, change: &'static str) -> Self {
+        Self {
+            shortened_by: Some(change),
+            ..self
+        }
+    }
+
+    /// The refusal stands unless the person who is asked `question` agrees.
+    pub fn unless_approved(self, ask: AskPerson, question: Option<&str>) -> Result<(), Self> {
+        match ask(question) {
+            Answer::Yes => Ok(()),
+            answer => Err(Self {
+                answer: Some(answer),
+                ..self
+            }),
+        }
+    }
+
+    /// What an agent does about it.
+    pub fn hint(&self) -> String {
+        let allow = self.allowed_by.map_or_else(String::new, |change| {
+            format!("; to allow it for every agent run, they {change}")
+        });
+        let by_a_person = format!(
+            "a person runs the same command themselves in a terminal of this machine{allow}"
+        );
+        match self.answer {
+            Some(Answer::No) => {
+                "do not run it again and do not reach the same in another way; say what it was for, and go on without it".into()
+            }
+            Some(Answer::Timeout) => format!(
+                "say what the call is for, and run it once more when the person is at this Mac{allow}"
+            ),
+            Some(Answer::TooLong) => match self.shortened_by {
+                Some(change) => format!("{change}, or {by_a_person}"),
+                None => by_a_person,
+            },
+            _ => by_a_person,
+        }
+    }
+}
+
+/// `allowed_by` of a request.
+const WIDEN_RULES: &str = "widen [agent] or [api.<name>.agent] in config.toml";
+
 /// `console --no-browser` in an agent's run. The URL it prints signs its
-/// holder in to the console with the role, so no `--confirm` and no key of
-/// the policy hands it to an agent: a person runs it themselves.
+/// holder in to the console with the role, so no answer and no key of the
+/// policy hands it to an agent: a person runs it themselves.
 #[derive(Debug, thiserror::Error)]
 #[error(
     "the [agent] policy refuses console --no-browser on '{0}': the sign-in URL is a person's to open"
@@ -107,34 +188,21 @@ pub fn check_printing(
 #[serde(rename_all = "snake_case", tag = "decision", content = "reason")]
 pub enum AgentDecision {
     Allowed,
-    /// Refused until a person agreed.
-    NeedsConfirm(String),
-    /// Refused, whoever agreed.
+    /// The person at this Mac is asked.
+    NeedsApproval(String),
+    /// Refused, and nobody is asked.
     Refused(String),
 }
 
 /// The rules this run's requests to the `[api.<api>]` are held to; `None`
-/// for a person, or when `--confirm` says a person agreed.
-pub fn api_policy(
-    config: &Config,
-    api: &str,
-    agent_run: bool,
-    confirmed: bool,
-) -> Option<AgentPolicy> {
-    (agent_run && !confirmed).then(|| {
+/// for a person.
+pub fn api_policy(config: &Config, api: &str, agent_run: bool) -> Option<AgentPolicy> {
+    agent_run.then(|| {
         config
             .agent
             .policy_for(config.api.get(api).and_then(|api| api.agent.as_ref()))
     })
 }
-
-/// The headers in which a request names the method a server takes it for. A
-/// server behind CGI reads `_` in a name as `-`.
-const METHOD_HEADERS: [&str; 3] = [
-    "x-http-method-override",
-    "x-http-method",
-    "x-method-override",
-];
 
 /// Whether `request` may be sent under `policy`: its method, and one that a
 /// header names in its place; the path is the URL's, without its query.
@@ -148,37 +216,16 @@ pub fn check_api_request(
     let path = path_of(&request.url);
     let check = |method: &str, said: &str| {
         let checked = policy.check(method, &path);
-        checked.map_err(|refusal| AgentPolicyDenied {
-            what: "this call".to_owned(),
-            why: format!("{}{said}", describe_refusal(&refusal, method)),
+        checked.map_err(|refusal| {
+            let why = format!("{}{said}", describe_refusal(&refusal, method));
+            AgentPolicyDenied::new("this call", why).allowed_by(WIDEN_RULES)
         })
     };
     check(&request.method, "")?;
-    for (name, method) in &request.headers {
-        let name = name.to_ascii_lowercase().replace('_', "-");
-        if METHOD_HEADERS.contains(&name.as_str()) {
-            check(method, &format!(" (the method its {name} header names)"))?;
-        }
+    for (name, method) in method_headers(request) {
+        check(method, &format!(" (the method its {name} header names)"))?;
     }
     Ok(())
-}
-
-/// Whether `db --commit` may run: an agent's run needs `--confirm`, whatever
-/// `allow_write` says.
-pub fn check_db_commit(agent_run: bool, confirmed: bool) -> Result<(), AgentPolicyDenied> {
-    if agent_run && !confirmed {
-        return Err(AgentPolicyDenied {
-            what: "db --commit".to_owned(),
-            why: "an agent's change is rolled back unless a person confirmed it".to_owned(),
-        });
-    }
-    Ok(())
-}
-
-/// Whether an AWS role that `exec` or `env` hands to an agent gets
-/// ReadOnlyAccess.
-pub fn role_is_read_only(config: &Config, agent_run: bool, confirmed: bool) -> bool {
-    agent_run && !confirmed && config.agent.exec_readonly
 }
 
 #[cfg(test)]
@@ -199,21 +246,16 @@ mod tests {
         api: &str,
         request: &HttpRequest,
         agent_run: bool,
-        confirmed: bool,
     ) -> Result<(), AgentPolicyDenied> {
-        check_api_request(
-            api_policy(config, api, agent_run, confirmed).as_ref(),
-            request,
-        )
+        check_api_request(api_policy(config, api, agent_run).as_ref(), request)
     }
 
     #[test]
-    fn a_person_or_a_confirmed_call_is_never_refused() {
+    fn a_persons_call_is_never_refused() {
         let config = Config::parse(CONFIG).unwrap();
         let request = post("https://pets.example/v1/pets");
-        assert!(check(&config, "pets", &request, false, false).is_ok());
-        assert!(check(&config, "pets", &request, true, true).is_ok());
-        let error = check(&config, "pets", &request, true, false).unwrap_err();
+        assert!(check(&config, "pets", &request, false).is_ok());
+        let error = check(&config, "pets", &request, true).unwrap_err();
         assert_eq!(
             error.to_string(),
             "the [agent] policy refuses this call: POST is not in allow_methods"
@@ -221,26 +263,51 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_says_what_came_of_asking() {
+        let denied = || AgentPolicyDenied::new("db --commit", "it keeps a change");
+        assert!(denied().unless_approved(|_| Answer::Yes, Some("?")).is_ok());
+        let refused = denied()
+            .unless_approved(|_| Answer::Locked, Some("?"))
+            .unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "the [agent] policy refuses db --commit: it keeps a change; nobody could be asked, because the screen is locked"
+        );
+        assert_eq!(
+            refused.hint(),
+            "a person runs the same command themselves in a terminal of this machine"
+        );
+        let hint = refused.allowed_by("change it").hint();
+        assert!(hint.ends_with("machine; to allow it for every agent run, they change it"));
+        let refused = denied()
+            .unless_approved(|_| Answer::No, Some("?"))
+            .unwrap_err();
+        assert!(refused.hint().starts_with("do not run it again"));
+        // Of a call an agent can leave nothing out, of a change of keys it can.
+        let refused = denied()
+            .allowed_by("change it")
+            .unless_approved(|_| Answer::TooLong, None)
+            .unwrap_err();
+        assert_eq!(refused.hint(), hint);
+        assert_eq!(
+            refused.shortened_by("change fewer keys").hint(),
+            format!("change fewer keys, or {hint}")
+        );
+    }
+
+    #[test]
     fn the_api_section_widens_the_methods_and_the_query_is_not_the_path() {
         let config = Config::parse(CONFIG).unwrap();
-        assert!(
-            check(
-                &config,
-                "open",
-                &post("https://open.example/x"),
-                true,
-                false
-            )
-            .is_ok()
-        );
+        let open = post("https://open.example/x");
+        assert!(check(&config, "open", &open, true).is_ok());
         let config = Config::parse(&format!(
             "{CONFIG}\n[agent]\ndeny_paths = [\"/v1/admin*\"]\n"
         ))
         .unwrap();
         let get = HttpRequest::new("GET", "https://pets.example/v1/pets?q=/v1/admin");
-        assert!(check(&config, "pets", &get, true, false).is_ok());
+        assert!(check(&config, "pets", &get, true).is_ok());
         let admin = HttpRequest::new("GET", "https://pets.example/v1/admin/users");
-        assert!(check(&config, "pets", &admin, true, false).is_err());
+        assert!(check(&config, "pets", &admin, true).is_err());
     }
 
     /// A server that reads such a header deletes on this POST.
@@ -256,32 +323,18 @@ mod tests {
             ("X-Trace", "DELETE", true),
         ] {
             let request = post("https://open.example/x").with_header(name, method);
-            let checked = check(&config, "open", &request, true, false);
+            let checked = check(&config, "open", &request, true);
             assert_eq!(checked.is_ok(), allowed, "{name}: {method}");
-            assert!(check(&config, "open", &request, true, true).is_ok());
         }
-    }
-
-    #[test]
-    fn db_commit_and_exec_follow_the_agent_run_and_the_confirmation() {
-        assert!(check_db_commit(false, false).is_ok());
-        assert!(check_db_commit(true, true).is_ok());
-        assert!(check_db_commit(true, false).is_err());
-        let config = Config::parse("").unwrap();
-        assert!(role_is_read_only(&config, true, false));
-        assert!(!role_is_read_only(&config, false, false));
-        assert!(!role_is_read_only(&config, true, true));
-        let config = Config::parse("[agent]\nexec_readonly = false\n").unwrap();
-        assert!(!role_is_read_only(&config, true, false));
     }
 
     #[test]
     #[serial_test::serial]
     fn the_environment_says_whose_run_it_is() {
         let previous = std::env::var_os(AGENT_ENV);
-        for (value, expected) in [("0", None), ("1", Some(AGENT_ENV))] {
+        for value in ["0", "1"] {
             test_env::set_or_remove(AGENT_ENV, Some(value));
-            assert_eq!(agent_mark(), expected, "{value:?}");
+            assert_eq!(agent_mark(), Some(AGENT_ENV), "{value:?}");
         }
         test_env::set_or_remove(AGENT_ENV, previous.as_ref());
     }

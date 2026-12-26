@@ -74,7 +74,7 @@ kurama api ./openapi.yaml getPet -P petId=7 --base-url http://localhost:8080
 - The explorer keeps no history file for it. `h` lists what you sent until you
   quit.
 - An agent's run can read the description. To send a request it needs an
-  `[api.*]` section, and `--confirm` does not change that.
+  `[api.*]` section; without one it is refused, and nobody is asked.
 - `--skill` needs a section too, because the skill an agent gets has to name one.
 
 A TARGET that is an `operationId`, or `METHOD /path/{param}` written with

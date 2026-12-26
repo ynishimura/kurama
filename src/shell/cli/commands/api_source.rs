@@ -1,12 +1,12 @@
 //! Which API the first argument of `kurama api` names: an `[api.*]` section, or a description file by its path. What only a section has is refused here.
 
 use crate::adapters::config::{ApiProfile, Config};
-use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::found_file::is_description_path;
 use crate::domain::types::api_spec::ApiSpec;
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentDecision, AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::ApiError;
+use crate::shell::approval::{ApiGate, check_question};
 
 /// The section called `name`, or the description file at that path with
 /// `--base-url`.
@@ -38,8 +38,7 @@ pub fn request_base_url(api: &ApiProfile, spec: Option<&ApiSpec>) -> Result<Stri
 }
 
 /// An agent's run reads a description file but sends nothing to it: the
-/// rules a person set are a section's, and `--confirm` answers those rules,
-/// not a missing section.
+/// rules a person set are a section's, and nobody is asked without them.
 pub fn check_sender(api: &ApiProfile, agent_run: bool) -> Result<(), ApiError> {
     if agent_run && !api.base_url.is_configured() {
         return Err(ApiError::SectionRequired);
@@ -48,18 +47,17 @@ pub fn check_sender(api: &ApiProfile, agent_run: bool) -> Result<(), ApiError> {
 }
 
 /// What an agent's run of `request` would be told, by the checks that run
-/// makes itself; `rules` are the ones it is held to.
-pub fn decide_for_agent(
-    api: &ApiProfile,
-    rules: Option<&AgentPolicy>,
-    request: &HttpRequest,
-) -> AgentDecision {
+/// makes itself; `gate` has the rules it is held to and what it would ask.
+pub fn decide_for_agent(api: &ApiProfile, gate: &ApiGate, request: &HttpRequest) -> AgentDecision {
     if let Err(refused) = check_sender(api, true) {
         return AgentDecision::Refused(refused.to_string());
     }
-    match check_api_request(rules, request) {
-        Ok(()) => AgentDecision::Allowed,
-        Err(AgentPolicyDenied { why, .. }) => AgentDecision::NeedsConfirm(why),
+    let Err(AgentPolicyDenied { why, .. }) = check_api_request(gate.policy(), request) else {
+        return AgentDecision::Allowed;
+    };
+    match check_question(gate.question(request).as_deref()) {
+        Ok(_) => AgentDecision::NeedsApproval(why),
+        Err(unasked) => AgentDecision::Refused(format!("{why}; {}", unasked.reason())),
     }
 }
 

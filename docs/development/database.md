@@ -393,7 +393,9 @@ A write is refused twice before a connection is opened: the section has to say
 `allow_write = true`, and the call has to say `--rollback` or `--commit`. Both
 checks are in `commands/db.rs`, before `DbSession::open`, so a database nobody
 meant to change is never connected to. A SQLite file named as a path builds a
-connection with `allow_write: false`, so no path is ever writable.
+connection with `allow_write: false`, so no path is ever writable. In an agent's run
+`--commit` then asks the person at the Mac, with the statements and their values
+(`ask_to_commit`), and only a yes opens the connection.
 
 `DbSession::open` takes the write flag: it is what decides whether the SQLite
 file is opened read-only, so the read guard and the write path cannot be the

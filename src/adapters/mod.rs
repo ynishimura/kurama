@@ -21,6 +21,7 @@
 //! - `oauth/` - the loopback listener of the authorization code grant
 //! - `profile_lock` - per-profile lock across processes
 //! - `browser` - open a URL
+//! - `device_owner` - ask the person at this Mac, with Touch ID or the login password
 //! - `jq` - jq filters through jaq
 //! - `jq_process` - each filter in a process of its own
 //! - `sigv4` - SigV4 request signing on aws-sigv4
@@ -47,6 +48,7 @@ pub mod config;
 pub mod credential_store;
 pub mod data_inputs;
 pub mod database;
+pub mod device_owner;
 #[cfg(feature = "analytics")]
 pub mod duckdb;
 pub mod edited_file;
@@ -65,8 +67,11 @@ pub mod openapi;
 pub mod output_file;
 pub mod own_command;
 pub mod pasted_keys;
+#[cfg(feature = "test-fakes")]
+pub mod person_stand_in;
 pub mod profile;
 pub mod profile_lock;
+pub mod program_path;
 pub mod request_history;
 pub mod secret_resolver;
 mod secret_service;

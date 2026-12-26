@@ -193,7 +193,6 @@ fn api_a_run_that_calls_nothing_and_an_agents_run_ask_nothing() {
         // Its source is `google`.
         ("", "login google-docs"),
         (AGENT, "api github /user"),
-        (AGENT, "api github /user --confirm"),
         (AGENT, "exec github -- true"),
         (AGENT, "login github"),
         (AGENT, "token github"),

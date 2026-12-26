@@ -1,0 +1,91 @@
+# Input that the cached description refuses is refused before the person is
+# asked and before the credential is read that fetches a new one (openapi_auth).
+# The copy can be old: the message says that it was the copy, and the hint has the
+# command that fetches the description. With `--refresh-spec` the copy decides
+# nothing about the input: the person is asked, and the new description tells.
+id = "agent_policy_an_old_copy_refuses_with_the_fetch_that_settles_it"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "url"
+openapi_auth = "true"
+agent = "approval"
+target = "operation"
+cache = "expired"
+
+[input]
+args = ["api", "shop", "--ops"]
+then_run = [
+  ["api", "shop", "cancel", "-P", "orderId=1", "-P", "soft=true"],
+  ["api", "shop", "cancel"],
+  ["api", "shop", "cancel", "-P", "orderId=1", "-P", "soft=true", "--refresh-spec"],
+  ["api", "shop", "show", "-P", "petId=1", "-P", "nope=1"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[openapi]
+revalidate_after = 0
+
+[auth.shop]
+kind = "token"
+token = "op://Agent/shop/credential"
+
+[api.shop]
+base_url = "{server}/api"
+auth = "shop"
+openapi = "{server}/spec/shop.json"
+openapi_auth = true
+"""
+
+[fakes]
+op = "enabled"
+spec = "revised"
+person = ["yes"]
+
+# The last run is an allowed call: the description it is checked with was read just
+# now, so nothing is said of a copy.
+[expect]
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_excludes = ["cached"]
+asked = []
+op_calls = 1
+spec_calls = { count = 1, conditional = true, status = 304, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+op_calls = 1
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 1
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["the cached API description refuses this call: unknown parameter \"soft\""]
+hint = "an operation that has changed since its description was cached needs `kurama api shop --ops --refresh-spec` first, which an agent may run"
+asked = []
+op_calls = 0
+spec_calls = { count = 0 }
+api_calls = { count = 0 }
+
+# After the hint of its own.
+[[expect.runs]]
+run = 2
+error = { code = "API_PARAMETER_MISSING", exit = 2 }
+stderr_contains = ["--describe", "; an operation that has changed since its description was cached needs `kurama api shop --ops --refresh-spec` first"]
+asked = []
+op_calls = 0
+spec_calls = { count = 0 }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+op_calls = 1
+asked = [["send DELETE", "\nPath: /api/orders/1", "\nParameters: orderId=1, soft=true"]]
+spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "DELETE", path = "/api/orders/1?soft=true" }] }

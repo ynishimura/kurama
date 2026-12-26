@@ -2,7 +2,7 @@
 # value of the wrong type, an API naming an auth nobody wrote, an
 # aws_profile ~/.aws/config does not have, a literal secret -- a string or a
 # number, refused by its key and never printed back, in text or in JSON --
-# and input that is not TOML all fail with CONFIG_INVALID and leave the file
+# a table written as a list, and input that is not TOML all fail with CONFIG_INVALID and leave the file
 # as it was. A mistake in the input is named by its line in the input, and
 # the hint says to fix the input, not the file.
 id = "config_add_rejects_invalid_candidates_without_writing"
@@ -21,6 +21,7 @@ then_run = [
   ["config", "add", "--file", "{home}/add/literal.toml"],
   ["config", "add", "--file", "{home}/add/numeric-token.toml"],
   ["config", "add", "--file", "{home}/add/numeric-password.toml", "--json"],
+  ["config", "add", "--file", "{home}/add/list.toml"],
   ["config", "add", "--file", "{home}/add/syntax.toml"],
 ]
 
@@ -60,6 +61,11 @@ host = "db.example.com"
 database = "app"
 username = "reader"
 password = 12345678
+"""
+"add/list.toml" = """
+[api.listed]
+base_url = "https://listed.example.com"
+agent = [["GET", "DELETE"], ["/admin*"], []]
 """
 "add/syntax.toml" = """
 [auth.broken]
@@ -113,3 +119,8 @@ json_error = { code = "CONFIG_INVALID", exit = 2 }
 stderr_lines = 1
 stderr_json = { "/error/message" = { contains = "a secret is named by a reference" }, "/error/hint" = "fix the input; the file was not changed" }
 stderr_excludes = ["12345678"]
+
+[[expect.runs]]
+run = 6
+error = { code = "CONFIG_INVALID", exit = 2, message = "the input line 3: invalid type: sequence, expected a table, which names each value" }
+hint = "fix the input; the file was not changed"

@@ -65,7 +65,9 @@ it has the key of that call; the failure names the key and the calls, and
 checked for it under `calls`, or a `signing_region` says it is a
 signature (`tests/support/expect_detail.rs` holds the request-by-request,
 any-order request-count, STS-call, description, error-line, table and
-file-pattern checks). `{home}` in an argument, stdin, `home_files` or the
+file-pattern checks). `[fakes] person` is what the person at the Mac answers, one word
+for each question, and `asked` what the dialog said; without `person` nobody can be
+asked. `{home}` in an argument, stdin, `home_files` or the
 `aws_config` is the sandbox HOME, which the harness fills in once it exists. A
 case says nothing a Rust scenario
 could not: an expectation with no `expect_*` gets the method first. Rust

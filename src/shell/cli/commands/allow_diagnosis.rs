@@ -11,6 +11,7 @@ use crate::adapters::config::writer::ConfigFile;
 use crate::adapters::profile::load_profiles;
 use crate::console::ask;
 use crate::domain::functions::step_functions::{Denied, Policy};
+use crate::shell::approval::save_config;
 use crate::shell::tui::terminal::can_ask_a_person;
 use crate::shell::typed_input::{drop_typed, read_line};
 
@@ -41,7 +42,7 @@ pub async fn ask_to_allow(arn: &str, uid: u32) -> Result<Config> {
     if !["y", "yes"].contains(&answer.trim().to_lowercase().as_str()) {
         return Err(Denied::NotConfigured.into());
     }
-    file.save(validated)?;
+    save_config(&file, validated)?;
     Config::load().await
 }
 

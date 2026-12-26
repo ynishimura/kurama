@@ -99,6 +99,7 @@ mod tests {
             caller_uid: None,
             client: None,
             call_id: None,
+            approval: None,
         }
     }
 

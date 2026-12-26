@@ -190,7 +190,14 @@ impl CliCommand {
                         program: None,
                     }),
                 },
-                ProfileAction::OpenConsole(_) => text,
+                ProfileAction::OpenConsole(_) => RunContract {
+                    output: Output::Text,
+                    audited: Some(Call {
+                        command: "console",
+                        target: &profile.profile_name,
+                        program: None,
+                    }),
+                },
             },
             Self::Token { profile, json, .. } => RunContract {
                 output: Output::json_errors_when(*json),
@@ -402,6 +409,7 @@ mod tests {
             call("exec", "dev", Some("aws"))
         );
         assert_eq!(audited(&["env", "dev"]), call("env", "dev", None));
+        assert_eq!(audited(&["console", "dev"]), call("console", "dev", None));
         assert_eq!(audited(&["token", "github"]), call("token", "github", None));
         assert_eq!(
             audited(&["s3", "assets", "--buckets"]),
@@ -422,8 +430,7 @@ mod tests {
             call("data", "ad-hoc", None).filter(|_| cfg!(feature = "analytics"))
         );
         for args in [
-            &["console", "dev"][..],
-            &["status", "--json"],
+            &["status", "--json"][..],
             &["login", "github"],
             &["preset"],
             &["audit", "--json"],
