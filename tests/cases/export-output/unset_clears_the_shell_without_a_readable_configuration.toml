@@ -1,0 +1,29 @@
+# `unset` clears the credentials of the shell whatever became of the configuration:
+# the shell's KURAMA_AUTH_VAR names the variables of an `[auth.*]` source, here the
+# two of a `kind = "secrets"`, and no file is read for them.
+id = "unset_clears_the_shell_without_a_readable_configuration"
+feature = "export-output"
+
+[combination]
+command = "unset"
+source = "secrets"
+auth_config = "changed-since-env"
+
+[input]
+args = ["unset"]
+env = { KURAMA_AUTH = "site", KURAMA_AUTH_VAR = "SITE_USER SITE_PASS" }
+replace_config = "invalid toml"
+
+[expect]
+exit_code = 0
+op_calls = 0
+sts_actions = []
+no_files_written = true
+stdout = { lines_start_with = ["unset "], contains = [
+  "unset AWS_ACCESS_KEY_ID",
+  "unset KURAMA_AWS",
+  "unset SITE_USER",
+  "unset SITE_PASS",
+  "unset KURAMA_AUTH",
+  "unset KURAMA_AUTH_VAR",
+] }

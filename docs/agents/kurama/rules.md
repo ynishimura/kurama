@@ -143,8 +143,8 @@
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.
-- Each `api`, `exec`, `env`, `db` and `data` call of an agent's run is
-  recorded in the audit log without a secret, a query string, a header or a
-  body; `kurama audit --json` lists what the person will see, and
+- Each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call of an
+  agent's run is recorded in the audit log without a secret, a query string, a header
+  or a body; `kurama audit --json` lists what the person will see, and
   `kurama audit --watch` is the screen where they watch it live (a
   terminal screen: never open it yourself).

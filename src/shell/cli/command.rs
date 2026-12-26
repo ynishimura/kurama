@@ -6,6 +6,7 @@ use super::commands::logout::LogoutTarget;
 use super::commands::profile::ProfileCommandConfig;
 use super::commands::status::StatusRowKind;
 use crate::domain::functions::audit::AD_HOC;
+use crate::domain::types::s3_browse::S3Source;
 use crate::shell::audit::Call;
 
 #[derive(Debug, Clone, Copy)]
@@ -115,13 +116,15 @@ pub enum CliCommand {
 impl CliCommand {
     /// Whether the command needs configuration and logging. Shell integration
     /// output runs at every shell startup and must work without either; the
-    /// agent contract is read to write or fix the configuration.
+    /// agent contract is read to write or fix the configuration, and `unset`
+    /// clears the credentials whatever became of it.
     pub fn needs_bootstrap(&self) -> bool {
         match self {
             Self::Init { .. }
             | Self::AgentGuide { .. }
             | Self::AgentSkill
             | Self::Inventory
+            | Self::Unset
             | Self::DiagnoseSample
             | Self::Config(_)
             | Self::Preset(_) => false,
@@ -136,7 +139,6 @@ impl CliCommand {
             | Self::ClientStatus { .. }
             | Self::Status { .. }
             | Self::Logout(_)
-            | Self::Unset
             | Self::Tui
             | Self::S3(_)
             | Self::StatusReady { .. }
@@ -190,9 +192,17 @@ impl CliCommand {
                 },
                 ProfileAction::OpenConsole(_) => text,
             },
-            Self::Status { json, .. }
-            | Self::ClientStatus { json, .. }
-            | Self::Token { json, .. } => RunContract::of(Output::json_errors_when(*json)),
+            Self::Token { profile, json, .. } => RunContract {
+                output: Output::json_errors_when(*json),
+                audited: Some(Call {
+                    command: "token",
+                    target: profile,
+                    program: None,
+                }),
+            },
+            Self::Status { json, .. } | Self::ClientStatus { json, .. } => {
+                RunContract::of(Output::json_errors_when(*json))
+            }
             Self::Db(db) => RunContract {
                 output: Output::document_when(db.json),
                 audited: Some(Call {
@@ -239,7 +249,17 @@ impl CliCommand {
                 }),
             },
             Self::Config(command) => RunContract::of(Output::document_when(command.json())),
-            Self::S3(command) => RunContract::of(Output::document_when(command.json)),
+            Self::S3(command) => RunContract {
+                output: Output::document_when(command.json),
+                audited: Some(Call {
+                    command: "s3",
+                    target: match &command.source {
+                        S3Source::Section(name) => name,
+                        S3Source::Profile(_) => AD_HOC,
+                    },
+                    program: None,
+                }),
+            },
             Self::StatusReady { json } => RunContract::of(Output::document_when(*json)),
             Self::AgentInstall(install) => RunContract::of(Output::document_when(install.json)),
             // Over stdio, stdout is the JSON-RPC stream; over HTTP stdout
@@ -299,8 +319,7 @@ impl Output {
 }
 
 /// What [`CliCommand::contract`] answers: the streams, and the call the audit
-/// log records (`api`, `exec`, `env`, `db`, `data`, `obsidian` and the first read of
-/// `preset setup`).
+/// log records.
 pub struct RunContract<'a> {
     pub output: Output,
     pub audited: Option<Call<'a>>,
@@ -348,7 +367,7 @@ mod tests {
             }
             .needs_bootstrap()
         );
-        assert!(CliCommand::Unset.needs_bootstrap());
+        assert!(!CliCommand::Unset.needs_bootstrap());
         assert!(CliCommand::Logout(LogoutTarget::All).needs_bootstrap());
     }
 
@@ -383,6 +402,15 @@ mod tests {
             call("exec", "dev", Some("aws"))
         );
         assert_eq!(audited(&["env", "dev"]), call("env", "dev", None));
+        assert_eq!(audited(&["token", "github"]), call("token", "github", None));
+        assert_eq!(
+            audited(&["s3", "assets", "--buckets"]),
+            call("s3", "assets", None)
+        );
+        assert_eq!(
+            audited(&["s3", "--aws-profile", "dev", "--buckets"]),
+            call("s3", AD_HOC, None)
+        );
         assert_eq!(
             audited(&["db", "app", "--tables", "--json"]),
             call("db", "app", None)
@@ -395,7 +423,6 @@ mod tests {
         );
         for args in [
             &["console", "dev"][..],
-            &["token", "github"],
             &["status", "--json"],
             &["login", "github"],
             &["preset"],

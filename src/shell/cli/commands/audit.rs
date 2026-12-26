@@ -21,10 +21,10 @@ pub fn command() -> Command {
              none. An MCP decision records the known tool, the client if it has a name, and\n\
              allow, deny, or interrupted for an allowed call whose command did not end. The\n\
              entry of that command has the same call_id (--json). A call records the\n\
-             time, the command, the API, source, database or workspace, the method and route\n\
-             (only a schema template), the status, the exit code and the error code, the duration,\n\
-             whether an agent ran it, exec's program (never its arguments) and the SHA-256\n\
-             of db / data SQL -- never a secret, a header or a body.\n\n\
+             time, the command, the API, source, database, workspace or S3 connection, the\n\
+             method and route (only a schema template), the status, the exit code and the\n\
+             error code, the duration, whether an agent ran it, exec's program (never its\n\
+             arguments) and the SHA-256 of db / data SQL -- never a secret, a header or a body.\n\n\
              --watch opens the activity monitor on a terminal: the calls newest first, each\n\
              new one within a second of its end, a call the [agent] policy refused in its\n\
              own color, and the command that makes the selected call again, to copy. / keeps\n\
@@ -38,7 +38,9 @@ pub fn command() -> Command {
                 .value_parser(parse_since)
                 .help("Only the calls of the last DURATION: 30m, 12h, 7d"),
         )
-        .args(json_args("Print {\"entries\": [...], \"unreadable_lines\": 0} instead of the table"))
+        .args(json_args(
+            "Print {\"entries\": [...], \"unreadable_lines\": 0} instead of the table",
+        ))
         .arg(
             Arg::new("watch")
                 .long("watch")

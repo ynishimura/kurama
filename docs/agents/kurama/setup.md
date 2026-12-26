@@ -133,8 +133,8 @@ kurama exec example-login -- bash -c 'playwright-cli fill e3 "$SITE_USER" && pla
   can still print them: the environment of a command an agent runs is not a
   boundary it cannot read.
 - `kurama env <name>` exports every variable (`--json` is refused: no
-  document carries them), and `kurama unset` clears them; `KURAMA_AUTH_VAR` lists the variable names,
-  space separated, so a renamed one is still cleared.
+  document carries them), and `kurama unset` clears them. It reads the variable names from
+  `KURAMA_AUTH_VAR`, space separated, and no configuration.
 - `kurama token <name>`, `console` and `--readonly` are `KIND_UNSUPPORTED`
   (exit 2), and an `[api.*]` that names the source (or shares its name) is
   `CONFIG_INVALID`: none of them has one credential to use.

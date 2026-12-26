@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::source::check_name_collisions;
 use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
+use crate::adapters::auth::op_cli::is_installed;
 use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
 use crate::adapters::profile::{listed_profiles, load_profiles, named_profiles};
 use crate::adapters::token_store::create_token_store;
@@ -67,9 +68,12 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let sources = config.auth_sources();
     let apis = config.api_profiles();
     let now = crate::adapters::clock::now();
-    let one_password = OnePassword {
-        headless: std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())
-            || config.onepassword.service_account_keychain.is_some(),
+    let has_account = std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())
+        || config.onepassword.service_account_keychain.is_some();
+    let one_password = &match &config.onepassword.cli_path {
+        path if !is_installed(path) => OnePassword::NoCli(path.clone()),
+        _ if has_account => OnePassword::Headless,
+        _ => OnePassword::Prompts,
     };
 
     // What names a profile may name one that is not listed.

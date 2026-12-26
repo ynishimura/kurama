@@ -22,14 +22,15 @@
 //! document, and a `secrets` source's values are for `exec`.
 
 use super::source::{ensure_source_credential, resolve_source_secrets};
-use super::unset::managed_token_vars;
+use super::unset::exported_token_vars;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::console::progress;
 use crate::domain::OutputFormat;
 use crate::domain::Profile;
 use crate::domain::functions::export::{
-    auth_env_vars, generate_auth_export_script, token_env_vars,
+    auth_env_vars, generate_auth_export_script, inherit_token_vars, token_env_vars,
+    token_managed_vars,
 };
 use crate::domain::types::ProfileAuth;
 use crate::domain::types::{AuthKind, AuthSource};
@@ -254,7 +255,7 @@ pub async fn handle_auth_profile_command(
     if config.action.env_var().is_some() && source.kind() == AuthKind::Secrets {
         return Err(unsupported("--env-var").into());
     }
-    let managed = managed_token_vars(&app_config);
+    let inherited = exported_token_vars();
     let options = ApiRuntimeOptions {
         report_secret_reads: config.verbose,
         ..ApiRuntimeOptions::default()
@@ -284,14 +285,18 @@ pub async fn handle_auth_profile_command(
     match config.action {
         ProfileAction::Export(OutputFormat::Shell) => {
             let exported = vars.last().map(|(_, names)| names.clone());
-            output_shell_script(&generate_auth_export_script(vars, &managed))?;
+            let cleared = token_managed_vars(inherited.as_deref());
+            output_shell_script(&generate_auth_export_script(vars, &cleared))?;
             progress!(
                 "# {what} '{}' exported into {}",
                 config.profile_name,
                 exported.unwrap_or_default()
             );
         }
-        ProfileAction::Exec { command, .. } => return Err(exec_command(&command, vars)),
+        ProfileAction::Exec { command, .. } => {
+            let vars = inherit_token_vars(vars, inherited.as_deref());
+            return Err(exec_command(&command, vars));
+        }
         ProfileAction::Export(OutputFormat::Json) | ProfileAction::OpenConsole(_) => {
             unreachable!("rejected above")
         }

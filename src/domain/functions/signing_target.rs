@@ -62,7 +62,12 @@ pub fn resolve_signing_target(
 }
 
 /// Domains whose hostnames name the service and the region.
-const AWS_DOMAINS: [&str; 3] = [".amazonaws.com.cn", ".amazonaws.com", ".on.aws"];
+const AWS_DOMAINS: [&str; 4] = [
+    ".amazonaws.com.cn",
+    ".amazonaws.com",
+    ".amazonaws.eu",
+    ".on.aws",
+];
 
 /// The service and region an AWS hostname names: the two labels before the
 /// AWS domain are the service and the region in either order
@@ -117,7 +122,7 @@ pub fn names_aurora_dsql(host: &str) -> bool {
         return false;
     };
     // Exactly this shape, and not whatever `infer_from_host` reads a service
-    // from: that one accepts either order and three domains, for `kurama api`.
+    // from: that one accepts either order and more domains, for `kurama api`.
     let labels: Vec<&str> = labels.split('.').collect();
     matches!(labels.as_slice(), [id, "dsql", region] if !id.is_empty() && is_region(region))
 }
@@ -134,14 +139,14 @@ fn signing_name(label: &str) -> String {
 }
 
 /// `ap-northeast-1`, `us-gov-west-1`, `cn-north-1`, `us-isob-east-1`: a
-/// two-letter partition prefix, one or more words, and a number.
+/// two-letter partition prefix, one or more words, and a number. The European
+/// Sovereign Cloud has `eusc-de-east-1`.
 fn is_region(label: &str) -> bool {
     let parts: Vec<&str> = label.split('-').collect();
     let [prefix, words @ .., number] = parts.as_slice() else {
         return false;
     };
-    prefix.len() == 2
-        && prefix.chars().all(|c| c.is_ascii_lowercase())
+    (prefix.len() == 2 && prefix.chars().all(|c| c.is_ascii_lowercase()) || *prefix == "eusc")
         && !words.is_empty()
         && words
             .iter()
@@ -221,6 +226,11 @@ mod tests {
         Some("us-gov-west-1")
     )]
     #[case("sts.cn-north-1.amazonaws.com.cn", Some("sts"), Some("cn-north-1"))]
+    #[case(
+        "abc.execute-api.eusc-de-east-1.amazonaws.eu",
+        Some("execute-api"),
+        Some("eusc-de-east-1")
+    )]
     #[case("bucket.s3.amazonaws.com", Some("s3"), Some("us-east-1"))]
     #[case("IAM.amazonaws.com", Some("iam"), Some("us-east-1"))]
     #[case(

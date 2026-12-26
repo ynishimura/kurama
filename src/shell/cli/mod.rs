@@ -50,8 +50,9 @@ pub async fn run(matches: &clap::ArgMatches) -> anyhow::Result<()> {
     }
     let command = parser::parse_cli_command(matches);
 
-    // `init` runs at every shell startup, and `agent` is what an
-    // agent reads to write the configuration: no config or logging for any.
+    // `init` runs at every shell startup, `agent` is what an agent reads to
+    // write the configuration, and `unset` clears a shell beside a broken one:
+    // no config or logging for any.
     // A run under the JSON error contract keeps stderr to its error document
     // too, unless a person may have to read a login prompt there.
     let quiet = command.answers_with_json()

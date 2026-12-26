@@ -1,8 +1,8 @@
 //! CLI command handlers.
 //!
-//! `profile` (`env`, `exec`, `console`) and `unset` follow the "Effects as
-//! Data" pattern: a pure `plan_*_command` produces an effect list that
-//! `super::executor` runs. `login` runs the `mfa_login` or the `oauth_token`
+//! `profile` (`env`, `exec`, `console`) follows the "Effects as Data" pattern:
+//! a pure `plan_*_command` produces an effect list that `super::executor` runs.
+//! `login` runs the `mfa_login` or the `oauth_token`
 //! workflow; `token`, `api` and `env` / `exec` on an `[auth.*]` source run
 //! the `oauth_token` workflow through `ApiRuntime`; `status` and `logout`
 //! read the profiles, the session cache and the token store directly.
@@ -62,4 +62,3 @@ pub mod token;
 pub mod unset;
 
 pub use init::{bash_init_script, zsh_completions, zsh_init_script};
-pub use unset::handle_unset_command;

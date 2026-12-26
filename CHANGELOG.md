@@ -123,6 +123,16 @@ skips it.
 - `kurama data` says when it guessed the order of a date: `01/02/2024` in a CSV is mostly
   read with the day first, where no date settles it. `meta.sources` has
   `guessed_date_format` or `guessed_timestamp_format`, and the text output a note.
+- `kurama status --ready` says `needs_human` where a source needs the 1Password CLI and it
+  is not installed, with the path it looked at. It said `ready` or `will_prompt`, and the
+  run failed. The hint of `SECRET_UNAVAILABLE` names `[onepassword] cli_path`.
+- `kurama unset` works with a configuration that does not load. It clears the variables
+  that `kurama env` set in this shell, and no longer every `env_var` of the
+  configuration, which can be variables of your own.
+- The audit log has the `kurama token` and `kurama s3` calls of an agent.
+- `aws_profile` of an `[api.*]` signs for hosts of the AWS European Sovereign Cloud
+  (`amazonaws.eu`) without `service` and `region`.
+- `kurama mcp` answers a line that is not UTF-8 with a parse error, where it ended.
 
 ## 0.5.1 - 2026-12-26
 

@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: def509a59cd7 -->
+<!-- en: 35484e9b8f2a -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -329,7 +329,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 切り替えのたびに、まず古い認証情報とプロファイルの変数を削除します。`AWS_CREDENTIAL_EXPIRATION` と `AWS_DEFAULT_PROFILE` も対象です。`AWS_CA_BUNDLE` は TLS を制御する変数なので残します。
 
-`[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。こうしておくと、設定で変数の名前を変えたり削除したりした後でも、`kurama unset` で消せます。
+`[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。`kurama unset` は設定を読まず、`KURAMA_AUTH_VAR` にある変数を消します。そのため、設定で変数の名前を変えたり削除したりした後でも、設定ファイルを読み込めないときでも使えます。
 
 `kurama exec` は同じ変数を 1 つのコマンドにだけ設定し、自身をそのコマンドに置き換えます。終了コードとシグナルはコマンド自身のものになります。
 
@@ -692,7 +692,7 @@ tools = ["diagnose_execution"]
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 729774beee0c -->
+<!-- en: 1ef4995b365c -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -704,9 +704,9 @@ tools = ["diagnose_execution"]
 
 `call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
 
-既定では、エージェントの実行による `api`、`exec`、`env`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
+既定では、エージェントの実行による `api`、`exec`、`env`、`token`、`db`、`data`、`s3`、`obsidian` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
-- 時刻、コマンド、API・ソース・データベース・ワークスペースの名前（エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
+- 時刻、コマンド、API・ソース・データベース・ワークスペース・S3 接続の名前（`s3 --aws-profile` の場合と、エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
 - HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録
 - ステータス、終了コード、所要時間
 - エージェントによる実行かどうか
@@ -1016,7 +1016,7 @@ JSON の結果では、`t` でツリー表示に切り替わります。矢印�
 jq の入力欄では、Tab で実際のレスポンスからフィールド名を補完します。ネストしたオブジェクトや配列の要素も対象です。Enter を押すと、フィルターを適用する前に選択中の候補を挿入します。F1 で実行可能な例を開けます。選択肢の一覧が開いていないときは、Up/Down でこのセッションで適用したフィルターを呼び出せます。Esc はパネルを 1 つずつ閉じます。ライブプレビューには、CLI と同じ jq エンジンで最初のいくつかの出力か、インラインのエラーが表示されます。1 MiB を超えるレスポンスや JSON でないレスポンスにはプレビューが出ませんが、Enter でフィルターを適用することはできます。コピーされる CLI コマンドには、補完後のフィルターが入ります。
 
 ## ファイルの分析
-<!-- en: 3d5d8087cbf1 -->
+<!-- en: c571a7c6d64e -->
 
 `kurama data` は、ローカルまたは S3 上の CSV、JSONL/NDJSON（gzip を含む）、Parquet のファイルを、組み込みの DuckDB でクエリします。スキーマの確認、行のプレビュー、列の要約、JOIN を含む読み取り専用 SQL の実行、ローカルの CSV や Parquet への結果のエクスポートができます。S3 へのアクセスには既存の AWS プロファイルを使い、kurama のほかの機能と同じ AssumeRole の流れを通ります。DuckDB の CLI や拡張機能をインストールする必要はありません。
 
