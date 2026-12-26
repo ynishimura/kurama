@@ -40,3 +40,4 @@ stdout = { contains = ["started"] }
 sts_actions = []
 open_calls = []
 oauth_paths = ["/token"]
+sso_role_calls = ["111122223333/Reader"]

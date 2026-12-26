@@ -55,8 +55,10 @@ run = 2
 exit_code = 0
 stdout = { equals = "/api/v2/issues/PRJ-1\n" }
 api_calls = { count = 1, calls = [{ method = "GET", path = "/api/v2/issues/PRJ-1?apiKey=fake-client-secret" }] }
+op_calls = 1
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 api_calls = { count = 1, calls = [{ method = "GET", path = "/api/v2/issues?count=2&apiKey=fake-client-secret" }] }
+op_calls = 1

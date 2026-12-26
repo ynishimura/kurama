@@ -63,7 +63,7 @@ cargo xtask <command>
                         then caps target/ at 12GB
   sweep                 that cap on its own: the incremental caches first, so a
                         DuckDB build the next gate needs is not what is evicted
-  map [FEATURE]         feature map (.agent/features/) with files, tests, scenarios and
+  map [FEATURE ...]     feature map (.agent/features/) with files, tests, scenarios and
                         the features each one's code imports
   search <PATTERN>      public symbols whose name contains PATTERN, with file:line and doc
   impact [--base REF]   changed files -> features and their dependents -> test filters
@@ -193,7 +193,7 @@ fn prelude_of(args: &[String]) -> Prelude {
     let asks_for_help = args[1..].iter().any(|arg| arg == "--help" || arg == "-h");
     // A layer run starts the databases and the scenario binary `verify`
     // already gated; the static checks would only delay `db-down`.
-    let runs_a_layer = name == "verify" && args.get(1).is_some_and(|arg| arg == "--layer");
+    let runs_a_layer = name == "verify" && runs_a_layer(args);
     match COMMANDS.iter().find(|(command, _)| command == name) {
         Some((_, Prelude::StaticChecks)) if !asks_for_help && !runs_a_layer => {
             Prelude::StaticChecks
@@ -286,10 +286,12 @@ fn variables(output: &str) -> Vec<(String, String)> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = with_the_layer_first(std::env::args().skip(1).collect());
     // The slot is held until the command returns: the static checks are part
     // of the load it bounds.
-    let result = branch_slot(&args).and_then(|_slot| prelude(&args).and_then(|()| dispatch(&args)));
+    let result = refuse_an_unread_argument(&args)
+        .and_then(|()| branch_slot(&args))
+        .and_then(|_slot| prelude(&args).and_then(|()| dispatch(&args)));
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -299,15 +301,52 @@ fn main() -> ExitCode {
     }
 }
 
+/// `verify FEATURE --layer local` as `verify --layer local FEATURE`: the layer
+/// decides which command it is, wherever it was typed.
+fn with_the_layer_first(mut args: Vec<String>) -> Vec<String> {
+    if args.first().is_some_and(|name| name == "verify")
+        && let Some(at) = args.iter().position(|arg| arg == "--layer")
+        && at + 1 < args.len()
+    {
+        args[1..].rotate_left(at - 1);
+    }
+    args
+}
+
+/// An argument of a command that reads fewer, for the commands that do not
+/// refuse one themselves: dropped, it leaves its author with the answer to
+/// another question.
+fn refuse_an_unread_argument(args: &[String]) -> Result<(), String> {
+    let (read, usage) = match args.first().map(String::as_str) {
+        Some(name @ ("check" | "db-up" | "db-down" | "doctor")) => (0, name),
+        Some("search") => (1, "search <PATTERN>"),
+        Some("verify") if !runs_a_layer(args) => (
+            1,
+            "verify <all|affected|FEATURE|PREFIX>, or verify --layer <local|throwaway|real> [all|FEATURE]",
+        ),
+        _ => return Ok(()),
+    };
+    match args.get(read + 1) {
+        Some(unread) => Err(format!(
+            "`{unread}` is not read by this command\nusage: cargo xtask {usage}"
+        )),
+        None => Ok(()),
+    }
+}
+
+fn runs_a_layer(args: &[String]) -> bool {
+    args.get(1).is_some_and(|arg| arg == "--layer")
+}
+
 fn dispatch(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("check") => check_command::check(),
         Some("sweep") => sweep::sweep(&args[1..]),
-        Some("map") => map::map(args.get(1).map(String::as_str)),
+        Some("map") => map::map(&args[1..]),
         Some("search") => map::search(args.get(1).map(String::as_str)),
         Some("impact") => impact::impact_command(&args[1..]),
         Some("conflicts") => conflicts::conflicts(&args[1..]),
-        Some("verify") if args.get(1).is_some_and(|arg| arg == "--layer") => {
+        Some("verify") if runs_a_layer(args) => {
             verify_layer::verify_layer(args.get(2).ok_or(verify_layer::USAGE)?, &args[3..])
         }
         Some("verify") => verify::verify(args.get(1).map(String::as_str)),
@@ -586,6 +625,48 @@ mod main_tests {
             &[],
         ] {
             assert_eq!(prelude_of(&args(command)), Prelude::Nothing, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn the_layer_is_read_wherever_it_was_typed() {
+        for typed in [
+            &["verify", "database", "--layer", "local"][..],
+            &["verify", "--layer", "local", "database"],
+        ] {
+            assert_eq!(
+                with_the_layer_first(args(typed)),
+                args(&["verify", "--layer", "local", "database"]),
+                "{typed:?}"
+            );
+        }
+        let other = args(&["map", "database", "--layer", "local"]);
+        assert_eq!(with_the_layer_first(other.clone()), other);
+    }
+
+    #[test]
+    fn an_argument_nobody_reads_is_refused() {
+        for command in [
+            &["check", "--quick"][..],
+            &["db-down", "--help"],
+            &["doctor", "database"],
+            &["search", "read", "file"],
+            &["verify", "database", "mcp"],
+            &["verify", "database", "--layer"],
+        ] {
+            let refused =
+                refuse_an_unread_argument(&with_the_layer_first(args(command))).unwrap_err();
+            let unread = format!("`{}` is not read", command.last().unwrap());
+            assert!(refused.starts_with(&unread), "{command:?}: {refused}");
+        }
+        for command in [
+            &["check"][..],
+            &["search", "read"],
+            &["verify", "affected"],
+            &["verify", "--layer", "local", "database"],
+            &["map", "database", "mcp"],
+        ] {
+            assert_eq!(refuse_an_unread_argument(&args(command)), Ok(()));
         }
     }
 

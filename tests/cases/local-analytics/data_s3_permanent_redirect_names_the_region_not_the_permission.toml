@@ -36,3 +36,4 @@ stderr_contains = ["in us-west-2, not in ap-northeast-1"]
 hint = "use --region us-west-2"
 stderr_excludes = ["permission", "AWS credentials"]
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/west-bucket/orders.parquet" }] }
+sts_actions = ["AssumeRole"]

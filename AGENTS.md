@@ -16,8 +16,8 @@ exception, `docs/development/releasing.md`). `cargo xtask worktree add
 (`ci/split-branch-gate`), starts one from the fetched `main`; `worktree
 remove` it after the merge, which deletes the merged branch too.
 
-1. Before any Grep or Read, run `cargo xtask map <feature>` for the feature
-   the task is about (several if it spans them): the entry file, the `docs`
+1. Before any Grep or Read, run `cargo xtask map <feature>...` for the
+   features the task is about: the entry file, the `docs`
    that narrate the flow, every file with its `//!` purpose line, the test
    filters and the scenarios. Read what it lists; do not search the tree.
 2. `cargo xtask search <word>`: existing public symbols, before adding one.
@@ -56,7 +56,7 @@ Preserve the engineering and verification rules in this file.
 
 | Command | Use |
 | --- | --- |
-| `cargo xtask map [FEATURE]` / `search <PATTERN>` | where to read |
+| `cargo xtask map [FEATURE ...]` / `search <PATTERN>` | where to read |
 | `cargo xtask impact [--base REF]` | changed files -> features -> filters -> scenarios |
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |

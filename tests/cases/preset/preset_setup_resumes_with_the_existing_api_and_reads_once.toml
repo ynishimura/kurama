@@ -35,10 +35,14 @@ exit_code = 0
 op_calls = 0
 files_written = ["home/.claude/skills/kurama/SKILL.md"]
 api_calls = { count = 1, calls = [{ method = "GET", path = "/api/user", authorization = "Bearer parameter-of/kurama/github-token", headers = { accept = "application/vnd.github+json" } }] }
+sts_actions = ["AssumeRole"]
+secret_reads = [{ operation = "ssm:GetParameter", id = "/kurama/github-token", region = "ap-northeast-1" }, { operation = "ssm:GetParameter", id = "/kurama/github-token", region = "ap-northeast-1" }]
 
 [[expect.runs]]
 run = 0
 stdout_json = { "/complete" = true, "/steps/0/step" = "configure", "/steps/0/state" = "done", "/steps/0/detail" = { contains = "[api.github] is already in " }, "/steps/1/state" = "done", "/steps/2/step" = "credential", "/steps/2/state" = "done", "/steps/3/step" = "agent", "/steps/3/detail" = { contains = "wrote kurama's Skill" }, "/steps/4/step" = "first_read", "/steps/4/state" = "done", "/steps/4/detail" = "GET /user answered HTTP 200" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, authorization = "Bearer parameter-of/kurama/github-token" }
 
 [[expect.runs]]
 run = 1

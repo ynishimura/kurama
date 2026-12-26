@@ -35,3 +35,4 @@ error = { code = "OAUTH_REJECTED", exit = 4 }
 token_grants = ["client_credentials"]
 stderr_contains = ["invalid_client"]
 stderr_excludes = ["rejected by the fake"]
+op_calls = 1

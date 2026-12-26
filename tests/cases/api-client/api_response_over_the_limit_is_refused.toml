@@ -53,6 +53,7 @@ api_calls = { count = 1 }
 run = 2
 exit_code = 0
 stdout = { contains = ["0123456789"] }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 3

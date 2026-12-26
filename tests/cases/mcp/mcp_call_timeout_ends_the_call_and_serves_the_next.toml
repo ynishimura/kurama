@@ -32,3 +32,4 @@ stdout = { line_count = 2, line_containing = [
   ["\"id\":1", "\"isError\":true", "the call did not end within 1 seconds"],
   ["\"id\":2", "\"result\":{}"],
 ] }
+api_calls = { count = 1 }

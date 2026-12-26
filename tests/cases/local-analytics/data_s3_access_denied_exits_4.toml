@@ -18,3 +18,4 @@ error = { code = "DATA_REJECTED", exit = 4 }
 sts_actions = ["AssumeRole"]
 op_calls = 0
 no_files_written = true
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }

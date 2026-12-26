@@ -30,6 +30,7 @@ exit_code = 0
 stdout = { equals = "2\n" }
 stderr_json = { "/pages/fetched" = 2, "/pages/list_of" = "items", "/pages/stopped" = "last" }
 no_files_written = true
+api_calls = { count = 2 }
 
 [[expect.runs]]
 run = 0
@@ -43,3 +44,4 @@ run = 1
 exit_code = 1
 stdout_json = { "/status" = 200, "/body" = "<p>Sign in</p>" }
 stderr_json = { "/error/code" = "API_PAGE_UNUSABLE", "/error/hint" = "<null>" }
+api_calls = { count = 1 }

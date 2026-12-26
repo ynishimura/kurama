@@ -47,18 +47,21 @@ error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_contains = ["HTTP 404 Not Found"]
 files_written = ["home/.cache/kurama/locks/github.lock"]
 hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 0
 exit_code = 4
 stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
 stdout_json = { "/status" = 404, "/body/message" = "Not Found" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 1
 exit_code = 4
 stdout = { equals = "{\"message\":\"Not Found\"}\n" }
 stderr_json = { "/error/code" = "API_HTTP_ERROR", "/error/hint" = "<null>" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 # A filter is written for the answer of a call that worked.
 [[expect.runs]]
@@ -66,6 +69,7 @@ run = 2
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
 stdout = "empty"
 stderr_json = { "/error/hint" = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 # Sending it again is no way to see what the API answered.
 [[expect.runs]]
@@ -73,6 +77,7 @@ run = 3
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
 stdout = "empty"
 stderr_json = { "/error/hint" = "the API got this request: find out what it changed before you send it again. With --json, and without --jq, a call prints what the API answers, also when it fails" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 # The file is for a 2xx body.
 [[expect.runs]]
@@ -80,6 +85,7 @@ run = 4
 exit_code = 4
 stdout = { equals = "{\"message\":\"Not Found\"}\n" }
 stderr_json = { "/error/code" = "API_HTTP_ERROR" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 # `-i` joined with another short option means JSON errors as well.
 [[expect.runs]]
@@ -87,6 +93,7 @@ run = 5
 exit_code = 4
 stdout_json = { "/status" = 404 }
 stderr_json = { "/error/code" = "API_HTTP_ERROR" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 # The shape is what was asked for.
 [[expect.runs]]
@@ -94,9 +101,11 @@ run = 6
 exit_code = 4
 stdout = { equals = "{\"message\":\"string\"}\n" }
 stderr_json = { "/error/hint" = "<null>" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 7
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
 stdout = "empty"
 stderr_json = { "/error/hint" = "--max-bytes BYTES raises the limit; if this was a write, find out what it changed before you send it again" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }

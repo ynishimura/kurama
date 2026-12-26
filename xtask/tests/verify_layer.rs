@@ -106,6 +106,10 @@ fn scratch(name: &str, docker_info: &str) -> Scratch {
         "tests/cases/probed/probed_reads_a_file.toml",
         CASE_FAKE_ONLY,
     );
+    scratch.write(
+        ".agent/features/probed.toml",
+        "[probed]\nsummary = \"\"\nentry = \"\"\nfiles = []\n",
+    );
     let log = scratch.0.join("db.log");
     for script in ["up.sh", "down.sh"] {
         support::executable(
@@ -266,8 +270,20 @@ fn scratch_all_up() -> Scratch {
     scratch
 }
 
-/// A target that names a feature without a `[local]` case runs nothing for
-/// it, and an unknown layer is refused by name.
+/// A target is a feature or `all`: a word that is neither would leave a report
+/// that says no case declares the layer.
+#[test]
+fn verify_layer_refuses_a_target_that_is_no_feature() {
+    let output = scratch("no-feature", "").verify_layer("affected");
+    assert!(!output.status.success());
+    assert!(
+        text(&output.stderr).contains("no feature is named `affected`"),
+        "{}",
+        text(&output.stderr)
+    );
+}
+
+/// An unknown layer is refused by name.
 #[test]
 fn verify_layer_names_the_layers_it_knows() {
     let scratch = scratch("unknown-layer", "");

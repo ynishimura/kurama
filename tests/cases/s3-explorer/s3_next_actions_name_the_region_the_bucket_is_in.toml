@@ -29,13 +29,19 @@ exit_code = 0
 op_calls = 0
 no_files_written = true
 stdout_json = { "/region" = "ap-northeast-1", "/next_actions/0/args/s3_source" = "assets", "/next_actions/0/args/region" = "<null>" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stdout_json = { "/region" = "us-west-2", "/next_actions/0/args/region" = "us-west-2", "/next_actions/0/message" = { contains = "--region us-west-2" } }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, calls = [{ method = "HEAD", signing_region = "ap-northeast-1" }, { method = "HEAD", signing_region = "us-west-2" }] }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout_json = { "/region" = "us-west-2", "/next_actions/0/args/s3_source" = "assets", "/next_actions/0/args/region" = "us-west-2" }
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, calls = [{ method = "HEAD", signing_region = "ap-northeast-1" }, { method = "HEAD", signing_region = "us-west-2" }] }

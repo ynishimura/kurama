@@ -48,6 +48,7 @@ secret_reads = [
   { operation = "ssm:GetParameter", id = "/kurama/api-key", region = "ap-northeast-1" },
   { operation = "ssm:GetParameter", id = "/kurama/api-key", region = "ap-northeast-1" },
 ]
+sts_actions = ["AssumeRole"]
 
 # The value of the parameter the reference names is sent in xi-api-key, and
 # no Authorization header is.
@@ -55,21 +56,25 @@ secret_reads = [
 run = 0
 token_grants = []
 api_calls = { count = 1, headers = { "xi-api-key" = "parameter-of/kurama/api-key" } }
+sts_actions = ["AssumeRole"]
 
 # token prints the resolved value itself.
 [[expect.runs]]
 run = 1
 stdout = { equals = "parameter-of/kurama/api-key\n" }
+sts_actions = ["AssumeRole"]
 
 # --json carries the value and claims no type, expiry or scope.
 [[expect.runs]]
 run = 2
 stdout_json = { "/access_token" = "parameter-of/kurama/api-key", "/token_type" = "<null>", "/expires_at" = "<null>", "/scope" = "<null>" }
+sts_actions = ["AssumeRole"]
 
 # env exports the credential into the configured variable.
 [[expect.runs]]
 run = 3
 stdout = { contains = ["export EXAMPLE_TOKEN='parameter-of/kurama/api-key'", "export KURAMA_AUTH='example'", "unset EXAMPLE_TOKEN"] }
+sts_actions = ["AssumeRole"]
 
 # exec runs the command with the credential in its environment.
 [[expect.runs]]

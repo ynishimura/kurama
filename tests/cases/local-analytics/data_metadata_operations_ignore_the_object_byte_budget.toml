@@ -28,11 +28,15 @@ no_files_written = true
 run = 0
 exit_code = 0
 stdout_json = { "/columns/0/name" = "column_name", "/rows" = [["customer_id", "VARCHAR", "YES", "<null>", "<null>", "<null>"], ["amount", "DECIMAL(18,2)", "YES", "<null>", "<null>", "<null>"]] }
+sts_actions = ["AssumeRole"]
+api_signed = { service = "s3", region = "ap-northeast-1" }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout_json = { "/rows" = [[3]] }
+sts_actions = ["AssumeRole"]
+api_signed = { service = "s3", region = "ap-northeast-1" }
 
 [[expect.runs]]
 run = 2

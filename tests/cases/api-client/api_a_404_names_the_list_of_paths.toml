@@ -45,18 +45,23 @@ run = 0
 exit_code = 4
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_json = { "/error/hint" = "if the path is a guess: `kurama api pets --ops` lists the ones there are, each added to base_url as it is written" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1
 error = { code = "API_HTTP_ERROR", exit = 4, message = "page 1: HTTP 404 Not Found" }
 hint = "if the path is a guess: `kurama api pets --ops` lists the ones there are, each added to base_url as it is written"
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 2
 error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_excludes = ["--ops"]
+api_calls = { count = 1 }
+spec_calls = { count = 1, status = 200 }
 
 [[expect.runs]]
 run = 3
 error = { code = "API_HTTP_ERROR", exit = 4 }
 stderr_excludes = ["--ops"]
+api_calls = { count = 1 }

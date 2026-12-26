@@ -42,11 +42,14 @@ stdout_json = { "/status" = 200, "/body/data" = "<null>", "/body/errors/0/messag
 stderr_json = { "/error/code" = "API_GRAPHQL_ERROR", "/error/hint" = "<null>", "/error/next_actions/0/message" = { contains = "After a mutation, find out" } }
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
 no_files_written = true
+op_calls = 1
 
 [[expect.runs]]
 run = 1
 error = { code = "API_GRAPHQL_ERROR", exit = 4 }
 stdout = "empty"
+op_calls = 1
+api_calls = { count = 1, authorization = "{fake_client_secret}" }
 
 [[expect.runs]]
 run = 0
@@ -55,9 +58,12 @@ stderr_contains = ["the GraphQL answer carries errors"]
 hint = "the same command with --include, and without --jq, --shape, --sample or --output, prints what the API answered"
 stdout = "empty"
 api_calls = { count = 1, authorization = "{fake_client_secret}" }
+op_calls = 1
 
 [[expect.runs]]
 run = 2
 json_error = { code = "API_GRAPHQL_ERROR", exit = 4 }
 stdout = "empty"
 stderr_json = { "/error/hint" = "the API got this request: find out what it changed before you send it again. With --json, and without --jq, a call prints what the API answers, also when it fails" }
+op_calls = 1
+api_calls = { count = 1, authorization = "{fake_client_secret}" }

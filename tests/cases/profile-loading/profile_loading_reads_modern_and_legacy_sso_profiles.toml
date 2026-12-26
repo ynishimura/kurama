@@ -66,6 +66,7 @@ exit_code = 0
 op_calls = 0
 sts_actions = []
 stdout = { equals = "{result_access_key}\n" }
+sso_role_calls = ["111122223333/Reader"]
 
 [[expect.runs]]
 run = 1
@@ -73,15 +74,18 @@ exit_code = 0
 op_calls = 0
 sts_actions = []
 stdout = { equals = "{result_access_key}\n" }
+sso_role_calls = ["111122223333/Reader"]
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 op_calls = 0
 sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Through", signing_access_key = "{result_access_key}" }]
+sso_role_calls = ["111122223333/Reader"]
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 sts_actions = []
 federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+sso_role_calls = ["111122223333/Reader"]

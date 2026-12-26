@@ -32,31 +32,37 @@ api = "pages"
 json_error = { code = "JQ_ERROR", exit = 1 }
 stdout = "empty"
 no_files_written = true
+api_calls = { count = 3 }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stdout = { equals = "6\n12\n10.00\n" }
 stderr_json = { "/pages/fetched" = 3, "/pages/list_of" = "items", "/pages/stopped" = "last" }
+api_calls = { count = 3 }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stderr_json = { "/pages/fetched" = 2, "/pages/stopped" = "last" }
 stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5},{\"id\":21,\"price\":10.00},\n {\"id\":22,\"price\":9.5}]\n" }
+api_calls = { count = 2 }
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout = { equals = "200\n4\n" }
+api_calls = { count = 2 }
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 stdout = { equals = "{\"…\":{\"omitted\":3}}\n" }
+api_calls = { count = 2 }
 
 [[expect.runs]]
 run = 4
 exit_code = 0
 stdout = { equals = "3\nitem-1-2\nitem-2-2\nitem-3-2\n" }
 stderr_json = { "/pages/list_of" = "pages" }
+api_calls = { count = 3 }

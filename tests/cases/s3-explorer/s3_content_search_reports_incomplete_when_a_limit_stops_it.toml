@@ -30,6 +30,8 @@ op_calls = 0
 no_files_written = true
 stdout = { line_containing = [["logs/a.log", "2", "GET /x request-id-123 200"], ["logs/b.log.gz", "2", "POST /z request-id-123 500"]], line_count = 3 }
 stderr_contains = ["# incomplete", "# skipped logs/c.bin: binary", "# skipped logs/e.log: changed"]
+sts_actions = ["AssumeRole"]
+api_calls = { count = 6, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
@@ -43,3 +45,4 @@ run = 1
 exit_code = 0
 stdout_json = { "/max_objects" = 100, "/scanned_objects" = 5, "/matches/1/key" = "logs/b.log.gz", "/matches/2" = "<null>", "/searched/2/key" = "logs/d.log", "/searched/3" = "<null>", "/skipped/0/key" = "logs/c.bin", "/skipped/0/reason" = "binary", "/skipped/1/key" = "logs/e.log", "/skipped/1/reason" = "changed", "/complete" = false, "/stop_reason" = "<null>", "/cursor" = "<null>" }
 api_calls = { count = 6, sigv4 = { service = "s3", region = "ap-northeast-1" } }
+sts_actions = ["AssumeRole"]

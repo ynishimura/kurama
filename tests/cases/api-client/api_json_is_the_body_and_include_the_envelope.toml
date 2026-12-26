@@ -39,15 +39,18 @@ base_url = "{server}/api"
 [expect]
 exit_code = 0
 stdout = "plain-text"
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 0
 stdout_lines = 1
 stdout_json = { "/login" = "octocat", "/path" = "/api/user" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 1
 stdout = { equals = "octocat\n" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 2
@@ -63,6 +66,7 @@ api_calls = { count = 1, authorization = "Bearer stored-access-token", calls = [
 run = 4
 stdout_lines = 1
 stdout_json = { "/status" = 200, "/headers/content-type" = "application/json", "/body/login" = "octocat" }
+api_calls = { count = 1, authorization = "Bearer {stored_access_token}" }
 
 [[expect.runs]]
 run = 5

@@ -27,3 +27,5 @@ stdout_json = { "/meta/request_count" = "<null>", "/meta/bytes_transferred" = "<
 run = 0
 exit_code = 0
 stdout_json = { "/meta/request_count" = "<api_call_count>", "/meta/bytes_transferred" = "<api_bytes_requested>" }
+sts_actions = ["AssumeRole"]
+api_signed = { service = "s3", region = "ap-northeast-1" }

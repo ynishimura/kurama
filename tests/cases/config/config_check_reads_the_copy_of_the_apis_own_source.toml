@@ -40,6 +40,7 @@ op = "enabled"
 run = 0
 exit_code = 0
 spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
+op_calls = 1
 
 [[expect.runs]]
 run = 1

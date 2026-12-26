@@ -20,3 +20,4 @@ error = { code = "FEDERATION_FAILED", exit = 4 }
 sts_actions = ["AssumeRole"]
 open_calls = []
 no_files_written = true
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]

@@ -22,3 +22,7 @@ stderr_lines_start_with = ["# Loading profile: dev", "error[STS_ACCESS_DENIED]: 
 stderr_lines = 3
 sts_actions = ["AssumeRole"]
 no_files_written = true
+
+[[expect.runs]]
+run = 0
+sts_actions = ["AssumeRole"]

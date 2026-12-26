@@ -29,6 +29,7 @@ op_calls = 0
 no_files_written = true
 stdout_json = { "/objects/0/key" = "reports/日本語 +%//x.csv", "/objects/1" = "<null>", "/prefixes" = [], "/scanned_objects" = 1, "/complete" = true, "/cursor" = "<null>" }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ path = "/browse-bucket/?list-type=2&max-keys=3&prefix=reports%2F&continuation-token=offset-6" }] }
+sts_actions = ["AssumeRole"]
 
 [[expect.runs]]
 run = 0
@@ -45,3 +46,4 @@ run = 1
 exit_code = 0
 stdout_json = { "/objects/0/key" = "reports/a b/../c+d%20.csv", "/objects/1/key" = "reports/invoice-001.pdf", "/objects/2/key" = "reports/invoice-002.pdf", "/objects/3/key" = "reports/summary.txt", "/objects/4" = "<null>", "/scanned_objects" = 4, "/complete" = false, "/cursor" = "eyJidWNrZXQiOiJicm93c2UtYnVja2V0IiwicHJlZml4IjoicmVwb3J0cy8iLCJvcGVyYXRpb24iOiJsaXN0IiwicmVjdXJzaXZlIjp0cnVlLCJzZWFyY2giOm51bGwsInBhZ2Vfc2l6ZSI6MywicG9zaXRpb24iOnsidG9rZW4iOiJvZmZzZXQtNiIsInNraXAiOjJ9fQ" }
 api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
+sts_actions = ["AssumeRole"]

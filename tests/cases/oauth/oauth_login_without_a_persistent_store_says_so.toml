@@ -40,3 +40,4 @@ stderr_contains = [
 stderr_excludes = ["Logged in", "kurama env"]
 token_store = []
 files_written = ["home/.cache/kurama/locks/svc.lock"]
+op_calls = 1

@@ -39,6 +39,7 @@ api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = 
 sts_actions = []
 token_grants = []
 files_written = ["home/.claude/skills/kurama/SKILL.md", "kurama-config.toml"]
+op_calls = 1
 
 [[expect.runs]]
 run = 0

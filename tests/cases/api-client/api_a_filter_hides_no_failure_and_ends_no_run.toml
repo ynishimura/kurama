@@ -40,6 +40,7 @@ api_calls = { count = 1 }
 [[expect.runs]]
 run = 1
 json_error = { code = "API_HTTP_ERROR", exit = 4 }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 2

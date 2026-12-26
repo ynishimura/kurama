@@ -40,33 +40,40 @@ api_calls = { count = 0 }
 run = 0
 exit_code = 0
 stdout = { equals = "\"<p>Sign in</p>\"\n" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout = { equals = "\"\"\n" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout = { equals = "<p>Sign in</p>" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 stdout = { equals = "[{\"id\":11,\"price\":10.00},\n {\"id\":12,\"price\":9.5}]\n" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 4
 exit_code = 0
 stdout = "empty"
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 5
 json_error = { code = "JQ_ERROR", exit = 1 }
 stdout = "empty"
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 6
 exit_code = 0
 stdout = "empty"
+api_calls = { count = 1 }

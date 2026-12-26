@@ -34,6 +34,7 @@ exit_code = 0
 stdout = { equals = "query { viewer { id createdAt name email admin } }\n" }
 spec_calls = { count = 0 }
 api_calls = { count = 1, authorization = "{fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"query { viewer { id createdAt name email admin } }\",\"variables\":{}}" }] }
+op_calls = 1
 
 # The real layer reads the schema from the trimmed fixture: Linear's own
 # introspection result, cached in the sandbox HOME, holds "Bearer " in its

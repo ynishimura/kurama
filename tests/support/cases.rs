@@ -23,7 +23,13 @@
 //! an `env` value its port and `{proxy}` in the config the fake proxy's
 //! `host:port`, which the harness fills in once they exist.
 //! `[expect]` speaks of the last run; `[[expect.runs]]` with `run = N` says
-//! the same things about run N; a case whose `[expect]`, a `[[runs]]` block or
+//! the same things about run N. A run that made a call the harness keeps a list
+//! of (STS, `op`, the authorization server, an API, a description, the
+//! browser, a secret store and so on) fails where no block about it has the
+//! key of that list, on the fake and the local layer; `secret_reads` stands in
+//! one block for all runs. `op_calls_containing` and `api_requests_matching`
+//! count some of the calls and are no such key; `may_call` names a kind that a
+//! run killed at a deadline may or may not have made. A case whose `[expect]`, a `[[runs]]` block or
 //! a layer's `expect` checks nothing is refused when it is read, because the
 //! fake layer always runs the case and a layer's block replaces `[expect]`;
 //! `files_unchanged`, `paths_absent`, `token_store` and `pasted_keys` are about the whole
@@ -54,10 +60,11 @@ use super::expect_detail::ApiRequestMatch;
 use super::identity_center::SSO_TOKEN;
 use super::{
     ApiCallExpect, ApiFake, AwsSecrets, FAKE_CLIENT_SECRET, GRANTED_ACCESS_TOKEN, JsonExpect,
-    OAuthFake, OP_ACCESS_KEY, OP_JSON_TOTP, OP_TOTP, OnePassword, REFRESHED_ACCESS_TOKEN,
-    RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN, SECOND_SESSION_ACCESS_KEY, SESSION_ACCESS_KEY,
-    SIGNIN_TOKEN, SOURCE_ACCESS_KEY, STORED_ACCESS_TOKEN, Scenario, SpecFake, StsCallExpect,
-    StsFake, Verification, run, sha256_fingerprint, stored_token_json,
+    OAuthCall, OAuthFake, OP_ACCESS_KEY, OP_JSON_TOTP, OP_TOTP, OnePassword,
+    REFRESHED_ACCESS_TOKEN, RESULT_ACCESS_KEY, RESULT_SECRET, RESULT_TOKEN,
+    SECOND_SESSION_ACCESS_KEY, SESSION_ACCESS_KEY, SIGNIN_TOKEN, SOURCE_ACCESS_KEY,
+    STORED_ACCESS_TOKEN, Scenario, SpecFake, StsCallExpect, StsFake, Verification, run,
+    sha256_fingerprint, stored_token_json,
 };
 
 /// One case file.
@@ -417,6 +424,9 @@ struct Expect {
     op_calls: Option<usize>,
     /// How many `op` calls of the run contain each text.
     op_calls_containing: BTreeMap<String, usize>,
+    /// The keys of the calls the run may or may not make: a program killed
+    /// at a deadline can end before it wrote its call down.
+    may_call: Vec<String>,
     /// The console federation requests of the run, exactly; `[]` is none.
     federation_calls: Option<Vec<FederationCallFields>>,
     /// The `op read` calls, in order; `[]` is none.
@@ -869,6 +879,8 @@ impl Expect {
             oauth_params,
             op_calls,
             op_calls_containing,
+            // Leaves a call open, so it checks nothing.
+            may_call: _,
             federation_calls,
             op_reads,
             open_calls,
@@ -1302,6 +1314,87 @@ fn apply(v: &mut Verification, expect: &Expect) {
             v
         });
     }
+    check_calls_are_named(v, expect);
+}
+
+/// A call the case does not write down is one nobody looks at: each kind of
+/// call a run made needs a key in a block about that run.
+fn check_calls_are_named(v: &mut Verification, expect: &Expect) {
+    let last = v.observed.runs.len() - 1;
+    let blocks = || std::iter::once(expect).chain(&expect.runs);
+    let mut unnamed = Vec::new();
+    for (index, run) in v.observed.runs.iter().enumerate() {
+        let mut named: Vec<&str> = blocks()
+            .filter(|block| block.run.unwrap_or(last) == index)
+            .flat_map(|block| {
+                let left_open = block.may_call.iter().map(String::as_str);
+                block.fake_only_keys().into_iter().chain(left_open)
+            })
+            .collect();
+        if blocks().any(|block| block.secret_reads.is_some()) {
+            named.push("secret_reads");
+        }
+        let (tokens, sign_ins): (Vec<_>, Vec<_>) = (run.oauth_calls.iter())
+            .partition(|call| call.path == "/oauth/token" && call.grant_type.is_some());
+        let paths = |calls: Vec<&OAuthCall>| calls.iter().map(|call| call.path.clone()).collect();
+        // A parameter is on the list of the secret reads as well, with its name.
+        let mut ssm_calls = run.ssm_calls.clone();
+        ssm_calls.retain(|operation| operation != "GetParameter");
+        let kinds: [(&[&str], Vec<String>); 13] = [
+            (
+                &["sts_actions", "sts_calls"],
+                run.sts_calls
+                    .iter()
+                    .map(|call| call.action.clone())
+                    .collect(),
+            ),
+            (&["proxy_targets"], run.proxy_targets.clone()),
+            (&["op_calls", "op_reads"], run.op_calls.clone()),
+            (&["token_grants", "oauth_paths"], paths(tokens)),
+            (&["oauth_paths"], paths(sign_ins)),
+            (
+                &["api_calls", "api_signed"],
+                run.api_calls.iter().map(|call| call.path.clone()).collect(),
+            ),
+            (
+                &["spec_calls"],
+                run.spec_calls
+                    .iter()
+                    .map(|call| call.path.clone())
+                    .collect(),
+            ),
+            (
+                &["open_calls", "open_calls_containing"],
+                run.open_calls.clone(),
+            ),
+            (
+                &["federation_calls"],
+                (run.federation_calls.iter())
+                    .map(|call| format!("{:?}", call.action))
+                    .collect(),
+            ),
+            (
+                &["secret_reads"],
+                run.secret_calls
+                    .iter()
+                    .map(|call| call.id.clone())
+                    .collect(),
+            ),
+            (&["ssm_calls"], ssm_calls),
+            (&["sso_role_calls"], run.sso_role_calls.clone()),
+            (&["obsidian_calls"], run.obsidian_calls.clone()),
+        ];
+        for (keys, calls) in kinds {
+            if !calls.is_empty() && !keys.iter().any(|key| named.contains(key)) {
+                unnamed.push(format!("run {index} needs `{}`: {calls:?}", keys[0]));
+            }
+        }
+    }
+    v.check(
+        "every call is named by the case",
+        unnamed.is_empty(),
+        unnamed.join("; "),
+    );
 }
 
 fn apply_block(v: &mut Verification, expect: &Expect, prefix: &str) {
@@ -2531,6 +2624,28 @@ stdout = { equals = "not the guide" }
                 .any(|line| line.starts_with("expect.stderr_lines_start_with: ")),
             "{failures:?}"
         );
+    }
+
+    #[test]
+    fn a_call_of_a_run_that_says_nothing_about_it_fails() {
+        let case = r#"
+id = "x_runs"
+feature = "api-client"
+[input]
+args = ["api", "svc", "/items"]
+then_run = [["api", "svc", "/items"]]
+config = "[api.svc]\nbase_url = \"{server}/api\"\n"
+[expect]
+api_calls = { count = 1 }
+"#;
+        let path = "tests/cases/api-client/x_runs.toml";
+        let failures = verification(case, path).failed_checks();
+        assert_eq!(
+            failures,
+            ["every call is named by the case: run 0 needs `api_calls`: [\"/api/items\"]"]
+        );
+        let named = format!("{case}[[expect.runs]]\nrun = 0\napi_calls = {{ count = 1 }}\n");
+        assert!(verification(&named, path).failed_checks().is_empty());
     }
 
     #[test]

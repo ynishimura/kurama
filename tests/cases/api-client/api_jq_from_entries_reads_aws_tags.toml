@@ -21,3 +21,4 @@ base_url = "{server}/api"
 [expect]
 exit_code = 0
 stdout = { equals = "{\"Name\":\"web\",\"Env\":\"dev\"}\n" }
+api_calls = { count = 1 }

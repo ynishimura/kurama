@@ -89,12 +89,15 @@ stdout = { equals = "[[12345678901234567890123456789012345678,184467440737095516
 
 [[local.expect.runs]]
 run = 0
+op_calls = 1
 stdout = { equals = "[4]\n" }
 
 [[local.expect.runs]]
 run = 1
+op_calls = 1
 stdout = { equals = "[4]\n" }
 
 [[local.expect.runs]]
 run = 2
+op_calls = 1
 stdout = { equals = "[[12345678901234567890123456789012345678,\"NaN\",1.5,2,\"700\"]]\n" }

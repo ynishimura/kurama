@@ -29,6 +29,8 @@ stderr_contains = ["AccessDenied"]
 stdout_lines = 0
 op_calls = 0
 no_files_written = true
+sts_actions = ["AssumeRole"]
+api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 
 [[expect.runs]]
 run = 0
@@ -46,3 +48,5 @@ run = 1
 exit_code = 4
 stderr_json = { "/error/code" = "S3_REJECTED" }
 stdout_lines = 0
+sts_actions = ["AssumeRole"]
+api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }

@@ -36,14 +36,19 @@ op = "enabled"
 [expect]
 error = { code = "API_GRAPHQL_ERROR", exit = 4 }
 stdout = "empty"
+op_calls = 1
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}" }
 
 [[expect.runs]]
 run = 0
 exit_code = 0
 stdout = { equals = "query { viewer { avatarUrl login name } }\n" }
 api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "POST", path = "/api/graphql", body = "{\"query\":\"query { viewer { avatarUrl login name } }\",\"variables\":{}}" }] }
+op_calls = 1
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout = { equals = "query { viewer { isSponsoredBy(accountLogin: \"octocat\") } }\n" }
+op_calls = 1
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}" }

@@ -29,6 +29,7 @@ api_calls = { count = 1 }
 [[expect.runs]]
 run = 0
 stdout = { equals = "{\"items\":[{\"id\":1,\"tags\":[\"a\",\"b\",{\"…\":{\"omitted\":1}}]},{\"id\":2,\"tags\":[]},{\"…\":{\"omitted\":1}}],\"total\":3}" }
+api_calls = { count = 1 }
 
 [[expect.runs]]
 run = 1

@@ -35,6 +35,7 @@ error = { code = "API_RESPONSE_TOO_LONG", exit = 1 }
 stderr_contains = ["cannot load the API description http://", ": request failed: the response (HTTP 200) is longer than the limit of 100 bytes\n", "hint: raise the limit with --max-bytes BYTES"]
 stdout = "empty"
 api_calls = { count = 0 }
+spec_calls = { count = 1, status = 200 }
 
 [[expect.runs]]
 run = 0

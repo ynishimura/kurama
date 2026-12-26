@@ -29,7 +29,7 @@ use every day, never needed to contribute).
 
 ```bash
 cargo xtask doctor                        # toolchain, metadata, fake environment
-cargo xtask map [feature]                 # files, test filter, scenarios per feature
+cargo xtask map [feature ...]             # files, test filter, scenarios per feature
 cargo run -- <args>                       # kurama, linking the pinned DuckDB library
 cargo test --features test-fakes
 cargo test --features test-fakes -- <filters>   # the `tests` value from `map`

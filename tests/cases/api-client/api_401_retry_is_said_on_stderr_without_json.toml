@@ -36,3 +36,4 @@ token_grants = ["client_credentials"]
 stderr_contains = ["# The API rejected the token (HTTP 401)"]
 api_calls = { count = 2, calls = [{ authorization = "Bearer stale-token" }, { authorization = "Bearer fake-granted-access-token" }] }
 stdout = { contains = ["octocat"] }
+op_calls = 1

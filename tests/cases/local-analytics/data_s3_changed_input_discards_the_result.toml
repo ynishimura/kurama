@@ -19,3 +19,4 @@ error = { code = "DATA_FAILED", exit = 1 }
 stderr_contains = ["an input changed"]
 sts_actions = ["AssumeRole"]
 no_files_written = true
+api_signed = { service = "s3", region = "ap-northeast-1" }

@@ -32,6 +32,7 @@ oauth = "unavailable"
 
 [expect]
 token_store = ["svc"]
+oauth_paths = ["/oauth/token", "/oauth/token"]
 
 [[expect.runs]]
 run = 0
