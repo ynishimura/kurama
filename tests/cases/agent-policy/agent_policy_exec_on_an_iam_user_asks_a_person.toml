@@ -2,8 +2,10 @@
 # exec_readonly), which a profile without role_arn cannot give: the IAM
 # user's keys would carry its full permissions, so a person is asked before
 # 1Password or STS is. Where nobody can be, the run is refused as
-# AGENT_POLICY_DENIED (exit 3); after a yes the command runs with the keys. The
-# audit log records both runs like any other profile's.
+# AGENT_POLICY_DENIED (exit 3); after a yes the command runs with the keys. PATH,
+# which the agent sets, decides which program a name is, so the question has the
+# file, and that file runs. A program that is not there asks nobody. The audit log
+# records both runs like any other profile's.
 id = "agent_policy_exec_on_an_iam_user_asks_a_person"
 feature = "agent-policy"
 
@@ -17,6 +19,8 @@ agent = "exec-readonly"
 args = ["exec", "uploader", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""]
 then_run = [
   ["exec", "uploader", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""],
+  ["exec", "uploader", "--", "sh", "-c", "printf '%s' \"$0\""],
+  ["exec", "uploader", "--", "kurama-names-no-program"],
   ["audit", "--json"],
 ]
 env = { KURAMA_AGENT = "1" }
@@ -30,20 +34,20 @@ region = ap-northeast-1
 
 [fakes]
 op = "enabled"
-person = ["locked", "yes"]
+person = ["locked", "yes", "yes"]
 
 [expect]
 exit_code = 0
 sts_actions = []
 files_written = ["home/.local/state/kurama/audit.jsonl"]
-stdout_json = { "/entries" = { length = 2 }, "/entries/0/command" = "exec", "/entries/0/target" = "uploader", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/1/command" = "exec", "/entries/1/target" = "uploader", "/entries/1/program" = "/bin/sh", "/entries/1/exit_code" = "<null>", "/entries/1/approval" = "yes" }
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "exec", "/entries/0/target" = "uploader", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/1/command" = "exec", "/entries/1/target" = "uploader", "/entries/1/program" = "/bin/sh", "/entries/1/exit_code" = "<null>", "/entries/1/approval" = "yes" }
 
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 op_calls = 0
 stdout = "empty"
-stderr_contains = ["exec on 'uploader': the profile has no role_arn", "hint: a person runs it", "; to allow it for every agent run, they set exec_readonly = false in [agent] of config.toml\n"]
+stderr_contains = ["exec on 'uploader': the profile has no role_arn", "hint: a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they set exec_readonly = false in [agent] of config.toml\n"]
 asked = [["AWS profile uploader"]]
 
 [[expect.runs]]
@@ -51,5 +55,18 @@ run = 1
 exit_code = 0
 stdout = { equals = "{op_access_key}\n" }
 stderr_excludes = ["# Running in readonly mode"]
-asked = [["AWS profile uploader\n\nCommand: /bin/sh -c 'printf"]]
+asked = [["AWS profile uploader\n\nAccount: that of an IAM user, which the profile does not name\nCommand: /bin/sh -c 'printf"]]
 op_calls = 1
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { lines_start_with = ["/"], contains = ["/sh"] }
+asked = [["\nCommand: /", "/sh -c 'printf"]]
+op_calls = 1
+
+[[expect.runs]]
+run = 3
+error = { code = "EXEC_FAILED", exit = 2 }
+asked = []
+op_calls = 0

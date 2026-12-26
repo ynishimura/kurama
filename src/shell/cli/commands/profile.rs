@@ -25,10 +25,11 @@ use super::source::{ensure_source_credential, resolve_source_secrets};
 use super::unset::exported_token_vars;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
+use crate::adapters::program_path::find_program;
 use crate::console::progress;
 use crate::domain::OutputFormat;
 use crate::domain::Profile;
-use crate::domain::functions::approval_question::ask_for_profile;
+use crate::domain::functions::approval_question::{ProfileUse, ask_for_profile};
 use crate::domain::functions::export::{
     auth_env_vars, generate_auth_export_script, inherit_token_vars, token_env_vars,
     token_managed_vars,
@@ -162,8 +163,9 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
 /// `exec` and `env` of an agent's run attach ReadOnlyAccess unless `[agent]
 /// exec_readonly = false`. For all permissions of the role, `--full-access`, the
 /// person at this Mac is asked, and for every profile kurama assumes no role
-/// for: there is nothing to attach it to. `--readonly` hands out no more than
-/// that, so it asks nobody.
+/// for: there is nothing to attach it to. So they are about `console`, whose
+/// browser an agent can reach. `--readonly` hands out no more than that, so it
+/// asks nobody.
 /// `console --no-browser` prints a URL that signs its holder in to the
 /// console with the role: that is a person's to open, and an agent's run is
 /// refused it before any credential is read.
@@ -177,15 +179,11 @@ pub fn apply_agent_policy(
     if agent_run && config.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout) {
         return Err(ConsoleUrlDenied(profile.name().to_string()).into());
     }
-    let command = match &config.action {
-        ProfileAction::Exec { command, .. } => Some(command.as_slice()),
-        ProfileAction::Export(_) => None,
-        ProfileAction::OpenConsole(_) => return Ok(config),
-    };
     if !agent_run || !app_config.agent.exec_readonly || config.access == Access::ReadOnly {
         return Ok(config);
     }
-    if profile.can_assume_role() && config.access == Access::Configured {
+    let is_console = matches!(config.action, ProfileAction::OpenConsole(_));
+    if profile.can_assume_role() && config.access == Access::Configured && !is_console {
         progress!(
             "# An agent runs this: the role gets ReadOnlyAccess. --full-access asks the person at \
              this Mac for all its permissions"
@@ -194,6 +192,7 @@ pub fn apply_agent_policy(
         return Ok(config);
     }
     let why = match profile.can_assume_role() {
+        true if is_console => "it signs a browser in with all permissions of the role".to_owned(),
         true => "--full-access gives an agent all permissions of the role".to_owned(),
         false => format!(
             "the profile {}, so ReadOnlyAccess cannot narrow its permissions",
@@ -201,9 +200,23 @@ pub fn apply_agent_policy(
         ),
     };
     let what = format!("{} on '{}'", config.action.name(), profile.name());
+    let wanted = match &mut config.action {
+        ProfileAction::Exec { command, .. } => {
+            // An agent's `PATH` decides what a name is: the file is shown, and runs.
+            let program =
+                find_program(&command[0]).ok_or_else(|| CliExecutorError::ExecFailed {
+                    program: command[0].clone(),
+                    source: std::io::ErrorKind::NotFound.into(),
+                })?;
+            command[0] = program.display().to_string();
+            ProfileUse::Command(command)
+        }
+        ProfileAction::Export(_) => ProfileUse::Credentials,
+        ProfileAction::OpenConsole(_) => ProfileUse::Console,
+    };
     AgentPolicyDenied::new(what, why)
         .allowed_by("set exec_readonly = false in [agent] of config.toml")
-        .unless_approved(ask, &ask_for_profile(profile, command))?;
+        .unless_approved(ask, &ask_for_profile(profile, &wanted))?;
     Ok(config)
 }
 
@@ -384,23 +397,28 @@ mod tests {
     }
 
     /// The sign-in URL is a console session for whoever holds it: an agent's
-    /// run does not get it on stdout, while the browser of the person at the
-    /// machine still opens.
+    /// run does not get it on stdout, and the browser opens once the person at
+    /// the machine agrees, or read-only.
     #[test]
     fn an_agents_console_no_browser_is_refused_and_a_persons_is_not() {
         let defaults = Config::parse("").unwrap();
-        let apply = |handoff, agent| {
-            let config = config(ProfileAction::OpenConsole(handoff), Access::Configured);
-            apply_agent_policy(config, &defaults, agent, &role(), nobody)
+        let apply_with = |handoff, access, agent, ask| {
+            let config = config(ProfileAction::OpenConsole(handoff), access);
+            apply_agent_policy(config, &defaults, agent, &role(), ask)
         };
+        let apply = |handoff, agent| apply_with(handoff, Access::Configured, agent, nobody);
         let error = apply(ConsoleHandoff::Stdout, true).unwrap_err();
         assert!(
             error.to_string().contains("console --no-browser on 'dev'"),
             "{error}"
         );
         assert!(apply(ConsoleHandoff::Stdout, false).is_ok());
-        let opened = apply(ConsoleHandoff::Browser, true).unwrap();
+        assert!(apply(ConsoleHandoff::Browser, false).is_ok());
+        let browser = |access, ask| apply_with(ConsoleHandoff::Browser, access, true, ask);
+        assert!(browser(Access::Configured, |_| Answer::No).is_err());
+        let opened = browser(Access::Configured, |_| Answer::Yes).unwrap();
         assert_eq!(opened.access, Access::Configured);
+        assert!(browser(Access::ReadOnly, nobody).is_ok());
     }
 
     /// The keys of an IAM user cannot be narrowed, so the person is asked, also

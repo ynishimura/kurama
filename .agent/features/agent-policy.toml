@@ -1,5 +1,5 @@
 [agent-policy]
-summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit, exec's full permissions and a config command that changes these rules ask the person at the Mac with Touch ID or the login password, and are refused where nobody agrees; console --no-browser is refused"
+summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit, the full permissions of exec, env and console, and a config command that changes these rules ask the person at the Mac with Touch ID or the login password, and are refused where nobody agrees; console --no-browser is refused"
 entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
@@ -7,7 +7,6 @@ files = [
   "src/shell/approval.rs",
   "src/domain/functions/approval_question.rs",
   "src/domain/types/approval.rs",
-  "src/ports/approval.rs",
   "src/adapters/device_owner.rs",
   "src/adapters/device_owner.m",
   "src/adapters/person_stand_in.rs",
@@ -46,9 +45,12 @@ scenarios = [
   "agent_policy_config_asks_before_the_rules_change",
   "agent_policy_config_add_asks_for_the_rules_of_a_new_section",
   "agent_policy_config_asks_where_the_old_rules_cannot_be_read",
+  "agent_policy_a_question_masks_a_credential_and_writes_spaces_out",
+  "agent_policy_console_asks_a_person",
+  "agent_policy_a_dry_run_through_mcp_is_refused_what_asks",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
-notes = "An agent run is KURAMA_AGENT, or a variable Claude Code or Codex sets on its commands, set to anything but empty; a person's run, a pipe included, is never held to the policy. `ask_person` (shell/approval.rs) asks once for what the question shows, and never for a call of `kurama mcp`; tests answer with `[fakes] person`, and a test-fakes build cannot open the dialog. An operation TARGET is decided by its own METHOD /path before the description is fetched, an operationId by the cached copy where the fetch takes the credential (commands/api_target.rs, asked by shell/spec_loader.rs), and both again once it is loaded; a plain TARGET is decided before anything is read"
+notes = "An agent run is KURAMA_AGENT, or a variable Claude Code or Codex sets on its commands, set to anything but empty; a person's run, a pipe included, is never held to the policy. `ask_person` (shell/approval.rs) asks once for what the question shows, and never for a call of `kurama mcp`; tests answer with `[fakes] person`, and a test-fakes build cannot open the dialog. Where fetching the description takes the credential, an operation TARGET is decided before it by its own METHOD /path, an operationId by the cached copy (commands/api_target.rs, asked by shell/spec_loader.rs), and every one once it is loaded; a plain TARGET is decided before anything is read"
 
 [agent-policy.real]
 not_applicable = "Policy decisions are local. The Step Functions pilot uses synthetic execution histories and signed requests against a fake endpoint. No production execution is a test fixture."

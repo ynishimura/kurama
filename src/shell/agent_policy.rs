@@ -13,7 +13,6 @@ use crate::domain::functions::agent_policy::{
 };
 use crate::domain::functions::audit::path_of;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::functions::terminal_text::one_line;
 use crate::domain::types::approval::Answer;
 use crate::domain::types::http::HttpRequest;
 use crate::domain::types::{AuthSource, SecretRef};
@@ -102,12 +101,8 @@ impl AgentPolicyDenied {
             Some(Answer::Timeout) => format!(
                 "say what the call is for, and run it once more when the person is at this Mac{allow}"
             ),
-            Some(Answer::Mcp) | None => format!(
-                "a person runs it themselves in a terminal of this machine{allow}"
-            ),
-            Some(_) => format!(
-                "a person runs it themselves in a terminal of this machine{}{allow}",
-                typed_command(std::env::args().skip(1)).map_or_else(String::new, |command| format!(": `{command}`"))
+            _ => format!(
+                "a person runs the same command themselves in a terminal of this machine{allow}"
             ),
         }
     }
@@ -115,17 +110,6 @@ impl AgentPolicyDenied {
 
 /// `allowed_by` of a request.
 const WIDEN_RULES: &str = "widen [agent] or [api.<name>.agent] in config.toml";
-
-/// How much of a hint a command may take.
-const COMMAND_CHARS: usize = 300;
-
-/// kurama with `args` as a person can type it, unless a hint would cut or
-/// change it.
-fn typed_command(args: impl Iterator<Item = String>) -> Option<String> {
-    let words: Vec<String> = args.map(|word| shell_quote(&word)).collect();
-    let command = format!("kurama {}", words.join(" "));
-    (command.chars().count() <= COMMAND_CHARS && one_line(&command) == command).then_some(command)
-}
 
 /// `console --no-browser` in an agent's run. The URL it prints signs its
 /// holder in to the console with the role, so no answer and no key of the
@@ -263,17 +247,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hint_has_the_command_only_where_it_can_be_typed_as_it_is() {
-        let typed = |args: &[&str]| typed_command(args.iter().map(|&arg| arg.to_owned()));
-        assert_eq!(
-            typed(&["api", "pets", "/pets", "-d", "{\"a\": \"b\"}"]).as_deref(),
-            Some("kurama api pets /pets -d '{\"a\": \"b\"}'")
-        );
-        assert_eq!(typed(&["api", "pets", "-d", "two\nlines"]), None);
-        assert_eq!(typed(&["api", "pets", "-d", &"x".repeat(300)]), None);
-    }
-
-    #[test]
     fn a_refusal_says_what_came_of_asking() {
         let denied = || AgentPolicyDenied::new("db --commit", "it keeps a change");
         assert!(denied().unless_approved(|_| Answer::Yes, "?").is_ok());
@@ -284,11 +257,12 @@ mod tests {
             refused.to_string(),
             "the [agent] policy refuses db --commit: it keeps a change; nobody could be asked, because the screen is locked"
         );
-        assert!(
-            refused
-                .hint()
-                .contains("in a terminal of this machine: `kurama ")
+        assert_eq!(
+            refused.hint(),
+            "a person runs the same command themselves in a terminal of this machine"
         );
+        let hint = refused.allowed_by("change it").hint();
+        assert!(hint.ends_with("machine; to allow it for every agent run, they change it"));
         let refused = denied().unless_approved(|_| Answer::No, "?").unwrap_err();
         assert!(refused.hint().starts_with("do not run it again"));
     }

@@ -128,12 +128,14 @@
   `allow_write = true`), `exec` and `env` with `--full-access` for all permissions of a
   role, and `exec` and `env` of a profile that cannot be made read-only: one
   without `role_arn` (an IAM user or SSO), with a `web_identity_token_file` or a
-  `credential_source`, or with a role that only `~/.aws/credentials` names, and a
+  `credential_source`, or with a role that only `~/.aws/credentials` names,
+  `console` without `--readonly`, and a
   `kurama config` command that changes these rules: `[agent]`, an `[api.<name>]`
   that has rules of its own, or `allow_write = true` of a database.
   Run the command: macOS shows the person the call and takes Touch ID or their password,
   and the command goes on when they agree. Do not ask in the chat first. Tell them what
-  the call is for before you run it, since the dialog shows what it does and not why. It
+  the call is for before you run it, since the dialog shows what it does and not why, and
+  of a script in a file or on stdin not even that. It
   waits 60 seconds, so give the command at least two minutes.
   One yes is for that one command; put what belongs together into one where you can.
 - `AGENT_POLICY_DENIED` (exit code 3) says why it did not go through. The person
@@ -142,7 +144,8 @@
   they are there. *Nobody could be asked* (a locked screen, SSH, Linux, a call through
   `kurama mcp`): give them the command, which they run themselves in a
   terminal. Nothing was sent or saved. Never change `[agent]` or
-  `[api.<name>.agent]` on your own to get through, and never edit them in the file.
+  `[api.<name>.agent]` on your own to get through, never edit them in the file, and never
+  name another file (`KURAMA_CONFIG_PATH`, `HOME`, `XDG_CONFIG_HOME`).
 - `console --no-browser` is always refused: its URL signs a person in. The question
   comes before any credential is read; for an operation that has moved to another path
   since its description was cached, it comes after that was fetched again, and nothing

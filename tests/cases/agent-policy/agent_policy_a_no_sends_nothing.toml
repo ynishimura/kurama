@@ -83,7 +83,7 @@ run = 3
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 stdout = "empty"
 stderr_contains = ["exec on 'corp': the profile gets its role from IAM Identity Center", "; the person at this Mac did not agree\n"]
-asked = [["let an agent run a command with all permissions of the AWS profile corp\n\nCommand: /bin/sh -c 'echo ran'\nAccount: 123456789012, role Admin"]]
+asked = [["let an agent run a command with all permissions of the AWS profile corp\n\nAccount: 123456789012, role Admin\nCommand: /bin/sh -c 'echo ran'"]]
 
 [[expect.runs]]
 run = 4

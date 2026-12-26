@@ -418,7 +418,8 @@ and again after the description changes.
   `agent` is what an agent's run of the same call is told, by the rules it
   is held to (`kurama agent rules`): `{"decision": "allowed" | "needs_approval" | "refused",
   "reason"}`, `reason` where it is not allowed. On `needs_approval` macOS asks the
-  person when the call is made; the dry run asks nobody. With `--pages` it is about the first page. With
+  person when the call is made, and through `kurama mcp` the call is refused; the dry run
+  asks nobody. With `--pages` it is about the first page. With
   `description.source.kind` `unchecked` it goes by an old copy, and the run reads
   the description again: list it with `--ops --refresh-spec` first. Without
   `--json` the last line on stderr says it.

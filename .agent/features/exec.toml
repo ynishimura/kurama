@@ -4,6 +4,7 @@ entry = "src/shell/cli/commands/profile.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
   "src/shell/cli/commands/profile.rs",
+  "src/adapters/program_path.rs",
   "src/shell/cli/executor.rs",
 ]
 tests = ["exec"]

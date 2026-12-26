@@ -45,7 +45,7 @@ stderr_contains = ["# An agent runs this: the role gets ReadOnlyAccess. --full-a
 [[expect.runs]]
 run = 1
 exit_code = 0
-asked = [["let an agent run a command with all permissions of the AWS profile dev\n\nCommand: /bin/sh -c 'exit 0'\nAccount: arn:aws:iam::123456789012:role/"]]
+asked = [["let an agent run a command with all permissions of the AWS profile dev\n\nAccount: arn:aws:iam::123456789012:role/", "\nCommand: /bin/sh -c 'exit 0'"]]
 sts_calls = [{ action = "AssumeRole", policy_arns = [] }]
 stderr_excludes = ["ReadOnlyAccess", "# Running in readonly mode"]
 

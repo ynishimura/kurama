@@ -1,6 +1,6 @@
 # Where nobody answers or nobody can be asked, an agent's write is refused
 # before a credential is read, and the message says which of them it was. The
-# hint has the command for the person, as it is typed.
+# hint does not repeat the command, which can hold a credential.
 id = "agent_policy_nobody_to_ask_refuses"
 feature = "agent-policy"
 
@@ -44,7 +44,7 @@ stdout = { equals = "no_screen locked no_password not_a_mac not_shown timeout\n"
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because this session has no screen, as over SSH" }
-hint = "a person runs it themselves in a terminal of this machine: `kurama api example 'DELETE /items/1' -d 'it'\\''s old'`; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
+hint = "a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
 asked = [["send DELETE"]]
 
 [[expect.runs]]
@@ -52,11 +52,10 @@ run = 1
 error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because the screen is locked" }
 asked = [["send DELETE"]]
 
-# A line end would be lost in the hint, and with it the command would be another.
 [[expect.runs]]
 run = 2
 error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because the user of this Mac has no password" }
-hint = "a person runs it themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
+hint = "a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
 asked = [["\nBody: two\\nlines"]]
 
 [[expect.runs]]

@@ -28,7 +28,7 @@ error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 sts_actions = []
 stdout = "empty"
 stderr_contains = ["exec on 'web'", "ReadOnlyAccess", "its own source"]
-asked = [["AWS profile web\n\nCommand: /usr/bin/true\nAccount: arn:aws:iam::123456789012:role/Web"]]
+asked = [["AWS profile web\n\nAccount: arn:aws:iam::123456789012:role/Web\nCommand: /usr/bin/true"]]
 
 [[expect.runs]]
 run = 0

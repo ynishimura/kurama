@@ -4,9 +4,11 @@ use crate::adapters::config::{ApiProfile, Config};
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::found_file::is_description_path;
 use crate::domain::types::api_spec::ApiSpec;
+use crate::domain::types::approval::Answer;
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentDecision, AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::ApiError;
+use crate::shell::approval::is_mcp_call;
 
 /// The section called `name`, or the description file at that path with
 /// `--base-url`.
@@ -58,6 +60,9 @@ pub fn decide_for_agent(
     }
     match check_api_request(rules, request) {
         Ok(()) => AgentDecision::Allowed,
+        Err(AgentPolicyDenied { why, .. }) if is_mcp_call() => {
+            AgentDecision::Refused(format!("{why}; {}", Answer::Mcp.reason()))
+        }
         Err(AgentPolicyDenied { why, .. }) => AgentDecision::NeedsApproval(why),
     }
 }

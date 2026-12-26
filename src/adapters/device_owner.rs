@@ -4,30 +4,26 @@
 #![cfg_attr(feature = "test-fakes", allow(dead_code))]
 
 use crate::domain::types::approval::Answer;
-use crate::ports::approval::Approver;
 
-pub struct DeviceOwner;
+/// Show `question` as it is, and wait for the answer.
+#[cfg(target_os = "macos")]
+pub fn ask(question: &str) -> Answer {
+    use crate::domain::types::approval::ANSWER_SECONDS;
 
-impl Approver for DeviceOwner {
-    #[cfg(target_os = "macos")]
-    fn ask(&self, question: &str) -> Answer {
-        use crate::domain::types::approval::ANSWER_SECONDS;
-
-        unsafe extern "C" {
-            fn kurama_ask_device_owner(
-                question: *const std::ffi::c_char,
-                seconds: std::ffi::c_uint,
-            ) -> std::ffi::c_int;
-        }
-        let question = std::ffi::CString::new(question).expect("the question writes a NUL out");
-        // SAFETY: the text outlives the call, which copies it.
-        answer_of(unsafe { kurama_ask_device_owner(question.as_ptr(), ANSWER_SECONDS) })
+    unsafe extern "C" {
+        fn kurama_ask_device_owner(
+            question: *const std::ffi::c_char,
+            seconds: std::ffi::c_uint,
+        ) -> std::ffi::c_int;
     }
+    let question = std::ffi::CString::new(question).expect("the question writes a NUL out");
+    // SAFETY: the text outlives the call, which copies it.
+    answer_of(unsafe { kurama_ask_device_owner(question.as_ptr(), ANSWER_SECONDS) })
+}
 
-    #[cfg(not(target_os = "macos"))]
-    fn ask(&self, _question: &str) -> Answer {
-        Answer::NotAMac
-    }
+#[cfg(not(target_os = "macos"))]
+pub fn ask(_question: &str) -> Answer {
+    Answer::NotAMac
 }
 
 /// The enum of `device_owner.m`. A code it does not have is no yes.

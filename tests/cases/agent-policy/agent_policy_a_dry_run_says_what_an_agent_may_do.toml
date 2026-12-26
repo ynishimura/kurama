@@ -67,7 +67,7 @@ stdout_json = { "/agent/decision" = "needs_approval", "/agent/reason" = "DELETE 
 run = 2
 exit_code = 0
 stdout = "empty"
-stderr_contains = ["# in an agent's run the person at this Mac is asked: GET matches deny_paths\n"]
+stderr_contains = ["# in an agent's run the person at this Mac is asked, and `kurama mcp` refuses it: GET matches deny_paths\n"]
 stderr_excludes = ["/admin"]
 
 [[expect.runs]]

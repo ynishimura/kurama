@@ -8,7 +8,8 @@
 // `answer_of` in device_owner.rs reads them.
 enum { AGREED, REFUSED, TIMED_OUT, NO_SCREEN, LOCKED, NO_PASSWORD, NOT_SHOWN };
 
-// AGREED when the session has a screen that is not locked.
+// AGREED when the session has the screen, which another user can have taken, and
+// it is not locked.
 static int look_at_the_screen(void) {
     SecuritySessionId session;
     SessionAttributeBits attributes = 0;
@@ -17,7 +18,7 @@ static int look_at_the_screen(void) {
         return NO_SCREEN;
     }
     NSDictionary *screen = CFBridgingRelease(CGSessionCopyCurrentDictionary());
-    if (screen == nil) {
+    if (![screen[(__bridge NSString *)kCGSessionOnConsoleKey] boolValue]) {
         return NO_SCREEN;
     }
     return [screen[@"CGSSessionScreenIsLocked"] boolValue] ? LOCKED : AGREED;

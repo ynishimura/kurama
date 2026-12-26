@@ -9,6 +9,7 @@ use super::api_command::{ApiPages, ApiRequestOptions};
 use super::api_source::request_base_url;
 use super::api_spec::refresh_spec;
 use crate::adapters::config::{ApiDescription, ApiProfile};
+use crate::domain::functions::agent_policy::method_headers;
 use crate::domain::functions::api_request::{
     ApiTarget, TargetLocation, join_base_path, missing_boundary, parse_target, resolve_url,
     with_default_headers, with_headers,
@@ -24,8 +25,9 @@ use crate::domain::functions::operation_request::{
     build_operation_request, fill_path_parameter, place_values,
 };
 use crate::domain::types::api_spec::{ApiSpec, Operation, SpecFormat};
+use crate::domain::types::http::{is_method, mask_secret_headers_with};
 use crate::ports::HttpRequest;
-use crate::shell::agent_policy::AgentPolicyDenied;
+use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::approval::ApiGate;
@@ -214,29 +216,35 @@ fn not_found(api: &ApiProfile, spec: &ApiSpec, target: &str) -> ApiError {
     }
 }
 
-/// Hold an agent's target to the policy before its description is fetched, so
-/// that a refused call reads no secret. A target that says its method and its
-/// path is decided by them. An operationId says neither: the `copy` decides it
-/// where the fetch takes the API's credential, and a public description is
-/// fetched to tell. Whether the input fits is for the fetched description to
-/// say, and the request built from that is checked again.
+/// Hold an agent's target to the policy before its description is fetched with
+/// the API's credential, so that a refused call reads no secret. A public one is
+/// fetched first. A target that says its method and its path is decided by them,
+/// and an operationId, which says neither, by the `copy`. Whether the input fits
+/// is for the fetched description to say, and the request built from that is
+/// checked again; but nobody is asked about one the copy has and refuses.
 pub fn check_before_fetch(
     api: &ApiProfile,
     input: &TargetInput<'_>,
+    pages: Option<&ApiPages>,
     gate: &ApiGate,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
-    let says_itself = foresee_request(api, input, None)?.is_some();
-    let is_private = matches!(&api.spec, Some(spec) if spec.account.is_some());
-    if !says_itself && !is_private {
+    if !matches!(&api.spec, Some(spec) if spec.account.is_some()) {
         return Ok(());
     }
+    let says_itself = foresee_request(api, input, None)?.is_some();
     let Some((request, route)) = foresee_request(api, input, copy)? else {
         return Err(ApiError::OperationUndecided {
             api: api.name.clone(),
         }
         .into());
     };
+    if check_api_request(gate.policy(), &request).is_err() {
+        check_paged_method(pages, &request)?;
+        if copy.is_some_and(|spec| find_operation(spec, input.target).is_some()) {
+            build_target_request(api, input, copy)?;
+        }
+    }
     match check_request(&request, route, gate) {
         Err(denied) if !says_itself => Err(ApiError::CachedOperationDenied {
             api: api.name.clone(),
@@ -245,6 +253,17 @@ pub fn check_before_fetch(
         .into()),
         checked => Ok(checked?),
     }
+}
+
+/// `--pages` repeats the request.
+pub fn check_paged_method(pages: Option<&ApiPages>, request: &HttpRequest) -> Result<(), ApiError> {
+    if pages.is_none() || request.method == "GET" {
+        return Ok(());
+    }
+    Err(ApiError::ArgumentInvalid(format!(
+        "--pages sends the request once per page, so it takes a GET only; this request is {}",
+        request.method
+    )))
 }
 
 /// Hold a request to the policy, once the audit log has what it is.
@@ -257,17 +276,31 @@ pub fn check_request(
     gate.check(request)
 }
 
-/// The words of the command that a person is shown beside the request.
+/// The words of the command that a person is shown beside the request, without
+/// the value of a header that carries a credential, as the API's `key_header`.
 pub fn call_words(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     pages: Option<&ApiPages>,
+    key_header: Option<&str>,
 ) -> CallWords {
     let is_operation = matches!(target_kind(api, input.target), TargetKind::Operation);
+    let masked = |given: &[String], sign: &str, shown_sign: &str| -> Vec<String> {
+        let pairs: Vec<(String, String)> = given
+            .iter()
+            .map(|pair| pair.split_once(sign).unwrap_or((pair, "")))
+            .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
+            .collect();
+        let also: Vec<&str> = key_header.into_iter().collect();
+        mask_secret_headers_with(&pairs, &also)
+            .into_iter()
+            .map(|(name, value)| format!("{name}{shown_sign}{value}"))
+            .collect()
+    };
     CallWords {
         operation: is_operation.then(|| input.target.to_owned()),
-        params: input.options.params.clone(),
-        headers: input.options.headers.clone(),
+        params: masked(&input.options.params, "=", "="),
+        headers: masked(&input.options.headers, ":", ": "),
         select: input.options.select.clone(),
         body: input.body.clone(),
         pages: pages.map(|pages| pages.limit),
@@ -443,6 +476,15 @@ fn apply_options(
         )));
     }
     let request = with_headers(with_headers(request, api.headers.iter()), headers);
+    let methods = method_headers(&request).map(|(_, method)| method);
+    if let Some(wrong) = methods
+        .chain([request.method.as_str()])
+        .find(|name| !is_method(name))
+    {
+        return Err(ApiError::ArgumentInvalid(format!(
+            "{wrong:?} is no HTTP method"
+        )));
+    }
     match missing_boundary(&request) {
         Some(media_type) => Err(ApiError::BoundaryRequired { media_type }),
         None => Ok(with_default_headers(request)),

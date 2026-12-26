@@ -19,7 +19,6 @@
 //! - `TokenStore` - OAuth tokens per `[auth.*]` source
 //! - `SecretResolver` - the value behind a secret reference
 //! - `AwsProfileCredentials` - the AWS profile credentials `kurama api` signs with
-//! - `Approver` - the person at this Mac, for a call of an agent
 
 pub mod mfa;
 pub mod sts;
@@ -30,7 +29,6 @@ pub use sts::{AssumeRoleRequest, StsError, StsOperations};
 pub mod session_cache;
 pub use session_cache::{KeychainDenied, SessionCache, SessionCacheError, StoreError};
 
-pub mod approval;
 pub mod aws_credentials;
 pub mod http;
 pub mod pasted_key;

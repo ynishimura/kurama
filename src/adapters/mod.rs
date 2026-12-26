@@ -71,6 +71,7 @@ pub mod pasted_keys;
 pub mod person_stand_in;
 pub mod profile;
 pub mod profile_lock;
+pub mod program_path;
 pub mod request_history;
 pub mod secret_resolver;
 mod secret_service;

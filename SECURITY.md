@@ -80,8 +80,9 @@ Use the private reporting channel above if you suspect disclosure.
   most of what it shows was written by the agent: read it, the host first. It is no
   boundary against a program that sets out to get around kurama. That runs as the same
   user, so it can remove the variable that marks its run, edit config.toml by hand (the
-  `kurama config` commands ask before an agent changes its rules), or use a credential
-  without kurama. A token or a role without a permission is the boundary.
+  `kurama config` commands ask before an agent changes its rules), name another file with
+  `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME`, or use a credential without kurama.
+  A token or a role without a permission is the boundary.
 - The terminal does not show a key while you paste it, nor what you type until it
   was tried. Before it is kept it is sent to one host at most, the one the
   preset's section names.

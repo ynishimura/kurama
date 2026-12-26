@@ -21,8 +21,9 @@ skips it.
   what kurama would do, where, and what the agent wrote; a yes is for one call, and a
   request that changes after it is asked again.
   - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
-    --commit` where the section has `allow_write = true`, and `kurama exec` and `kurama
-    env` with an IAM user or a profile of IAM Identity Center.
+    --commit` where the section has `allow_write = true`, `kurama exec` and `kurama
+    env` with an IAM user or a profile of IAM Identity Center, and `kurama console` without
+    `--readonly`, which asked nobody.
   - `kurama config add`, `set`, `unset` and `remove` ask before they save where an agent
     changes what agents may do without a person: `[agent]`, an `[api.<name>]`
     that has rules of its own, or `allow_write = true` of a database. `--dry-run` says so.
@@ -53,6 +54,10 @@ skips it.
 
 ### Fixed
 
+- `kurama api` refuses a method that is no word of HTTP, in `-X` or in a header such as
+  `X-HTTP-Method`, as `API_ARGUMENT_INVALID`.
+- On macOS kurama opens the browser with `/usr/bin/open` and no longer with the first
+  `open` in `PATH`.
 - The `headers` of `[api.<name>]` go with a GraphQL introspection and with an `openapi` or
   `discovery` URL on the origin of `base_url`, where a header can name the version of the
   schema. Its cached copy is for these headers alone.

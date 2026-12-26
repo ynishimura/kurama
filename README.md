@@ -115,6 +115,7 @@ anything up.
 | `kurama db` | Reads | Writes, if the config allows them for this database |
 | `kurama exec`, `kurama env` with a role you assume (AssumeRole) | Read-only access | The full permissions of the role |
 | `kurama exec`, `kurama env` with an SSO profile or an IAM user | Nothing, because they can't be made read-only | Their full permissions |
+| `kurama console` | Read-only access, with `--readonly` | The full permissions of the role |
 
 For the right-hand column, macOS shows what the agent wants to do and asks for Touch ID or
 your login password. The agent can't answer for you, and one yes is for one call. If you
@@ -122,7 +123,8 @@ say no, don't answer within 60 seconds, or aren't at the Mac (a locked screen, S
 call is refused. On Linux and through the MCP server it is always refused.
 
 The question can't stop a program that sets out to get around Kurama: it runs as you, so it
-can edit Kurama's configuration file or hide that it is an agent. **If an agent must never do
+can edit Kurama's configuration file, point Kurama at another one or hide that it is an
+agent. **If an agent must never do
 something, give it a token or role without that permission.**
 
 Three commands hand over credentials, so an agent that runs them can read them:

@@ -37,5 +37,5 @@ stdout_json = { "/entries/1/command" = "api", "/entries/1/approval" = "mcp", "/e
 run = 0
 asked = []
 stdout = { line_count = 2, line_containing = [
-  ["\"id\":2", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST is not in allow_methods; a call through `kurama mcp` asks nobody", "a person runs it themselves in a terminal of this machine; to allow it"],
+  ["\"id\":2", "\"isError\":true", "\"code\":\"AGENT_POLICY_DENIED\"", "POST is not in allow_methods; a call through `kurama mcp` asks nobody", "a person runs the same command themselves in a terminal of this machine; to allow it"],
 ] }

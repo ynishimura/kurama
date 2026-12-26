@@ -17,12 +17,12 @@ use anyhow::Result;
 
 use super::connect_first::name_setup;
 use super::source::check_name_collisions;
-use crate::adapters::auth::op_cli::is_installed;
 use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::{ApiProfile, Config};
 use crate::adapters::keychain::log_denied;
 use crate::adapters::pasted_keys;
 use crate::adapters::profile::list_profiles;
+use crate::adapters::program_path::find_program;
 use crate::adapters::session_cache::create_session_cache;
 use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
@@ -322,7 +322,7 @@ pub async fn gather_profile_statuses(
         // Without the CLI a run asks a person.
         has_code_item: &|serial| {
             config.onepassword.code_item(serial).is_some()
-                && is_installed(&config.onepassword.cli_path)
+                && find_program(&config.onepassword.cli_path).is_some()
         },
         find_keys: &find_keys,
         now,

@@ -72,13 +72,17 @@ Body: {"body":"Fixed in 1.4."}
 - One yes is for one call, and nothing is stored. A request that changes after it, such
   as an operation that moved or a page on another path, is asked again.
 - Read it before you agree: the agent wrote everything after the first line. A line
-  break or a character that does not print is shown as `\n` or `\u{202e}`, so it cannot
-  pass for a line of kurama's. A text is cut after 300 characters, with the number that
-  are missing.
+  break, a character that does not print and the spaces of a long run are shown as `\n`,
+  `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's. A text is cut after
+  300 characters, with the number that are missing, and of more than ten statements or
+  lines the rest is counted.
+- The value of a header that carries a credential is shown as `****`. For `exec` you see
+  the file that runs, whatever `PATH` the agent set. What a script says, in a file or on
+  stdin, is not shown.
 - `error[AGENT_POLICY_DENIED]` (exit code 3) is the end of the call when you say no, when
-  60 seconds pass without an answer, and when nobody can be asked: the screen is locked,
-  the agent runs over SSH, the Mac has no login password, or it is Linux. The message says
-  which it was. Nothing was sent.
+  60 seconds pass without an answer, and when nobody can be asked: the screen is locked or
+  another user has it, the agent runs over SSH, the Mac has no login password, or it is
+  Linux. The message says which it was. Nothing was sent.
 - A call through `kurama mcp` asks nobody and is refused.
 - `kurama config` asks too, before it saves, when an agent changes what agents may do
   without asking you: `[agent]`, an `[api.<name>]` that has rules of its own, and
@@ -86,9 +90,10 @@ Body: {"body":"Fixed in 1.4."}
 
 It keeps an agent from answering for you. It does not stop a program that sets out to get
 around kurama: that runs as you, so it can remove the variable that marks its run, edit
-config.toml by hand, or read a credential without kurama. **What makes something
-impossible is a token or a role without the permission for it.** `kurama exec`, `env` and `token` with an
-`[auth.*]` source hand the agent a token, and nobody is asked.
+config.toml by hand, name another file with other rules (`KURAMA_CONFIG_PATH`, `HOME`,
+`XDG_CONFIG_HOME`), or read a credential without kurama. **What makes something impossible
+is a token or a role without the permission for it.** `kurama exec`, `env` and `token` with
+an `[auth.*]` source hand the agent a token, and nobody is asked.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
 the API description. Where fetching that takes the API's credential
@@ -97,9 +102,9 @@ An operation the copy does not have ends with `error[API_SPEC_UNAVAILABLE]`
 (exit code 1), and one that has moved since may be refused at its old path. For
 both, run `kurama api <API> --ops --refresh-spec`, which fetches the description
 with that credential, lists the operations and is open to an agent, then try
-again. A target given as `METHOD /path/{param}` needs no lookup. An operation
-that has moved to a denied method or path is refused only after the description
-was fetched again; it is not sent.
+again. A target given as `METHOD /path/{param}` needs no lookup. For an operation
+that has moved to a denied method or path you are asked after the description was
+fetched again, and nothing is sent before your answer.
 
 An agent run is also non-interactive, whatever its streams are. This matters
 for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
@@ -111,7 +116,7 @@ code is asked for. OAuth logins and 1Password prompts are not affected.
 allow_methods = ["GET", "HEAD"]  # the default: what `kurama api` may send
 allow_paths = []                 # empty: every path; `*` is any run of characters
 deny_paths = ["/admin*"]         # matched against the URL path, never the query
-exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess
+exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess, `console` asks
 
 [api.github]
 base_url = "https://api.github.com"
@@ -139,7 +144,8 @@ agent's run may send the request, asks you or is refused, and which rule
 decides. With
 `exec_readonly`, `exec` and `env` of an AWS profile get the role with
 ReadOnlyAccess. `--full-access` asks you for the role's own permissions; in a person's
-run it changes nothing. An IAM user, a
+run it changes nothing. `console` asks you too, as the agent may reach the browser that is
+signed in; `console --readonly` asks nobody. An IAM user, a
 profile of IAM Identity Center, as the home screen makes them, and a profile with a
 source of its own have no role session kurama could attach ReadOnlyAccess to, so there
 both ask you for all their permissions. A yes to `exec` is for the command that was

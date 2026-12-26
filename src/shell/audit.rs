@@ -214,9 +214,14 @@ pub fn note_request(method: &str, route: Option<&str>) {
     });
 }
 
-/// What came of asking the person about the call.
+/// What came of asking the person about the call. A yes stays: what it was for
+/// may have been sent when a later request is refused.
 pub fn note_approval(answer: Answer) {
-    with_pending(|entry| entry.approval = Some(answer));
+    with_pending(|entry| {
+        if entry.approval != Some(Answer::Yes) {
+            entry.approval = Some(answer);
+        }
+    });
 }
 
 /// The SQL `db` or `data` runs, kept as its fingerprint only.

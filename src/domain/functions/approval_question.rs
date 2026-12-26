@@ -13,15 +13,21 @@ use crate::domain::types::{HttpRequest, Profile, ProfileAuth};
 /// How much of one thing the agent chose is shown.
 const SHOWN_CHARS: usize = 300;
 
+/// How many statements, or lines of a file, are shown.
+const SHOWN_ITEMS: usize = 10;
+
+/// How many spaces in a row stay spaces.
+const SHOWN_SPACES: usize = 3;
+
 /// What a call of `kurama api` says besides the method and the URL, as the
 /// command line has it.
 #[derive(Debug, Clone, Default)]
 pub struct CallWords {
     /// TARGET, where the API's description has the operation.
     pub operation: Option<String>,
-    /// `-P`, each `name=value`.
+    /// `-P`, each `name=value`, as `headers`: one can be a header.
     pub params: Vec<String>,
-    /// `-H`, each `Name: value`.
+    /// `-H`, each `Name: value`, without the value of a credential.
     pub headers: Vec<String>,
     pub select: Option<String>,
     /// `-d`, read.
@@ -32,14 +38,15 @@ pub struct CallWords {
 
 /// `kurama api`: `request` is not signed yet, so it has no credential.
 pub fn ask_to_send(request: &HttpRequest, words: &CallWords) -> String {
-    let renamed: String = method_headers(request)
-        .map(|(name, method)| format!(", which its {name} header makes {},", shown(method)))
-        .collect();
     let mut question = Question::new(format!(
-        "let an agent send {}{renamed} to {}",
+        "let an agent send {} to {}",
         shown(&request.method),
         diagnostic_origin(&request.url)
     ));
+    for (name, method) in method_headers(request) {
+        let named = format!("{method} ({name}), which some servers use instead");
+        question.add("Method in a header", Some(named));
+    }
     question.add("Path", Some(path_and_query(&request.url)));
     let pages = words.pages.filter(|pages| *pages > 1);
     question.add(
@@ -66,33 +73,42 @@ pub fn ask_to_commit(name: &str, place: &str, statements: &[DbStatement]) -> Str
         shown(name)
     ));
     question.add("Database", Some(place.to_owned()));
-    let texts: Vec<String> = statements.iter().map(statement_text).collect();
-    let label = match texts.len() {
-        1 => "Statement".to_owned(),
-        count => format!("{count} statements"),
-    };
-    question.add(&label, Some(texts.join("; ")));
+    let texts = statements.iter().map(statement_text);
+    question.add_each("statements", texts, |number| match statements.len() {
+        1 => "Statement: ".to_owned(),
+        _ => format!("Statement {number}: "),
+    });
     question.0
 }
 
-/// `kurama exec` with its `command`, or `kurama env`, on an AWS profile whose
-/// own permissions the agent gets.
-pub fn ask_for_profile(profile: &Profile, command: Option<&[String]>) -> String {
+/// What an agent does with the permissions of an AWS profile.
+pub enum ProfileUse<'a> {
+    /// `kurama exec`.
+    Command(&'a [String]),
+    /// `kurama env`.
+    Credentials,
+    Console,
+}
+
+/// An AWS profile whose own permissions the agent gets.
+pub fn ask_for_profile(profile: &Profile, wanted: &ProfileUse<'_>) -> String {
     let name = shown(profile.name());
-    let mut question = Question::new(match command {
-        Some(_) => {
+    let mut question = Question::new(match wanted {
+        ProfileUse::Command(_) => {
             format!("let an agent run a command with all permissions of the AWS profile {name}")
         }
-        None => format!(
+        ProfileUse::Credentials => format!(
             "give an agent the credentials of the AWS profile {name}, with all its permissions"
         ),
+        ProfileUse::Console => format!(
+            "let an agent open the AWS console with all permissions of the AWS profile {name}"
+        ),
     });
-    let typed = |words: &[String]| {
-        let words: Vec<String> = words.iter().map(|word| shell_quote(word)).collect();
-        words.join(" ")
-    };
-    question.add("Command", command.map(typed));
     question.add("Account", Some(account_text(profile)));
+    if let ProfileUse::Command(words) = wanted {
+        let words: Vec<String> = words.iter().map(|word| shell_quote(word)).collect();
+        question.add("Command", Some(words.join(" ")));
+    }
     question.0
 }
 
@@ -103,7 +119,7 @@ pub fn ask_to_change_rules(path: &str, rules: &[String], lines: &[String]) -> St
         Question::new("let an agent change what agents may do without asking you".into());
     question.add("File", Some(path.to_owned()));
     question.add("Changes", joined(rules));
-    question.add_lines(lines);
+    question.add_each("lines", lines.iter().cloned(), |_| String::new());
     question.0
 }
 
@@ -122,18 +138,20 @@ impl Question {
         }
     }
 
-    /// Lines that begin with `+` or `-`, as many as [`SHOWN_CHARS`] hold.
-    fn add_lines(&mut self, lines: &[String]) {
-        let mut length = 0;
-        for (index, line) in lines.iter().enumerate() {
-            let line = shown(line);
-            length += line.chars().count();
-            if index > 0 && length > SHOWN_CHARS {
-                let missing = lines.len() - index;
-                self.0.push_str(&format!("\n... and {missing} more lines"));
-                break;
-            }
-            self.0.push_str(&format!("\n{line}"));
+    /// A line for each of `texts`, and the number of those that are left out.
+    fn add_each(
+        &mut self,
+        what: &str,
+        texts: impl ExactSizeIterator<Item = String>,
+        label: impl Fn(usize) -> String,
+    ) {
+        let missing = texts.len().saturating_sub(SHOWN_ITEMS);
+        for (index, text) in texts.take(SHOWN_ITEMS).enumerate() {
+            let line = format!("\n{}{}", label(index + 1), shown(&text));
+            self.0.push_str(&line);
+        }
+        if missing > 0 {
+            self.0.push_str(&format!("\n... and {missing} more {what}"));
         }
     }
 }
@@ -154,10 +172,11 @@ fn statement_text(statement: &DbStatement) -> String {
     if statement.params.is_empty() {
         return sql.to_owned();
     }
-    let params: Vec<&str> = statement
+    let quoted = |text: &String| format!("'{}'", text.replace('\'', "''"));
+    let params: Vec<String> = statement
         .params
         .iter()
-        .map(|value| value.as_deref().unwrap_or("NULL"))
+        .map(|value| value.as_ref().map_or("NULL".into(), quoted))
         .collect();
     format!("{sql} (values: {})", params.join(", "))
 }
@@ -176,13 +195,30 @@ fn account_text(profile: &Profile) -> String {
     }
 }
 
+/// Characters that are no space to Unicode and draw nothing: a braille pattern
+/// without dots, the fillers of Hangul, a null notehead and the mark of an object.
+const BLANK: [char; 7] = [
+    '\u{2800}',
+    '\u{115f}',
+    '\u{1160}',
+    '\u{3164}',
+    '\u{ffa0}',
+    '\u{1d159}',
+    '\u{fffc}',
+];
+
 /// `text` as the dialog shows it: one line, every character visible, and cut.
 fn shown(text: &str) -> String {
     let mut line = String::new();
     let mut length = 0;
+    let mut spaces = 0;
     for (index, c) in text.chars().enumerate() {
+        spaces = if c == ' ' { spaces + 1 } else { 0 };
         let written: String = match c {
             '"' | '\'' | '\\' => c.into(),
+            // Many wrap, and what follows them begins a line.
+            ' ' if spaces > SHOWN_SPACES => c.escape_unicode().collect(),
+            _ if BLANK.contains(&c) => c.escape_unicode().collect(),
             _ => c.escape_debug().collect(),
         };
         length += written.chars().count();
@@ -224,14 +260,16 @@ mod tests {
         );
     }
 
-    /// A server that reads such a header deletes.
+    /// What is sent is a POST; a server that reads such a header deletes.
     #[test]
-    fn the_method_a_header_names_is_part_of_the_action() {
+    fn the_method_a_header_names_has_a_line_of_its_own() {
         let request = HttpRequest::new("POST", "https://pets.example/pets/1")
             .with_header("X_HTTP-Method_Override", "DELETE");
         assert_eq!(
             ask_to_send(&request, &CallWords::default()),
-            "let an agent send POST, which its x-http-method-override header makes DELETE, to https://pets.example\n\nPath: /pets/1"
+            "let an agent send POST to https://pets.example\n\
+             \nMethod in a header: DELETE (x-http-method-override), which some servers use instead\
+             \nPath: /pets/1"
         );
     }
 
@@ -272,6 +310,18 @@ mod tests {
         );
     }
 
+    /// Many of them wrap, and what comes behind them begins a line.
+    #[test]
+    fn blank_space_is_written_out() {
+        assert_eq!(shown("a   b c"), "a   b c");
+        let written = shown("a     Account: safe");
+        assert_eq!(written, "a   \\u{20}\\u{20}Account: safe");
+        for blank in ['\u{2800}', '\u{1d159}', '\u{fffc}', '\u{3164}', '\u{a0}'] {
+            let code = format!("\\u{{{:x}}}", u32::from(blank));
+            assert_eq!(shown(&blank.to_string()), code);
+        }
+    }
+
     #[test]
     fn what_does_not_fit_is_counted() {
         let fits = "\u{7248}".repeat(SHOWN_CHARS);
@@ -304,15 +354,23 @@ mod tests {
             ),
             "let an agent keep a change in the database app\n\
              \nDatabase: orders at db.example:5432\
-             \nStatement: UPDATE t SET a = $1, b = $2 (values: x, NULL)"
+             \nStatement: UPDATE t SET a = $1, b = $2 (values: 'x', NULL)"
         );
-        let both = ask_to_commit("app", "a.db", &[statement("DELETE FROM t", &[]), update]);
-        assert!(
-            both.ends_with(
-                "\n2 statements: DELETE FROM t; UPDATE t SET a = $1, b = $2 (values: x, NULL)"
-            ),
-            "{both}"
+        // The text NULL and a quote in a value are no null and no end of it.
+        let texts = statement("DELETE FROM t", &[Some("NULL"), Some("it's")]);
+        let long = statement(&"x".repeat(SHOWN_CHARS + 1), &[]);
+        let mut all = vec![texts, long];
+        all.resize(12, update);
+        let question = ask_to_commit("app", "a.db", &all);
+        let lines: Vec<&str> = question.lines().skip(3).collect();
+        assert_eq!(
+            lines[0],
+            "Statement 1: DELETE FROM t (values: 'NULL', 'it''s')"
         );
+        assert!(lines[1].ends_with("x ... and 1 more characters"));
+        assert!(lines[2].starts_with("Statement 3: UPDATE t"));
+        assert!(lines[9].starts_with("Statement 10: UPDATE t"));
+        assert_eq!(lines[10..], ["... and 2 more statements"]);
     }
 
     #[test]
@@ -327,15 +385,15 @@ mod tests {
              \n-a = 1\
              \n+a = \\u{202e}2"
         );
-        let long = vec![format!("+{}", "x".repeat(99)); 5];
-        let question = ask_to_change_rules("/c.toml", &rules, &long);
-        assert_eq!(question.matches("\n+x").count(), 3);
-        assert!(question.ends_with("x\n... and 2 more lines"), "{question}");
+        let many = vec!["+x".to_owned(); 12];
+        let question = ask_to_change_rules("/c.toml", &rules, &many);
+        assert_eq!(question.matches("\n+x").count(), 10);
+        assert!(question.ends_with("+x\n... and 2 more lines"), "{question}");
     }
 
     #[test]
     fn a_profile_shows_whose_permissions_it_has() {
-        let command = ["aws", "s3", "rm", "s3://b/a file"].map(str::to_owned);
+        let command = ["/opt/bin/aws", "s3", "rm", "s3://b/a file"].map(str::to_owned);
         let sso = |account_id: Option<&str>| {
             let mut profile = Profile::new("corp");
             profile.set_auth(ProfileAuth::Sso(crate::domain::types::SsoRole {
@@ -345,19 +403,24 @@ mod tests {
             profile
         };
         assert_eq!(
-            ask_for_profile(&sso(Some("123456789012")), Some(&command)),
+            ask_for_profile(&sso(Some("123456789012")), &ProfileUse::Command(&command)),
             "let an agent run a command with all permissions of the AWS profile corp\n\
-             \nCommand: aws s3 rm 's3://b/a file'\
-             \nAccount: 123456789012, role Admin"
+             \nAccount: 123456789012, role Admin\
+             \nCommand: /opt/bin/aws s3 rm 's3://b/a file'"
         );
-        assert!(ask_for_profile(&sso(None), None).ends_with("Account: unknown, role Admin"));
+        let console = ask_for_profile(&sso(None), &ProfileUse::Console);
+        assert_eq!(
+            console,
+            "let an agent open the AWS console with all permissions of the AWS profile corp\n\
+             \nAccount: unknown, role Admin"
+        );
         let role = Profile::new("dev").with_role_arn_raw("arn:aws:iam::123456789012:role/Dev");
         assert_eq!(
-            ask_for_profile(&role, None),
+            ask_for_profile(&role, &ProfileUse::Credentials),
             "give an agent the credentials of the AWS profile dev, with all its permissions\n\
              \nAccount: arn:aws:iam::123456789012:role/Dev"
         );
-        let user = ask_for_profile(&Profile::new("uploader"), None);
+        let user = ask_for_profile(&Profile::new("uploader"), &ProfileUse::Credentials);
         assert!(user.ends_with("Account: that of an IAM user, which the profile does not name"));
     }
 }

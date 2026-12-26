@@ -2,7 +2,8 @@
 # description takes the API's credential, so the question comes before it, with
 # the path of the old copy; the fetched document has the operation at another
 # path, and that one is asked too. So is a next page the answer puts elsewhere,
-# while one on the path agreed to is not.
+# while one on the path agreed to is not. The audit log keeps the yes for what was
+# sent, though a no ended the run.
 id = "agent_policy_a_moved_operation_is_asked_again"
 feature = "agent-policy"
 
@@ -24,6 +25,7 @@ then_run = [
   ["api", "shop", "show", "-P", "petId=1"],
   ["api", "paged", "/items?pages=2&next_path=/api/admin", "--pages", "3"],
   ["api", "paged", "/items?pages=2", "--pages", "3"],
+  ["audit", "--json", "--jq", "[.entries[] | \"\\(.approval) \\(.status)\"] | join(\", \")"],
 ]
 env = { KURAMA_AGENT = "1" }
 config = """
@@ -54,7 +56,9 @@ spec = "revised"
 person = ["yes", "no", "yes", "yes", "no", "yes"]
 
 [expect]
+exit_code = 0
 token_grants = []
+stdout = { equals = "null null, yes null, yes 200, yes 200, yes 200\n" }
 
 [[expect.runs]]
 run = 0

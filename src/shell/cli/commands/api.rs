@@ -28,7 +28,7 @@ use super::api_source::{check_sender, decide_for_agent, resolve_api};
 use super::api_spec::{print_reading, refresh_spec};
 use super::api_target::{
     SpecLoad, TargetInput, TargetRequest, build_target_request, call_words, check_before_fetch,
-    check_request, check_target, load_target_description, parse_params,
+    check_paged_method, check_request, check_target, load_target_description, parse_params,
 };
 use super::connect_first::connect_first;
 use crate::adapters::config::{ApiProfile, Config};
@@ -42,9 +42,9 @@ use crate::domain::functions::api_request::{parse_target, render_dry_run, respon
 use crate::domain::functions::graphql_call::has_graphql_errors;
 use crate::domain::functions::json_body::{indent_json, json_text};
 use crate::domain::functions::signing_target::SigningHint;
-use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
+use crate::domain::types::{RequestAuth, SecretRef};
 use crate::ports::sts::StsError;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{AgentDecision, api_policy, is_agent_run};
@@ -199,8 +199,11 @@ async fn execute_target(
         params,
         body: read_body(request_options.data.as_deref())?,
     };
-    let gate = ApiGate::new(policy, call_words(api, &input, pages), ask_person);
-    let check = |copy: Option<&ApiSpec>| check_before_fetch(api, &input, &gate, copy);
+    let source = runtime.auth_source(api)?;
+    let key_header = source.as_ref().and_then(RequestAuth::header_name);
+    let words = call_words(api, &input, pages, key_header);
+    let gate = ApiGate::new(policy, words, ask_person);
+    let check = |copy: Option<&ApiSpec>| check_before_fetch(api, &input, pages, &gate, copy);
     let access = match gate.policy() {
         // A dry run sends nothing with the API's credential, the description
         // fetch included.
@@ -216,13 +219,7 @@ async fn execute_target(
     let loaded = load_target_description(runtime, api, &input, load).await?;
     let spec = loaded.as_ref().map(|loaded| &*loaded.spec);
     let call = build_target_request(api, &input, spec)?;
-    if pages.is_some() && call.request.method != "GET" {
-        return Err(ApiError::ArgumentInvalid(format!(
-            "--pages sends the request once per page, so it takes a GET only; this request is {}",
-            call.request.method
-        ))
-        .into());
-    }
+    check_paged_method(pages, &call.request)?;
     if output_options.dry_run {
         let body_file = request_options
             .data
@@ -288,7 +285,9 @@ async fn describe_run(
     match input.agent {
         AgentDecision::Allowed => progress!("# the [agent] rules let an agent's run send this"),
         AgentDecision::NeedsApproval(reason) => {
-            progress!("# in an agent's run the person at this Mac is asked: {reason}")
+            progress!(
+                "# in an agent's run the person at this Mac is asked, and `kurama mcp` refuses it: {reason}"
+            )
         }
         AgentDecision::Refused(reason) => progress!("# refused in an agent's run: {reason}"),
     }

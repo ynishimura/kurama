@@ -19,7 +19,9 @@ then_run = [
   ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--rollback", "--json"],
   ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--json"],
   ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--dry-run", "--json"],
+  ["db", "writable", "--request", "-", "--commit", "--json"],
 ]
+stdin = '{"operation":"execute","args":{"statements":[{"sql":"UPDATE orders SET status = ?","params":["NULL"]},{"sql":"UPDATE orders SET status = ? WHERE id = ?","params":[null,"1"]},{"sql":"DELETE FROM orders"}]}}'
 env = { KURAMA_AGENT = "1" }
 copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/agent_policy_db.sqlite3" }]
 config = """
@@ -30,11 +32,9 @@ path = "{repo}/target/agent/fixtures/agent_policy_db.sqlite3"
 """
 
 [fakes]
-person = ["not_shown", "yes"]
+person = ["not_shown", "yes", "no"]
 
 [expect]
-exit_code = 0
-asked = []
 sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }
@@ -44,7 +44,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 exit_code = 3
-stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = "a person runs it themselves in a terminal of this machine: `kurama db writable --execute 'UPDATE orders SET status = '\\''open'\\''' --commit --json`" }
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = "a person runs the same command themselves in a terminal of this machine" }
 asked = [["let an agent keep a change in the database writable\n"]]
 
 [[expect.runs]]
@@ -58,3 +58,15 @@ run = 2
 exit_code = 0
 stdout_json = { "/meta/transaction/outcome" = "committed" }
 asked = [["\nStatement: UPDATE orders SET status = 'open'"]]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+asked = []
+
+# Each statement has a line, and a null is no text that says NULL.
+[[expect.runs]]
+run = 4
+exit_code = 3
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED" }
+asked = [["\nStatement 1: UPDATE orders SET status = ? (values: 'NULL')\nStatement 2: UPDATE orders SET status = ? WHERE id = ? (values: NULL, '1')\nStatement 3: DELETE FROM orders"]]

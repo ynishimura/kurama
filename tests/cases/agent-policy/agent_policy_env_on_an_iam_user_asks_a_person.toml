@@ -38,7 +38,7 @@ run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 op_calls = 0
 stdout = "empty"
-stderr_contains = ["env on 'uploader': the profile has no role_arn", "hint: a person runs it"]
+stderr_contains = ["env on 'uploader': the profile has no role_arn", "hint: a person runs the same command"]
 asked = [["AWS profile uploader"]]
 
 [[expect.runs]]

@@ -1,0 +1,44 @@
+# `console` signs a browser in with all permissions of the role, and an agent can
+# reach that browser: its run asks the person before STS is, as `--full-access`
+# does. With `--readonly` there is nothing to ask.
+id = "agent_policy_console_asks_a_person"
+feature = "agent-policy"
+
+[combination]
+command = "console"
+source = "aws-profile"
+role = "assume-role"
+agent = "approval"
+
+[input]
+args = ["console", "dev"]
+then_run = [["console", "dev"], ["console", "dev", "--readonly"]]
+env = { KURAMA_AGENT = "1" }
+
+[fakes]
+browser = true
+person = ["no", "yes"]
+
+[expect]
+exit_code = 0
+asked = []
+sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+open_calls_containing = [["Action=login"]]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses console on 'dev': it signs a browser in with all permissions of the role; the person at this Mac did not agree" }
+asked = [["let an agent open the AWS console with all permissions of the AWS profile dev\n\nAccount: arn:aws:iam::123456789012:role/"]]
+sts_actions = []
+federation_calls = []
+open_calls = []
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+asked = [["let an agent open the AWS console"]]
+sts_calls = [{ action = "AssumeRole", policy_arns = [] }]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+open_calls_containing = [["Action=login"]]

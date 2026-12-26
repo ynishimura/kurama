@@ -214,7 +214,8 @@ fn build_console_command() -> Command {
              The sign-in URL goes to the browser only: for 15 minutes, whoever opens\n\
              it is signed in with the role, so stderr never repeats it. For a browser\n\
              on another machine, --no-browser prints the URL on stdout instead of\n\
-             opening it; an agent's run is refused that.",
+             opening it; an agent's run is refused that. Without --readonly, its run\n\
+             asks the person at this Mac first.",
         )
         .arg(profile_arg(
             "AWS profile in ~/.aws",

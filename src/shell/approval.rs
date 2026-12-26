@@ -9,9 +9,9 @@ use anyhow::Result;
 
 use crate::adapters::config::writer::{ConfigFile, Validated};
 #[cfg(not(feature = "test-fakes"))]
-use crate::adapters::device_owner::DeviceOwner as Person;
+use crate::adapters::device_owner as person;
 #[cfg(feature = "test-fakes")]
-use crate::adapters::person_stand_in::PersonStandIn as Person;
+use crate::adapters::person_stand_in as person;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::{AgentPolicy, method_headers};
 use crate::domain::functions::api_request::diagnostic_origin;
@@ -19,21 +19,24 @@ use crate::domain::functions::approval_question::{CallWords, ask_to_change_rules
 use crate::domain::functions::audit::path_of;
 use crate::domain::types::HttpRequest;
 use crate::domain::types::approval::{ANSWER_SECONDS, Answer};
-use crate::ports::approval::Approver;
 use crate::shell::agent_policy::{AgentPolicyDenied, AskPerson, check_api_request, is_agent_run};
 use crate::shell::audit::{MCP_CALL_ENV, note_approval};
 
+/// Whether `kurama mcp` made this call: a remote client opens no dialog here.
+pub fn is_mcp_call() -> bool {
+    std::env::var_os(MCP_CALL_ENV).is_some()
+}
+
 /// Asks unless `kurama mcp` made the call. The audit log keeps the answer and
-/// nothing of the question.
+/// not the question.
 pub fn ask_person(question: &str) -> Answer {
-    let answer = match std::env::var_os(MCP_CALL_ENV) {
-        Some(_) => Answer::Mcp,
-        None => {
-            progress!(
-                "# The person at this Mac is asked and has {ANSWER_SECONDS} seconds to answer"
-            );
-            Person.ask(question)
-        }
+    let answer = if is_mcp_call() {
+        Answer::Mcp
+    } else {
+        progress!(
+            "# This needs the person at this Mac: where macOS can ask them, they have {ANSWER_SECONDS} seconds to answer"
+        );
+        person::ask(question)
     };
     note_approval(answer);
     answer
