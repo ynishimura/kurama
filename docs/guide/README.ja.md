@@ -1,5 +1,5 @@
 # ガイド
-<!-- en: abe76bd5e4df -->
+<!-- en: 7a834ca5c2e1 -->
 
 [Kurama](../../README.ja.md) · [English](README.md)
 

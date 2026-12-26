@@ -54,7 +54,7 @@ whence -w kurama   # kurama: function
 補完は、スクリプトを出力したバイナリを絶対パスで呼び出し、シェルのラッパーを通りません。バイナリを切り替えたら `eval` の行を実行し直してください。`fpath` を自分で管理している場合は、補完スクリプトだけを出力する `kurama init zsh --completion-only` を使えます。
 
 ## 最初の切り替え
-<!-- en: 4ac9efd28c82 -->
+<!-- en: c48fa9ba0af8 -->
 
 ```bash
 kurama status                # See the profiles of ~/.aws/config and ~/.aws/credentials
@@ -65,7 +65,7 @@ kurama unset                 # Clear the credentials when you are done
 プロファイルがまだない場合や、一覧から選びたい場合は、ターミナルで `kurama` を実行してください。`aws` の行で Enter を押すと、会社の IAM Identity Center の開始 URL から[接続できます](tui.ja.md)。スクリプトやエージェントからは、まず `kurama exec dev -- <command>` を使います。
 
 <p align="center">
-  <img src="../assets/kurama-first-run.webp" alt="何も設定していない kurama: AWS とプロバイダーが接続先として並び、github を選択中。右側に尋ねる内容と得られるもの" width="100%">
+  <img src="../assets/kurama-first-run.webp" alt="何も設定していない kurama: AWS とプロバイダーが接続先として並び、aws を選択中。右側に尋ねる内容と得られるもの" width="100%">
 </p>
 
 API は、そのまま呼び出してください。事前の設定は要りません。

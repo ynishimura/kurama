@@ -10,8 +10,9 @@ one step after the other, in a wide terminal and in one that fits a phone. What
 is kept is the screen after every key, as the lines that changed, so the page
 plays what kurama drew and draws nothing itself.
 
-Nothing is sent to a provider: a server in this process stands for GitHub. Only
-the public description of its API is fetched, once for each sandbox.
+Nothing is sent to a provider: a server in this process stands for GitHub, and
+for STS and S3. Only the public description of the GitHub API is fetched, once
+for each sandbox.
 """
 
 import codecs
@@ -40,6 +41,8 @@ SIZES = {"wide": (120, 28), "narrow": (48, 26)}
 KEYS = {
     "Enter": "\r", "Esc": "\x1b", "Tab": "\t", "↑": "\x1b[A", "↓": "\x1b[B", "Ctrl K": "\x0b", "Ctrl S": "\x13",
 }
+AGENT = {"CLAUDE_CODE_CHILD_SESSION": "1"}  # how kurama knows Claude Code
+SHELL = "zsh -i"  # with the .zshrc of the sandbox
 QUIET = 0.6  # seconds without a change: the screen is drawn
 
 ISSUES = [
@@ -51,25 +54,43 @@ ANSWERS = {
     "/user": {"login": "akari", "id": 1001, "name": "Akari", "public_repos": 28, "followers": 64},
     "/user/issues": ISSUES,
     "/repos/akari/shop/issues": ISSUES,
+    "/repos/akari/shop/issues/128": ISSUES[0] | {"state": "closed"},
 }
+ASSUMED = """<AssumeRoleResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><AssumeRoleResult>
+<Credentials><AccessKeyId>ASIAIOSFODNN7EXAMPLE</AccessKeyId><SecretAccessKey>example</SecretAccessKey>
+<SessionToken>example</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials>
+<AssumedRoleUser><AssumedRoleId>AROAEXAMPLE:kurama</AssumedRoleId>
+<Arn>arn:aws:sts::123456789012:assumed-role/Dev/kurama</Arn></AssumedRoleUser>
+</AssumeRoleResult></AssumeRoleResponse>"""
+BUCKETS = """<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Buckets>
+<Bucket><Name>shop-dev-assets</Name><CreationDate>2026-02-12T09:30:00Z</CreationDate></Bucket>
+<Bucket><Name>shop-dev-exports</Name><CreationDate>2026-05-20T02:15:00Z</CreationDate></Bucket>
+</Buckets></ListAllMyBucketsResult>"""
 
 
-class GitHub(BaseHTTPRequestHandler):
+class Provider(BaseHTTPRequestHandler):
     """`https://<host>/<path>` of the test build arrives as `/<host>/<path>`."""
 
     description = b""
 
     def do_GET(self) -> None:
         host, _, path = self.path[1:].partition("/")
-        if host == "raw.githubusercontent.com":
-            body = self.description
+        kind = "application/xml"
+        if host == "sts":
+            body = ASSUMED.encode()
+        elif host == "s3":
+            body = BUCKETS.encode()
         else:
-            body = json.dumps(ANSWERS["/" + path.partition("?")[0]]).encode()
+            kind = "application/json; charset=utf-8"
+            body = self.description if host == "raw.githubusercontent.com" else json.dumps(ANSWERS["/" + path.partition("?")[0]]).encode()
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    do_POST = do_PATCH = do_GET
 
     def log_message(self, *_: object) -> None:
         pass
@@ -162,6 +183,8 @@ def record(tour: dict, home: Path, environment: dict, size: tuple[int, int], sty
     """For each step the frames that lead to it; a frame is the changed lines."""
     terminal = Terminal(tour["command"], home, environment, size)
     before: list = [[] for _ in range(size[1])]
+    if tour["command"] == SHELL:
+        terminal.settle("$")
     steps = []
     for step in tour["steps"]:
         frames = []
@@ -174,12 +197,15 @@ def record(tour: dict, home: Path, environment: dict, size: tuple[int, int], sty
                 frames.append(changed)
             before = now
 
-        for item in step["send"]:
+        for number, item in enumerate(step["send"], 1):
             for part in [KEYS[item]] if item in KEYS else item:
                 os.write(terminal.fd, part.encode())
                 terminal.read(0.06)
                 if item not in KEYS:
                     keep()
+            if item == "Enter" and number < len(step["send"]):  # the next key is for what it opens
+                terminal.settle("$" if tour["command"] == SHELL else "")
+                keep()
         terminal.settle(step["expect"])
         keep()
         steps.append(frames)
@@ -199,15 +225,17 @@ def describe_github(sandbox: Path) -> bytes:
 
 def main() -> None:
     sandbox = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/kurama-demo")
-    GitHub.description = describe_github(sandbox)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+    Provider.description = describe_github(sandbox)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+    address = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def environment(home: Path) -> dict:
         return {
             "HOME": str(home), "PATH": f"{sandbox}/bin:/usr/bin:/bin", "TERM": "xterm-256color",
             "COLORTERM": "truecolor", "LANG": "en_US.UTF-8", "SHELL": "/bin/zsh",
-            "KURAMA_TEST_PROVIDER_ENDPOINT": f"http://127.0.0.1:{server.server_port}",
+            "KURAMA_TEST_PROVIDER_ENDPOINT": address,
+            "AWS_ENDPOINT_URL_STS": f"{address}/sts", "AWS_ENDPOINT_URL_S3": f"{address}/s3",
             "KURAMA_TEST_PASTED_KEYS_FILE": str(home / "keys.json"),
             "KURAMA_TEST_TOKEN_STORE_FILE": str(home / "tokens.json"),
             "KURAMA_TEST_SESSION_CACHE_FILE": str(home / "sessions.json"),
@@ -219,17 +247,18 @@ def main() -> None:
     for command in script.pop("agent_runs"):  # what the audit tour shows
         print("$", command, flush=True)
         subprocess.run(["/bin/sh", "-c", command], cwd=home / "work", stdin=subprocess.DEVNULL, check=False,
-                       env=environment(home) | {"KURAMA_AGENT": "1"})
+                       env=environment(home) | AGENT)
 
     styles = Styles()
     for tour in script["tours"]:
+        agent = AGENT if tour.pop("agent", False) else {}
         place = sandbox / tour.pop("home", "home")
         tour["sizes"] = SIZES | tour.get("sizes", {})
         for name, size in tour["sizes"].items():
             if place.name == "new":  # each size starts with nothing
                 shutil.rmtree(place)
                 place.mkdir()
-            frames = record(tour, place, environment(place), size, styles)
+            frames = record(tour, place, environment(place) | agent, size, styles)
             for step, kept in zip(tour["steps"], frames, strict=True):
                 step[name] = kept
         for step in tour["steps"]:

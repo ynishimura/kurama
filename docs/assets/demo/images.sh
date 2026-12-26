@@ -18,8 +18,8 @@ playwright-cli -s=kurama-images close > /dev/null
 for language in en ja; do
   suffix="$([[ $language == ja ]] && echo .ja || true)"
   cwebp -quiet -q 88 "cover.$language.png" -o "$assets/kurama-cover$suffix.webp"
-  cwebp -quiet -q 90 "gate.$language.png" -o "$assets/kurama-gate$suffix.webp"
-  img2webp -loop 0 -lossless -m 6 -d 2600 "tour.$language".*.png -o "$assets/kurama-tour$suffix.webp" > /dev/null
+  cwebp -quiet -q 90 "request.$language.png" -o "$assets/kurama-request$suffix.webp"
+  img2webp -loop 0 -lossless -m 6 -d 4500 "tour.$language".*.png -o "$assets/kurama-tour$suffix.webp" > /dev/null
   cwebp -quiet -lossless -z 9 "tour.$language.00.png" -o "$assets/kurama-still$suffix.webp"
 done
 for screen in home db first-run explorer chart audit; do

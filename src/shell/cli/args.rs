@@ -38,7 +38,7 @@ pub fn build_command() -> Command {
     Command::new("kurama")
         .version(env!("CARGO_PKG_VERSION"))
         .about(
-            "One command for AWS roles, APIs, databases and files, for you and your coding agent",
+            "Switch AWS roles, call APIs, and query databases and files, for you and your coding agent",
         )
         .after_help(after_help())
         .subcommand(build_env_command())

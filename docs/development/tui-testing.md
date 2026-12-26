@@ -40,7 +40,7 @@ a stand-in for GitHub, so no real account shows. After a change of the screens:
 
 ```bash
 cargo build --features test-fakes
-docs/assets/demo/setup.sh                # the sandbox, /tmp/kurama-demo
+docs/assets/demo/setup.sh                # the sandbox, /tmp/kurama-demo; needs the AWS CLI
 uv run docs/assets/demo/record.py        # docs/assets/demo/tours.json -> site/screens.json
 docs/assets/demo/images.sh               # the images; needs playwright-cli and webp
 ```

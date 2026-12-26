@@ -1,6 +1,6 @@
 # Kurama
 
-> Give your agent access, not your keys.
+> Let your agent call APIs without giving it your keys.
 
 A developer responsible for several AWS accounts gets a failed workflow ARN.
 They want to ask an agent what failed without copying production logs into

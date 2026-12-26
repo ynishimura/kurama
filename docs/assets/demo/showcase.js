@@ -17,18 +17,20 @@ async page => {
     .landscape::after { background: linear-gradient(90deg, #070c16e6, #090f19a6 34%, transparent 58%) }
     .hero .wrap { height: ${height}px; padding: 0; display: grid; align-content: center }
     .seal { font-size: 24px; margin-bottom: 26px }
-    h1, :lang(ja) h1 { font-size: 88px }`;
+    h1 { max-width: 8em; font-size: 70px }
+    :lang(ja) h1 { font-size: 88px }`;
 
   for (const language of ["en", "ja"]) {
     await open(language, cover(500));
     await page.locator("#hero").screenshot({ path: `cover.${language}.png` });
-    await open(language, ".crossing { margin: 0; padding: 0 40px 28px; background: #0c131d } .way { animation: none }");
-    await page.locator(".crossing").screenshot({ path: `gate.${language}.png` });
+    await open(language, ".flow { margin: 0; padding: 28px; background: #090e16 }");
+    await page.locator(".flow").screenshot({ path: `request.${language}.png` });
 
     // The tour shows a step and the key that leads to the next one.
     await open(language, ".tabs, .toggle, .previous { display: none !important } .console { border-radius: 0; box-shadow: none }");
+    await page.locator("#tour").evaluate(player => { player.style.height = player.offsetHeight + "px"; });
     let frame = 0;
-    for (const tour of ["home", "api", "data"]) {
+    for (const tour of ["agent", "api", "data"]) {
       await page.locator(`[data-tour=${tour}]`).dispatchEvent("click");
       const steps = await page.evaluate(id => fetch("screens.json").then(r => r.json()).then(all => all.tours.find(one => one.id === id).steps.length), tour);
       for (let step = 0; step < steps; step++) {
@@ -43,7 +45,7 @@ async page => {
 
   // The screens of the guide are the terminal alone.
   await open("en", ".tabs, .caption { display: none !important } .console { border-radius: 0; box-shadow: none; border: 0 }");
-  for (const [name, tour, steps] of [["home", "home", 1], ["db", "home", 4], ["first-run", "connect", 1], ["explorer", "api", 2], ["chart", "data", 4]]) {
+  for (const [name, tour, steps] of [["home", "aws", 1], ["db", "db", 1], ["first-run", "connect", 0], ["explorer", "api", 1], ["chart", "data", 2]]) {
     await page.locator(`[data-tour=${tour}]`).dispatchEvent("click");
     for (let step = 0; step < steps; step++) await page.locator("#tour .next").dispatchEvent("click");
     await page.locator("#tour").screenshot({ path: name + ".png" });

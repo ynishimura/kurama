@@ -11,8 +11,17 @@ function label(button, text) {
 if (japanese) {
   document.documentElement.lang = "ja";
   document.title = "Kurama 鞍馬: 鍵は渡さず、使わせる。AWS、API、データのための CLI";
-  document.querySelectorAll("[data-ja]").forEach(el => { el.textContent = el.dataset.ja; });
-  document.querySelectorAll('a[href*="/docs/guide/"]').forEach(a => { a.href = a.href.replace(/\.md$/, ".ja.md"); });
+  document.querySelectorAll("[data-ja]").forEach(el => {
+    el.replaceChildren(...el.dataset.ja.split("`").map((part, index) => {
+      if (index % 2 === 0) return part;
+      const code = document.createElement("code");
+      code.textContent = part;
+      return code;
+    }));
+  });
+  document.querySelectorAll('a[href*="/docs/guide/"]').forEach(a => {
+    a.href = a.href.replace(".md", ".ja.md");
+  });
   const language = $(".language");
   language.textContent = "English";
   language.lang = language.hreflang = "en";
@@ -55,7 +64,9 @@ for (const button of document.querySelectorAll(".snippet")) {
 // The screens are recordings: docs/assets/demo/record.py keeps, for each step
 // of a tour, the lines of the terminal that every key changed.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const TYPING = 38, READING = 3400;
+const TYPING = 38;
+// Long enough to read what is said and then look at the screen.
+const reading = text => Math.max(5000, 1500 + text.length * (japanese ? 130 : 60));
 
 function play(root, recording, ids, autoplay) {
   const screen = root.querySelector(".screen");
@@ -89,8 +100,10 @@ function play(root, recording, ids, autoplay) {
     }
   }
 
-  // The keys of a step as the button that presses them.
-  function keys(send) {
+  // The keys of a step on the button that presses them. A command typed into a
+  // shell is too long for it, and the screen shows it anyway.
+  function keys({ send }) {
+    if (!tour.command.startsWith("kurama")) return [];
     return send.flatMap((item, index) => {
       const isKey = /^(Enter|Ctrl .|Esc|Tab|[↑↓jpsv/])$/.test(item);
       const part = document.createElement(isKey ? "kbd" : "q");
@@ -103,14 +116,14 @@ function play(root, recording, ids, autoplay) {
     said.textContent = tour.steps[step][japanese ? "ja" : "en"];
     const following = tour.steps[step + 1];
     next.replaceChildren(...following
-      ? [t("Press", "次のキー:"), " ", ...keys(following.send)]
+      ? [t("Next", "次へ"), " ", ...keys(following)]
       : [ids.length > 1 ? t("Next tour", "次の画面へ") : t("Again", "もう一度")]);
     if (previous) previous.disabled = step === 0;
   }
 
   function schedule() {
     clearTimeout(timer);
-    if (running && visible) timer = setTimeout(advance, READING);
+    if (running && visible) timer = setTimeout(advance, reading(said.textContent));
   }
 
   // Show a step: at once, or key by key as it was typed.
@@ -137,7 +150,8 @@ function play(root, recording, ids, autoplay) {
     tour = recording.tours.find(one => one.id === id);
     step = 0;
     tabs.forEach(tab => tab.setAttribute("aria-pressed", tab.dataset.tour === id));
-    show(false);
+    size = "";
+    fit();
   }
 
   function advance() {
@@ -190,7 +204,7 @@ function play(root, recording, ids, autoplay) {
 }
 
 fetch("screens.json").then(answer => answer.json()).then(recording => {
-  play($("#tour"), recording, ["home", "connect", "api", "data"], true);
+  play($("#tour"), recording, ["agent", "connect", "aws", "api", "db", "data"], true);
   play($("#audit"), recording, ["audit"], false);
 });
 

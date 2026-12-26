@@ -15,6 +15,16 @@ home="$root/home"
 rm -rf "$root"
 mkdir -p "$home/.aws" "$home/.config/kurama" "$home/work" "$root/bin" "$root/new"
 ln -s "$repo/target/debug/kurama" "$root/bin/kurama"
+ln -s "$(command -v aws)" "$root/bin/aws"
+
+cat > "$home/.zshrc" <<'EOF'
+setopt interactive_comments
+unsetopt prompt_sp
+autoload -Uz compinit && compinit -u
+eval "$(kurama init zsh)"
+PROMPT='%F{#ff714c}$%f '
+zle_highlight=(default:bold)
+EOF
 
 cat > "$home/.aws/config" <<'EOF'
 [default]
