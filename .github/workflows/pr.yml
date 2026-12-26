@@ -134,3 +134,9 @@ jobs:
 
     - name: Linux runtime scenarios
       run: bash .github/scripts/linux-runtime.sh
+
+    # linux-smoke.yml runs this on a release, where a difference is found too late.
+    - name: Smoke test of the built binary
+      run: |
+        sudo apt-get update && sudo apt-get install -y zsh
+        bash .github/scripts/linux-smoke.sh target/debug/kurama
