@@ -238,6 +238,21 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         expect_logins_written(&mut v, &[]);
         v.finish();
     }
+    // After a no, the way around the question is not what an agent reads.
+    let mut t = tui::launch_shell(
+        sso_scenario("assume_role_sso_an_agents_run_does_not_sign_in").with_person("no"),
+        UNWRAPPED,
+        "KURAMA_AGENT=1 \"$KURAMA\" env corp",
+    );
+    t.wait_for("did not agree")
+        .wait_for("hint: do not run it again")
+        .wait_for("go on without it")
+        .expect_no_text("which makes this an agent's run");
+    let mut v = t.exit();
+    v.expect_exit_code(3)
+        .expect_oauth_paths(&[])
+        .expect_open_calls(&[]);
+    v.finish();
 }
 
 #[test]

@@ -30,7 +30,7 @@ brew install ynishimura/tap/kurama
 <a href="https://ynishimura.github.io/kurama/#watch">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/kurama-still.webp">
-    <img src="docs/assets/kurama-tour.webp" width="100%" alt="Recorded kurama screens: an agent lists GitHub issues and queries a CSV file, is refused when it closes an issue, and closes it after approval; then the GitHub API is searched and called, and a CSV file is queried with SQL and shown as a bar chart.">
+    <img src="docs/assets/kurama-tour.webp" width="100%" alt="Recorded kurama screens: an agent lists GitHub issues and queries a CSV file, closes an issue after the person agreed, and is refused the deletion of the repository; then the GitHub API is searched and called, and a CSV file is queried with SQL and shown as a bar chart.">
   </picture>
 </a>
 
@@ -42,9 +42,10 @@ brew install ynishimura/tap/kurama
   key, sends the request and returns only the response. `kurama exec`, for tools such as
   the AWS CLI, passes credentials to the command it starts, as `aws-vault exec` and
   `op run` do.
-- **You are asked before a write.** `kurama api` and `kurama db` refuse it at first and
-  tell the agent to ask you. If you allow all `gh` commands in Claude Code, writes run
-  without a question. If you allow all `kurama` commands, a write is still refused first.
+- **A write needs your Touch ID.** macOS shows what the agent is about to send, and it runs
+  only if you agree with your finger or your password. If you allow all `gh` commands in
+  Claude Code, writes run without a question. If you allow all `kurama` commands, you are
+  still asked for each write.
 - **One CLI covers many services**, from GitHub and Slack to PostgreSQL and files on S3.
   `kurama audit` shows what the agent called.
 

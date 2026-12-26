@@ -259,7 +259,11 @@ def main() -> None:
             if place.name == "new":  # each size starts with nothing
                 shutil.rmtree(place)
                 place.mkdir()
-            frames = record(tour, place, environment(place) | agent, size, styles)
+            asked = place / "asked"
+            asked.unlink(missing_ok=True)
+            # A person at the Mac who agrees to the first write and not to the second.
+            person = {"KURAMA_TEST_PERSON": "yes,no", "KURAMA_TEST_PERSON_LOG": str(asked)}
+            frames = record(tour, place, environment(place) | agent | person, size, styles)
             for step, kept in zip(tour["steps"], frames, strict=True):
                 step[name] = kept
         for step in tour["steps"]:

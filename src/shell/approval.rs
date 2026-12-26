@@ -34,7 +34,7 @@ pub fn ask_person(question: &str) -> Answer {
         Answer::Mcp
     } else {
         progress!(
-            "# This needs the person at this Mac: where macOS can ask them, they have {ANSWER_SECONDS} seconds to answer"
+            "# Asking the person at this Mac with Touch ID, for at most {ANSWER_SECONDS} seconds"
         );
         person::ask(question)
     };

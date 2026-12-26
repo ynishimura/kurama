@@ -1,4 +1,4 @@
-<!-- en: 709421b8ed4c -->
+<!-- en: 6f230cee5114 -->
 <h1 align="center">
   <a href="https://ynishimura.github.io/kurama/?lang=ja"><img src="docs/assets/kurama-cover.ja.webp" alt="Kurama 鞍馬: エージェントに、鍵は渡さず使わせる。赤い月の下、山の尾根に立つ白い狐。" width="100%"></a>
 </h1>
@@ -31,17 +31,17 @@ brew install ynishimura/tap/kurama
 <a href="https://ynishimura.github.io/kurama/?lang=ja#watch">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/kurama-still.ja.webp">
-    <img src="docs/assets/kurama-tour.ja.webp" width="100%" alt="kurama の画面の記録。エージェントが GitHub の issue を一覧にして CSV を集計し、issue を閉じようとして拒否され、許可を得て閉じる。続いて GitHub API を検索して呼び出し、CSV に SQL で問い合わせて結果を棒グラフにする。">
+    <img src="docs/assets/kurama-tour.ja.webp" width="100%" alt="kurama の画面の記録。エージェントが GitHub の issue を一覧にして CSV を集計し、人の許可を得て issue を閉じ、リポジトリの削除は断られる。続いて GitHub API を検索して呼び出し、CSV に SQL で問い合わせて結果を棒グラフにする。">
   </picture>
 </a>
 
 *実際の kurama の画面を、架空のアカウントとデータで記録したものです。[サイトでは 1 手ずつ動かせます](https://ynishimura.github.io/kurama/?lang=ja#watch)。*
 
 ## 何が便利か
-<!-- en: a43af8040ba3 -->
+<!-- en: 9b943752b51a -->
 
 - **`kurama api` と `kurama db` では、エージェントに鍵が渡りません。** 鍵の読み出しからリクエストの送信まで Kurama が行い、応答だけを返します。AWS CLI などを動かす `kurama exec` は、`aws-vault exec` や `op run` と同じく、起動したコマンドに認証情報を渡します。
-- **書き込みの前に確認が入ります。** `kurama api` と `kurama db` は書き込みをいったん拒否し、人に確認するようエージェントに伝えます。Claude Code で `gh` をまとめて許可すると、書き込みも確認なしで通ります。`kurama` なら、まとめて許可しても、書き込みはいったん止まります。
+- **書き込みには Touch ID での許可が必要です。** エージェントが何を送ろうとしているかを macOS が表示し、あなたが指紋かパスワードで許可したときだけ実行します。Claude Code で `gh` をまとめて許可すると、書き込みも確認なしで通ります。`kurama` なら、まとめて許可しても、書き込みのたびに確認が入ります。
 - **いろいろなサービスを 1 つの CLI で使えます。** GitHub や Slack の API、PostgreSQL、S3 上のファイルなどに対応しています。エージェントが何を呼び出したかは、`kurama audit` で見られます。
 
 Kurama は手元のマシンで動きます。Kurama 自身のサーバーはなく、利用状況も送信しません。
