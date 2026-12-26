@@ -1,14 +1,12 @@
 //! Which API the first argument of `kurama api` names: an `[api.*]` section, or a description file by its path. What only a section has is refused here.
 
 use crate::adapters::config::{ApiProfile, Config};
-use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::found_file::is_description_path;
 use crate::domain::types::api_spec::ApiSpec;
-use crate::domain::types::approval::Answer;
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentDecision, AgentPolicyDenied, check_api_request};
 use crate::shell::api_error::ApiError;
-use crate::shell::approval::is_mcp_call;
+use crate::shell::approval::{ApiGate, check_question};
 
 /// The section called `name`, or the description file at that path with
 /// `--base-url`.
@@ -49,21 +47,17 @@ pub fn check_sender(api: &ApiProfile, agent_run: bool) -> Result<(), ApiError> {
 }
 
 /// What an agent's run of `request` would be told, by the checks that run
-/// makes itself; `rules` are the ones it is held to.
-pub fn decide_for_agent(
-    api: &ApiProfile,
-    rules: Option<&AgentPolicy>,
-    request: &HttpRequest,
-) -> AgentDecision {
+/// makes itself; `gate` has the rules it is held to and what it would ask.
+pub fn decide_for_agent(api: &ApiProfile, gate: &ApiGate, request: &HttpRequest) -> AgentDecision {
     if let Err(refused) = check_sender(api, true) {
         return AgentDecision::Refused(refused.to_string());
     }
-    match check_api_request(rules, request) {
-        Ok(()) => AgentDecision::Allowed,
-        Err(AgentPolicyDenied { why, .. }) if is_mcp_call() => {
-            AgentDecision::Refused(format!("{why}; {}", Answer::Mcp.reason()))
-        }
-        Err(AgentPolicyDenied { why, .. }) => AgentDecision::NeedsApproval(why),
+    let Err(AgentPolicyDenied { why, .. }) = check_api_request(gate.policy(), request) else {
+        return AgentDecision::Allowed;
+    };
+    match check_question(gate.question(request).as_deref()) {
+        Ok(_) => AgentDecision::NeedsApproval(why),
+        Err(unasked) => AgentDecision::Refused(format!("{why}; {}", unasked.reason())),
     }
 }
 

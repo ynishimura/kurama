@@ -78,10 +78,12 @@ Body: {"body":"Fixed in 1.4."}
 - Read it before you agree: the agent wrote or chose everything after the first line. A line
   break, a character that does not print and the spaces of a long run are shown as `\n`,
   `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's.
-- macOS shows 512 characters. Of a longer body, command or list of statements you see the
-  beginning and how much is missing: `... and 1200 more characters`. Say no if that is not
-  enough, and have the agent show you the rest. Where the call goes and with whose
-  credential is never cut.
+- macOS shows 512 characters. Where a call has more, you see the beginning of its query,
+  parameters, headers, body, command or statements and how much is missing:
+  `... and 1200 more characters`. With a long path that count can be all there is. Say no
+  if that is not enough, and have the agent show you the rest.
+- The method, the host, the path and whose credential it is are never cut. A call with a
+  path too long for that is refused and nobody is asked: you run the command.
 - The value of a header that carries a credential is shown as `****`. For `exec` you see
   the file that runs, whatever `PATH` the agent set. What a script says, in a file or on
   stdin, is not shown.
@@ -95,7 +97,8 @@ Body: {"body":"Fixed in 1.4."}
   database, what is logged (`[audit]`), what `kurama mcp` offers (`[mcp]`) and which notes
   it reads (`[obsidian]`). The dialog has a line for each key that changes, such as
   `+agent.allow_methods = ["GET","POST"]`. A change that does not fit is refused and nobody
-  is asked: the agent changes fewer keys at once, or you run the command.
+  is asked: the agent changes fewer keys at once, or you run the command. A `--dry-run`
+  says whether you would be asked.
 
 It keeps an agent from answering for you. It does not stop a program that sets out to get
 around kurama: that runs as you, so it can remove the variable that marks its run, edit

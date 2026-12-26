@@ -53,7 +53,7 @@ impl Answer {
                 "nobody could be asked, because macOS did not show the question or took it away"
             }
             Self::TooLong => {
-                "nobody was asked, because macOS shows 512 characters and the question needs more"
+                "nobody is asked, because macOS shows 512 characters and the question needs more"
             }
         }
     }

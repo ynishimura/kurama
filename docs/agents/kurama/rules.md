@@ -132,7 +132,8 @@
   `console` without `--readonly`, and a
   `kurama config` command that changes these rules: `[agent]`, an `[api.<name>]`
   that has rules of its own, `allow_write = true` of a database, `[audit]`, `[mcp]` or
-  `[obsidian]`. The dialog has room for a few keys: change them in small steps.
+  `[obsidian]`. The dialog has room for a few keys: change them in small steps, and see
+  with `--dry-run` whether the person would be asked.
   Run the command: macOS shows the person the call and takes Touch ID or their password,
   and the command goes on when they agree. Do not ask in the chat first. Tell them what
   the call is for before you run it, since the dialog shows what it does and not why, and
@@ -144,7 +145,10 @@
   They *did not answer within 60 seconds*: say what it is for, and run it once more when
   they are there. *Nobody could be asked* (a locked screen, SSH, Linux, a call through
   `kurama mcp`): give them the command, which they run themselves in a
-  terminal. Nothing was sent or saved. Never change `[agent]` or
+  terminal. *Nobody is asked, because macOS shows 512 characters* and the question needs
+  more: of config.toml, change fewer keys in one command. Where one key alone is too long,
+  and for a call, whose path they have to see whole, give them the command to run
+  themselves. Nothing was sent or saved. Never change `[agent]` or
   `[api.<name>.agent]` on your own to get through, never edit them in the file, and never
   name another file (`KURAMA_CONFIG_PATH`, `HOME`, `XDG_CONFIG_HOME`).
 - `console --no-browser` is always refused: its URL signs a person in. The question
@@ -158,7 +162,7 @@
   `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` or of an error in
   your input names that command, the copy decided about the call: run it once, in case the
   operation has changed. A `--dry-run` sends nothing and asks nobody; that
-  of `api` says whether the person would be asked about the call.
+  of `api` says whether the person would be asked about the call or it is refused.
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), and nobody is asked.

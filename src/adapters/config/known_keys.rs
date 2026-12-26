@@ -8,8 +8,12 @@
 //! then a key this module knows without anyone listing it.
 
 use super::Config;
+use serde::Deserializer;
+use serde::de::{IntoDeserializer, Visitor};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use toml::de::{DeTable, DeValue};
 
 /// The name every named table of the sample has; it is not a key.
 pub(super) const ANY_NAME: &str = "*";
@@ -73,26 +77,39 @@ pub fn sections_reading(key: &str) -> Vec<String> {
     keys.remove(key).unwrap_or_default().into_iter().collect()
 }
 
-/// The first table of the configuration that `document` writes as a list. serde
-/// takes that and reads the values in the order of the type's fields, so nothing
-/// in the file says which is `allow_paths` and which `deny_paths`.
-pub(super) fn find_list_for_table(document: &toml::Table) -> Option<String> {
+/// Refuses `document` where it has a list in place of a table. serde takes one and
+/// reads the values in the order of the type's fields, so nothing in the file says
+/// which is `allow_paths` and which `deny_paths`.
+pub(super) fn check_tables(document: &DeTable<'_>) -> Result<(), toml::de::Error> {
     let sample = toml::from_str(SAMPLE).expect("the sample parses");
-    find_list(&sample, document, "")
+    check_tables_as_in(&sample, document)
 }
 
-fn find_list(sample: &toml::Table, document: &toml::Table, above: &str) -> Option<String> {
-    document.iter().find_map(|(key, value)| {
-        let expected = sample.get(key).or_else(|| sample.get(ANY_NAME))?;
-        let name = format!("{above}{}", toml_edit::Key::new(key).display_repr());
-        match (expected, value) {
-            (toml::Value::Table(expected), toml::Value::Table(below)) => {
-                find_list(expected, below, &format!("{name}."))
+fn check_tables_as_in(sample: &toml::Table, document: &DeTable<'_>) -> Result<(), toml::de::Error> {
+    for (key, value) in document {
+        let expected = sample.get(&**key.get_ref());
+        match (expected.or_else(|| sample.get(ANY_NAME)), value.get_ref()) {
+            (Some(toml::Value::Table(expected)), DeValue::Table(below)) => {
+                check_tables_as_in(expected, below)?;
             }
-            (toml::Value::Table(_), _) => Some(name),
-            _ => None,
+            // It takes nothing, so the error names the line.
+            (Some(toml::Value::Table(_)), DeValue::Array(_)) => {
+                value.clone().into_deserializer().deserialize_any(ATable)?;
+            }
+            _ => {}
         }
-    })
+    }
+    Ok(())
+}
+
+struct ATable;
+
+impl Visitor<'_> for ATable {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a table, which names each value")
+    }
 }
 
 /// Where a key sits: the tables above it, and whether the innermost is an
@@ -154,23 +171,28 @@ fn record_keys(value: &Value, section: &Section, keys: &mut BTreeMap<String, BTr
 mod tests {
     use super::*;
 
+    #[rstest::rstest]
+    #[case("[api.\"a b\"]\nagent = [[\"GET\"], [\"/admin*\"], []]\n")]
+    #[case("[agent]\nstep_functions = [1, \"p\", \"r\", \"m\"]\n")]
+    #[case("[mcp.clients]\na = [\"t\", []]\n")]
+    #[case("\n[[agent]]\n")]
+    fn a_table_written_as_a_list_is_refused_with_its_line(#[case] content: &str) {
+        let error = Config::read(content).unwrap_err();
+        assert_eq!(
+            crate::adapters::config::read_error(content, &error).to_string(),
+            "Configuration error: config.toml line 2: invalid type: sequence, expected a table, which names each value"
+        );
+    }
+
     #[test]
-    fn a_table_written_as_a_list_is_found() {
-        let found = |text: &str| find_list_for_table(&toml::from_str(text).unwrap());
-        assert_eq!(
-            found("[api.\"a b\"]\nagent = [[\"GET\"], [\"/admin*\"], []]\n").unwrap(),
-            "api.\"a b\".agent"
-        );
-        assert_eq!(
-            found("[agent]\nstep_functions = [1, \"p\", \"r\", \"m\"]\n").unwrap(),
-            "agent.step_functions"
-        );
-        assert_eq!(
-            found("[mcp.clients]\na = [\"t\", []]\n").unwrap(),
-            "mcp.clients.a"
-        );
-        assert_eq!(found(SAMPLE), None);
-        assert_eq!(found("[api.a]\nagent.allow_methods = [\"GET\"]\n"), None);
+    fn a_table_is_taken_in_each_form_that_names_its_values() {
+        for content in [
+            SAMPLE,
+            "[api.a]\nbase_url = \"https://a.example\"\nagent.allow_methods = [\"GET\"]\n",
+            "agent = { allow_methods = [\"GET\"] }\n",
+        ] {
+            assert!(Config::read(content).is_ok(), "{content}");
+        }
     }
 
     #[rstest::rstest]

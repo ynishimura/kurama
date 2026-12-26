@@ -33,14 +33,21 @@ section of an API that has rules of its own, an `allow_write = true`, `[audit]`,
 or `[obsidian]`. Where the file was one that kurama refuses, every section that changes
 counts. The question has a line for each key of those sections that changes, under its
 whole name (`changed_keys.rs`). `keep_key` writes without it: only a person at a terminal
-pastes a key. A `--dry-run` has `foresee_question` instead. An edit of the file by hand is
-not seen, nor another file that `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME` names.
+pastes a key. A `--dry-run` has `foresee_question` instead, about the same `RuleChange`.
+A table that is written as a list has no names for its values, so every read of the file
+refuses it (`check_tables`, `src/adapters/config/known_keys.rs`). An edit of the file by
+hand is not seen, nor another file that `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME`
+names.
 
 macOS cuts a question after 512 UTF-16 units and says nothing of it. So
-`src/domain/functions/approval_question.rs` makes none that is longer: it cuts a body, a
-command or a list of statements and counts the rest, and where a target, a credential or
-a changed key does not fit, nobody is asked and the call is refused
-(`Answer::TooLong`). The stand-in of `test-fakes` fails on a longer one.
+`src/domain/functions/approval_question.rs` makes none that is longer. A line is added
+whole (`add`) where it says what the call is, where it goes or with whose credential: the
+path of a request, a changed key. The others (`add_text`) are cut to one size, 400
+characters down to none, and the rest is counted: the query, the parameters, the headers,
+the body, a command. Of several statements fewer are shown before each gets less than 60
+characters. Where the whole lines alone do not fit there is no question, nobody is asked
+and the call is refused (`Answer::TooLong`). A dry run makes the same question to say
+which it is (`check_question`). The stand-in of `test-fakes` fails on a longer one.
 
 `ApiGate` holds the requests of one `kurama api` to the policy. It keeps the method,
 the methods that headers name, the origin and the path the person last agreed to, and
@@ -65,9 +72,10 @@ person is asked then, after the fetch and before anything is sent.
 
 `api --dry-run` says what an agent's run of the call is told, also to a person who
 tries their rules. `decide_for_agent` (`src/shell/cli/commands/api_source.rs`)
-asks the two checks that run makes, `check_sender` and `check_api_request`, so
-there is no second reading of the rules. The run can still differ where it fetches
-a description with a credential: a dry run goes by the cached copy.
+asks the two checks that run makes, `check_sender` and `check_api_request`, and the
+`ApiGate` for its question, so there is no second reading of the rules. The run can
+still differ where it fetches a description with a credential: a dry run goes by the
+cached copy.
 
 `src/shell/cli/mod.rs` opens one audit entry per run of a command that uses a
 connection (`contract` in `command.rs`, `src/shell/audit.rs`), the commands note the

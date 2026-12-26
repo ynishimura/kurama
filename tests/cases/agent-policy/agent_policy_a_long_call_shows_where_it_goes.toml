@@ -1,0 +1,93 @@
+# macOS shows 512 characters of a question. An ordinary call has more: what the
+# agent wrote is cut and counted, down to nothing, and where the call goes is not,
+# so the path has a line of its own and the query another. `METHOD /path` is no
+# operation to name, as the path says it. A path without room is refused, nobody is
+# asked, and a dry run says that instead of promising a question.
+id = "agent_policy_a_long_call_shows_where_it_goes"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+openapi = "file"
+agent = "approval"
+target = "operation-method-path-and-path"
+
+[input]
+args = ["api", "github", "actions/create-workflow-dispatch", "-P", "owner=example-organization", "-P", "repository=payments-service-backend", "-P", "workflow_id=deploy-production.yml", "-H", "Accept: application/vnd.github+json", "-H", "X-GitHub-Api-Version: 2022-11-28", "-d", "{\"ref\":\"main\",\"inputs\":{\"environment\":\"production\",\"version\":\"2026.12.27\",\"dry_run\":\"no\"}}"]
+then_run = [
+  ["api", "github", "POST /repos/{owner}/{repository}/actions/workflows/{workflow_id}/dispatches", "-P", "owner=example-organization", "-P", "repository=payments-service-backend", "-P", "workflow_id=deploy-production.yml", "-H", "Accept: application/vnd.github+json", "-H", "X-GitHub-Api-Version: 2022-11-28", "-d", "{\"ref\":\"main\",\"inputs\":{\"environment\":\"production\",\"version\":\"2026.12.27\",\"dry_run\":\"no\"}}"],
+  ["api", "plain", "DELETE /items/1?reason=spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning-spring-cleaning"],
+  ["api", "plain", "DELETE /items/1000,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1028,1029,1030,1031,1032,1033,1034,1035,1036,1037,1038,1039,1040,1041,1042,1043,1044,1045,1046,1047,1048,1049,1050,1051,1052,1053,1054,1055,1056,1057,1058,1059,1060,1061,1062,1063,1064,1065,1066,1067,1068,1069,1070,1071,1072,1073,1074,1075,1076,1077,1078,1079,1080,1081,1082,1083,1084,1085,1086,1087,1088,1089"],
+  ["api", "plain", "DELETE /items/1000,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1028,1029,1030,1031,1032,1033,1034,1035,1036,1037,1038,1039,1040,1041,1042,1043,1044,1045,1046,1047,1048,1049,1050,1051,1052,1053,1054,1055,1056,1057,1058,1059,1060,1061,1062,1063,1064,1065,1066,1067,1068,1069,1070,1071,1072,1073,1074,1075,1076,1077,1078,1079,1080,1081,1082,1083,1084,1085,1086,1087,1088,1089", "--dry-run"],
+  ["api", "plain", "DELETE /items/1000,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1028,1029,1030,1031,1032,1033,1034,1035,1036,1037,1038,1039,1040,1041,1042,1043,1044,1045,1046,1047,1048,1049,1050,1051,1052,1053,1054,1055,1056,1057,1058,1059,1060,1061,1062,1063,1064,1065,1066,1067,1068,1069,1070,1071,1072,1073,1074,1075,1076,1077,1078,1079,1080,1081,1082,1083,1084,1085,1086,1087,1088,1089", "--dry-run", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[auth.github]
+kind = "token"
+token = "op://Agent/GitHub/credential"
+
+[api.github]
+base_url = "{server}/api"
+auth = "github"
+openapi = "~/github.json"
+
+[api.plain]
+base_url = "{server}/api"
+"""
+
+[input.home_files]
+"github.json" = '''
+{"openapi": "3.0.3", "info": {"title": "GitHub", "version": "1"}, "paths": {"/repos/{owner}/{repository}/actions/workflows/{workflow_id}/dispatches": {"post": {"operationId": "actions/create-workflow-dispatch", "parameters": [{"name": "owner", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "repository", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workflow_id", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}}, "responses": {"204": {"description": "dispatched"}}}}}}
+'''
+
+[fakes]
+op = "enabled"
+person = ["yes", "no", "no"]
+
+[expect]
+exit_code = 0
+stdout_json = { "/agent/decision" = "refused", "/agent/reason" = "DELETE is not in allow_methods; nobody is asked, because macOS shows 512 characters and the question needs more" }
+asked = []
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+asked = [[
+  "let an agent send POST to http://127.0.0.1:",
+  "\n\nAPI: github\nCredential: token of github\nPath: /api/repos/example-organization/payments-service-backend/actions/workflows/deploy-production.yml/dispatches\nOperation: actions/create-workflow-dispatch\nParameters: owner=example-organization, repository=p ... and 58 more characters\nHeaders: Accept: application/vnd.github+json, X-G ... and 29 more characters\nBody: ",
+  " ... and 50 more characters",
+]]
+op_calls = 1
+api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "POST", path = "/api/repos/example-organization/payments-service-backend/actions/workflows/deploy-production.yml/dispatches" }] }
+
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nPath: /api/repos/example-organization/payments-service-backend/actions/workflows/deploy-production.yml/dispatches\nParameters: owner="]]
+op_calls = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 2
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nPath: /api/items/1\nQuery: reason=spring-cleaning-", " more characters"]]
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody is asked, because macOS shows 512 characters and the question needs more" }
+hint = "a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
+asked = []
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = "empty"
+stderr_contains = ["# refused in an agent's run: DELETE is not in allow_methods; nobody is asked, because macOS shows 512 characters and the question needs more\n"]
+asked = []
+api_calls = { count = 0 }

@@ -2,7 +2,8 @@
 # new API would let agents POST. A yes saves what was shown. What says nothing
 # about agents, here `core.log_level` and a section without rules, asks nobody,
 # and neither does a dry run. The question has each key that changes; a change that
-# needs more room than macOS has is refused, and nobody is asked. The audit log
+# needs more room than macOS has is refused, nobody is asked, and a dry run says so
+# instead of promising a question. The audit log
 # records it by the settings of the file as it was.
 id = "agent_policy_config_add_asks_for_the_rules_of_a_new_section"
 feature = "agent-policy"
@@ -23,6 +24,7 @@ then_run = [
   ["config", "show", "api.svc.agent"],
   ["config", "add", "--file", "{home}/buried.toml"],
   ["config", "add", "--file", "{home}/more_than_a_dialog_shows.toml"],
+  ["config", "add", "--file", "{home}/more_than_a_dialog_shows.toml", "--dry-run"],
   ["audit", "--json"],
 ]
 env = { KURAMA_AGENT = "1" }
@@ -146,6 +148,12 @@ asked = [["\n+agent.allow_methods = [\"GET\",\"DELETE\"]\n+api.long.agent.allow_
 
 [[expect.runs]]
 run = 9
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes the rules for agents ([api.shop]); nobody was asked, because macOS shows 512 characters and the question needs more" }
-hint = "do less in one command, such as fewer keys of config.toml, or a person runs the same command themselves in a terminal of this machine"
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes the rules for agents ([api.shop]); nobody is asked, because macOS shows 512 characters and the question needs more" }
+hint = "change fewer keys in one command, or a person runs the same command themselves in a terminal of this machine"
 asked = []
+
+[[expect.runs]]
+run = 10
+exit_code = 0
+asked = []
+stderr_contains = ["# warning: refused in an agent's run: it changes the rules for agents ([api.shop]); nobody is asked, because macOS shows 512 characters and the question needs more\n", "nothing was written"]

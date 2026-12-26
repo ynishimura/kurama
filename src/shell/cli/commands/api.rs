@@ -232,7 +232,7 @@ async fn execute_target(
             refresh: spec_options.refresh,
             body_file,
             pages,
-            agent: decide_for_agent(api, gate.policy(), &call.request),
+            agent: decide_for_agent(api, &gate, &call.request),
         };
         return match output_options.plan_requested() {
             true => print_plan(runtime, api, output_options, plan, call.request).await,

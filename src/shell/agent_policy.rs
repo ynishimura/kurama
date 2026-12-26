@@ -52,6 +52,8 @@ pub struct AgentPolicyDenied {
     pub answer: Option<Answer>,
     /// What a person does to allow it for every agent run, where a key does.
     pub allowed_by: Option<&'static str>,
+    /// What an agent does to fit a question that is too long, where it can.
+    pub shortened_by: Option<&'static str>,
 }
 
 fn answer_text(answer: &Option<Answer>) -> String {
@@ -69,12 +71,20 @@ impl AgentPolicyDenied {
             why: why.into(),
             answer: None,
             allowed_by: None,
+            shortened_by: None,
         }
     }
 
     pub fn allowed_by(self, change: &'static str) -> Self {
         Self {
             allowed_by: Some(change),
+            ..self
+        }
+    }
+
+    pub fn shortened_by(self, change: &'static str) -> Self {
+        Self {
+            shortened_by: Some(change),
             ..self
         }
     }
@@ -95,6 +105,9 @@ impl AgentPolicyDenied {
         let allow = self.allowed_by.map_or_else(String::new, |change| {
             format!("; to allow it for every agent run, they {change}")
         });
+        let by_a_person = format!(
+            "a person runs the same command themselves in a terminal of this machine{allow}"
+        );
         match self.answer {
             Some(Answer::No) => {
                 "do not run it again and do not reach the same in another way; say what it was for, and go on without it".into()
@@ -102,12 +115,11 @@ impl AgentPolicyDenied {
             Some(Answer::Timeout) => format!(
                 "say what the call is for, and run it once more when the person is at this Mac{allow}"
             ),
-            Some(Answer::TooLong) => {
-                "do less in one command, such as fewer keys of config.toml, or a person runs the same command themselves in a terminal of this machine".into()
-            }
-            _ => format!(
-                "a person runs the same command themselves in a terminal of this machine{allow}"
-            ),
+            Some(Answer::TooLong) => match self.shortened_by {
+                Some(change) => format!("{change}, or {by_a_person}"),
+                None => by_a_person,
+            },
+            _ => by_a_person,
         }
     }
 }
@@ -271,6 +283,16 @@ mod tests {
             .unless_approved(|_| Answer::No, Some("?"))
             .unwrap_err();
         assert!(refused.hint().starts_with("do not run it again"));
+        // Of a call an agent can leave nothing out, of a change of keys it can.
+        let refused = denied()
+            .allowed_by("change it")
+            .unless_approved(|_| Answer::TooLong, None)
+            .unwrap_err();
+        assert_eq!(refused.hint(), hint);
+        assert_eq!(
+            refused.shortened_by("change fewer keys").hint(),
+            format!("change fewer keys, or {hint}")
+        );
     }
 
     #[test]

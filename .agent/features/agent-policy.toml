@@ -50,6 +50,7 @@ scenarios = [
   "agent_policy_a_question_masks_a_credential_and_writes_spaces_out",
   "agent_policy_console_asks_a_person",
   "agent_policy_a_dry_run_through_mcp_is_refused_what_asks",
+  "agent_policy_a_long_call_shows_where_it_goes",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
 notes = "An agent run is KURAMA_AGENT, or a variable Claude Code or Codex sets on its commands, set to anything but empty; a person's run, a pipe included, is never held to the policy. `ask_person` (shell/approval.rs) asks once for what the question shows, and never for a call of `kurama mcp`; tests answer with `[fakes] person`, and a test-fakes build cannot open the dialog. Where fetching the description takes the credential, an operation TARGET is decided before it by its own METHOD /path, an operationId by the cached copy (commands/api_target.rs, asked by shell/spec_loader.rs), and every one once it is loaded; a plain TARGET is decided before anything is read"

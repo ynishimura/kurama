@@ -37,7 +37,8 @@ skips it.
   ID or the login password, where the agent's `--confirm` said that you had. macOS shows
   what kurama would do, where, with whose credential, and what the agent wrote, with a
   count of what does not fit; a yes is
-  for one call, and a request that changes after it is asked again.
+  for one call, and a request that changes after it is asked again. Where the path of a
+  call or a change of config.toml does not fit, nobody is asked and it is refused.
   - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
     --commit` where the section has `allow_write = true`, `kurama exec` and `kurama
     env` with an IAM user or a profile of IAM Identity Center, and `kurama console` without
@@ -45,7 +46,7 @@ skips it.
   - `kurama config add`, `set`, `unset` and `remove` ask before they save where an agent
     changes the rules for agents: `[agent]`, an `[api.<name>]` that has rules of its
     own, `allow_write = true` of a database, `[audit]`, `[mcp]` or `[obsidian]`.
-    `--dry-run` says so. A table written as a list is refused.
+    `--dry-run` says so.
   - `kurama exec` and `kurama env` of a role stay read-only for an agent. The new
     `--full-access` asks you for all its permissions; in your own run it changes nothing.
   - `--confirm` is gone. After a no, 60 seconds without an answer, or where nobody can be
@@ -68,6 +69,8 @@ skips it.
   what to do about it. It was `DB_REJECTED` with `attempt to write a readonly database`.
 - A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is
   `CONFIG_INVALID`: `kurama data` reads the word as a file.
+- A table of config.toml that is written as a list (`agent = [["GET"], [], []]`), which
+  kurama took by the order of its values, is `CONFIG_INVALID` with its line.
 - **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
   where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>
   --schema`. Both are flags that say what to do with it, so a call with one of them

@@ -77,7 +77,9 @@ Use the private reporting channel above if you suspect disclosure.
   that changes its environment or edits config.toml.
 - What the `[agent]` policy refuses an agent, the person at the Mac can allow with Touch
   ID or the login password, for one call. The agent cannot answer that question, and
-  most of what it shows was written by the agent: read it, the host first. It is no
+  most of what it shows was written by the agent: read it, the host first. macOS shows
+  512 characters: the method, the host and the path are whole or nobody is asked, and of a
+  body, a command or a statement the question counts what is missing. It is no
   boundary against a program that sets out to get around kurama. That runs as the same
   user, so it can remove the variable that marks its run, edit config.toml by hand (the
   `kurama config` commands ask before an agent changes its rules), name another file with

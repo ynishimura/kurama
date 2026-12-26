@@ -31,7 +31,6 @@ use super::agent::changed_rules;
 use super::changed_keys::changed_keys;
 use super::edit::Edit;
 use super::input::{InputError, check_input};
-use super::known_keys::find_list_for_table;
 use super::references::{aws_references, check_aws};
 use super::saved::Saved;
 use super::{Config, describe, line_of, read_error};
@@ -138,7 +137,7 @@ impl ConfigFile {
     pub async fn validate(&self, appended: &Appended) -> Result<Validated> {
         let text = &appended.candidate;
         let start = appended.input_start;
-        let config: Config = toml::from_str(text).map_err(|error| match error.span() {
+        let config = Config::read(text).map_err(|error| match error.span() {
             Some(span) if span.start >= start => {
                 let line = line_of(&text[start..], Some(span.start - start..span.end - start));
                 anyhow::Error::from(InputError::Invalid(format!(
@@ -149,7 +148,7 @@ impl ConfigFile {
             }
             _ => read_error(text, &error).into(),
         })?;
-        let before = messages_of(&toml::from_str(self.content())).await?;
+        let before = messages_of(&Config::read(self.content())).await?;
         self.check(text.clone(), config, &appended.units, before)
             .await
     }
@@ -169,8 +168,8 @@ impl ConfigFile {
     /// auth forbids).
     pub async fn validate_edit(&self, edit: &Edit) -> Result<Validated> {
         let text = edit.text();
-        let before = toml::from_str::<Config>(self.content());
-        let config: Config = toml::from_str(&text).map_err(|error| {
+        let before = Config::read(self.content());
+        let config = Config::read(&text).map_err(|error| {
             let line = line_of(&text, error.span());
             let refused = |text: &str, error: &toml::de::Error| {
                 (
@@ -207,10 +206,6 @@ impl ConfigFile {
         units: &[String],
         had: Option<Vec<String>>,
     ) -> Result<Validated> {
-        if let Some(name) = find_list_for_table(&toml::from_str(&text)?) {
-            let why = format!("{name} is a list; write a table, which names each value");
-            return Err(InputError::Invalid(why).into());
-        }
         let (found, warnings) = problems(&config).await?;
         let caused = |section: &str, error: &CoreError| {
             units
@@ -235,7 +230,7 @@ impl ConfigFile {
 
     /// The configuration in the file, unless it is one that kurama refuses.
     pub fn config(&self) -> Option<Config> {
-        toml::from_str(self.content()).ok()
+        Config::read(self.content()).ok()
     }
 
     /// The sections where `validated` changes what an agent's run may do without

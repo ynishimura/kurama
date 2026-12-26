@@ -257,10 +257,15 @@ fn redact(item: &mut Item) {
     *item = Item::Value(redacted);
 }
 
+/// Keys of the rules for agents: a person reads their patterns of a path, and
+/// `/v1/a:b@c` is no URL.
+const PATH_PATTERNS: [&str; 2] = ["allow_paths", "deny_paths"];
+
 /// Every `user:password@host` below `table`, whatever its key is.
 fn redact_user_info(table: &mut dyn TableLike) {
-    for (_, item) in table.iter_mut() {
+    for (key, item) in table.iter_mut() {
         match item {
+            _ if PATH_PATTERNS.contains(&key.get()) => {}
             Item::None => {}
             Item::Value(value) => redact_urls(value),
             Item::Table(below) => redact_user_info(below),
@@ -279,18 +284,16 @@ fn redact_urls(value: &mut Value) {
     } else if let Some(values) = value.as_array_mut() {
         values.iter_mut().for_each(redact_urls);
     } else if let Some(table) = value.as_inline_table_mut() {
-        table.iter_mut().for_each(|(_, value)| redact_urls(value));
+        redact_user_info(table);
     }
 }
 
 /// `text` with what stands before its last `@` redacted; `None` for one that
 /// has none, or no `:` before it, and for a secret reference. It is no parser of
 /// URLs: where a mistyped one hides its password is not to be told, so an `@` in
-/// a path hides the host. A pattern of a path, `/v1/a:b@c`, is a rule that a
-/// person reads, and no URL.
+/// a path hides the host.
 fn without_user_info(text: &str) -> Option<String> {
-    let is_path = text.starts_with('/') && !text.starts_with("//");
-    if is_path || SecretRef::parse(text).is_ok() {
+    if SecretRef::parse(text).is_ok() {
         return None;
     }
     let (before, host) = text.rsplit_once('@')?;
@@ -460,6 +463,8 @@ token = "op://Agent/catalog/credential"
             "[aws]\nsts_proxy = \"http://me:hunter2@proxy.corp:3128\" # the proxy\n\
              [auth.svc]\ntoken_url = \"https://id:hunter2@as.example/token\"\n\
              [api.gh]\nbase_url = \"https://api.github.com/a\"\n\
+             agent = { deny_paths = [\"/v1/a:b@c\"] }\n\
+             [api.typo]\nbase_url = \"/user:hunter2@h.example/v1\"\n\
              headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\", X-Key = \"hunter2\" }\n\
              [api.bad]\nheaders = [\"Authorization: Bearer hunter2\"]\n\
              [auth.key]\nheader = \"x-key\"\ntoken = \"op://Agent/me@example.com/key\"\nusername = \"me@example.com/token\"\n\
@@ -474,6 +479,8 @@ token = "op://Agent/catalog/credential"
             "sts_proxy = \"http://<redacted>@proxy.corp:3128\" # the proxy",
             "token_url = \"https://<redacted>@as.example/token\"",
             "base_url = \"https://api.github.com/a\"",
+            "agent = { deny_paths = [\"/v1/a:b@c\"] }",
+            "base_url = \"<redacted>@h.example/v1\"",
             "Accept = \"application/json\", Authorization = \"<redacted>\", X-Key = \"<redacted>\"",
             "[api.bad]\nheaders = \"<redacted>\"",
             "username = \"me@example.com/token\"",

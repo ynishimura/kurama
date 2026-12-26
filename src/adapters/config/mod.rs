@@ -78,6 +78,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use toml::Spanned;
+use toml::de::DeTable;
 use tracing::debug;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -226,10 +228,20 @@ impl Config {
     ///
     /// Syntax errors and unknown keys become one line naming the line number.
     pub fn parse(content: &str) -> Result<Self> {
-        let config: Config =
-            toml::from_str(content).map_err(|error| read_error(content, &error))?;
+        let config = Self::read(content).map_err(|error| read_error(content, &error))?;
         config.validate()?;
         Ok(config)
+    }
+
+    /// The configuration that `content` writes, its values not validated.
+    fn read(content: &str) -> std::result::Result<Self, toml::de::Error> {
+        Self::read_document(DeTable::parse(content)?)
+    }
+
+    /// What every read of config.toml goes through, also that of one section.
+    fn read_document(document: Spanned<DeTable<'_>>) -> std::result::Result<Self, toml::de::Error> {
+        known_keys::check_tables(document.get_ref())?;
+        Self::deserialize(toml::de::Deserializer::from(document))
     }
 
     pub fn config_path() -> Result<PathBuf> {

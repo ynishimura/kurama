@@ -92,7 +92,7 @@ api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = 
 run = 3
 exit_code = 0
 asked = [
-  ["\nPath: /api/items?pages=2&next_path=/api/admin\nPages: up to 3 from this path"],
+  ["\nPath: /api/items\nQuery: pages=2&next_path=/api/admin\nPages: up to 3 from this path"],
   ["\nPath: /api/admin"],
 ]
 stderr_contains = ["the person at this Mac did not agree"]
@@ -101,5 +101,5 @@ api_calls = { count = 1, calls = [{ path = "/api/items?pages=2&next_path=/api/ad
 [[expect.runs]]
 run = 4
 exit_code = 0
-asked = [["\nPath: /api/items?pages=2\nPages: up to 3 from this path"]]
+asked = [["\nPath: /api/items\nQuery: pages=2\nPages: up to 3 from this path"]]
 api_calls = { count = 2 }

@@ -296,7 +296,6 @@ pub fn call_words(
         .map(|profile| format!("AWS profile {profile}"))
         .or_else(|| source.map(|source| format!("token of {}", source.name())));
     let key_header = source.and_then(RequestAuth::header_name);
-    let is_operation = matches!(target_kind(api, input.target), TargetKind::Operation);
     let masked = |given: &[String], sign: &str, shown_sign: &str| -> Vec<String> {
         let pairs: Vec<(String, String)> = given
             .iter()
@@ -312,7 +311,9 @@ pub fn call_words(
     CallWords {
         api: api.name.clone(),
         credential,
-        operation: is_operation.then(|| input.target.to_owned()),
+        operation: parse_target(input.target)
+            .is_err()
+            .then(|| input.target.to_owned()),
         params: masked(&input.options.params, "=", "="),
         headers: masked(&input.options.headers, ":", ": "),
         select: input.options.select.clone(),

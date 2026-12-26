@@ -27,13 +27,20 @@ pub fn is_mcp_call() -> bool {
     std::env::var_os(MCP_CALL_ENV).is_some()
 }
 
-/// Asks unless `kurama mcp` made the call. The audit log keeps the answer and
-/// not the question.
+/// The question to show, or why nobody is asked, which a dry run says too.
+pub fn check_question(question: Option<&str>) -> Result<&str, Answer> {
+    if is_mcp_call() {
+        return Err(Answer::Mcp);
+    }
+    question.ok_or(Answer::TooLong)
+}
+
+/// Asks where there is a question to show. The audit log keeps the answer and not
+/// the question.
 pub fn ask_person(question: Option<&str>) -> Answer {
-    let answer = match question {
-        _ if is_mcp_call() => Answer::Mcp,
-        None => Answer::TooLong,
-        Some(question) => {
+    let answer = match check_question(question) {
+        Err(unasked) => unasked,
+        Ok(question) => {
             progress!(
                 "# Asking the person at this Mac with Touch ID, for at most {ANSWER_SECONDS} seconds"
             );
@@ -44,49 +51,64 @@ pub fn ask_person(question: Option<&str>) -> Answer {
     answer
 }
 
+/// A save of config.toml that changes the rules for agents.
+struct RuleChange {
+    /// `[agent], [api.pets]`.
+    names: String,
+    /// `None` where macOS has no room for all of it.
+    question: Option<String>,
+}
+
+impl RuleChange {
+    fn find(file: &ConfigFile, validated: &Validated) -> Result<Option<Self>> {
+        let sections = file.changed_rules(validated)?;
+        if sections.is_empty() {
+            return Ok(None);
+        }
+        let lines = file.changed_lines(validated, &sections)?;
+        let headers: Vec<String> = sections.iter().map(|name| format!("[{name}]")).collect();
+        Ok(Some(Self {
+            names: headers.join(", "),
+            question: ask_to_change_rules(&file.path().display().to_string(), &lines),
+        }))
+    }
+
+    fn describe(&self) -> String {
+        format!("it changes the rules for agents ({})", self.names)
+    }
+}
+
 /// Save the checked config.toml. An agent's run that changes the rules for agents
 /// asks the person first, and is in the audit log.
 pub fn save_config(file: &ConfigFile, validated: Validated) -> Result<()> {
-    if is_agent_run() {
-        let sections = file.changed_rules(&validated)?;
-        if !sections.is_empty() {
-            let names = name_sections(&sections);
-            let call = Call {
-                command: "config",
-                target: &names,
-                program: None,
-            };
-            audit::begin(call, &file.config().unwrap_or_default(), true);
-            let path = file.path().display().to_string();
-            let lines = file.changed_lines(&validated, &sections)?;
-            let question = ask_to_change_rules(&path, &lines);
-            AgentPolicyDenied::new("this change of config.toml", describe_change(&names))
-                .unless_approved(ask_person, question.as_deref())?;
-        }
+    if is_agent_run()
+        && let Some(change) = RuleChange::find(file, &validated)?
+    {
+        let call = Call {
+            command: "config",
+            target: &change.names,
+            program: None,
+        };
+        audit::begin(call, &file.config().unwrap_or_default(), true);
+        AgentPolicyDenied::new("this change of config.toml", change.describe())
+            .shortened_by("change fewer keys in one command")
+            .unless_approved(ask_person, change.question.as_deref())?;
     }
     Ok(file.lock()?.write(validated)?)
 }
 
 /// What a `--dry-run` says about the question [`save_config`] asks.
 pub fn foresee_question(file: &ConfigFile, validated: &Validated) -> Result<Option<String>> {
-    let sections = file.changed_rules(validated)?;
-    let warning = || {
-        format!(
-            "in an agent's run the person at this Mac is asked before this is saved: {}",
-            describe_change(&name_sections(&sections))
-        )
-    };
-    Ok((!sections.is_empty()).then(warning))
-}
-
-fn describe_change(names: &str) -> String {
-    format!("it changes the rules for agents ({names})")
-}
-
-/// `[agent], [api.pets]`.
-fn name_sections(sections: &[String]) -> String {
-    let headers: Vec<String> = sections.iter().map(|name| format!("[{name}]")).collect();
-    headers.join(", ")
+    let change = RuleChange::find(file, validated)?;
+    Ok(change.map(|change| {
+        let why = change.describe();
+        match check_question(change.question.as_deref()) {
+            Ok(_) => format!(
+                "in an agent's run the person at this Mac is asked before this is saved: {why}"
+            ),
+            Err(unasked) => format!("refused in an agent's run: {why}; {}", unasked.reason()),
+        }
+    }))
 }
 
 /// What the requests of one `kurama api` are held to.
@@ -133,6 +155,11 @@ impl ApiGate {
         self.policy.as_ref()
     }
 
+    /// What the person is asked about `request`.
+    pub fn question(&self, request: &HttpRequest) -> Option<String> {
+        ask_to_send(request, &self.words)
+    }
+
     /// Whether `request` may be sent: the policy lets it through, or the person
     /// agrees to it now or did when it was last checked.
     pub fn check(&self, request: &HttpRequest) -> Result<(), AgentPolicyDenied> {
@@ -142,7 +169,7 @@ impl ApiGate {
         let asked = Agreed::on(request);
         let mut agreed = self.agreed.lock().unwrap_or_else(|e| e.into_inner());
         if agreed.as_ref() != Some(&asked) {
-            denied.unless_approved(self.ask, ask_to_send(request, &self.words).as_deref())?;
+            denied.unless_approved(self.ask, self.question(request).as_deref())?;
             *agreed = Some(asked);
         }
         Ok(())

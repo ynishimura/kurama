@@ -15,12 +15,14 @@ use crate::domain::types::{HttpRequest, Profile, ProfileAuth};
 /// The most that the dialog of macOS shows of a question, in UTF-16 units.
 pub const QUESTION_UNITS: usize = 512;
 
-/// How much of one text is shown: as much as there is room for, 60 characters at
-/// least.
-const TEXT_SIZES: [usize; 9] = [400, 350, 300, 250, 200, 150, 110, 80, 60];
+/// How much of one text is shown: as much as there is room for.
+const TEXT_SIZES: [usize; 12] = [400, 350, 300, 250, 200, 150, 110, 80, 60, 40, 20, 0];
 
 /// How many statements are shown.
 const SHOWN_ITEMS: usize = 10;
+
+/// Of several statements at least this much is shown, or fewer of them.
+const LEAST_OF_SEVERAL: usize = 60;
 
 /// How many spaces in a row stay spaces.
 const SHOWN_SPACES: usize = 3;
@@ -33,7 +35,7 @@ pub struct CallWords {
     pub api: String,
     /// Whose credential goes with the request.
     pub credential: Option<String>,
-    /// TARGET, where the API's description has the operation.
+    /// TARGET, where it is the id of an operation: `METHOD /path` is in the request.
     pub operation: Option<String>,
     /// `-P`, each `name=value`, as `headers`: one can be a header.
     pub params: Vec<String>,
@@ -59,7 +61,9 @@ pub fn ask_to_send(request: &HttpRequest, words: &CallWords) -> Option<String> {
         let named = format!("{method} ({name}), which some servers use instead");
         question.add("Method in a header", Some(named));
     }
-    question.add_text("Path", Some(path_and_query(&request.url)));
+    let (path, query) = path_and_query(&request.url);
+    question.add("Path", Some(path));
+    question.add_text("Query", query);
     let pages = words.pages.filter(|pages| *pages > 1);
     question.add(
         "Pages",
@@ -192,6 +196,7 @@ impl Question {
         (1..=most)
             .rev()
             .flat_map(|count| TEXT_SIZES.map(|size| (count, size)))
+            .filter(|(count, size)| *count == 1 || *size >= LEAST_OF_SEVERAL)
             .map(|(count, size)| self.text(count, size))
             .find(|text| text.encode_utf16().count() <= QUESTION_UNITS)
     }
@@ -217,10 +222,10 @@ fn joined(words: &[String]) -> Option<String> {
     (!words.is_empty()).then(|| words.join(", "))
 }
 
-fn path_and_query(url: &str) -> String {
+fn path_and_query(url: &str) -> (String, Option<String>) {
     match url::Url::parse(url) {
-        Ok(url) => url[url::Position::BeforePath..url::Position::AfterQuery].to_owned(),
-        Err(_) => url.to_owned(),
+        Ok(url) => (url.path().to_owned(), url.query().map(str::to_owned)),
+        Err(_) => (url.to_owned(), None),
     }
 }
 
@@ -282,7 +287,8 @@ fn shown(text: &str, size: usize) -> String {
         length += written.chars().count();
         if length > size {
             let missing = text.chars().count() - index;
-            line.push_str(&format!(" ... and {missing} more characters"));
+            let space = if line.is_empty() { "" } else { " " };
+            line.push_str(&format!("{space}... and {missing} more characters"));
             break;
         }
         line.push_str(&written);
@@ -314,12 +320,78 @@ mod tests {
             "let an agent send PUT to https://pets.example:8443\n\
              \nAPI: pets\
              \nCredential: token of github\
-             \nPath: /v2/pets/1?dry=no\
+             \nPath: /v2/pets/1\
+             \nQuery: dry=no\
              \nOperation: pets/update\
              \nParameters: petId=1, dry=no\
              \nHeaders: X-Reason: spring\
              \nBody: {\"name\":\"Bob's\"}"
         );
+    }
+
+    /// Many calls have more than fits: each text is cut, and the path is not.
+    #[test]
+    fn a_call_with_more_than_fits_is_asked_with_its_path_whole() {
+        let given = |texts: &[&str]| texts.iter().map(|text| text.to_string()).collect();
+        let path = "/repos/example-organization/payments-service-backend/actions/workflows/deploy-production.yml/dispatches";
+        let body = r#"{"ref":"main","inputs":{"environment":"production","version":"2026.12.27","dry_run":"no"}}"#;
+        let words = CallWords {
+            api: "github".into(),
+            credential: Some("token of github".into()),
+            operation: Some("actions/create-workflow-dispatch".into()),
+            params: given(&[
+                "owner=example-organization",
+                "repo=payments-service-backend",
+                "workflow_id=deploy-production.yml",
+            ]),
+            headers: given(&[
+                "Accept: application/vnd.github+json",
+                "X-GitHub-Api-Version: 2022-11-28",
+            ]),
+            body: Some(body.into()),
+            ..CallWords::default()
+        };
+        let request = HttpRequest::new("POST", format!("https://api.github.com{path}"));
+        let expected = format!(
+            "let an agent send POST to https://api.github.com\n\
+             \nAPI: github\
+             \nCredential: token of github\
+             \nPath: {path}\
+             \nOperation: actions/create-workflow-dispatch\
+             \nParameters: owner=example-organization, repo=payment ... and 52 more characters\
+             \nHeaders: Accept: application/vnd.github+json, X-G ... and 29 more characters\
+             \nBody: {} ... and 50 more characters",
+            &body[..40]
+        );
+        assert_eq!(ask_to_send(&request, &words).unwrap(), expected);
+
+        // The query is cut down to its length, and the path is not.
+        let words = CallWords {
+            api: "pets".into(),
+            select: Some("s".repeat(300)),
+            ..CallWords::default()
+        };
+        let long = |length| format!("/v1/{}", "p".repeat(length));
+        for (length, query, fields) in [
+            (
+                300,
+                "qqqqqqqqqqqqqqqqqqqq ... and 280 more characters",
+                "ssssssssssssssssssss ... and 280 more characters",
+            ),
+            (
+                360,
+                "... and 300 more characters",
+                "... and 300 more characters",
+            ),
+        ] {
+            let path = long(length);
+            let url = format!("https://pets.example{path}?{}", "q".repeat(300));
+            let question = ask_to_send(&HttpRequest::new("GET", url), &words).unwrap();
+            let end = format!("\nPath: {path}\nQuery: {query}\nFields: {fields}");
+            assert!(question.ends_with(&end), "{question}");
+        }
+        let url = format!("https://pets.example{}", long(500));
+        assert_eq!(ask_to_send(&HttpRequest::new("GET", url), &words), None);
     }
 
     /// What is sent is a POST; a server that reads such a header deletes.
@@ -393,6 +465,7 @@ mod tests {
     fn what_does_not_fit_is_counted() {
         let fits = "\u{7248}".repeat(300);
         assert_eq!(shown(&fits, 300), fits);
+        assert_eq!(shown("DROP", 0), "... and 4 more characters");
         assert_eq!(
             shown(&format!("{fits}DROP"), 300),
             format!("{fits} ... and 4 more characters")
@@ -430,6 +503,20 @@ mod tests {
         assert!(
             question.ends_with("\n... and 7 more statements"),
             "{question}"
+        );
+        // A few characters of each statement say less than one that can be read.
+        let question = ask_to_commit("app", &"p".repeat(300), &long).unwrap();
+        let lines: Vec<&str> = question.lines().skip(3).collect();
+        assert_eq!(
+            lines,
+            [
+                format!(
+                    "Statement 1: {} ... and 319 more characters",
+                    "DELETE FROM t WHERE ".repeat(4)
+                )
+                .as_str(),
+                "... and 10 more statements"
+            ]
         );
         // What says where it goes, and every rule that changes, is whole.
         let name = "p".repeat(500);
