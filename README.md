@@ -50,31 +50,41 @@ kurama
 | Look into PostgreSQL, MySQL, Aurora DSQL or SQLite | `kurama db app` | [Databases](docs/guide/databases.md) |
 | See what your agent did | `kurama audit --watch` | [Audit log](docs/guide/agents.md#audit-log-kurama-audit) |
 
-`dev` and `app` are names from your own configuration; `kurama status` lists them.
-GitHub, Google Sheets, Docs and Drive, Slack, Linear, Jira, Zendesk, Backlog,
-Contentful, OpenAI, ElevenLabs and Fireworks come with their settings. Any other API
-works with a few lines, best with an OpenAPI description or GraphQL.
+`dev` and `app` are names from your own configuration; `kurama status` lists them, and
+the databases with `--kind db`.
+
+GitHub, Google Sheets, Docs and Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful,
+OpenAI, ElevenLabs and Fireworks come with their settings. Another API takes a few lines
+where it accepts a key, OAuth 2.0 or an AWS signature, best with an OpenAPI description
+or GraphQL.
 
 ## Start in a minute
 
 **1. Connect something.** Run `kurama`, choose AWS or a provider and press Enter. It
-asks for what it needs, once, and shows what it will write before it writes it. Or just
-call an API, and it asks on the way:
+asks for what it needs, and shows what it will write before it writes it. Or just call an
+API, and it asks for the token on the way:
 
 ```sh
 kurama api github /user
 ```
 
-The token goes into your login keychain. If 1Password, AWS Secrets Manager or Parameter
-Store has it already, give Kurama [the reference](docs/guide/configuration.md#secret-references)
-instead.
+On macOS the token goes into your login keychain. If 1Password, AWS Secrets Manager or
+Parameter Store has it already, give Kurama
+[the reference](docs/guide/configuration.md#secret-references) instead; for an agent on
+Linux, use one of these too, as it cannot read the [keyring of a desktop](docs/guide/install.md#requirements).
 
-**2. Tell your agent.** This teaches Claude Code the commands of Kurama and the APIs you
-connected:
+To switch roles in your own shell, add `eval "$(kurama init zsh)"` to `~/.zshrc`
+(`kurama init bash` for Bash). Without it, `kurama env` and Enter on a role print the
+credentials on the screen.
+
+**2. Tell your agent.** This teaches Claude Code the commands of Kurama, and each API you
+connected that has a description:
 
 ```sh
 kurama agent install
 ```
+
+For Codex or another agent, write in its `AGENTS.md` that it runs `kurama agent` first.
 
 **3. Ask in plain words.** "List the GitHub issues assigned to me." "Why did last
 night's import fail?" "How many orders shipped in August?"
@@ -85,26 +95,30 @@ No agent at hand, or no account? A file needs neither:
 ## The key stays behind the gate
 
 <p align="center">
-  <img src="docs/assets/kurama-gate.webp" alt="The agent runs kurama api github /user --jq .login and sees only akari. Kurama, drawn as a fox in a torii gate, holds the key, the rules for agents and a log of each call. GitHub gets an ordinary signed-in request." width="100%">
+  <img src="docs/assets/kurama-gate.webp" alt="The agent runs kurama api github /user --jq .login and sees only akari. Kurama, drawn as a fox in a torii gate, holds the key, the rules for agents and a log of its calls. GitHub gets an ordinary signed-in request." width="100%">
 </p>
 
-Kurama knows when Claude Code, Codex or another agent runs it, and is stricter then,
-with nothing to set up:
+Kurama knows when Claude Code or Codex runs it, and is stricter then, with nothing to
+set up. For another agent, set `KURAMA_AGENT=1` in its settings: until then Kurama takes
+it for a person.
 
-- **`kurama api` sends GET and HEAD only.** Another method is refused, with a message
-  that tells the agent to ask you.
-- **`kurama exec` makes an AWS role read-only.** The session carries the
-  `ReadOnlyAccess` policy.
-- **`kurama db` commits a write only after a person confirms it.**
-- **Nothing waits for an answer nobody gives.** When you have to act, it ends with exit
-  code 3 and names the command for you to run.
-- **Every call is in the audit log**, without the secrets, headers or bodies.
+- **`kurama api` sends GET and HEAD only.** Another method is refused, and the agent is
+  told to ask you. GraphQL is always a POST, so an API such as Linear needs
+  [a line that allows it](docs/guide/agents.md#guardrails-for-agents-agent).
+- **`kurama exec` makes an AWS role read-only** with the `ReadOnlyAccess` policy. A
+  profile of IAM Identity Center or an IAM user cannot be narrowed, so it is refused
+  until you agree.
+- **`kurama db` only reads**, unless the database is configured with `allow_write = true`
+  and the call has `--confirm`.
+- **When you have to act, it ends** with exit code 3 and names the command for you to run.
+- **The calls are in the audit log**: `api`, `exec`, `env`, `token`, `db`, `data` and
+  `s3`, without secrets, headers or bodies.
 
-These rules catch mistakes; you [can change them](docs/guide/agents.md#guardrails-for-agents-agent).
-For a hard limit, give the agent a token and a role that cannot do more. Two things to
-know: an answer can hold sensitive data itself, so pick the fields with `--jq`; and a
-command started with `kurama exec` can read the credentials it was given, so use a
-program you trust.
+These rules catch mistakes. They do not stop an agent that means to get around them: it
+adds `--confirm` itself after your yes, `kurama exec` hands a credential to the command
+it starts, and `kurama token` prints one, unless you pasted it. For a hard limit, give
+the agent a token and a role that cannot do more. An answer can hold sensitive data
+too, so pick the fields with `--jq`.
 
 An assistant that is not in a terminal reaches the same APIs and data through the
 [MCP server](docs/guide/mcp.md).
@@ -114,7 +128,7 @@ An assistant that is not in a terminal reaches the same APIs and data through th
 | Page | What is in it |
 | --- | --- |
 | [Install](docs/guide/install.md) | Homebrew, the installer script, a build from source, shell setup, Linux, updating |
-| [Commands](docs/guide/usage.md) | Every command by example, exit codes |
+| [Commands](docs/guide/usage.md) | Shell, AWS, API and configuration commands by example, exit codes |
 | [Terminal UI](docs/guide/tui.md) | The home screen, connecting AWS and providers, keys |
 | [Configuration](docs/guide/configuration.md) | `config.toml`, and where secrets come from |
 | [AWS sessions](docs/guide/aws.md) | MFA, how long a session lasts, a proxy for STS |

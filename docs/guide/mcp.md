@@ -6,7 +6,7 @@
 tools: `ready`, `list_apis`, `list_operations`, `describe_operation`,
 `call_api`, `query_data` and `query_db` (read only). Each tool runs one of
 kurama's own JSON commands with `KURAMA_AGENT=1`. So every call is held to the
-`[agent]` policy above and recorded in the audit log. A failure returns the
+[`[agent]` policy](agents.md#guardrails-for-agents-agent) and recorded in the audit log. A failure returns the
 same JSON error document, including the `next_actions` for a person to run.
 Nothing prompts, and there is no `--confirm` over MCP. `[mcp] tools` names
 a subset of the tools and `[mcp] call_timeout` (600 seconds by default)

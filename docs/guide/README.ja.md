@@ -12,7 +12,7 @@
 | [ターミナル画面](tui.ja.md) | ファイルを編集せずに AWS やプロバイダーをつなぐ、キー操作を調べる |
 | [設定](configuration.ja.md) | `config.toml` を書く、鍵を 1Password、AWS、キーチェーンから取得する |
 | [AWS のセッション](aws.ja.md) | MFA コードとセッションのしくみを知る、STS をプロキシ経由にする |
-| [API と OAuth](api.ja.md) | OAuth ソースを追加する、API を呼び出す、AWS の API に署名する |
+| [API と OAuth](api.ja.md) | OAuth ソースを追加する、API を呼び出す、AWS の API へのリクエストに署名する |
 | [OpenAPI エクスプローラー](openapi.ja.md) | API の操作を一覧して呼び出す、Skill にする |
 | [ファイルと S3](data.ja.md) | CSV、JSONL、Parquet を SQL で調べる、バケットを見る |
 | [データベース](databases.ja.md) | PostgreSQL、MySQL、Aurora DSQL、SQLite につなぐ（SSM 経由も） |

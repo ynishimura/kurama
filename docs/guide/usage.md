@@ -2,6 +2,10 @@
 
 [Guide](README.md) · [日本語](usage.ja.md)
 
+The commands for the shell, AWS, APIs and the configuration, by example. For the others
+see [Files and S3](data.md), [Databases](databases.md), [Coding agents](agents.md)
+(`audit`, `diagnose`) and [MCP server](mcp.md).
+
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
 

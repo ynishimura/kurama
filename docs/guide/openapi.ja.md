@@ -1,7 +1,9 @@
 # OpenAPI エクスプローラー
-<!-- en: 8cd2a1c1c43c -->
+<!-- en: 102ee42dbcd7 -->
 
 [ガイド](README.ja.md) · [English](openapi.md)
+
+API の定義があれば、kurama は操作を一覧にし、パラメーターを確かめ、試すための画面を開けます。それがエクスプローラー（`kurama api <API>`）です。
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。YAML の値の型は、OpenAPI の決まりどおり JSON と同じです。`NO` や `on` は真偽値ではなく文字列、`0123` や `1_000` は数値ではなく文字列として読みます。
 

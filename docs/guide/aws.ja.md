@@ -1,7 +1,9 @@
 # AWS のセッション
-<!-- en: a7de6d6a05b0 -->
+<!-- en: 98ba3deb8151 -->
 
 [ガイド](README.ja.md) · [English](aws.md)
+
+AWS のロールに使う MFA セッションの取得と保存、macOS のキーチェーンのプロンプト、STS をプロキシ経由にする方法を説明します。
 
 ## MFA セッションキャッシュ
 <!-- en: a26a65534cac -->

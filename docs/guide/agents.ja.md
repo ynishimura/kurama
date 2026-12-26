@@ -44,7 +44,7 @@ kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'S
 ```
 
 ## エージェント向けのガードレール（`[agent]`）
-<!-- en: 782edd1e53dd -->
+<!-- en: 337838294f43 -->
 
 Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`。Claude Code は 2.1.172 以降）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。kurama を呼び出す MCP サーバーも、`kurama mcp` でなければ同じです。コマンドの前に `KURAMA_AGENT=0` を付けると、その実行は人の実行になります。`export` はしないでください。そのシェルから起動したエージェントにも引き継がれます。エージェントもこれらの変数や config.toml を変更できるので、意図して避けるエージェントを止める境界にはなりません。
 
@@ -68,9 +68,11 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+GraphQL の呼び出しは、読み取りも含めてすべて POST です。`linear` などでは `[api.linear.agent]` に `allow_methods = ["GET", "POST"]` を書きます。これで mutation も許可されます。
+
 パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。リクエストのメソッドの代わりにヘッダーが名指しするメソッド（`X-HTTP-Method-Override` など）も `allow_methods` と照合します。クエリや本文が名指しするもの（`_method=DELETE`）はわかりません。
 
-エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`exec_readonly` のもとでは、AWS プロファイルの `exec` と `env` が受け取るロールに ReadOnlyAccess が付きます。`--confirm` を付けると、ロール本来の権限のままになります。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルには、kurama が ReadOnlyAccess を付けられるロールセッションがないため、どちらも拒否され、`--confirm` が必要です。`~/.aws/config` に書いた `credential_process = kurama env <profile> --json` も、エージェントがそのツールを実行したときはこの制限を受けます。ロール本来の権限で使わせるには、その行に `--confirm` を書いておきます。
+エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`exec_readonly` のもとでは、AWS プロファイルの `exec` と `env` が受け取るロールに ReadOnlyAccess が付きます。`--confirm` を付けると、ロール本来の権限のままになります。IAM ユーザー、IAM Identity Center のプロファイル（ホーム画面が作るものを含む）、認証情報の取得元を自分で指定しているプロファイルには、kurama が ReadOnlyAccess を付けられるロールセッションがありません。そのためどちらも拒否され、`--confirm` を付けると本来の権限のままになります。`~/.aws/config` に書いた `credential_process = kurama env <profile> --json` も、エージェントがそのツールを実行したときはこの制限を受けます。ロール本来の権限で使わせるには、その行に `--confirm` を書いておきます。
 
 ## 監査ログ（`kurama audit`）
 <!-- en: abc6c39fba74 -->

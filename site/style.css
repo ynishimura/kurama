@@ -201,7 +201,7 @@ footer .brand img { width: 1.85rem; }
 }
 @media (max-width: 1020px) {
   .top .wrap { height: 4rem; gap: 1.3rem; }
-  #nav { display: none; position: absolute; inset: 100% 0 auto; background: #090e16fa; padding: 1rem var(--gutter) 2rem; }
+  #nav { display: none; position: absolute; inset: 100% 0 auto; background: var(--night-0); padding: 1rem var(--gutter) 2rem; }
   #nav a { padding-block: .75rem; }
   .top:has([aria-expanded=true]) #nav { display: block; }
   #menu { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-right: -.6rem; font-size: 1.22rem; }

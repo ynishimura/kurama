@@ -1,7 +1,9 @@
 # コマンド
-<!-- en: b0a38f50de01 -->
+<!-- en: 1c2872585820 -->
 
 [ガイド](README.ja.md) · [English](usage.md)
+
+シェル、AWS、API、設定のコマンドを例で示します。ほかは[ファイルと S3](data.ja.md)、[データベース](databases.ja.md)、[コーディングエージェント](agents.ja.md)（`audit`、`diagnose`）、[MCP サーバー](mcp.ja.md)にあります。
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)

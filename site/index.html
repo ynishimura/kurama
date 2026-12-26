@@ -77,7 +77,7 @@
         <button type="button" data-tour="home" aria-pressed="true" data-ja="ひとつの一覧">One list</button>
         <button type="button" data-tour="connect" aria-pressed="false" data-ja="接続する">Connect</button>
         <button type="button" data-tour="api" aria-pressed="false" data-ja="API を試す">Explore an API</button>
-        <button type="button" data-tour="data" aria-pressed="false" data-ja="データを集計">Query a file</button>
+        <button type="button" data-tour="data" aria-pressed="false" data-ja="ファイルに SQL">Query a file</button>
       </div>
       <div class="screen" role="img" aria-label="A recorded kurama screen"></div>
       <div class="caption">
@@ -139,24 +139,24 @@ Authorization: Bearer <i>github_pat_••••</i></pre>
         </article>
         <article class="keeper">
           <h3 data-ja="Kurama が預かるもの">What Kurama holds</h3>
-          <p data-ja="キーチェーン、1Password、AWS にある鍵。エージェントに許す操作の決まり。呼び出しの記録。">The key, from your keychain, 1Password or AWS. The rules for agents. A log of each call.</p>
+          <p data-ja="キーチェーン、1Password、AWS にある鍵。エージェントに許す操作の決まり。呼び出しの記録。">The key, from your keychain, 1Password or AWS. The rules for agents. A log of its calls.</p>
         </article>
       </div>
-      <p class="caveat"><span data-ja="応答そのものに機密が含まれることもあるので、必要な項目だけを取り出してください。kurama exec で起動したコマンドは渡された認証情報を読めます。信頼できるプログラムと、最小限のロールで使ってください。">An answer can hold sensitive data itself, so ask only for the fields you need. A command started with kurama exec can read the credentials it was given: use a program you trust and a narrow role.</span></p>
+      <p class="caveat"><span data-ja="応答そのものに機密が含まれることもあるので、必要な項目だけを取り出してください。kurama exec で起動したコマンドは渡された認証情報を読めます。信頼できるプログラムと、最小限のロールで使ってください。kurama token は、貼り付けたものを除き、トークンをそのまま表示します。">An answer can hold sensitive data itself, so ask only for the fields you need. A command started with kurama exec can read the credentials it was given: use a program you trust and a narrow role. kurama token prints a token, unless you pasted it.</span></p>
     </div>
   </section>
 
   <section class="wrap rules" id="rules">
     <div class="words">
-      <h2 data-ja="既定は、読むだけ。&#10;書くには、あなたの許可を。">Reading by default.&#10;Writing takes your yes.</h2>
+      <h2 data-ja="エージェントには、&#10;はじめから慎重に。">Careful with agents,&#10;from the start.</h2>
       <p class="intro" data-ja="Claude Code や Codex から実行されたことは、設定なしで見分けます。">Kurama knows when Claude Code or Codex runs it. There is nothing to set up.</p>
       <dl>
         <div><dt><code>kurama api</code></dt><dd data-ja="送れるのは GET と HEAD だけ">Sends GET and HEAD only</dd></div>
-        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールは読み取り専用に">Makes an AWS role read-only</dd></div>
-        <div><dt><code>kurama db</code></dt><dd data-ja="書き込みの確定には人の確認が必要">Commits a write only after a person confirms</dd></div>
-        <div><dt data-ja="人が必要なら">Needs you?</dt><dd data-ja="待たずに終わり、頼むコマンドを返す">Stops at once and names the command to run</dd></div>
+        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールは読み取り専用に。絞れないプロファイルは確認するまで拒否">Makes an AWS role read-only, and refuses a profile it cannot narrow until you agree</dd></div>
+        <div><dt><code>kurama db</code></dt><dd data-ja="読み取りだけ。書き込みは、設定での許可と呼び出しごとの確認が必要">Reads only; a write takes your configuration and a confirmation</dd></div>
+        <div><dt data-ja="あなたの出番">Your turn</dt><dd data-ja="そこで終わり、実行してほしいコマンドを示す">Ends and names the command for you to run</dd></div>
       </dl>
-      <p class="more"><span data-ja="この決まりが防ぐのは、うっかりです。確実に止めたい操作は、エージェントに渡すトークンやロールの権限で絞ってください。">These rules catch mistakes. For a hard limit, give the agent a token and a role that cannot do more.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="決まりを変える">Change the rules</span><svg><use href="#external"/></svg></a></p>
+      <p class="more"><span data-ja="この決まりが防ぐのは、うっかりミスです。確実に止めたい操作は、エージェントに渡すトークンやロールの権限で絞ってください。">These rules catch mistakes, not an agent that means to get around them. For a hard limit, give the agent a token and a role that cannot do more.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="決まりを変える">Change the rules</span><svg><use href="#external"/></svg></a></p>
     </div>
     <div class="console" id="audit">
       <div class="screen" role="img" aria-label="The audit log: seven calls of an agent, two of them refused"></div>
@@ -171,10 +171,10 @@ Authorization: Bearer <i>github_pat_••••</i></pre>
       <h2 data-ja="ひとつ覚えれば、全部に届く。">Learn one command. Reach all of these.</h2>
       <dl>
         <div><dt data-ja="クラウド">Cloud</dt><dd>AWS IAM Identity Center, <span data-ja="MFA 付きロール">roles with MFA</span>, <span data-ja="AWS コンソール">the console</span>, S3</dd></div>
-        <div><dt>API</dt><dd>GitHub, Google Sheets, Docs, Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful, OpenAI, ElevenLabs, Fireworks, <span data-ja="OpenAPI や GraphQL の API">and any API with OpenAPI or GraphQL</span></dd></div>
+        <div><dt>API</dt><dd>GitHub, Google Sheets, Docs, Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful, OpenAI, ElevenLabs, Fireworks, <span data-ja="そのほか OpenAPI や GraphQL の API">and others with OpenAPI or GraphQL</span></dd></div>
         <div><dt data-ja="データ">Data</dt><dd>PostgreSQL, MySQL, Aurora DSQL, SQLite, CSV, JSONL, Parquet</dd></div>
-        <div><dt data-ja="鍵の置き場所">Keys kept in</dt><dd><span data-ja="macOS キーチェーン">macOS Keychain</span>, 1Password, AWS Secrets Manager, Parameter Store</dd></div>
-        <div><dt data-ja="使う人">Used by</dt><dd><span data-ja="あなた">You</span>, Claude Code, Codex, <span data-ja="MCP クライアント">any MCP client</span>, <span data-ja="スクリプト">your scripts</span></dd></div>
+        <div><dt data-ja="鍵の置き場所">Keys kept in</dt><dd><span data-ja="macOS キーチェーン">macOS Keychain</span>, <span data-ja="Linux デスクトップのキーリング">a Linux desktop keyring</span>, 1Password, AWS Secrets Manager, Parameter Store</dd></div>
+        <div><dt data-ja="使い手">Used by</dt><dd><span data-ja="あなた">You</span>, Claude Code, Codex, <span data-ja="MCP クライアント">MCP clients</span>, <span data-ja="スクリプト">your scripts</span></dd></div>
       </dl>
     </div>
   </section>
@@ -190,12 +190,12 @@ Authorization: Bearer <i>github_pat_••••</i></pre>
       <li>
         <h3 data-ja="開いて、つなぐ">Open it and connect</h3>
         <button type="button" class="snippet"><code>kurama</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="接続先を選んで Enter。鍵を一度だけ尋ね、キーチェーンに保存します。">Choose what to connect and press Enter. Kurama asks for the key once and keeps it in your keychain.</p>
+        <p data-ja="接続先を選んで Enter。API の鍵は一度だけ尋ね、macOS のキーチェーンに保存します。AWS はブラウザでサインインします。">Choose what to connect and press Enter. Kurama asks once for the key of an API and keeps it in the macOS keychain. AWS signs in through your browser.</p>
       </li>
       <li>
         <h3 data-ja="エージェントに教える">Tell your agent</h3>
         <button type="button" class="snippet"><code>kurama agent install</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="あとは普段の言葉で。「自分に割り当てられた GitHub の issue を一覧にして」">Then ask in plain words: “List the GitHub issues assigned to me.”</p>
+        <p data-ja="これは Claude Code 用です。Codex には、最初に kurama agent を実行するよう伝えてください。あとは普段の言葉で。「自分に割り当てられた GitHub の issue を一覧にして」">That is for Claude Code; tell Codex to run kurama agent first. Then ask in plain words: “List the GitHub issues assigned to me.”</p>
       </li>
     </ol>
   </section>

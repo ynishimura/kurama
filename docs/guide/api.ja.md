@@ -1,7 +1,9 @@
 # API と OAuth
-<!-- en: 4f0bac941ecc -->
+<!-- en: 2518f5380445 -->
 
 [ガイド](README.ja.md) · [English](api.md)
+
+ソースがトークンを得るしくみ、`kurama api` でのリクエストの送り方、AWS の API へのリクエストの署名を説明します。
 
 `kurama login <source>` はソースのグラントを実行し、取得したトークンをログインキーチェーンのサービス `kurama-token` に保存します。グラントごとに動作が違います。
 

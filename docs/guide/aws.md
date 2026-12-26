@@ -2,6 +2,9 @@
 
 [Guide](README.md) · [日本語](aws.ja.md)
 
+How kurama gets and keeps an MFA session for your AWS roles, what macOS asks about the
+keychain, and how to send STS through a proxy.
+
 ## MFA Session Cache
 
 On macOS, kurama stores `GetSessionToken` credentials in the login keychain

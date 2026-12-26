@@ -90,6 +90,10 @@ base_url = "https://api.github.com"
 allow_methods = ["GET", "POST"]
 ```
 
+Every GraphQL call is a POST, a query too. For an API such as `linear`, set
+`allow_methods = ["GET", "POST"]` in `[api.linear.agent]`, which allows its mutations as
+well.
+
 A path is held to the rules as it is sent and as a server may read it, decoded
 and without `//` and `;x`: `deny_paths` refuses either reading, and
 `allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
@@ -104,9 +108,10 @@ rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
 agent's run may send the request, needs `--confirm` or is refused, and which rule
 decides. With
 `exec_readonly`, `exec` and `env` of an AWS profile get the role with
-ReadOnlyAccess, and `--confirm` keeps its own permissions. A profile without
-`role_arn` (an IAM user) or with a source of its own has no role session kurama
-could attach it to, so there both are refused and need `--confirm`. A
+ReadOnlyAccess, and `--confirm` keeps its own permissions. An IAM user, a
+profile of IAM Identity Center, as the home screen makes them, and a profile with a
+source of its own have no role session kurama could attach it to, so there both are
+refused, and `--confirm` gives all their permissions. A
 `credential_process = kurama env <profile> --json` in `~/.aws/config` is held to
 this when an agent runs the tool; what the tool may then do with the role's own
 permissions needs the `--confirm` in that line.

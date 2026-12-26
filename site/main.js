@@ -103,7 +103,7 @@ function play(root, recording, ids, autoplay) {
     said.textContent = tour.steps[step][japanese ? "ja" : "en"];
     const following = tour.steps[step + 1];
     next.replaceChildren(...following
-      ? [t("Press", "押す:"), " ", ...keys(following.send)]
+      ? [t("Press", "次のキー:"), " ", ...keys(following.send)]
       : [ids.length > 1 ? t("Next tour", "次の画面へ") : t("Again", "もう一度")]);
     if (previous) previous.disabled = step === 0;
   }

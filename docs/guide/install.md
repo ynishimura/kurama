@@ -196,7 +196,7 @@ cd kurama && git pull && cargo xtask install-signed   # a build from source
 To update a shell-installer install, run the installer again. Then open a new
 shell (or re-run the `eval` line) so the wrapper and completions come from
 the new binary. A new binary may ask for keychain access once per entry; see
-[Keychain prompts](aws.md#mfa-session-cache).
+[Keychain prompts](aws.md#keychain-prompts-and-unattended-use).
 
 Grant that first access from a terminal. macOS grants keychain access per
 binary signature, and without a terminal there is no prompt to approve. In

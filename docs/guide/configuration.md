@@ -3,7 +3,7 @@
 [Guide](README.md) · [日本語](configuration.ja.md)
 
 kurama reads `~/.config/kurama/config.toml`; set `KURAMA_CONFIG_PATH` to use
-another file. Every key is optional. The file has these sections:
+another file. Every key is optional. This page covers these sections:
 
 - `[core]`: settings that do not depend on a provider;
 - `[aws]`: AWS settings;
@@ -12,6 +12,11 @@ another file. Every key is optional. The file has these sections:
   OAuth clients and API keys issued elsewhere;
 - `[api.<name>]`: the APIs those sources are used with;
 - `[tui]`: whether the screens [take the mouse](tui.md).
+
+`[openapi]` is in [OpenAPI explorer](openapi.md), `[agent]` and `[audit]` in
+[Coding agents](agents.md), `[mcp]` and `[obsidian]` in [MCP server](mcp.md),
+`[data.*]` and `[s3.*]` in [Files and S3](data.md), and `[db.*]` in
+[Databases](databases.md).
 
 An unknown key stops kurama with `error[CONFIG_INVALID]`, naming the key and
 its line. A `KURAMA_CONFIG_PATH` that points to a missing file fails the same
@@ -98,7 +103,7 @@ permissions that the provider refuses the read with HTTP 401.
 log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
-# Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
+# Optional: the proxy kurama's own STS requests go through (see "STS through a proxy" in docs/guide/aws.md).
 sts_proxy = "socks5h://proxy.example.com:1080"
 
 [aws.session_name]

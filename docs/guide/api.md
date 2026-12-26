@@ -2,6 +2,9 @@
 
 [Guide](README.md) · [日本語](api.ja.md)
 
+How a source gets its token, how `kurama api` sends a request, and how a request to an
+AWS API is signed.
+
 `kurama login <source>` runs the source's grant and stores the token in the
 login keychain under the service `kurama-token`. Each grant works
 differently:

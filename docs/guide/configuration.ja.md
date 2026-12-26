@@ -1,9 +1,9 @@
 # 設定
-<!-- en: 13d187af8f80 -->
+<!-- en: 6e625762783e -->
 
 [ガイド](README.ja.md) · [English](configuration.md)
 
-kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
+kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。このページで扱うセクションは次のとおりです。
 
 - `[core]`: プロバイダーに依存しない設定
 - `[aws]`: AWS の設定
@@ -11,6 +11,8 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 - `[auth.<name>]`: AWS プロファイル以外の認証情報のソース（OAuth クライアントや、ほかで発行された API キーなど）
 - `[api.<name>]`: それらのソースを使う API
 - `[tui]`: 画面で[マウスを使う](tui.ja.md)かどうか
+
+`[openapi]` は [OpenAPI エクスプローラー](openapi.ja.md)、`[agent]` と `[audit]` は[コーディングエージェント](agents.ja.md)、`[mcp]` と `[obsidian]` は [MCP サーバー](mcp.ja.md)、`[data.*]` と `[s3.*]` は[ファイルと S3](data.ja.md)、`[db.*]` は[データベース](databases.ja.md)にあります。
 
 不明なキーがあると、kurama はそのキーと行番号を示して `error[CONFIG_INVALID]` で止まります。`KURAMA_CONFIG_PATH` が存在しないファイルを指している場合も同じように失敗します。どちらの場合も、hint に使用中のファイルが示されます。
 
@@ -54,7 +56,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 log_level = "info"             # logs of kurama on stderr: off (default), error, warn, info, debug or trace; RUST_LOG wins
 
 [aws]
-# Optional: the proxy kurama's own STS requests go through (see "STS through a proxy").
+# Optional: the proxy kurama's own STS requests go through (see "STS through a proxy" in docs/guide/aws.md).
 sts_proxy = "socks5h://proxy.example.com:1080"
 
 [aws.session_name]

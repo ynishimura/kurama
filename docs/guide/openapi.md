@@ -2,6 +2,9 @@
 
 [Guide](README.md) · [日本語](openapi.ja.md)
 
+With a description of an API, kurama lists its operations, checks your parameters and has
+a screen to try them: the explorer, `kurama api <API>`.
+
 `openapi` under `[api.<name>]` points to the API's OpenAPI 3.0 / 3.1 or
 Swagger 2.0 description. It is either a URL or a local JSON or YAML file
 (an absolute path, or one starting with `~`). Local files are read again
