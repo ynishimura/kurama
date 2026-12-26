@@ -393,7 +393,7 @@ fn mfa_a_denied_role_keeps_the_session_and_its_error() {
         "a run away from a terminal reports the denial too",
         exit_code == Some(4)
             && stderr.contains("error[STS_ACCESS_DENIED]: ")
-            && stderr.contains("`kurama login --force <profile>`"),
+            && stderr.contains("`kurama login --force ops-mfa`"),
         stderr,
     );
     v.finish();

@@ -33,6 +33,6 @@ stderr_json = { "/error/message" = { contains = "Profile not found: missing" }, 
 run = 1
 json_error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
 stderr_lines = 1
-stderr_json = { "/error/category" = "human", "/error/retry" = "after_human", "/error/hint" = { contains = "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code" } }
+stderr_json = { "/error/category" = "human", "/error/retry" = "after_human", "/error/hint" = { contains = "in a terminal, run `kurama login ops-mfa` (with [aws.session_cache] off, the command itself), which asks for the code" } }
 sts_actions = []
 op_calls = 0

@@ -1,5 +1,7 @@
 //! Explorer effects: what the runtime does for the pure update.
 
+use std::sync::Arc;
+
 use super::history::HistoryEntry;
 use crate::domain::types::http::HttpRequest;
 
@@ -33,11 +35,11 @@ pub enum ExplorerEffect {
     /// Run a jq filter on the response body.
     ApplyJq {
         filter: String,
-        body: Vec<u8>,
+        body: Arc<[u8]>,
     },
     PreviewJq {
         filter: String,
-        body: std::sync::Arc<serde_json::Value>,
+        body: Arc<[u8]>,
     },
     /// Read the API's request history. Reads only: nothing is sent.
     LoadHistory,

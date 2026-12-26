@@ -52,7 +52,7 @@ stdout = { line_count = 7, line_containing = [
   ["\"id\":1", "\"isError\":false", "\"rows\":[[4]]", "\"target\":\"app\"", "\"limits\":{"],
   ["\"id\":2", "\"isError\":false", "\"sources\":[{\"name\":\"ids\",\"format\":\"csv\"}]", "\"column_name\""],
   ["\"id\":3", "\"isError\":false", "\"title\":\"Petstore\"", "\"operations\":["],
-  ["\"id\":4", "\"isError\":true", "\"structuredContent\":{\"error\":{\"code\":\"API_OPERATION_NOT_FOUND\"", "\"hint\":\"run `kurama api store --ops [QUERY]`"],
+  ["\"id\":4", "\"isError\":true", "\"structuredContent\":{\"error\":{\"code\":\"API_OPERATION_NOT_FOUND\"", "\"hint\":\"run `kurama api store --ops`"],
   ["\"id\":5", "\"isError\":true", "\"rows\":[[1],[2]]", "\"truncated\":true", "\"error\":{\"code\":\"DB_FAILED\""],
   ["\"id\":6", "\"isError\":true", "\"code\":\"API_NOT_FOUND\""],
   ["\"id\":7", "\"isError\":true", "\"code\":\"DATA_INVALID\"", "\"message\":\"no column \\\"idd\\\" here (line 1, column 8); the tables read have \\\"id\\\"", "\"message\":\"Use the column \\\"id\\\"; --describe"],

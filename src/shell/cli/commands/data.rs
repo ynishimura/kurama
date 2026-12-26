@@ -12,7 +12,7 @@ use crate::{
     shell::{
         aws_profile_credentials::AssumeRoleCredentials,
         data_analysis::{FinishedAnalysis, PlannedAnalysis},
-        way_out::catch_interrupts,
+        way_out::{catch_interrupts, stop_catching_interrupts},
     },
 };
 use std::sync::Arc;
@@ -76,6 +76,10 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
         incomplete,
         export,
     } = finished?;
+    // Ctrl-C ends a filter too, unless a file would stay behind.
+    if export.is_none() {
+        stop_catching_interrupts();
+    }
     // An export is kept only once the answer can be printed.
     let lines = match command.json.then(|| json_lines(&output)).transpose() {
         Err(_) if incomplete => return Err(DataError::Incomplete.into()),

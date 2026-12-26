@@ -35,6 +35,7 @@ scenarios = [
   "data_tty_reports_elapsed_seconds_while_the_engine_runs",
   "cli_non_interactive_never_rewrites_a_progress_line",
   "data_signals_stop_the_worker_and_remove_the_export",
+  "data_ctrl_c_beside_a_filter_leaves_no_file_of_an_export",
   "tui_data_opens_a_found_file_on_its_rows",
   "tui_data_browses_a_workspace_and_finds_a_column",
   "tui_data_says_what_is_missing_from_a_csv",

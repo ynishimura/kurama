@@ -84,7 +84,7 @@ pub enum InvalidInput {
     #[error(
         "source must be CSV, JSONL/NDJSON (optionally gzip) or Parquet; use a supported extension or configure the source format in a workspace"
     )]
-    UnsupportedFormat,
+    UnsupportedFormat { is_json: bool },
     #[error("resource limits must be positive, with max_result_bytes at least 2")]
     PositiveLimits,
     #[error("memory and spill sizes need a positive integer and unit, for example 1GB")]
@@ -227,6 +227,11 @@ impl DataError {
 }
 
 impl InvalidInput {
+    pub fn unsupported_format(path: &str) -> Self {
+        let is_json = path.to_ascii_lowercase().ends_with(".json");
+        Self::UnsupportedFormat { is_json }
+    }
+
     pub fn hint(&self) -> Option<&'static str> {
         match self {
             #[cfg(not(feature = "analytics"))]
@@ -248,6 +253,9 @@ impl InvalidInput {
             ),
             Self::SourceByteLimit => Some(
                 "object size bounds only row formats read end to end; run --tables, --describe or --explain to read metadata instead, narrow the glob, or raise --max-source-bytes when the full input is intended",
+            ),
+            Self::UnsupportedFormat { is_json: true } => Some(
+                "a JSON list becomes JSONL, one object a line, with `jq -c '.[]'`; name the output .jsonl",
             ),
             Self::UnknownWorkspace => {
                 Some("run `kurama status --kind data` to list configured workspaces")

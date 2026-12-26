@@ -8,6 +8,8 @@ use crate::workflows::common::{FailureKind, LogLevel, MfaCodeSource, SentCode, W
 
 #[derive(Debug, Clone)]
 pub struct LoginInput {
+    /// The profile that logs in, for the error that names the command.
+    pub profile: String,
     pub mfa_serial: String,
     /// GetSessionToken duration (`[aws.session_cache] duration`).
     pub duration_seconds: u64,

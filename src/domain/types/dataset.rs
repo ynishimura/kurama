@@ -132,7 +132,8 @@ impl DataSource {
         if let Some(format) = self.format {
             return Ok(format);
         }
-        DataFormat::from_path(&self.path).ok_or(DataError::Invalid(InvalidInput::UnsupportedFormat))
+        DataFormat::from_path(&self.path)
+            .ok_or_else(|| DataError::Invalid(InvalidInput::unsupported_format(&self.path)))
     }
 }
 

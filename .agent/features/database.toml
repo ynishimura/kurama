@@ -60,6 +60,7 @@ scenarios = [
   "tui_db_an_unreachable_database_exits_without_opening_the_screen",
   "db_sigint_ends_the_wait_for_1password",
   "db_a_silent_server_ends_with_an_unknown_outcome",
+  "db_ctrl_c_beside_a_filter_lets_a_change_say_that_it_ran",
   "db_a_read_of_a_server_names_the_transaction_it_ran_in",
   "db_tunnel_verifies_the_configured_host_name",
   "db_postgres_ignores_the_connection_variables_of_libpq",

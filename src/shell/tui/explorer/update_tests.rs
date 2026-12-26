@@ -598,12 +598,47 @@ fn an_applied_filter_shows_it_runs_until_its_lines_arrive() {
     assert_eq!(result.jq_output, Some(Ok(vec!["dog".into()])));
 }
 
+/// As a terminal shows what `kurama api --jq` prints.
+#[test]
+fn an_output_with_line_ends_is_as_many_lines_and_a_tab_reaches_the_next_column() {
+    let model = super::super::testing::fixtures::result_jq_running();
+    let many = vec!["1"; 200_000].join("\t");
+    let outputs = [
+        "a\tb\r\n日本\tc",
+        "",
+        "12345678\t9\n",
+        "\u{1b}[31mred",
+        &many,
+    ]
+    .map(str::to_owned);
+    let (model, _) = update(model, ExplorerMessage::JqApplied(Ok(outputs.to_vec())));
+    let Screen::Result(result) = &model.screen else {
+        panic!()
+    };
+    let many = vec!["1"; 200_000].join("       ");
+    let lines = [
+        "a       b",
+        "日本    c",
+        "",
+        "12345678        9",
+        "\\u001b[31mred",
+        &many,
+    ];
+    assert_eq!(
+        result.jq_output,
+        Some(Ok(lines.map(str::to_owned).to_vec()))
+    );
+}
+
 #[test]
 fn lines_of_a_filter_that_was_cleared_meanwhile_are_dropped() {
     let model = super::super::testing::fixtures::result_jq_running();
     let (model, _) = press(model, KeyCode::Char('j'));
     let model = (0..".tags[]".len()).fold(model, |model, _| press(model, KeyCode::Backspace).0);
+    assert!(model.waits_for_a_filter());
     let (model, _) = press(model, KeyCode::Enter);
+    // The runtime ends its process.
+    assert!(!model.waits_for_a_filter());
     let (model, _) = update(model, ExplorerMessage::JqApplied(Ok(vec!["dog".into()])));
     let Screen::Result(result) = &model.screen else {
         panic!()
@@ -678,18 +713,18 @@ fn opening_and_editing_jq_request_a_preview_but_navigation_does_not() {
 }
 
 #[test]
-fn jq_preview_reuses_the_parsed_body_and_displays_errors_in_the_input() {
+fn jq_preview_reads_the_body_as_it_came_and_displays_errors_in_the_input() {
     let model = super::super::testing::fixtures::result();
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    let parsed = result.parsed_body.clone().unwrap();
+    let received = result.raw_body.clone();
     let (model, effects) = press(model, KeyCode::Char('j'));
     let [ExplorerEffect::PreviewJq { filter, body }] = effects.as_slice() else {
         panic!("{effects:?}")
     };
     assert_eq!(filter, ".");
-    assert!(Arc::ptr_eq(&parsed, body));
+    assert!(Arc::ptr_eq(&received, body));
     let (model, _) = update(
         model,
         ExplorerMessage::JqPreviewed(Err("invalid jq filter".into())),
@@ -732,12 +767,12 @@ fn oversized_or_non_json_responses_never_request_a_live_preview() {
 }
 
 #[test]
-fn jq_preview_passes_the_edited_filter_and_cached_body_to_the_runtime() {
+fn jq_preview_passes_the_edited_filter_and_the_body_to_the_runtime() {
     let model = super::super::testing::fixtures::result();
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    let body = result.parsed_body.clone().unwrap();
+    let body = result.raw_body.clone();
     let (model, _) = press(model, KeyCode::Char('j'));
     let model = type_text(model, ".nam");
     let (_, effects) = press(model, KeyCode::Char('e'));

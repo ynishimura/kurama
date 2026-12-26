@@ -4,12 +4,19 @@ use std::process::ExitCode;
 
 use kurama::domain::functions::terminal_text::one_line;
 use kurama::{
-    ClientInvocation, ErrorCode, ZshCompletion, add_usage_tip, asks_json, build_command,
-    build_completed_command, classify_invocation, explain_inherited_mark, forget_libpq_variables,
-    run, run_to_the_end,
+    ClientInvocation, ErrorCode, FILTER_PROCESS, ZshCompletion, add_usage_tip, asks_json,
+    build_command, build_completed_command, classify_invocation, explain_inherited_mark,
+    forget_libpq_variables, run, run_filter_process, run_to_the_end,
 };
 
 fn main() -> ExitCode {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == FILTER_PROCESS)
+    {
+        run_filter_process();
+        return ExitCode::SUCCESS;
+    }
     if std::env::var_os("COMPLETE").is_some() {
         let mut completion = clap_complete::CompleteEnv::with_factory(build_completed_command)
             .bin("kurama")

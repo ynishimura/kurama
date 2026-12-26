@@ -25,6 +25,7 @@ use crate::workflows::mfa_login::{
 pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<LoginOutput> {
     runtime.get_keys().await.map_err(ExecutorError::from)?;
     let mut state = LoginState::Initial;
+    let profile = input.profile.clone();
     let mut event = LoginEvent::Start { input };
 
     loop {
@@ -47,7 +48,11 @@ pub async fn execute_mfa_login(runtime: &Runtime, input: LoginInput) -> Result<L
                     effect_event = Some(match get_mfa_code(runtime, &mfa_serial, rejected).await {
                         Ok(Some((source, token))) => LoginEvent::MfaTokenReceived { token, source },
                         Ok(None) => {
-                            return Err(ExecutorError::MfaRequired { serial: mfa_serial }.into());
+                            return Err(ExecutorError::MfaRequired {
+                                serial: mfa_serial,
+                                profile,
+                            }
+                            .into());
                         }
                         Err(MfaError::SigningKeys(error)) => {
                             return Err(ExecutorError::from(error).into());
@@ -115,6 +120,7 @@ mod tests {
 
     fn input(force: bool) -> LoginInput {
         LoginInput {
+            profile: "ops".into(),
             mfa_serial: SERIAL.into(),
             duration_seconds: 43200,
             force,
@@ -346,7 +352,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             error.downcast_ref::<ExecutorError>(),
-            Some(ExecutorError::MfaRequired { serial }) if serial == SERIAL
+            Some(ExecutorError::MfaRequired { serial, profile }) if serial == SERIAL && profile == "ops"
         ));
     }
 

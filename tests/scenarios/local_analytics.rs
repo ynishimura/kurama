@@ -47,6 +47,38 @@ fn data_signals_stop_the_worker_and_remove_the_export() {
         v.finish();
     }
 }
+
+/// The answer of an export is filtered before its file is kept: Ctrl-C waits for
+/// the filter, 5 s at most, and leaves no file with the rows.
+#[test]
+fn data_ctrl_c_beside_a_filter_leaves_no_file_of_an_export() {
+    let id = "data_ctrl_c_beside_a_filter_leaves_no_file_of_an_export";
+    let scenario = support::Scenario::new(id, "local-analytics", &[]);
+    let mut sandbox = support::Sandbox::create(&scenario);
+    let directory = sandbox.home.join("interrupted-export");
+    std::fs::create_dir(&directory).unwrap();
+    let export = directory.join("result.csv");
+    let run = sandbox.run_cli_interrupted_beside_a_program(&[
+        "data",
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/data/orders.csv"
+        ),
+        "--query",
+        "SELECT * FROM data",
+        "--export",
+        export.to_str().unwrap(),
+        "--jq",
+        "[repeat(1)]",
+    ]);
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    v.expect_json_error("JQ_ERROR", 1)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
 #[test]
 #[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn data_tty_reports_elapsed_seconds_while_the_engine_runs() {

@@ -40,6 +40,14 @@ skips it.
   sent as it is typed, and JSON with a mistake is refused.
 - A `POST`, `PUT` or `PATCH` without a body says `Content-Length: 0`, for the servers
   that answer 411 where it is not there.
+- A command in a hint can be copied as it is where kurama knows what belongs in it: the
+  operation after `API_PARAMETER_MISSING`, the profile of `kurama login` after
+  `MFA_TOKEN_UNAVAILABLE` and `STS_ACCESS_DENIED`, and `--ops` without a `[QUERY]` that a
+  shell takes for a pattern.
+- `kurama data report.json` on a file that is there says which formats are read and how a
+  JSON list becomes one of them, where it said `unknown data workspace`.
+- A TARGET with a `#` in its query is refused before the API's description is fetched,
+  also in `METHOD /path`.
 - `op` is started once for each answer it gives: twice for a login with a one-time
   password and keys from 1Password, where it was four times. Where 1Password is locked,
   or its prompt was dismissed, the prompt is not shown a second time.
@@ -95,11 +103,17 @@ skips it.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
 - `INDEX` and `IN` work in a `--jq` filter.
+- A `--jq` filter that recurses too deep or never ends is `JQ_ERROR`. It ended kurama, or
+  went on for ever: after a `POST` nothing said that the call was made, and the audit log
+  did not have it; the explorer left the terminal in raw mode, also from a preview while
+  the filter was typed. A filter runs in a process of its own now, for 5 seconds at most.
+- The API explorer shows the lines of a filter's output as lines, and a tab as spaces. An
+  output with several lines was one line, cut at the edge of the pane.
 - `kurama data 'rep[1].csv'` reads that file. It read `rep1.csv` where there was one, and
   refused the file where there was none. A name with `?` or `*`, and a file in a directory
   like `app [slug]`, are read too, and the home screen lists them. Only one with a `\` as
-  well is refused. The S3 explorer no
-  longer offers `kurama data` for a key with such a character, which it cannot read.
+  well is refused. The S3 explorer no longer offers `kurama data` for a key with such a
+  character, which it cannot read.
 - `kurama data` says when it guessed the order of a date: `01/02/2024` in a CSV is mostly
   read with the day first, where no date settles it. `meta.sources` has
   `guessed_date_format` or `guessed_timestamp_format`, and the text output a note.
