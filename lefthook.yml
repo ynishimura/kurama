@@ -4,7 +4,8 @@ min_version: 2.1.14
 # clippy, unused dependencies, the architecture rules and the tests of the
 # features that branch changed, all on this machine. The scenarios are left to
 # the full `branch-check`, which its author runs before the pull request: the
-# checks of a pull request run few of them. Stale real-environment
+# checks of a pull request run few of them. After a full `branch-check` that
+# passed on the commit pushed, `--quick` runs nothing. Stale real-environment
 # evidence only warns. A push from main (a release tag) runs the full
 # `cargo xtask check`.
 pre-push:

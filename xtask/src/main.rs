@@ -287,6 +287,11 @@ fn variables(output: &str) -> Vec<(String, String)> {
 
 fn main() -> ExitCode {
     let args = with_the_layer_first(std::env::args().skip(1).collect());
+    if args.first().is_some_and(|name| name == "branch-check")
+        && branch_check::has_passed(&args[1..])
+    {
+        return ExitCode::SUCCESS;
+    }
     // The slot is held until the command returns: the static checks are part
     // of the load it bounds.
     let result = refuse_an_unread_argument(&args)

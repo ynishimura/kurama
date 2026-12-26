@@ -67,7 +67,8 @@ The gate has two stages. A `git push` from `main` runs
 `target/` cap. A push from a feature branch runs
 `cargo xtask branch-check --quick` instead -- the static checks, the
 architecture rules and the tests of the affected features, nothing outside the machine -- so parallel branches
-do not each pay for the full gate. The rest of `branch-check`
+do not each pay for the full gate. For a commit that a whole `branch-check`
+passed it runs nothing. The rest of `branch-check`
 (`cargo xtask verify affected`) is for its author to run before the pull
 request, whose checks run few of the scenarios, on Ubuntu; every scenario
 runs in the full gate before a release. Mutation testing

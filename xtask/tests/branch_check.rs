@@ -14,6 +14,51 @@ fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+/// The push after a gate that passed runs nothing; anything else than the tree
+/// that passed is checked. The scratch repository is no cargo project, so a
+/// check there fails at its first step.
+#[test]
+fn branch_check_quick_runs_nothing_for_the_tree_that_the_whole_gate_passed() {
+    let dir = std::env::temp_dir().join(format!("xtask-passed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join("target/agent")).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
+    git(&repo, &["add", "."]);
+    let commit = |message| {
+        let who = ["-c", "user.name=x", "-c", "user.email=x@example.com"];
+        let args = ["commit", "-q", "--allow-empty", "-m", message];
+        git(&repo, &[&who[..], &args[..]].concat());
+    };
+    commit("first");
+    let passes = |args: &[&str]| {
+        let output = support::xtask(&dir)
+            .arg("branch-check")
+            .args(args)
+            .env("KURAMA_XTASK_ROOT", &repo)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stderr).contains("--quick runs nothing");
+        assert_eq!(output.status.success(), said, "{output:?}");
+        said
+    };
+    let state = |rev: &str| git(&repo, &["rev-parse", rev]).trim().to_owned();
+    let tree = format!("{} since {}", state("HEAD^{tree}"), state("HEAD"));
+
+    assert!(!passes(&["--quick"]), "nothing passed yet");
+    std::fs::write(repo.join("target/agent/branch-check-passed"), &tree).unwrap();
+    assert!(passes(&["--quick"]));
+    assert!(!passes(&[]), "the whole gate is asked for again");
+    std::fs::write(repo.join("new"), "").unwrap();
+    assert!(!passes(&["--quick"]), "a file beside the commit");
+    git(&repo, &["add", "."]);
+    commit("second");
+    assert!(!passes(&["--quick"]), "another tree");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Two branch-checks hold the slots; a third waits and says who holds them.
 /// The holders are live processes, so the slots are not taken over as stale.
 #[test]

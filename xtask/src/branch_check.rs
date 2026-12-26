@@ -36,12 +36,15 @@ and the scenarios run only when everything before them passed:
      may not reach
   2. cargo test --locked --workspace --features test-fakes --test architecture,
      every rule: no filter selects one, whatever feature broke it
-  3. cargo test --locked --workspace --features test-fakes -- <filters>,
-     linking the DuckDB library scripts/dev-analytics.sh pins
+  3. cargo test --locked --workspace --features test-fakes with every test
+     target but those of steps 2 and 4 -- <filters>, linking the DuckDB library
+     scripts/dev-analytics.sh pins
   4. cargo xtask verify affected
 
---quick stops after step 3. The pre-push hook (`lefthook.yml`) runs that for a
-push from any branch but `main`. Run every step before the pull request: its
+--quick stops after step 3, and runs nothing for a tree that the whole gate
+passed: a commit with nothing beside it, which began at the same commit of the
+base. The pre-push hook (`lefthook.yml`) runs that for a push from any branch
+but `main`. Run every step before the pull request: its
 checks on GitHub run few of the scenarios, on Ubuntu. Mutation testing is
 `cargo xtask mutate`, which no gate runs: the `mutants` label on a pull request
 runs it in CI.
@@ -95,6 +98,7 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         Request::Run { base, depth } => (base.unwrap_or_else(default_base), depth),
     };
     refuse_a_foreign_target_dir()?;
+    let tree = committed_tree(&base);
     let impact = compute_impact(&base)?;
     let mut selected = impact.features.clone();
     selected.extend(impact.dependent_features.clone());
@@ -138,7 +142,9 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
             "no feature owns a changed file, so no filter selects a test",
         ));
     } else {
-        let args = test_args(&[], &impact.test_filters);
+        let targets = targets_beside_the_other_steps()?;
+        let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
+        let args = test_args(&targets, &impact.test_filters);
         eprintln!("==> tests: cargo {}", args.join(" "));
         let ok = run_cargo(&args)?;
         gates.push(Gate {
@@ -156,7 +162,81 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     });
     gates.push(scenarios);
 
-    finish(&gates)
+    finish(&gates)?;
+    // An edit during the run is an answer about no tree.
+    match tree.filter(|tree| depth == Depth::Full && Some(tree) == committed_tree(&base).as_ref()) {
+        Some(tree) => record_pass(&tree),
+        None => Ok(()),
+    }
+}
+
+/// Whether `args` are a `--quick` run of a tree that the whole gate passed:
+/// its answer is known, and a push after the gate waits for nothing.
+pub fn has_passed(args: &[String]) -> bool {
+    let Ok(Request::Run {
+        base,
+        depth: Depth::Quick,
+    }) = parse(args)
+    else {
+        return false;
+    };
+    let tree = committed_tree(&base.unwrap_or_else(default_base));
+    let passed = std::fs::read_to_string(passed_file()).ok();
+    let has_passed = tree.is_some() && tree == passed;
+    if has_passed {
+        eprintln!("==> branch-check: the whole gate passed on this tree; --quick runs nothing");
+    }
+    has_passed
+}
+
+/// What the gate judges, as one line: the tree of `HEAD` and the commit it left
+/// `base` at, which decides what is affected. None where the worktree holds
+/// anything else.
+fn committed_tree(base: &str) -> Option<String> {
+    let is_clean = git(&["status", "--porcelain"]).ok()?.trim().is_empty();
+    let tree = git(&["rev-parse", "HEAD^{tree}"]).ok()?;
+    let start = git(&["merge-base", base, "HEAD"]).ok()?;
+    is_clean.then(|| format!("{} since {}", tree.trim(), start.trim()))
+}
+
+fn passed_file() -> PathBuf {
+    crate::agent_dir().join("branch-check-passed")
+}
+
+fn record_pass(tree: &str) -> Result<(), String> {
+    let path = passed_file();
+    std::fs::create_dir_all(crate::agent_dir())
+        .and_then(|()| std::fs::write(&path, tree))
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The test targets of step 3: step 2 runs every architecture rule, and step 4
+/// the scenarios, whose names the filters match too.
+fn targets_beside_the_other_steps() -> Result<Vec<String>, String> {
+    let mut targets = vec!["--lib".to_owned(), "--bins".to_owned()];
+    for dir in ["tests", "xtask/tests"] {
+        let dir = root().join(dir);
+        let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut names: Vec<String> = entries
+            .filter_map(|entry| target_name(&entry.ok()?.path()))
+            .filter(|name| !["architecture", "cases", "scenarios"].contains(&name.as_str()))
+            .collect();
+        names.sort();
+        targets.extend(names.into_iter().flat_map(|name| ["--test".into(), name]));
+    }
+    Ok(targets)
+}
+
+/// The name cargo gives a file or a directory of `tests/`.
+fn target_name(path: &Path) -> Option<String> {
+    let is_target = path.extension().is_some_and(|extension| extension == "rs")
+        || path.join("main.rs").is_file();
+    is_target.then(|| {
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into()
+    })
 }
 
 /// Step 4 where it is left out, with the reason.
@@ -574,6 +654,25 @@ mod tests {
         let (flags, filters) = args.split_at(args.iter().position(|arg| arg == "--").unwrap());
         assert!(flags.ends_with(&["--test".into(), "architecture".into()]));
         assert_eq!(filters, ["--"]);
+    }
+
+    /// A scenario runs once: the filters name it as well as `verify affected`.
+    #[test]
+    fn the_test_step_leaves_out_what_the_other_steps_run() {
+        let targets = targets_beside_the_other_steps().unwrap();
+        for (target, runs) in [
+            ("--lib", true),
+            ("--bins", true),
+            ("config_test", true),
+            ("real_db", true),
+            ("branch_check", true),
+            ("support", false),
+            ("architecture", false),
+            ("cases", false),
+            ("scenarios", false),
+        ] {
+            assert_eq!(targets.contains(&target.to_owned()), runs, "{target}");
+        }
     }
 
     #[test]
