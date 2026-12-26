@@ -23,3 +23,15 @@ paths:
                 ids: {type: array, items: {type: integer}}
                 filter: {type: object}
                 tags: {type: array, items: {type: string}}
+  /refunds:
+    post:
+      operationId: refunds/create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+          application/x-www-form-urlencoded:
+            encoding:
+              expand: {style: deepObject, explode: true}
+            schema: {type: object}

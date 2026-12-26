@@ -71,7 +71,7 @@ pub fn every_tool() -> Value {
                                     percent-encoded by kurama: put a paging marker or cursor here as it came",
                     "additionalProperties": { "type": ["string", "number", "boolean"] },
                 },
-                "body": { "description": "request body: a JSON value, or a string sent as it is" },
+                "body": { "description": "request body: a JSON value, sent as a form where the operation takes one, or a string with its text" },
                 "shape": { "type": "boolean", "description": "answer the type of each value instead of the value" },
                 "sample": { "type": "integer", "minimum": 0, "description": "cut every array of the body to its first N elements" },
             }), &["api", "target"]),

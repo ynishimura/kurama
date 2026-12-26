@@ -51,12 +51,15 @@ fn an_object_is_the_pairs_of_a_form() {
 fn the_encoding_of_the_description_decides_how_a_member_is_written() {
     let body = body(&[
         ("expand", Some(ValueStyle::Brackets)),
+        ("ids[]", Some(ValueStyle::Brackets)),
         ("range", Some(ValueStyle::Exploded)),
         ("ids", Some(ValueStyle::Joined(","))),
         ("filter", None),
     ]);
     for (json, form) in [
         (r#"{"expand": ["a", "b"]}"#, "expand%5B%5D=a&expand%5B%5D=b"),
+        // A name that says it is a list gets no second `[]`.
+        (r#"{"ids[]": ["a", "b"]}"#, "ids%5B%5D=a&ids%5B%5D=b"),
         (r#"{"range": {"gte": 1, "lt": 5}}"#, "gte=1&lt=5"),
         (r#"{"range": [1, 2]}"#, "range=1&range=2"),
         (r#"{"ids": [1, 2]}"#, "ids=1,2"),
@@ -68,11 +71,18 @@ fn the_encoding_of_the_description_decides_how_a_member_is_written() {
     ] {
         assert_eq!(written(&body, json), Ok(form.into()), "{json}");
     }
-    let refused = written(&body, r#"{"range": {"in": [1]}}"#).unwrap_err();
-    assert!(
-        refused.starts_with("\"in\" is a list, an object or null"),
-        "{refused}"
-    );
+    for (json, message) in [
+        (
+            r#"{"range": {"in": [1]}}"#,
+            r#""range": "in" is a list, an"#,
+        ),
+        (r#"{"range": {}}"#, r#""range": {} is empty"#),
+        (r#"{"ids": []}"#, r#""ids": [] is empty"#),
+        (r#"{"ids": [1, [2]]}"#, r#""ids": item 2 is a list, an"#),
+    ] {
+        let refused = written(&body, json).unwrap_err();
+        assert!(refused.starts_with(message), "{refused}");
+    }
 }
 
 #[test]
@@ -86,15 +96,24 @@ fn an_empty_list_has_no_pair() {
     }
 }
 
+/// A form cannot begin with a brace, so such a text is JSON with a mistake.
+#[test]
+fn an_object_that_cannot_be_read_is_refused() {
+    let deep = format!("{{\"a\": {}1{}}}", "[".repeat(5_000), "]".repeat(5_000));
+    for json in [
+        r#"{"a": 1,}"#,
+        r#" {"a": 1} x"#,
+        r#"{"a": "\ud800"}"#,
+        deep.as_str(),
+    ] {
+        let refused = written(&body(&[]), json).unwrap_err();
+        assert!(refused.starts_with("not a JSON object: "), "{refused}");
+    }
+}
+
 #[test]
 fn a_body_that_is_no_object_is_not_written() {
-    for given in [
-        "amount=100&currency=jpy",
-        "[1]",
-        "\"text\"",
-        "",
-        "{\"a\": 1} x",
-    ] {
+    for given in ["amount=100&currency=jpy", "[1]", "\"text\"", ""] {
         assert_eq!(write_form(&body(&[]), given.as_bytes()), None, "{given}");
     }
 }

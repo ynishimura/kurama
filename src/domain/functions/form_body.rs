@@ -2,11 +2,12 @@
 //! operation: the pairs a server of that media type reads, each member in the
 //! style the `encoding` of the description names.
 
+use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::parameter_value::{
-    Properties, joined, pair, read_items, scalar, write_object,
+    Properties, joined, list_name, pair, read_items, scalar, write_object,
 };
 use crate::domain::types::api_spec::{Operation, RequestBody, ValueStyle};
 use crate::domain::types::http::HttpRequest;
@@ -21,7 +22,7 @@ pub fn is_form(content_type: &str) -> bool {
 
 /// The request with its JSON object written as a form, where its
 /// `Content-Type` says that the body is one: for a request that has all its
-/// headers. A body that is no JSON object goes out as it is.
+/// headers. A body that does not begin as a JSON object goes out as it is.
 pub fn write_form_body(
     mut request: HttpRequest,
     operation: &Operation,
@@ -36,16 +37,24 @@ pub fn write_form_body(
     Ok(request)
 }
 
-/// The pairs of a JSON object; `None` for any other body.
+/// The pairs of a JSON object; `None` for a body that does not begin as one.
 pub fn write_form(body: &RequestBody, given: &[u8]) -> Option<Result<Vec<u8>, String>> {
-    let Properties(members) = serde_json::from_slice(given).ok()?;
+    given
+        .trim_ascii_start()
+        .starts_with(b"{")
+        .then(|| write_object_as_form(body, given))
+}
+
+fn write_object_as_form(body: &RequestBody, given: &[u8]) -> Result<Vec<u8>, String> {
+    // The values are read as text, which says nothing of a broken escape or of
+    // one nested too deep.
+    let read = serde_json::from_slice::<Value>(given).and_then(|_| serde_json::from_slice(given));
+    let Properties(members) = read.map_err(|error| format!("not a JSON object: {error}"))?;
     let mut pairs = Vec::new();
     for (name, value) in &members {
-        if let Err(message) = write_member(&mut pairs, name, value, body.encoding.get(name)) {
-            return Some(Err(message));
-        }
+        write_member(&mut pairs, name, value, body.encoding.get(name))?;
     }
-    Some(Ok(pairs.join("&").into_bytes()))
+    Ok(pairs.join("&").into_bytes())
 }
 
 /// A member in the style of its `encoding`; `Some(None)` is JSON text.
@@ -59,15 +68,16 @@ fn write_member(
     match encoding {
         Some(None) => pairs.push(pair(name, text)),
         Some(Some(ValueStyle::Brackets)) => {
-            write_in_brackets(pairs, name, value, &format!("{name}[]"))?;
+            write_in_brackets(pairs, name, value, &list_name(name))?;
         }
         Some(Some(style)) if text.starts_with('{') => {
             let Properties(properties) = read_json(text)?;
             let written = write_object(name, *style, &properties);
-            pairs.extend(written.map_err(|refused| refused.message)?);
+            pairs.extend(written.map_err(|refused| format!("{name:?}: {}", refused.message))?);
         }
         Some(Some(ValueStyle::Joined(delimiter))) if text.starts_with('[') => {
-            let items = read_items(&read_json::<Vec<_>>(text)?)?;
+            let items = read_items(&read_json::<Vec<_>>(text)?);
+            let items = items.map_err(|message| format!("{name:?}: {message}"))?;
             pairs.push(joined(name, delimiter, items.iter()));
         }
         _ => write_in_brackets(pairs, name, value, name)?,

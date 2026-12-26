@@ -16,15 +16,17 @@ use super::jq_input::{InputAction, JqInputModel, PREVIEW_LIMIT, Preview};
 use super::json_tree::{TreeState, handle_tree_key, selected_path};
 use super::messages::{ExplorerMessage, ResponseInfo};
 use super::model::{
-    ExplorerModal, ExplorerModel, ResultModel, Screen, command_of, form_body, form_values,
-    new_form, result_command, result_lines,
+    ApiSummary, ExplorerModal, ExplorerModel, ResultModel, Screen, command_of, form_body,
+    form_values, new_form, result_command, result_lines,
 };
 use crate::domain::functions::api_request::{
     body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
 };
 use crate::domain::functions::form_body::write_form_body;
 use crate::domain::functions::operation_command::{example_body, example_command};
-use crate::domain::functions::operation_request::build_operation_request;
+use crate::domain::functions::operation_request::{OperationRequestError, build_operation_request};
+use crate::domain::types::api_spec::Operation;
+use crate::domain::types::http::HttpRequest;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
@@ -409,8 +411,7 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
         FormAction::Copy => {
             let values = form_values(form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
-            let command = build_operation_request("", operation, &values, body)
-                .and_then(|request| write_form_body(request, operation))
+            let command = build_request("", &model.api, operation, &values, body)
                 .map_err(|error| error.to_string())
                 .and_then(|_| {
                     let api = model.api.argument();
@@ -434,12 +435,7 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
             };
             let values = form_values(form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
-            let request = build_operation_request(base_url, operation, &values, body)
-                .map(|request| {
-                    with_default_headers(with_headers(request, model.api.headers.iter()))
-                })
-                .and_then(|request| write_form_body(request, operation));
-            match request {
+            match build_request(base_url, &model.api, operation, &values, body) {
                 Ok(request) => {
                     if let Some(media_type) = missing_boundary(&request) {
                         form.error = Some(format!(
@@ -465,6 +461,19 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
             }
         }
     }
+}
+
+/// The request of the form as it is sent, the headers of the API on it.
+fn build_request(
+    base_url: &str,
+    api: &ApiSummary,
+    operation: &Operation,
+    values: &[(usize, String)],
+    body: Option<Vec<u8>>,
+) -> Result<HttpRequest, OperationRequestError> {
+    let request = build_operation_request(base_url, operation, values, body)?;
+    let request = with_default_headers(with_headers(request, api.headers.iter()));
+    write_form_body(request, operation)
 }
 
 fn on_result_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> {
