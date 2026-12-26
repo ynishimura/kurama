@@ -35,7 +35,7 @@ Whose copy it is: `ApiToml::typed` gives a description that is fetched with a
 credential its `account` (`AuthToml::account`, the `[auth.*]` section without
 its `client_secret`, or the name of the `aws_profile`), and that value alone
 says that one is sent. The `headers` of the API go with it on the origin of
-`base_url`, its `Accept` in front of the media types of a description.
+`base_url`, its `Accept` preferred to any other type a description can have.
 `SpecCache::new` takes both as one text (`ApiDescription::cache_owner`), so every
 reader, the offline ones too (completion, the palette, `config check`), sees that
 directory and nothing else; without an account and headers it is `public/`,
