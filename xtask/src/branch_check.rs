@@ -170,9 +170,10 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     gates.push(scenarios);
 
     finish(&gates)?;
-    // An edit or a commit during the run makes it an answer about no tree.
+    // An edit, a commit or another run since this one began makes it an answer
+    // about no tree.
     match committed_tree(&base) {
-        Some(tree) if depth == Depth::Full && recorded() == format!("running {tree}") => {
+        Some(tree) if depth == Depth::Full && recorded() == running(&tree) => {
             record(&format!("passed {tree}"))
         }
         _ => Ok(()),
@@ -202,8 +203,9 @@ pub fn begin(args: &[String]) -> Begun {
         }
         (Depth::Quick, _) => {}
         (Depth::Full, tree) => {
-            // One that cannot be written is said when the run records its pass.
-            let _ = record(&format!("running {}", tree.unwrap_or_default()));
+            if let Err(error) = record(&running(&tree.unwrap_or_default())) {
+                eprintln!("warning: a pass of this run will not be known to --quick: {error}");
+            }
         }
     }
     Begun::Runs
@@ -222,9 +224,15 @@ fn committed_tree(base: &str) -> Option<String> {
     is_clean.then(|| format!("{} since {}", tree.trim(), start.trim()))
 }
 
-/// The last whole run of this worktree: `running` or `passed`, and its tree.
+/// The last whole run of this worktree: `running` with the process or `passed`,
+/// and its tree.
 fn record_file() -> PathBuf {
     crate::agent_dir().join("branch-check-run")
+}
+
+/// This run in the record: a second run in the same worktree writes another.
+fn running(tree: &str) -> String {
+    format!("running {} {tree}", std::process::id())
 }
 
 fn recorded() -> String {

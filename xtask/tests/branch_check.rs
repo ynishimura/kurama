@@ -53,10 +53,8 @@ fn branch_check_quick_runs_nothing_for_the_tree_that_the_whole_gate_passed() {
     passed();
     assert!(passes(&["--quick"]));
     assert!(!passes(&[]), "the whole gate is asked for again");
-    assert_eq!(
-        std::fs::read_to_string(&record).unwrap(),
-        format!("running {tree}")
-    );
+    let run = std::fs::read_to_string(&record).unwrap();
+    assert!(run.starts_with("running ") && run.ends_with(&tree), "{run}");
     assert!(!passes(&["--quick"]), "the last whole run did not pass");
     passed();
     git(&repo, &["config", "status.showUntrackedFiles", "no"]);
