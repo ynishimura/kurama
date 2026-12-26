@@ -40,6 +40,14 @@ skips it.
   sent as it is typed, and JSON with a mistake is refused.
 - A `POST`, `PUT` or `PATCH` without a body says `Content-Length: 0`, for the servers
   that answer 411 where it is not there.
+- A command in a hint can be copied as it is where kurama knows what belongs in it: the
+  operation after `API_PARAMETER_MISSING`, the profile of `kurama login` after
+  `MFA_TOKEN_UNAVAILABLE` and `STS_ACCESS_DENIED`, and `--ops` without a `[QUERY]` that a
+  shell takes for a pattern.
+- `kurama data report.json` on a file that is there says which formats are read and how a
+  JSON list becomes one of them, where it said `unknown data workspace`.
+- A TARGET with a `#` in its query is refused before the API's description is fetched,
+  also in `METHOD /path`.
 - `op` is started once for each answer it gives: twice for a login with a one-time
   password and keys from 1Password, where it was four times. Where 1Password is locked,
   or its prompt was dismissed, the prompt is not shown a second time.

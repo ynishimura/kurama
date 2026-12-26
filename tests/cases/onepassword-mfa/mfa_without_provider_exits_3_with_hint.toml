@@ -16,5 +16,5 @@ args = ["env", "ops-mfa"]
 error = { code = "MFA_TOKEN_UNAVAILABLE", exit = 3 }
 sts_actions = []
 op_calls = 0
-stderr_contains = ["Manual MFA token required for arn:aws:iam::123456789012:mfa/agent", "hint: in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in "]
+stderr_contains = ["Manual MFA token required for arn:aws:iam::123456789012:mfa/agent", "hint: in a terminal, run `kurama login ops-mfa` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in "]
 no_files_written = true

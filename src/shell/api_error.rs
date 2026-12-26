@@ -232,6 +232,17 @@ impl ApiError {
 }
 
 impl ApiError {
+    /// The operation whose parameter or body is missing.
+    pub fn operation(&self) -> Option<&str> {
+        match self {
+            Self::OperationInput {
+                error: OperationRequestError::Missing { operation, .. },
+                ..
+            } => Some(operation),
+            _ => None,
+        }
+    }
+
     /// The failure of a request to a path that was typed, which can be a guess:
     /// one of an operation, of a `Link` or of kurama's own is none.
     pub fn of_typed_path(mut self, api: &ApiProfile) -> Self {

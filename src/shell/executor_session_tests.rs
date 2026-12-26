@@ -508,7 +508,7 @@ async fn cache_miss_with_no_provider_requests_manual_mfa() {
     let result =
         execute_assume_role(&runtime(MockStsOperations::new(), mfa, cache), input(true)).await;
     assert!(
-        matches!(result, Err(ExecutorError::MfaRequired { serial }) if serial.ends_with("mfa/user"))
+        matches!(result, Err(ExecutorError::MfaRequired { serial, .. }) if serial.ends_with("mfa/user"))
     );
 }
 

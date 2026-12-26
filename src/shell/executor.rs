@@ -46,11 +46,15 @@ pub(super) fn emit_log(level: LogLevel, message: &str) {
 #[derive(Debug, thiserror::Error)]
 pub enum ExecutorError {
     #[error("Manual MFA token required for {serial}")]
-    MfaRequired { serial: String },
+    MfaRequired { serial: String, profile: String },
     /// AWS denied the role to the cached MFA session, and nothing gave a code
     /// for a newer one, which the role may ask for.
     #[error("{message}")]
-    SessionDenied { serial: String, message: String },
+    SessionDenied {
+        serial: String,
+        profile: String,
+        message: String,
+    },
     #[error("MFA token retrieval failed: {0}")]
     MfaFailed(String),
 
@@ -75,6 +79,19 @@ impl From<StsError> for ExecutorError {
 }
 
 impl ExecutorError {
+    /// The profile whose login waits for a code.
+    pub fn profile_to_log_in(&self) -> Option<&str> {
+        match self {
+            Self::MfaRequired { profile, .. } | Self::SessionDenied { profile, .. } => {
+                Some(profile)
+            }
+            Self::MfaFailed(_)
+            | Self::InvalidProfile(_)
+            | Self::StsFailed { .. }
+            | Self::UnexpectedState(_) => None,
+        }
+    }
+
     /// The error a workflow that ended in `Failed` stands for.
     pub(crate) fn from_failure(kind: &crate::workflows::common::FailureKind, error: &str) -> Self {
         use crate::workflows::common::FailureKind;
@@ -294,15 +311,20 @@ pub async fn execute_assume_role(
                     }
                     Ok(None) => {
                         let serial = mfa_serial.to_string();
+                        let profile = input.profile.name().to_string();
                         return Err(match cache.clone() {
                             CacheAnswer::Refused {
                                 denial: Some(message),
                                 ..
-                            } => ExecutorError::SessionDenied { serial, message },
+                            } => ExecutorError::SessionDenied {
+                                serial,
+                                profile,
+                                message,
+                            },
                             CacheAnswer::Empty
                             | CacheAnswer::NotAsked
                             | CacheAnswer::Refused { denial: None, .. } => {
-                                ExecutorError::MfaRequired { serial }
+                                ExecutorError::MfaRequired { serial, profile }
                             }
                         });
                     }

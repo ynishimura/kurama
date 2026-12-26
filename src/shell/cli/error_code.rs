@@ -345,10 +345,11 @@ impl ErrorCode {
         if let Some(not_connected) = error.downcast_ref::<NotConnected>() {
             return Hint::derived(not_connected.hint());
         }
-        if let Some(ExecutorError::SessionDenied { .. }) = error.downcast_ref() {
-            return Hint::Fixed(
-                "a role may ask for a newer MFA session than the cached one: `kurama login --force <profile>` starts one",
-            );
+        if let Some(ExecutorError::SessionDenied { profile, .. }) = find_executor_error(error) {
+            return Hint::derived(format!(
+                "a role may ask for a newer MFA session than the cached one: `kurama login --force {}` starts one",
+                shell_quote(profile)
+            ));
         }
         if let Some(role) = error.downcast_ref::<RoleUnavailable>() {
             return Hint::derived(format!(
@@ -516,13 +517,16 @@ impl ErrorCode {
             }
             Self::MfaTokenUnavailable => {
                 let path = Self::config_file();
+                let profile = find_executor_error(error)
+                    .and_then(ExecutorError::profile_to_log_in)
+                    .map_or_else(|| "<profile>".into(), shell_quote);
                 return Hint::derived(match choose_store() {
                     Ok(_) => format!(
-                        "in a terminal, run `kurama login <profile>` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
+                        "in a terminal, run `kurama login {profile}` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"
                     ),
                     Err(reason) => format!(
                         "no MFA session is kept ({reason}): {}, or set up [onepassword] in {path}",
-                        reason.next_step("<profile>")
+                        reason.next_step(&profile)
                     ),
                 });
             }
@@ -704,13 +708,17 @@ impl ErrorCode {
             Self::ApiOperationNotFound => {
                 let api = shell_quote(api_named(error));
                 return Hint::derived(format!(
-                    "run `kurama api {api} --ops [QUERY]` to list the operations; a path starts with /"
+                    "run `kurama api {api} --ops` to list the operations, `--ops WORD` to search them; a path starts with /"
                 ));
             }
             Self::ApiParameterMissing => {
                 let api = shell_quote(api_named(error));
+                let operation = error
+                    .chain()
+                    .find_map(|cause| cause.downcast_ref::<ApiError>()?.operation())
+                    .map_or_else(|| "<OP>".into(), shell_quote);
                 return Hint::derived(format!(
-                    "run `kurama api {api} <OP> --describe` to see the parameters and the body"
+                    "run `kurama api {api} {operation} --describe` to see the parameters and the body"
                 ));
             }
             Self::ConfigWriteFailed => {
@@ -1231,23 +1239,28 @@ fn find_store_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<
     Some(error)
 }
 
+/// Why a profile got no credentials. A secret read with its role keeps that
+/// failure apart from the chain.
+fn find_executor_error(error: &anyhow::Error) -> Option<&ExecutorError> {
+    error
+        .chain()
+        .find_map(|cause| match cause.downcast_ref::<SecretError>() {
+            Some(secret) => find_executor_error(secret.cause.as_deref()?),
+            None => cause.downcast_ref(),
+        })
+}
+
 /// Whether the settings or the login of a profile give no keys and, within,
-/// what changes it. A secret read with its role keeps that failure apart from
-/// the chain.
+/// what changes it.
 fn find_lacking_keys(error: &anyhow::Error) -> Option<Option<&Remedy>> {
-    error.chain().find_map(|cause| {
-        if let Some(secret) = cause.downcast_ref::<SecretError>() {
-            return find_lacking_keys(secret.cause.as_deref()?);
-        }
-        let ExecutorError::StsFailed {
-            kind: StsErrorKind::KeysLacking { remedy },
-            ..
-        } = cause.downcast_ref()?
-        else {
-            return None;
-        };
-        Some(remedy.as_ref())
-    })
+    let ExecutorError::StsFailed {
+        kind: StsErrorKind::KeysLacking { remedy },
+        ..
+    } = find_executor_error(error)?
+    else {
+        return None;
+    };
+    Some(remedy.as_ref())
 }
 
 fn find_oauth_error(error: &anyhow::Error) -> Option<&OAuthError> {
@@ -1370,10 +1383,12 @@ mod tests {
 
         let error: anyhow::Error = ExecutorError::MfaRequired {
             serial: "arn".into(),
+            profile: "my ops".into(),
         }
         .into();
         assert_eq!(ErrorCode::classify(&error), ErrorCode::MfaTokenUnavailable);
-        assert!(ErrorCode::MfaTokenUnavailable.hint(&error).is_some());
+        let hint = ErrorCode::MfaTokenUnavailable.hint(&error).unwrap();
+        assert!(hint.contains("`kurama login 'my ops'`"), "{hint}");
     }
 
     /// The AssumeRole path classifies itself. Reporting a refused role or a
@@ -1395,6 +1410,17 @@ mod tests {
         )
         .into();
         assert_eq!(ErrorCode::classify(&error), ErrorCode::StsAccessDenied);
+
+        // Its hint has the profile of the reference too.
+        let waiting = ExecutorError::MfaRequired {
+            serial: "arn".into(),
+            profile: "my ops".into(),
+        };
+        let error: anyhow::Error =
+            SecretError::unclassified(SecretFailure::Unreachable, "aws-ssm://", waiting.into())
+                .into();
+        let hint = ErrorCode::MfaTokenUnavailable.hint(&error).unwrap();
+        assert!(hint.contains("`kurama login 'my ops'`"), "{hint}");
 
         // A failure the chain classifies as nothing still has a code of its
         // own, and it is the one that says nothing was read.
@@ -1757,7 +1783,7 @@ mod tests {
         assert_eq!(
             ErrorCode::ApiOperationNotFound.hint(&error).as_deref(),
             Some(
-                "run `kurama api github --ops [QUERY]` to list the operations; a path starts with /"
+                "run `kurama api github --ops` to list the operations, `--ops WORD` to search them; a path starts with /"
             )
         );
         let error: anyhow::Error = ApiError::SpecRequired {
@@ -1780,7 +1806,9 @@ mod tests {
         .into();
         assert_eq!(
             ErrorCode::ApiParameterMissing.hint(&error).as_deref(),
-            Some("run `kurama api github <OP> --describe` to see the parameters and the body")
+            Some(
+                "run `kurama api github issues/create --describe` to see the parameters and the body"
+            )
         );
         let from_file: anyhow::Error = ApiError::SpecUnavailable {
             api: "internal".into(),
@@ -1862,7 +1890,7 @@ mod tests {
                 target: "x".into(),
                 candidates: vec![],
             }),
-            "run `kurama api './my api.yaml' --ops [QUERY]` to list the operations; a path starts with /"
+            "run `kurama api './my api.yaml' --ops` to list the operations, `--ops WORD` to search them; a path starts with /"
         );
         assert!(hint(ApiError::BaseUrlRequired).contains("--base-url URL"));
         assert!(hint(ApiError::SectionRequired).contains("a person adds one"));

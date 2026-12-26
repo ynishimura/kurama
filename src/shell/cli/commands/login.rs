@@ -218,6 +218,7 @@ async fn login_aws(profile: &Profile, options: LoginOptions, config: Config) -> 
     let output = execute_mfa_login(
         &runtime,
         LoginInput {
+            profile: profile_name.to_string(),
             mfa_serial: mfa_serial.clone(),
             duration_seconds,
             force: options.force,
