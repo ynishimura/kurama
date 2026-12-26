@@ -13,7 +13,7 @@ body = "inline"
 args = ["api", "pay", "charges/create", "-d", "amount=100&metadata[order]=a b"]
 then_run = [
   ["api", "pay", "charges/create", "-H", "Content-Type: application/json", "-d", "{\"amount\": 100}"],
-  ["api", "pay", "POST /refunds", "-H", "Content-Type: application/x-www-form-urlencoded", "-d", "{\"amount\": 100}"],
+  ["api", "pay", "POST /payouts", "-H", "Content-Type: application/x-www-form-urlencoded", "-d", "{\"amount\": 100}"],
 ]
 config = """
 [api.pay]
@@ -23,7 +23,7 @@ openapi = "{fixtures}/forms.yaml"
 
 [expect]
 exit_code = 0
-api_calls = { count = 1, calls = [{ method = "POST", path = "/api/refunds", body = "{\"amount\": 100}", headers = { "content-type" = "application/x-www-form-urlencoded" } }] }
+api_calls = { count = 1, calls = [{ method = "POST", path = "/api/payouts", body = "{\"amount\": 100}", headers = { "content-type" = "application/x-www-form-urlencoded" } }] }
 
 [[expect.runs]]
 run = 0

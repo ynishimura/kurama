@@ -32,6 +32,7 @@ pub const METHODS: [&str; 8] = [
 use crate::domain::types::http::is_own_header;
 use crate::domain::types::limits::SHAPE;
 
+use super::form_body::is_form;
 use super::openapi_schema::Document;
 use super::openapi_servers::{Servers, openapi_servers, swagger_servers};
 
@@ -460,13 +461,13 @@ impl<'d> Normalizer<'d> {
         let media_type = content
             .and_then(|content| pick_media_type(content.keys().map(String::as_str)))
             .unwrap_or_else(|| "application/json".to_string());
-        let media = content.and_then(|content| content.get(&media_type));
-        let schema = media
+        let schema = content
+            .and_then(|content| content.get(&media_type))
             .and_then(|media| media.get("schema"))
             .map(|schema| self.document.root_schema(schema))
             .unwrap_or_default();
         Some(RequestBody {
-            encoding: media.map(form_encoding).unwrap_or_default(),
+            encoding: content.map(form_encoding).unwrap_or_default(),
             other_content_types: other_media_types(
                 content
                     .into_iter()
@@ -597,10 +598,12 @@ fn value_style(
     })
 }
 
-/// The `encoding` of a form. A `contentType` counts for a member that has no
-/// style: one of JSON is JSON text.
-fn form_encoding(media: &Value) -> BTreeMap<String, Option<ValueStyle>> {
-    let encoding = media.get("encoding").and_then(Value::as_object);
+/// The `encoding` of the form among the media types of a body, also where a
+/// call has to name it with `-H`. A `contentType` counts for a member that has
+/// no style: one of JSON is JSON text.
+fn form_encoding(content: &Map<String, Value>) -> BTreeMap<String, Option<ValueStyle>> {
+    let form = content.iter().find(|(media_type, _)| is_form(media_type));
+    let encoding = form.and_then(|(_, form)| form.get("encoding")?.as_object());
     let read = |(name, encoding): (&String, &Value)| {
         let encoding = encoding.as_object()?;
         let style = if encoding.contains_key("style") || encoding.contains_key("explode") {

@@ -93,7 +93,7 @@ fn takes_only(schema: &Schema, type_name: &str) -> bool {
 }
 
 /// `tags[]`, which a description may have as the name.
-fn list_name(name: &str) -> String {
+pub(super) fn list_name(name: &str) -> String {
     format!("{}[]", name.trim_end_matches("[]"))
 }
 
@@ -219,7 +219,10 @@ pub(super) fn scalar(value: &RawValue, place: &str) -> Result<String, String> {
             "{place} is a list, an object or null, which name=value pairs have no form for"
         ));
     }
-    Ok(serde_json::from_str(text).unwrap_or_else(|_| text.to_string()))
+    if text.starts_with('"') {
+        return serde_json::from_str(text).map_err(|error| format!("{place}: {error}"));
+    }
+    Ok(text.to_string())
 }
 
 pub(super) fn joined<'a>(

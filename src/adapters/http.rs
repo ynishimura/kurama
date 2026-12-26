@@ -39,7 +39,13 @@ impl HttpClient for ReqwestHttpClient {
             .map_err(|_| HttpError::Other(format!("invalid HTTP method {:?}", request.method)))?;
         #[cfg(feature = "test-fakes")]
         let request = to_the_stand_in(request);
+        let is_write = matches!(request.method.as_str(), "POST" | "PUT" | "PATCH");
+        let is_empty = request.body.as_ref().is_none_or(Vec::is_empty);
         let mut builder = self.client.request(method, &request.url);
+        // Else no length is sent, which some servers answer with a 411.
+        if is_write && is_empty && request.header("content-length").is_none() {
+            builder = builder.header("content-length", "0");
+        }
         for (name, value) in &request.headers {
             builder = builder.header(name, value);
         }
@@ -178,6 +184,36 @@ mod tests {
         assert!(
             elsewhere.received_requests().await.unwrap().is_empty(),
             "the redirect target was called"
+        );
+    }
+
+    /// Some servers answer a write that does not say its length with 411.
+    #[tokio::test]
+    async fn a_write_without_a_body_says_that_it_has_none() {
+        let api = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&api)
+            .await;
+        let client = ReqwestHttpClient::new(Duration::from_secs(5), false).unwrap();
+        let request = |method| HttpRequest::new(method, api.uri());
+        for request in [
+            request("POST"),
+            request("PUT").with_body(vec![]),
+            request("PATCH").with_header("Content-Length", "0"),
+            request("POST").with_body(b"abc".to_vec()),
+            request("GET"),
+        ] {
+            client.send(request).await.unwrap();
+        }
+        let received = api.received_requests().await.unwrap();
+        let lengths = received.iter().map(|request| {
+            let lengths = request.headers.get_all("content-length").iter();
+            Vec::from_iter(lengths.map(|length| length.to_str().unwrap().to_owned()))
+        });
+        assert_eq!(
+            Vec::from_iter(lengths),
+            [vec!["0"], vec!["0"], vec!["0"], vec!["3"], vec![]]
         );
     }
 

@@ -1,7 +1,8 @@
 # An operation whose body is a form takes the JSON that every other operation takes:
 # each member is a pair, written as the `encoding` of the description says, and an
 # object without one in brackets. The dry run says that the body is a form, and the
-# command of --describe can be sent. An empty list has no pair, and is refused.
+# command of --describe can be sent. An empty list has no pair, and is refused, as is
+# JSON with a mistake. The form can be one that -H chooses among the media types.
 id = "api_a_json_body_of_a_form_operation_is_sent_as_a_form"
 feature = "api-explorer"
 
@@ -19,6 +20,8 @@ then_run = [
   ["api", "pay", "charges/create", "--describe"],
   ["api", "pay", "charges/create", "-d", "{\"amount\":0,\"currency\":\"\",\"metadata\":{\"order\":\"\"}}"],
   ["api", "pay", "charges/create", "-d", "{\"amount\": 100}", "--dry-run", "--json"],
+  ["api", "pay", "refunds/create", "-H", "Content-Type: application/x-www-form-urlencoded", "-d", "{\"expand\": [\"card\"], \"note\": {\"a\":1}}"],
+  ["api", "pay", "charges/create", "-d", "{\"amount\": 100,}"],
   ["api", "pay", "charges/create", "-d", "{\"tags\": []}"],
 ]
 config = """
@@ -63,4 +66,15 @@ api_calls = { count = 1, calls = [{ method = "POST", body = "amount=0&currency=&
 run = 5
 exit_code = 0
 stdout_json = { "/request/body" = { "bytes" = 10, "json" = false, "form" = true } }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+api_calls = { count = 1, calls = [{ method = "POST", path = "/api/refunds", body = "expand%5B%5D=card&note%5Ba%5D=1" }] }
+
+[[expect.runs]]
+run = 7
+error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+stderr_contains = ["-d: not a JSON object: trailing comma at line 1 column 16"]
 api_calls = { count = 0 }

@@ -164,10 +164,11 @@ there.
 An operation whose body is `application/x-www-form-urlencoded` takes the same JSON object
 as every other: `-d '{"amount": 100, "metadata": {"order": 1}, "tags": ["a", "b"]}'` is
 sent as `amount=100&metadata[order]=1&tags=a&tags=b` (encoded), in the styles of the
-`encoding` of the description where it has them (`tags[]=a` for `deepObject`). `null` is
-the empty value, and an empty list or object is refused, as a form has no pair for it. A
-body that is no JSON object is sent as you typed it (`-d 'amount=100'`), and so is JSON
-with `-H 'Content-Type: application/json'`. `--dry-run` says `a form`.
+`encoding` of the description where it has them (`tags[]=a` for `deepObject`). A member
+that is `null` is the empty value, and an empty list or object is refused, as a form has
+no pair for it. A body that does not begin with `{` is sent as you typed it
+(`-d 'amount=100'`), and so is JSON with `-H 'Content-Type: application/json'`.
+`--dry-run` says `a form`.
 
 A `multipart/...` body is sent as `-d` gives it, its parts and their boundary lines
 included, so name the boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`,
