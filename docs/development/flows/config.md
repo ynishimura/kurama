@@ -27,7 +27,7 @@ config.toml. `ConfigFile::open` reads it (absent is empty), the caller
 builds the whole candidate (`ConfigFile::append` for new units, keeping
 the file's bytes), `validate` runs `Config::parse` and the checks against
 `~/.aws/config` that `config check` shares
-(`src/adapters/config/references.rs`), and `ConfigFile::save`
+(`src/adapters/config/references.rs`), and `LockedConfig::write`
 (`src/adapters/edited_file.rs`, which saves `~/.aws/config` too) locks the
 directory, refuses a file that changed since the read or that a person made
 read-only (`CONFIG_WRITE_FAILED`) and renames a temporary file from the same directory over the target of a
@@ -40,4 +40,5 @@ document through `ConfigFile::edit`, an `Edit` in
 (toml_edit, never a reserialized `Config`), refuses what the file lacks,
 repeats and overlaps, and an `[auth.*]` an API it keeps still uses;
 `ConfigFile::validate_edit` checks the whole result once, as `validate`
-checks an append, before `save`.
+checks an append. Both save with `save_config` (`src/shell/approval.rs`), which
+asks the person first where an agent changes its own rules (agent-runs.md).

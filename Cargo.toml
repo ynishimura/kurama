@@ -120,7 +120,7 @@ linux-keyutils = "0.2.6"
 # scripts/dev-analytics.sh downloads and verifies (`.cargo/config.toml` points
 # at it), so no build compiles DuckDB's C++ unless it is to be shipped.
 default = ["analytics"]
-analytics = ["dep:libduckdb-sys", "dep:ryu", "dep:cc", "dep:sha2"]
+analytics = ["dep:libduckdb-sys", "dep:ryu", "dep:sha2"]
 # What ships: DuckDB compiled from source into the binary. dist
 # (dist-workspace.toml), `cargo xtask install-signed`, `cargo xtask check` and
 # the required PR checks build with it; so must `cargo install --path .`.
@@ -183,7 +183,7 @@ required-features = ["test-fakes"]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dead_code_audit)"] }
 
 [build-dependencies]
-cc = { version = "1.4.5", optional = true }
+cc = "1.4.5"
 sha2 = { version = "0.11", optional = true }
 
 # Debug info is what made `target/` outgrow the sweep cap, and the cap then

@@ -1,7 +1,7 @@
 # The AWS SDK asks for the role with the token and takes no session policy to
 # send along, so ReadOnlyAccess cannot narrow it. `--readonly` is refused with
-# the reason, and an agent's `exec` and `env`, which it would narrow, need
-# --confirm: none hands out the full permissions of the role unasked.
+# the reason, and for an agent's `exec` and `env`, which it would narrow, a person
+# is asked: none hands out the full permissions of the role unasked.
 id = "assume_role_a_web_identity_role_refuses_read_only"
 feature = "assume-role"
 
@@ -12,7 +12,7 @@ role = "web-identity"
 readonly = "on"
 
 [input]
-args = ["env", "web", "--readonly", "--confirm"]
+args = ["env", "web", "--readonly"]
 then_run = [["env", "web"], ["exec", "web", "--", "/usr/bin/true"]]
 env = { KURAMA_AGENT = "1" }
 aws_config = """
@@ -28,6 +28,7 @@ error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 sts_actions = []
 stdout = "empty"
 stderr_contains = ["exec on 'web'", "ReadOnlyAccess", "its own source"]
+asked = [["AWS profile web\n\nAccount: arn:aws:iam::123456789012:role/Web\nCommand: /usr/bin/true"]]
 
 [[expect.runs]]
 run = 0
@@ -42,3 +43,4 @@ error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 sts_actions = []
 stdout = "empty"
 stderr_contains = ["env on 'web'", "its own source"]
+asked = [["AWS profile web"]]

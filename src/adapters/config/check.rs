@@ -10,7 +10,6 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use serde::Deserialize;
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 
@@ -116,7 +115,7 @@ pub fn check(content: &str) -> Checked {
             (key, value)
         })
         .collect();
-    let config = Config::deserialize(toml::de::Deserializer::from(Spanned::new(span, root)))
+    let config = Config::read_document(Spanned::new(span, root))
         .expect("every section left read on its own");
     let mut checked = Checked {
         config: None,
@@ -153,10 +152,7 @@ fn read_alone<'i>(
     key: Spanned<DeString<'i>>,
     value: Spanned<DeValue<'i>>,
 ) -> Result<Config, toml::de::Error> {
-    Config::deserialize(toml::de::Deserializer::from(Spanned::new(
-        span,
-        single(key, value),
-    )))
+    Config::read_document(Spanned::new(span, single(key, value)))
 }
 
 /// A problem that is only there because a section it names did not read:

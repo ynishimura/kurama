@@ -27,6 +27,7 @@
 pub mod agent_policy;
 pub mod api_error;
 pub mod api_runtime;
+pub mod approval;
 pub mod audit;
 pub mod aws_profile_credentials;
 pub mod cli;

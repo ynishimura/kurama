@@ -74,7 +74,20 @@ Use the private reporting channel above if you suspect disclosure.
   do not print a pasted key, and `kurama logout` does not remove one. kurama knows
   such a run by a variable: one that Claude Code and Codex set on their commands,
   or `KURAMA_AGENT=1`. That declares the run and is no boundary against a program
-  that changes its environment or config.toml.
+  that changes its environment or edits config.toml.
+- What the `[agent]` policy refuses an agent, the person at the Mac can allow with Touch
+  ID or the login password, for one call. The agent cannot answer that question, and
+  most of what it shows was written by the agent: read it, the host first. macOS shows
+  512 characters: the method, the host and the path are whole or nobody is asked, and of a
+  body, a command or a statement the question counts what is missing. It is no
+  boundary against a program that sets out to get around kurama. That runs as the same
+  user, so it can remove the variable that marks its run, edit config.toml by hand (the
+  `kurama config` commands ask before an agent changes its rules), name another file with
+  `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME`, or use a credential without kurama.
+  The rules of an `[api.<name>.agent]` hold for that section: an agent can add another
+  one for the same service, give one without rules another `auth`, or change what an
+  `[auth.*]` reads, and nobody is asked. Rules in `[agent]` hold for every API.
+  A token or a role without a permission is the boundary.
 - The terminal does not show a key while you paste it, nor what you type until it
   was tried. Before it is kept it is sent to one host at most, the one the
   preset's section names.

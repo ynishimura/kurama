@@ -27,8 +27,8 @@ use super::api_plan::{AwsProfile, DryRunPlan};
 use super::api_source::{check_sender, decide_for_agent, resolve_api};
 use super::api_spec::{print_reading, refresh_spec};
 use super::api_target::{
-    SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
-    check_target, load_target_description, parse_params,
+    SpecLoad, TargetInput, TargetRequest, build_target_request, call_words, check_before_fetch,
+    check_paged_method, check_request, check_target, load_target_description, parse_params,
 };
 use super::connect_first::connect_first;
 use crate::adapters::config::{ApiProfile, Config};
@@ -50,6 +50,7 @@ use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{AgentDecision, api_policy, is_agent_run};
 use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiCredential, ApiRuntime, ApiRuntimeOptions, answered_status};
+use crate::shell::approval::{ApiGate, ask_person};
 use crate::shell::executor::ExecutorError;
 use crate::shell::spec_loader::{SpecAccess, SpecOrigin};
 use crate::shell::tui::explorer::handle_explorer_command;
@@ -68,10 +69,8 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
     };
     let params = parse_params(&command.request.params)?;
     // A dry run says what an agent's run is told, whoever asks for it.
-    let policy = match command.output.dry_run {
-        true => api_policy(&config, &api.name, true, false),
-        false => api_policy(&config, &api.name, is_agent_run(), command.request.confirm),
-    };
+    let is_agents = command.output.dry_run || is_agent_run();
+    let policy = api_policy(&config, &api.name, is_agents);
     let runtime = create_runtime(config, &command.connection, command.output.verbose)?;
     // Before a TARGET is taken for a call.
     if let Some(reading) = &command.spec.reading {
@@ -80,7 +79,7 @@ pub async fn handle_api_command(command: ApiCommand, config: Config) -> Result<(
     let Some(target) = command.target.as_deref() else {
         return handle_missing_target(&command.spec, api, runtime, command.output.verbose).await;
     };
-    execute_target(&runtime, &api, &command, target, &params, policy.as_ref()).await
+    execute_target(&runtime, &api, &command, target, &params, policy).await
 }
 
 /// The API of the command in `config`, with the options over its section.
@@ -181,7 +180,7 @@ async fn execute_target(
     command: &ApiCommand,
     target: &str,
     params: &[(String, String)],
-    policy: Option<&AgentPolicy>,
+    policy: Option<AgentPolicy>,
 ) -> Result<()> {
     let (request_options, output_options, spec_options) =
         (&command.request, &command.output, &command.spec);
@@ -200,8 +199,13 @@ async fn execute_target(
         params,
         body: read_body(request_options.data.as_deref())?,
     };
-    let check = |copy: Option<&ApiSpec>| check_before_fetch(api, &input, policy, copy);
-    let access = match policy {
+    let source = runtime.auth_source(api)?;
+    let words = call_words(api, &input, pages, source.as_ref());
+    let gate = ApiGate::new(policy, words, ask_person);
+    let check = |copy: Option<&ApiSpec>| {
+        check_before_fetch(api, &input, pages, spec_options.refresh, &gate, copy)
+    };
+    let access = match gate.policy() {
         // A dry run sends nothing with the API's credential, the description
         // fetch included.
         _ if output_options.dry_run => SpecAccess::WithoutCredential,
@@ -216,13 +220,7 @@ async fn execute_target(
     let loaded = load_target_description(runtime, api, &input, load).await?;
     let spec = loaded.as_ref().map(|loaded| &*loaded.spec);
     let call = build_target_request(api, &input, spec)?;
-    if pages.is_some() && call.request.method != "GET" {
-        return Err(ApiError::ArgumentInvalid(format!(
-            "--pages sends the request once per page, so it takes a GET only; this request is {}",
-            call.request.method
-        ))
-        .into());
-    }
+    check_paged_method(pages, &call.request)?;
     if output_options.dry_run {
         let body_file = request_options
             .data
@@ -234,7 +232,7 @@ async fn execute_target(
             refresh: spec_options.refresh,
             body_file,
             pages,
-            agent: decide_for_agent(api, policy, &call.request),
+            agent: decide_for_agent(api, &gate, &call.request),
         };
         return match output_options.plan_requested() {
             true => print_plan(runtime, api, output_options, plan, call.request).await,
@@ -242,9 +240,9 @@ async fn execute_target(
         };
     }
     // Before the request's credential is read: a refused call reaches nothing.
-    check_request(&call.request, call.route.as_deref(), policy)?;
+    check_request(&call.request, call.route.as_deref(), &gate)?;
     match pages {
-        Some(pages) => fetch_pages(runtime, api, output_options, pages, policy, call).await,
+        Some(pages) => fetch_pages(runtime, api, output_options, pages, &gate, call).await,
         None => execute_request(runtime, api, output_options, call).await,
     }
 }
@@ -287,8 +285,10 @@ async fn describe_run(
     }
     match input.agent {
         AgentDecision::Allowed => progress!("# the [agent] rules let an agent's run send this"),
-        AgentDecision::NeedsConfirm(reason) => {
-            progress!("# an agent's run needs --confirm: {reason}")
+        AgentDecision::NeedsApproval(reason) => {
+            progress!(
+                "# in an agent's run the person at this Mac is asked, and `kurama mcp` refuses it: {reason}"
+            )
         }
         AgentDecision::Refused(reason) => progress!("# refused in an agent's run: {reason}"),
     }

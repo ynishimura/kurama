@@ -431,6 +431,9 @@ kurama config remove api.example auth.example --dry-run
   `set` and `unset`; when the file already held the value, `changed` and
   `applied` are false, `changes` is empty and nothing is written. A save that fails is
   `CONFIG_WRITE_FAILED` (exit 1), as for `config add`.
+- In your run a save that changes the rules for agents asks the person first,
+  as `kurama agent rules` says, and `config add` does too. `--dry-run` asks nobody and
+  has a warning that the save will.
 
 `kurama config path [--json]` prints the file in use (with `--json`: `path`,
 `source` -- `KURAMA_CONFIG_PATH` or `default` -- and `exists`) without

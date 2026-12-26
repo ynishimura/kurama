@@ -1,0 +1,75 @@
+# Where nobody answers or nobody can be asked, an agent's write is refused
+# before a credential is read, and the message says which of them it was. The
+# hint does not repeat the command, which can hold a credential.
+id = "agent_policy_nobody_to_ask_refuses"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+agent = "approval"
+
+[input]
+args = ["api", "example", "DELETE /items/1", "-d", "it's old"]
+then_run = [
+  ["api", "example", "DELETE /items/1", "-d", "it's old"],
+  ["api", "example", "DELETE /items/1", "-d", "two\nlines"],
+  ["api", "example", "DELETE /items/1"],
+  ["api", "example", "DELETE /items/1"],
+  ["api", "example", "DELETE /items/1", "--json"],
+  ["audit", "--json", "--jq", "[.entries[].approval] | join(\" \")"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+
+[api.example]
+base_url = "{server}/api"
+"""
+
+[fakes]
+op = "enabled"
+person = ["no_screen", "locked", "no_password", "not_a_mac", "not_shown", "timeout"]
+
+[expect]
+op_calls = 0
+token_grants = []
+api_calls = { count = 0 }
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout = { equals = "no_screen locked no_password not_a_mac not_shown timeout\n" }
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because this session has no screen, as over SSH" }
+hint = "a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
+asked = [["send DELETE"]]
+
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because the screen is locked" }
+asked = [["send DELETE"]]
+
+[[expect.runs]]
+run = 2
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because the user of this Mac has no password" }
+hint = "a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
+asked = [["\nBody: two\\nlines"]]
+
+[[expect.runs]]
+run = 3
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because kurama asks with Touch ID, which only a Mac has" }
+asked = [["send DELETE"]]
+
+[[expect.runs]]
+run = 4
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: DELETE is not in allow_methods; nobody could be asked, because macOS did not show the question or took it away" }
+asked = [["send DELETE"]]
+
+[[expect.runs]]
+run = 5
+exit_code = 3
+stderr_json = { "/error/message" = "the [agent] policy refuses this call: DELETE is not in allow_methods; the person at this Mac did not answer within 60 seconds", "/error/retry" = "after_human", "/error/hint" = "say what the call is for, and run it once more when the person is at this Mac; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml" }
+asked = [["send DELETE"]]

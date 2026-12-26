@@ -194,10 +194,9 @@ pub fn command() -> Command {
             "rollback",
             "Run the change and keep nothing; the locks are still taken",
         ),
-        ("commit", "Keep the change when every statement succeeded"),
         (
-            "confirm",
-            "A person agreed to this --commit: an agent's run needs it to keep a change",
+            "commit",
+            "Keep the change when every statement succeeded; in an agent's run the person at this Mac is asked first",
         ),
     ] {
         command = command.arg(
@@ -217,7 +216,6 @@ pub fn command() -> Command {
     // other execute-only option anyway.
     command
         .mut_arg("rollback", |arg| arg.conflicts_with("commit"))
-        .mut_arg("confirm", |arg| arg.requires("commit"))
         .mut_arg("limit", |arg| arg.conflicts_with("execute"))
         .mut_arg("cursor", |arg| arg.conflicts_with("execute"))
         .mut_arg("schema", |arg| arg.conflicts_with("execute"))
@@ -232,8 +230,6 @@ pub struct DbCommand {
     /// `Some(true)` keeps the change, `Some(false)` rolls it back, `None` is a
     /// call that says nothing about a transaction.
     pub commit: Option<bool>,
-    /// `--confirm`: a person agreed to the `--commit` of an agent's run.
-    pub confirm: bool,
     request_file: Option<String>,
     /// `--max-affected-rows` on a call that changes nothing.
     write_bound_without_a_write: bool,
@@ -309,7 +305,6 @@ impl DbCommand {
                 (false, true) => Some(false),
                 _ => None,
             },
-            confirm: matches.get_flag("confirm"),
             request_file: matches.get_one::<String>("request").cloned(),
             // A bound written for a call that cannot change anything bounds
             // nothing, and looks applied. It is refused like `--commit` is.

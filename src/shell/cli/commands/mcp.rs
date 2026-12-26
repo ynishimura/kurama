@@ -56,8 +56,9 @@ pub fn command() -> Command {
              diagnose_execution tool requires an explicit [mcp] tools entry and stdio.\n\
              Each call runs kurama's own JSON command with KURAMA_AGENT=1, so the [agent]\n\
              policy refuses what it refuses on the command line, the audit log records\n\
-             the call, and a failure is the same JSON error document. Nothing prompts: a\n\
-             call that needs a person returns that document with its next_actions. stdout\n\
+             the call, and a failure is the same JSON error document. Nothing prompts, and\n\
+             nobody is asked with Touch ID: a call that needs a person returns that\n\
+             document with its next_actions. stdout\n\
              carries the protocol only. The configuration is read at start: an invalid\n\
              one stops kurama mcp with CONFIG_INVALID.\n\n\
              [mcp] apis, databases and workspaces name the [api.*], [db.*] and [data.*]\n\

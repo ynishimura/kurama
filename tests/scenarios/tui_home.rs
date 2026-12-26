@@ -519,7 +519,7 @@ fn tui_home_lets_claude_code_read_with_what_is_connected() {
         .key(Key::Enter)
         .expect_row_with(&["▸", "+", "app", "claude-code", "let it read with kurama"])
         .expect_text("~/.claude/skills/kurama/SKILL.md")
-        .expect_text("--confirm")
+        .expect_text("Touch ID")
         .expect_footer_contains("Enter let it read")
         .snapshot("row")
         .key(Key::Enter)

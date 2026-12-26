@@ -10,7 +10,7 @@
 ┃                                                               ┃┃ Error     AGENT_POLICY_DENIED                       ┃
 ┃                                                               ┃┃ Took      3ms                                       ┃
 ┃                                                               ┃┃ Run again kurama api pets -X POST /v1/pets          ┃
-┃                                                               ┃┃                                                     ┃
+┃                                                               ┃┃ Asked     the person at this Mac did not agree      ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃
 ┃                                                               ┃┃                                                     ┃

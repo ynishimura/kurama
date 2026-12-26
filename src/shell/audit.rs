@@ -21,7 +21,8 @@ use crate::adapters::config::Config;
 use crate::adapters::config::audit::AuditConfig;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::diagnostic_method;
-use crate::domain::functions::audit::{sql_fingerprint, target_text};
+use crate::domain::functions::audit::{cut_name, sql_fingerprint, target_text};
+use crate::domain::types::approval::Answer;
 use crate::domain::types::audit::{AuditEntry, Decision};
 
 /// What `begin` knows, completed by the `note_*` calls.
@@ -88,12 +89,12 @@ fn new_entry(call: Call<'_>, agent_run: bool) -> AuditEntry {
     AuditEntry {
         time: crate::adapters::clock::now(),
         command: call.command.to_owned(),
-        target: call.target.to_owned(),
+        target: cut_name(call.target).to_owned(),
         agent: agent_run,
         method: None,
         route: None,
         status: None,
-        program: call.program.map(str::to_owned),
+        program: call.program.map(|program| cut_name(program).to_owned()),
         sql_sha256: None,
         exit_code: None,
         error_code: None,
@@ -103,6 +104,7 @@ fn new_entry(call: Call<'_>, agent_run: bool) -> AuditEntry {
         caller_uid: None,
         client: None,
         call_id: None,
+        approval: None,
     }
 }
 
@@ -209,6 +211,16 @@ pub fn note_request(method: &str, route: Option<&str>) {
         entry.route = route
             .filter(|route| route.starts_with('/') && !route.contains(['?', '#']))
             .map(str::to_owned);
+    });
+}
+
+/// What came of asking the person about the call. A yes stays: what it was for
+/// may have been sent when a later request is refused.
+pub fn note_approval(answer: Answer) {
+    with_pending(|entry| {
+        if entry.approval != Some(Answer::Yes) {
+            entry.approval = Some(answer);
+        }
     });
 }
 

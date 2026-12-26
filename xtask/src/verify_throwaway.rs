@@ -226,14 +226,15 @@ impl<'a> Run<'a> {
         Ok(run)
     }
 
-    /// `kurama exec <profile> --confirm -- <command...>` from the repository
-    /// root, with the run's variables. `--yes` is a person's word, so an agent
-    /// that starts the run is not held to reads.
+    /// `kurama exec <profile> --full-access -- <command...>` from the repository
+    /// root, with the run's variables. Creating a stack takes more than reads,
+    /// so a person starts the run: an agent's is refused, as this build asks
+    /// nobody.
     fn command(&self, command: &[&str]) -> Command {
         let mut process = Command::new(&self.binary);
         process
             .arg("exec")
-            .args([&self.profile, "--confirm", "--"])
+            .args([&self.profile, "--full-access", "--"])
             .args(command)
             .current_dir(&self.root)
             .env("KURAMA_TEST_SESSION_CACHE_FILE", &self.session_cache)
@@ -257,7 +258,7 @@ impl<'a> Run<'a> {
         line.push(quote(&self.binary.display().to_string()));
         line.push("exec".into());
         line.push(quote(&self.profile));
-        line.push("--confirm".into());
+        line.push("--full-access".into());
         line.push("--".into());
         line.push(quote(&self.root.join(stack.down).display().to_string()));
         line.join(" ")

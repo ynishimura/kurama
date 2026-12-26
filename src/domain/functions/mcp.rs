@@ -5,7 +5,7 @@
 //! `[agent]` policy, the audit log and the error document are the ones the
 //! command line has. Every value an agent passes goes after `--` or glued to
 //! its option with `=`, so a value that starts with `-` can never become an
-//! option such as `--confirm`. Which sections a call may name is
+//! option such as `--insecure`. Which sections a call may name is
 //! `mcp_access`; what of the command's answer reaches the client is
 //! `mcp_answer`.
 

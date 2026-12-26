@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// The bound below which a rotation would keep too little to read.
 const MIN_MAX_BYTES: u64 = 4096;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuditConfig {
     /// `None`: agent runs and diagnoses.

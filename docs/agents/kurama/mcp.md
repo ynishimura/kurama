@@ -28,7 +28,7 @@ command's error document, `next_actions` included, as
 passed on. A number of a row, and of the `body` of `call_api`, is a JSON number with every digit, in both.
 A body that many programs cannot read (`kurama agent api` says which) is a string there. A query cut at `max_rows` or `max_result_bytes` answers the rows
 it had, `truncated: true`, and that `error` beside them. Nothing waits for
-a person, because the call has no terminal. MCP offers no `--confirm`:
+a person, because the call has no terminal, and nobody is asked with Touch ID:
 a call the policy refuses is made by a person on the command line.
 An argument that the tool does not have, or of another type (an object
 written as text), is refused with its name before anything runs; `null` is

@@ -1,8 +1,8 @@
 # Fetching a public description takes no credential, so the fetched document
 # decides an operationId and the old copy does not: an operation that moved to
 # an allowed path is sent, as in a person's run, and one that is still denied
-# is refused after the fetch without a secret read. `METHOD /path` says itself
-# what it is and is refused before the fetch.
+# is refused after the fetch without a secret read. So is a `METHOD /path` that the
+# document no longer has, and nobody is asked about it.
 id = "agent_policy_sends_a_public_operation_that_moved_to_an_allowed_path"
 feature = "agent-policy"
 
@@ -56,23 +56,25 @@ api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 1
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern" }
+error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
+asked = []
 op_calls = 0
-spec_calls = { count = 0 }
+spec_calls = { count = 1, conditional = true, status = 200 }
 api_calls = { count = 0 }
 
 # `show` was at /pets/{petId} and is at /admin/pets/{petId}.
 [[expect.runs]]
 run = 2
 exit_code = 0
-spec_calls = { count = 1, conditional = true, status = 200 }
+spec_calls = { count = 1, conditional = true, status = 304 }
 api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "GET", path = "/api/admin/pets/1" }] }
 op_calls = 1
 
 [[expect.runs]]
 run = 3
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern" }
-hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: GET matches no allow_paths pattern; nobody could be asked, because this session has no screen, as over SSH" }
+asked = [["send GET"]]
+hint = "a person runs the same command themselves in a terminal of this machine; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
 stderr_excludes = ["has moved"]
 op_calls = 0
 spec_calls = { count = 1, conditional = true, status = 304 }

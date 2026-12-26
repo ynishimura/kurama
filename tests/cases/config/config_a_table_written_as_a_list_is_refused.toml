@@ -1,0 +1,90 @@
+# A table written as a list says of no value what it is for: which paths `agent`
+# allows and which it denies. Every command that reads the file refuses it, with its
+# line, and `config check` finds it beside the problems of other sections. An edit of
+# another section is not what is wrong, so the file is named and not the input, and
+# an edit that takes the list away is saved.
+id = "config_a_table_written_as_a_list_is_refused"
+feature = "config"
+
+[combination]
+command = "config-check"
+output = "json"
+config = "rejected"
+
+[input]
+args = ["config", "check"]
+then_run = [
+  ["config", "check", "--json"],
+  ["api", "listed", "/items"],
+  ["config", "set", "core.log_level", "debug"],
+  ["config", "set", "--file", "{home}/edit/list.toml"],
+  ["config", "add", "--file", "{home}/add.toml"],
+  ["config", "remove", "api.listed", "api.wrong"],
+]
+replace_config = """
+[core]
+log_level = "info"
+
+[api.wrong]
+base_url = "https://wrong.example.com"
+auth = "nope"
+
+[api.listed]
+base_url = "{server}/api"
+agent = [["GET", "DELETE"], ["/admin*"], []]
+"""
+
+[input.home_files]
+"add.toml" = """
+[api.fine]
+base_url = "https://fine.example.com"
+"""
+"edit/list.toml" = """
+[core]
+log_level = "info"
+
+[api.wrong]
+base_url = "https://wrong.example.com"
+
+[[agent]]
+allow_methods = ["GET"]
+
+[api.listed]
+base_url = "https://listed.example.com"
+"""
+
+[expect]
+exit_code = 0
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+error = { code = "CONFIG_INVALID", exit = 2 }
+stdout = { contains = [
+  "error[CONFIG_INVALID]: Configuration error: config.toml line 10: invalid type: sequence, expected a table, which names each value\n",
+  "names no [auth.*] section",
+  "2 errors, 0 warnings",
+] }
+
+[[expect.runs]]
+run = 1
+json_error = { code = "CONFIG_INVALID", exit = 2 }
+stdout_json = { "/valid" = false, "/diagnostics" = { length = 2 }, "/diagnostics/1/section" = "api.listed", "/diagnostics/1/line" = 10 }
+
+[[expect.runs]]
+run = 2
+error = { code = "CONFIG_INVALID", exit = 2, message = "Configuration error: config.toml line 10: invalid type: sequence, expected a table, which names each value" }
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 3
+stderr_excludes = ["fix the input"]
+error = { code = "CONFIG_INVALID", exit = 2, message = "with core.log_level set: Configuration error: config.toml line 10: invalid type: sequence, expected a table, which names each value" }
+
+[[expect.runs]]
+run = 4
+error = { code = "CONFIG_INVALID", exit = 2, message = "after the edit, config.toml line 10: invalid type: sequence, expected a table, which names each value" }
+
+[[expect.runs]]
+run = 5
+error = { code = "CONFIG_INVALID", exit = 2, message = "Configuration error: config.toml line 10: invalid type: sequence, expected a table, which names each value" }

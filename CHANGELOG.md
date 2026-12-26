@@ -33,6 +33,33 @@ skips it.
 
 ### Changed
 
+- **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
+  ID or the login password, where the agent's `--confirm` said that you had. macOS shows
+  what kurama would do, where, with whose credential, and what the agent wrote, with a
+  count of what does not fit; a yes is for one call, and a request that changes after it is
+  asked again. Where the path of a call, the start of a statement or a command, or a change
+  of config.toml does not fit, nobody is asked and it is refused.
+  - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
+    --commit` where the section has `allow_write = true`, `kurama exec` and `kurama
+    env` with an IAM user or a profile of IAM Identity Center, and `kurama console` without
+    `--readonly`, which asked nobody.
+  - `kurama config add`, `set`, `unset` and `remove` ask before they save where an agent
+    changes the rules for agents: `[agent]`, an `[api.<name>]` that has rules of its
+    own, `allow_write = true` of a database, `[audit]`, `[mcp]` or `[obsidian]`.
+    `--dry-run` says so.
+  - `kurama exec` and `kurama env` of a role stay read-only for an agent. The new
+    `--full-access` asks you for all its permissions; in your own run it changes nothing.
+  - `--confirm` is gone. After a no, 60 seconds without an answer, or where nobody can be
+    asked (a locked screen, SSH, Linux, a Mac without a password, `kurama mcp`), the call
+    is `AGENT_POLICY_DENIED`, exit code 3, and the message says which it was. `retry` of
+    the JSON error is `never` after a no.
+  - `KURAMA_AGENT=0` no longer makes a run a person's: any value that is not empty marks
+    an agent's run, and none undoes the variables of Claude Code and Codex.
+  - A `credential_process` with `kurama env <profile> --confirm --json` needs
+    `--full-access` in its place, and asks each time an agent's tool runs it.
+  - `kurama api --dry-run --json` says `needs_approval` where it said `needs_confirm`. The
+    audit log has the answer as `approval`, and `kurama audit` lists it under `ASKED`. The
+    log has `kurama console` too, and each `kurama config` command that asks you.
 - **Breaking:** `args.from` of a `kurama data` request is a list, also for one input:
   `{"from": ["orders.csv"]}`. The `next_actions` of `kurama s3` have it as one too.
 - A statement of `kurama data` that fails because a value does not fit a type says
@@ -42,6 +69,8 @@ skips it.
   what to do about it. It was `DB_REJECTED` with `attempt to write a readonly database`.
 - A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is
   `CONFIG_INVALID`: `kurama data` reads the word as a file.
+- A table of config.toml that is written as a list (`agent = [["GET"], [], []]`), which
+  kurama took by the order of its values, is `CONFIG_INVALID` with its line.
 - **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
   where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>
   --schema`. Both are flags that say what to do with it, so a call with one of them
@@ -57,6 +86,10 @@ skips it.
 
 ### Fixed
 
+- `kurama api` refuses a method that is no word of HTTP, in `-X` or in a header such as
+  `X-HTTP-Method`, as `API_ARGUMENT_INVALID`.
+- On macOS kurama opens the browser with `/usr/bin/open` and no longer with the first
+  `open` in `PATH`.
 - The `headers` of `[api.<name>]` go with a GraphQL introspection and with an `openapi` or
   `discovery` URL on the origin of `base_url`, where a header can name the version of the
   schema. Its cached copy is for these headers alone.

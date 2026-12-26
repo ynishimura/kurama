@@ -53,9 +53,6 @@ pub(crate) struct ApiRequestOptions {
     pub(crate) data: Option<String>,
     /// `-P name=value`, in order.
     pub(crate) params: Vec<String>,
-    /// `--confirm`: a person agreed to this call, so the `[agent]` policy
-    /// does not hold it back.
-    pub(crate) confirm: bool,
     /// `--select`: the selection set of a GraphQL operation, without its
     /// braces.
     pub(crate) select: Option<String>,
@@ -167,7 +164,6 @@ impl ApiCommand {
                     .get_many::<String>("param")
                     .map(|params| params.cloned().collect())
                     .unwrap_or_default(),
-                confirm: api.get_flag("confirm"),
                 select: api.get_one::<String>("select").cloned(),
             },
             output: ApiOutputOptions {
@@ -422,12 +418,6 @@ pub(crate) fn command() -> Command {
                 .action(ArgAction::SetTrue),
         )
         .arg(
-            Arg::new("confirm")
-                .long("confirm")
-                .help("A person agreed to this call: send it even when the [agent] policy would refuse it to an agent")
-                .action(ArgAction::SetTrue),
-        )
-        .arg(
             Arg::new("verbose")
                 .short('v')
                 .long("verbose")
@@ -597,7 +587,7 @@ mod tests {
             &["pets/get", "--describe"][..],
             &["--describe", "pets/get", "--refresh-spec"],
             &["pets/get", "--schema"],
-            &["/pets", "-X", "POST", "-d", "{}", "--confirm", "--schema"],
+            &["/pets", "-X", "POST", "-d", "{}", "--schema"],
             &["--ops", "pets"],
             &["--skill"],
             &["pets/get", "--dry-run"],

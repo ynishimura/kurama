@@ -1,7 +1,6 @@
 # An agent's run reads a description file but sends no request to it: that
-# needs an [api.*] section, whose [agent] rules hold. --confirm says a person
-# agreed to one call and is no way around the section; --dry-run sends
-# nothing and shows the request. The same request is sent without
+# needs an [api.*] section, whose [agent] rules hold. Nobody is asked about it,
+# as an answer is to those rules; --dry-run sends nothing and shows the request. The same request is sent without
 # KURAMA_AGENT, which api_a_description_file_sends_no_credential verifies.
 id = "api_a_description_file_refuses_an_agents_request"
 feature = "api-client"
@@ -17,13 +16,15 @@ then_run = [
   ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/get", "-P", "petId=7", "--base-url", "{server}/api", "--dry-run"],
   ["api", "{repo}/tests/fixtures/openapi/petstore.json", "/pets", "--base-url", "{server}/api"],
   ["api", "{repo}/tests/fixtures/openapi/petstore.json"],
-  ["api", "{repo}/tests/fixtures/openapi/petstore.json", "pets/get", "-P", "petId=7", "--base-url", "{server}/api", "--confirm"],
 ]
 env = { KURAMA_AGENT = "1" }
 
+[fakes]
+person = ["yes"]
+
 [expect]
-error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "an agent's run sends requests to an [api.*] section, not to a description file" }
-hint = "`kurama status --only api --json` lists the sections; a person adds one, with base_url and openapi, to config.toml"
+asked = []
+error = { code = "API_TARGET_REQUIRED", exit = 2 }
 api_calls = { count = 0 }
 sts_actions = []
 op_calls = 0
@@ -32,7 +33,9 @@ stdout_lines = 0
 
 [[expect.runs]]
 run = 0
-error = { code = "API_ARGUMENT_INVALID", exit = 2 }
+error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "an agent's run sends requests to an [api.*] section, not to a description file" }
+hint = "`kurama status --only api --json` lists the sections; a person adds one, with base_url and openapi, to config.toml"
+asked = []
 api_calls = { count = 0 }
 stdout_lines = 0
 
@@ -45,9 +48,4 @@ api_calls = { count = 0 }
 [[expect.runs]]
 run = 2
 error = { code = "API_ARGUMENT_INVALID", exit = 2 }
-api_calls = { count = 0 }
-
-[[expect.runs]]
-run = 3
-error = { code = "API_TARGET_REQUIRED", exit = 2 }
 api_calls = { count = 0 }

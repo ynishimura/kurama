@@ -14,6 +14,7 @@ use crate::domain::functions::preset_render::{AuthAction, PresetError, PresetPla
 use crate::domain::types::preset::{Input, Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
 use crate::ports::PastedKeyError;
+use crate::shell::approval::save_config;
 use crate::shell::key_prompt::{HiddenInput, KeyQuestion};
 use crate::shell::key_proof::{Proof, Trial, keep_key, say_replaced};
 use crate::shell::tui::terminal::can_ask_a_person;
@@ -134,7 +135,7 @@ async fn add_sections(
                 detail.push_str(" and was not tried yet");
             }
         }
-        _ => file.save(checked.validated)?,
+        _ => save_config(&file, checked.validated)?,
     }
     Ok(Step::new("configure", StepState::Done, detail))
 }

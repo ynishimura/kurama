@@ -198,6 +198,8 @@ fn assume_role_sso_login_signs_in_without_a_browser_here() {
 }
 
 #[test]
+// The person agrees to the role, whom only a `test-fakes` build plays.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn assume_role_sso_an_agents_run_does_not_sign_in() {
     // Nobody can answer for the first two, and the last two are an agent's on
     // a terminal: each ends at once and names what a person runs. The terminal
@@ -207,7 +209,7 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         ("\"$KURAMA\" env corp < /dev/null", None),
         ("\"$KURAMA\" login corp < /dev/null", None),
         (
-            "KURAMA_AGENT=1 \"$KURAMA\" env corp --confirm",
+            "KURAMA_AGENT=1 \"$KURAMA\" env corp",
             Some("; KURAMA_AGENT is set, which makes this an agent's run"),
         ),
         (
@@ -216,7 +218,7 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         ),
     ] {
         let mut t = tui::launch_shell(
-            sso_scenario("assume_role_sso_an_agents_run_does_not_sign_in"),
+            sso_scenario("assume_role_sso_an_agents_run_does_not_sign_in").with_person("yes"),
             UNWRAPPED,
             script,
         );
@@ -236,6 +238,21 @@ fn assume_role_sso_an_agents_run_does_not_sign_in() {
         expect_logins_written(&mut v, &[]);
         v.finish();
     }
+    // After a no, the way around the question is not what an agent reads.
+    let mut t = tui::launch_shell(
+        sso_scenario("assume_role_sso_an_agents_run_does_not_sign_in").with_person("no"),
+        UNWRAPPED,
+        "KURAMA_AGENT=1 \"$KURAMA\" env corp",
+    );
+    t.wait_for("did not agree")
+        .wait_for("hint: do not run it again")
+        .wait_for("go on without it")
+        .expect_no_text("which makes this an agent's run");
+    let mut v = t.exit();
+    v.expect_exit_code(3)
+        .expect_oauth_paths(&[])
+        .expect_open_calls(&[]);
+    v.finish();
 }
 
 #[test]
@@ -310,15 +327,18 @@ fn assume_role_sso_a_sign_in_that_ends_early_says_what_to_do() {
 }
 
 #[test]
+// The person agrees to the role, whom only a `test-fakes` build plays.
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
 fn assume_role_sso_a_run_does_not_wait_for_anothers_sign_in() {
     // A person has a page open and leaves it. A run nobody can sign in for
     // ends at once, though the login is one it may try to renew.
     let mut t = tui::launch_shell(
         sso_scenario("assume_role_sso_a_run_does_not_wait_for_anothers_sign_in")
+            .with_person("yes")
             .with_home_file(in_home(WAITING_LOGIN), ENDED_LOGIN),
         UNWRAPPED,
         "\"$KURAMA\" login waiting --no-browser < /dev/tty & read go; \
-         KURAMA_AGENT=1 \"$KURAMA\" env waiting --confirm; code=$?; kill $!; exit $code",
+         KURAMA_AGENT=1 \"$KURAMA\" env waiting; code=$?; kill $!; exit $code",
     );
     t.wait_for(SSO_USER_CODE)
         .key(Key::Enter)

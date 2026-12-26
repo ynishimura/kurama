@@ -14,16 +14,21 @@
 //!    against `~/.aws/config`, which the parse cannot see. A problem in what
 //!    the input adds or changes is an [`InputError`]; one in the rest of the
 //!    file is a configuration error.
-//! 4. [`ConfigFile::save`] takes only a [`Validated`] candidate, so nothing
+//! 4. [`LockedConfig::write`] takes only a [`Validated`] candidate, so nothing
 //!    unchecked is written, and replaces the file as an [`EditedFile`] does.
+//!    A command saves with `save_config` (`src/shell/approval.rs`), which asks
+//!    the person where an agent changes its own rules.
 //!
 //! Nothing here resolves a secret or reaches the network; the AWS config is
 //! only read.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use super::agent::changed_rules;
+use super::changed_keys::changed_keys;
 use super::edit::Edit;
 use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
@@ -132,7 +137,7 @@ impl ConfigFile {
     pub async fn validate(&self, appended: &Appended) -> Result<Validated> {
         let text = &appended.candidate;
         let start = appended.input_start;
-        let config: Config = toml::from_str(text).map_err(|error| match error.span() {
+        let config = Config::read(text).map_err(|error| match error.span() {
             Some(span) if span.start >= start => {
                 let line = line_of(&text[start..], Some(span.start - start..span.end - start));
                 anyhow::Error::from(InputError::Invalid(format!(
@@ -143,7 +148,7 @@ impl ConfigFile {
             }
             _ => read_error(text, &error).into(),
         })?;
-        let before = messages_of(&toml::from_str(self.content())).await?;
+        let before = messages_of(&Config::read(self.content())).await?;
         self.check(text.clone(), config, &appended.units, before)
             .await
     }
@@ -163,8 +168,8 @@ impl ConfigFile {
     /// auth forbids).
     pub async fn validate_edit(&self, edit: &Edit) -> Result<Validated> {
         let text = edit.text();
-        let before = toml::from_str::<Config>(self.content());
-        let config: Config = toml::from_str(&text).map_err(|error| {
+        let before = Config::read(self.content());
+        let config = Config::read(&text).map_err(|error| {
             let line = line_of(&text, error.span());
             let refused = |text: &str, error: &toml::de::Error| {
                 (
@@ -223,10 +228,33 @@ impl ConfigFile {
         Ok(Validated { text, warnings })
     }
 
-    /// Replace the file with a validated candidate, unless the file is no
-    /// longer what was read. See [`EditedFile`].
-    pub fn save(&self, validated: Validated) -> Result<(), WriteError> {
-        self.lock()?.write(validated)
+    /// The configuration in the file, unless it is one that kurama refuses.
+    pub fn config(&self) -> Option<Config> {
+        Config::read(self.content()).ok()
+    }
+
+    /// The sections where `validated` changes what an agent's run may do without
+    /// a person.
+    pub fn changed_rules(&self, validated: &Validated) -> Result<Vec<String>> {
+        if let Some(before) = self.config() {
+            return Ok(changed_rules(&before, &validated.config()?));
+        }
+        // What it allowed is not known, so any change counts.
+        let parse = |text| Saved::parse(text).map_err(CoreError::from);
+        let (before, after) = (parse(self.content())?, parse(&validated.text)?);
+        let units: BTreeSet<String> = [before.units(), after.units()]
+            .concat()
+            .into_iter()
+            .collect();
+        let changes = |unit: &String| before.json_of(unit) != after.json_of(unit);
+        Ok(units.into_iter().filter(changes).collect())
+    }
+
+    /// What `validated` changes in `sections`, one line a key.
+    pub fn changed_lines(&self, validated: &Validated, sections: &[String]) -> Result<Vec<String>> {
+        let parse = |text| Saved::parse(text).map_err(CoreError::from);
+        let (mut before, mut after) = (parse(self.content())?, parse(&validated.text)?);
+        Ok(changed_keys(&mut before, &mut after, sections))
     }
 
     /// The right to write the file, unless it is no longer what was read.

@@ -1,0 +1,90 @@
+# After a no nothing is sent, read or opened: not the request of `api`, not the
+# change of `db --commit`, and no keys for `exec` and `env`. The answer tells
+# the agent not to try again, in the hint and as `retry`.
+id = "agent_policy_a_no_sends_nothing"
+feature = "agent-policy"
+
+[combination]
+command = "api"
+source = "token"
+secret = "op"
+agent = "approval"
+
+[input]
+args = ["api", "example", "/items", "-d", "{\"name\":\"x\"}"]
+then_run = [
+  ["api", "example", "/items", "-d", "{\"name\":\"x\"}", "--json"],
+  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit"],
+  ["exec", "corp", "--", "/bin/sh", "-c", "echo ran"],
+  ["env", "uploader"],
+]
+env = { KURAMA_AGENT = "1" }
+copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/agent_policy_no.sqlite3" }]
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 123456789012
+sso_role_name = Admin
+region = us-east-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = us-east-1
+
+[profile uploader]
+region = us-east-1
+"""
+config = """
+[auth.example]
+kind = "token"
+token = "op://Agent/Example/credential"
+
+[api.example]
+base_url = "{server}/api"
+
+[db.writable]
+engine = "sqlite"
+allow_write = true
+path = "{repo}/target/agent/fixtures/agent_policy_no.sqlite3"
+"""
+
+[fakes]
+op = "enabled"
+person = ["no", "no", "no", "no", "no"]
+
+[expect]
+op_calls = 0
+sts_actions = []
+token_grants = []
+api_calls = { count = 0 }
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+stderr_contains = ["the [agent] policy refuses env on 'uploader': the profile has no role_arn", "; the person at this Mac did not agree\n"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: POST is not in allow_methods; the person at this Mac did not agree" }
+hint = "do not run it again and do not reach the same in another way; say what it was for, and go on without it"
+asked = [["send POST", "\nPath: /api/items\nBody: {\"name\":\"x\"}"]]
+
+[[expect.runs]]
+run = 1
+exit_code = 3
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/retry" = "never", "/error/hint" = { contains = "do not run it again" } }
+asked = [["send POST"]]
+
+[[expect.runs]]
+run = 2
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses db --commit: an agent's change is rolled back unless a person agrees to keep it; the person at this Mac did not agree" }
+asked = [["let an agent keep a change in the database writable\n\nDatabase: ", "agent_policy_no.sqlite3\nStatement: UPDATE orders SET status = 'open'"]]
+
+[[expect.runs]]
+run = 3
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+stdout = "empty"
+stderr_contains = ["exec on 'corp': the profile gets its role from IAM Identity Center", "; the person at this Mac did not agree\n"]
+asked = [["let an agent run a command with all permissions of the AWS profile corp\n\nAccount: 123456789012, role Admin\nCommand: /bin/sh -c 'echo ran'"]]
+
+[[expect.runs]]
+run = 4
+asked = [["give an agent the credentials of the AWS profile uploader, with all its permissions\n\nAccount: "]]

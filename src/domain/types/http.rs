@@ -178,6 +178,14 @@ pub fn is_header_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// An HTTP method is a token of RFC 9110: letters, digits and a few signs.
+pub fn is_method(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c))
+}
+
 /// `url` with the query parameter `name` set to `value`, in place of any
 /// value it had. The rest of the query keeps the bytes it was written with
 /// (`?a` stays `a`, `%20` stays `%20`), as every reader of a URL may tell
@@ -270,6 +278,23 @@ fn mask_signature(parameters: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_method_is_a_token() {
+        assert!(
+            ["GET", "purge", "VERSION-CONTROL"]
+                .into_iter()
+                .all(is_method)
+        );
+        let texts = [
+            "",
+            "GET, to https://pets.example",
+            "GET\n",
+            "G\u{c9}T",
+            "GET:",
+        ];
+        assert!(!texts.into_iter().any(is_method));
+    }
 
     #[test]
     fn only_the_named_parameter_of_a_query_is_rewritten() {

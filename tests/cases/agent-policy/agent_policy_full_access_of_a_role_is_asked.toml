@@ -1,0 +1,69 @@
+# An agent's `exec` and `env` get a role with ReadOnlyAccess and ask nobody.
+# `--full-access` asks the person at the Mac before STS is: after a yes the role
+# keeps its own permissions, after a no there is no session at all. A person's
+# run has them without it, and beside `--readonly` it is a usage error.
+id = "agent_policy_full_access_of_a_role_is_asked"
+feature = "agent-policy"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "assume-role"
+agent = "approval"
+
+[input]
+args = ["exec", "dev", "--", "/bin/sh", "-c", "exit 0"]
+then_run = [
+  ["exec", "dev", "--full-access", "--", "/bin/sh", "-c", "exit 0"],
+  ["env", "dev", "--full-access"],
+  ["exec", "dev", "--full-access", "--readonly", "--", "/bin/sh", "-c", "exit 0"],
+  ["exec", "svc", "--full-access", "--", "/bin/sh", "-c", "exit 0"],
+  ["audit", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[auth.svc]
+kind = "token"
+token = "op://Agent/Example/credential"
+"""
+
+[fakes]
+person = ["yes", "no"]
+
+[expect]
+exit_code = 0
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries/0/approval" = "<null>", "/entries/1/approval" = "yes", "/entries/1/program" = "/bin/sh", "/entries/2/approval" = "no" }
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+asked = []
+sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
+stderr_contains = ["# An agent runs this: the role gets ReadOnlyAccess. --full-access asks the person at this Mac for all its permissions\n", "# Running in readonly mode"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+asked = [["let an agent run a command with all permissions of the AWS profile dev\n\nAccount: arn:aws:iam::123456789012:role/", "\nCommand: /bin/sh -c 'exit 0'"]]
+sts_calls = [{ action = "AssumeRole", policy_arns = [] }]
+stderr_excludes = ["ReadOnlyAccess", "# Running in readonly mode"]
+
+[[expect.runs]]
+run = 2
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses env on 'dev': --full-access gives an agent all permissions of the role; the person at this Mac did not agree" }
+asked = [["give an agent the credentials of the AWS profile dev, with all its permissions\n\nAccount: arn:aws:iam::123456789012:role/"]]
+sts_actions = []
+
+[[expect.runs]]
+run = 3
+exit_code = 2
+asked = []
+sts_actions = []
+stderr_contains = ["'--full-access' cannot be used with '--readonly'"]
+
+[[expect.runs]]
+run = 4
+error = { code = "KIND_UNSUPPORTED", exit = 2 }
+asked = []
+stderr_contains = ["--full-access"]

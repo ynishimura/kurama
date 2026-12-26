@@ -5,6 +5,7 @@ use super::db_render::print_result;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::config::{Config, DbConnection, DbEngine};
 use crate::adapters::database::{DbSession, Listing, Page};
+use crate::domain::functions::approval_question::ask_to_commit;
 use crate::domain::functions::db_change::check_change;
 use crate::domain::functions::found_file::is_sqlite_path;
 use crate::domain::types::database::{
@@ -12,7 +13,8 @@ use crate::domain::types::database::{
     DbNextAction, DbOperation, DbOutcome, DbOutput, DbRequest, DbResult, DbStatementResult,
     DbStopReason, InvalidDb,
 };
-use crate::shell::agent_policy::{check_db_commit, is_agent_run};
+use crate::shell::agent_policy::{AgentPolicyDenied, is_agent_run};
+use crate::shell::approval::ask_person;
 use crate::shell::db_connection::{Waited, open_target, resolve, wait_for_statement};
 use crate::shell::way_out::{catch_interrupts, stop_catching_interrupts};
 use std::time::Instant;
@@ -65,8 +67,21 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         }
         // `allow_write` is the database's permission; keeping an agent's
         // change also needs a person's.
-        if command.commit == Some(true) && !command.dry_run {
-            check_db_commit(is_agent_run(), command.confirm)?;
+        if let Some(write) = request.execute()
+            && command.commit == Some(true)
+            && !command.dry_run
+            && is_agent_run()
+        {
+            let place = match connection.host() {
+                Some(host) => format!("{} at {host}", connection.database()),
+                None => connection.database(),
+            };
+            let question = ask_to_commit(&command.database, &place, &write.statements);
+            AgentPolicyDenied::new(
+                "db --commit",
+                "an agent's change is rolled back unless a person agrees to keep it",
+            )
+            .unless_approved(ask_person, question.as_deref())?;
         }
     } else if command.commit.is_some() {
         return Err(DbError::from(InvalidDb::ExecuteOptionsOnly).into());

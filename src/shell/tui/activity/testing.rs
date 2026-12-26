@@ -77,11 +77,12 @@ pub mod fixtures {
             caller_uid: None,
             client: None,
             call_id: None,
+            approval: None,
         }
     }
 
-    /// Oldest first, as the log holds them: a read, a write the policy
-    /// refused, a 404, a database query, an exec, and a person's call.
+    /// Oldest first, as the log holds them: a read, a write the person said
+    /// no to, a 404, a database query, an exec, and a person's call.
     pub fn calls() -> Vec<AuditEntry> {
         vec![
             api(0, "GET", "/v1/pets", Some(200)),
@@ -89,6 +90,7 @@ pub mod fixtures {
                 exit_code: Some(3),
                 error_code: Some("AGENT_POLICY_DENIED".into()),
                 duration_ms: 3,
+                approval: Some(crate::domain::types::approval::Answer::No),
                 ..api(61, "POST", "/v1/pets", None)
             },
             AuditEntry {

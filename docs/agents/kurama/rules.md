@@ -20,7 +20,8 @@
   `{"schema_version": 1, "error": {"code", "category", "exit_code",
   "message", "hint", "retry", "next_actions": [{"message"}]}}`. `category`
   is `tool`, `usage`, `human` or `remote` (exit code 1 to 4); `retry` is
-  `never`, `after_human`, or `read_only_retry` where nothing was done and the same
+  `never` (also with exit code 3, after a person said no), `after_human`, or
+  `read_only_retry` where nothing was done and the same
   call can work later (`db`, `diagnose`, and an `OAUTH_REJECTED` whose server is busy).
   Branch on `code` and `retry`, never on the message. With stderr not a terminal
   those runs print no progress line or log either, so stderr is empty or
@@ -108,9 +109,8 @@
   a pasted key, which waits for that one approval.
 - An agent's run is held to the `[agent]` policy; a person's run never is. Yours
   is one when your harness is Claude Code or Codex, or when the environment sets
-  `KURAMA_AGENT` (to anything but empty or `0`). `KURAMA_AGENT=0` is for a person;
-  never set it yourself, and never unset what marks your run
-  (`CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`). `api` sends only
+  `KURAMA_AGENT` (to anything but empty). Never unset what marks your run
+  (`KURAMA_AGENT`, `CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`). On its own `api` sends only
   the methods in `allow_methods` (default `GET`, `HEAD`), to paths no
   `deny_paths` pattern matches and, when `allow_paths` is set, one of its
   patterns does (`*` is any run of characters; the query is never matched). A
@@ -121,30 +121,54 @@
   Each page of `--pages` is held to
   the rules;
   `[api.<name>.agent]` replaces those keys for one API. `exec` and
-  `env` of an AWS profile attach ReadOnlyAccess (`exec_readonly`, default true); a profile
+  `env` of an AWS profile attach ReadOnlyAccess (`exec_readonly`, default true), and
+  a call they need more for ends with AWS's own access denied.
+- What goes beyond that, a person allows, one call at a time: a method or a path of
+  `api` that the policy does not allow, `db --commit` (where the section has
+  `allow_write = true`), `exec` and `env` with `--full-access` for all permissions of a
+  role, and `exec` and `env` of a profile that cannot be made read-only: one
   without `role_arn` (an IAM user or SSO), with a `web_identity_token_file` or a
-  `credential_source`, or with a role that only `~/.aws/credentials` names, has no role session to attach it to, so
-  both are refused. `db --commit` is refused whatever `allow_write` says.
-  `console --no-browser` is refused: its URL signs a person in. A refused call is
-  `AGENT_POLICY_DENIED` (exit code 3), decided before any credential is
-  read, so nothing was sent; an operation that has moved to a denied path since
-  its description was cached is refused after that was fetched again, and is not
-  sent either. Where fetching the description takes the API's credential
+  `credential_source`, or with a role that only `~/.aws/credentials` names,
+  `console` without `--readonly`, and a
+  `kurama config` command that changes these rules: `[agent]`, an `[api.<name>]`
+  that has rules of its own, `allow_write = true` of a database, `[audit]`, `[mcp]` or
+  `[obsidian]`. The dialog has room for a few keys: change them in small steps, and see
+  with `--dry-run` whether the person would be asked.
+  Run the command: macOS shows the person the call and takes Touch ID or their password,
+  and the command goes on when they agree. Do not ask in the chat first. Tell them what
+  the call is for before you run it, since the dialog shows what it does and not why, and
+  of a script in a file or on stdin not even that. It
+  waits 60 seconds, so give the command at least two minutes.
+  One yes is for that one command; put what belongs together into one where you can.
+- `AGENT_POLICY_DENIED` (exit code 3) says why it did not go through. The person
+  *did not agree*: do not run it again, in another form either, and go on without it.
+  They *did not answer within 60 seconds*: say what it is for, and run it once more when
+  they are there. *Nobody could be asked* (a locked screen, SSH, Linux, a call through
+  `kurama mcp`): give them the command, which they run themselves in a
+  terminal. *Nobody is asked, because macOS shows 512 characters* and the question needs
+  more: of config.toml, change fewer keys in one command. Where one key alone is too long,
+  and for a call, whose path they have to see whole, give them the command to run
+  themselves. Nothing was sent or saved. Never change `[agent]` or
+  `[api.<name>.agent]` on your own to get through, never edit them in the file, and never
+  name another file (`KURAMA_CONFIG_PATH`, `HOME`, `XDG_CONFIG_HOME`).
+- `console --no-browser` is always refused: its URL signs a person in. The question
+  comes before any credential is read; for an operation that has moved to another path
+  since its description was cached, it comes after that was fetched again, and nothing
+  is sent before the answer. Where fetching the description takes the API's credential
   (`openapi_auth`), an `operationId` is decided by the cached copy, however old.
   One it does not have is `API_SPEC_UNAVAILABLE` (exit code 1): run the
   `kurama api <API> --ops --refresh-spec` of the hint yourself, which lists the
   right names, then your command again, or give the target as
-  `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` names that
-  command, the copy refused the call: run it once, in case the operation has
-  moved. For every other refusal ask the person; when they agree, rerun the same
-  command with `--confirm` (`api`, `exec`, `env`, `db --commit`). Never add
-  `--confirm`, and never change `[agent]` or `[api.<name>.agent]`, on your own. A `--dry-run` sends nothing and is never refused; that
-  of `api` says what the call would be told, so you can ask before you make it.
+  `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` or of an error in
+  your input names that command, the copy decided about the call: run it once, in case the
+  operation has changed. A `--dry-run` sends nothing and asks nobody; that
+  of `api` says whether the person would be asked about the call or it is refused.
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
-  `API_ARGUMENT_INVALID` (exit 2), with or without `--confirm`.
-- Each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call of an
-  agent's run is recorded in the audit log without a secret, a query string, a header
+  `API_ARGUMENT_INVALID` (exit 2), and nobody is asked.
+- Each `api`, `exec`, `env`, `console`, `token`, `db`, `data`, `s3` and `obsidian` call of
+  an agent's run, and each `config` command that asks the person, is recorded in the audit
+  log without a secret, a query string, a header
   or a body; `kurama audit --json` lists what the person will see, and
   `kurama audit --watch` is the screen where they watch it live (a
   terminal screen: never open it yourself).

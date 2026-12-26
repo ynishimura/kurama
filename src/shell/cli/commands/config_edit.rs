@@ -24,6 +24,7 @@ use crate::adapters::config::edit::{Change, Edit};
 use crate::adapters::config::writer::ConfigFile;
 use crate::console::progress;
 use crate::domain::functions::operation_command::shell_quote;
+use crate::shell::approval::{foresee_question, save_config};
 use crate::shell::cli::completion;
 
 /// What one `config set|unset|remove` asks to change.
@@ -145,9 +146,12 @@ pub async fn run(request: &EditRequest, dry_run: bool, json: bool) -> Result<()>
     };
     let mut warnings = validated.warnings.clone();
     warnings.extend(name_what_stays(file.content(), &validated.config()?));
+    if dry_run {
+        warnings.extend(foresee_question(&file, &validated)?);
+    }
     let changed = edit.changed();
     if changed && !dry_run {
-        file.save(validated)?;
+        save_config(&file, validated)?;
     }
     // An edit that changes nothing is not applied and lists no change.
     let report = SaveReport {

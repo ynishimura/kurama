@@ -1,0 +1,72 @@
+# An agent's `db --execute --commit` asks a person before the database is
+# opened, whatever allow_write says, and keeps the change after a yes. Where
+# nobody can be asked it is AGENT_POLICY_DENIED (exit 3) in the JSON error
+# document. `--rollback` keeps nothing and asks nobody, nor does a dry run.
+# The writes run against a copy of the fixture.
+id = "agent_policy_db_commit_asks_a_person"
+feature = "agent-policy"
+
+[combination]
+command = "db"
+client = "db"
+engine = "sqlite"
+db_op = "execute"
+agent = "db-commit"
+
+[input]
+args = ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--json"]
+then_run = [
+  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--rollback", "--json"],
+  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--json"],
+  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--dry-run", "--json"],
+  ["db", "writable", "--request", "-", "--commit", "--json"],
+]
+stdin = '{"operation":"execute","args":{"statements":[{"sql":"UPDATE orders SET status = ?","params":["NULL"]},{"sql":"UPDATE orders SET status = ? WHERE id = ?","params":[null,"1"]},{"sql":"DELETE FROM orders"}]}}'
+env = { KURAMA_AGENT = "1" }
+copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/agent_policy_db.sqlite3" }]
+config = """
+[db.writable]
+engine = "sqlite"
+allow_write = true
+path = "{repo}/target/agent/fixtures/agent_policy_db.sqlite3"
+"""
+
+[fakes]
+person = ["not_shown", "yes", "no"]
+
+[expect]
+sts_actions = []
+op_calls = 0
+api_calls = { count = 0 }
+# A KURAMA_AGENT run is recorded in the audit log, and nothing else is written.
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+
+[[expect.runs]]
+run = 0
+exit_code = 3
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = "a person runs the same command themselves in a terminal of this machine" }
+asked = [["let an agent keep a change in the database writable\n"]]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/meta/transaction/outcome" = "rolled_back" }
+asked = []
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout_json = { "/meta/transaction/outcome" = "committed" }
+asked = [["\nStatement: UPDATE orders SET status = 'open'"]]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+asked = []
+
+# Each statement has a line, and a null is no text that says NULL.
+[[expect.runs]]
+run = 4
+exit_code = 3
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED" }
+asked = [["\nStatement 1: UPDATE orders SET status = ? (values: 'NULL')\nStatement 2: UPDATE orders SET status = ? WHERE id = ? (values: NULL, '1')\nStatement 3: DELETE FROM orders"]]

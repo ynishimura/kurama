@@ -1,5 +1,5 @@
 # データベース
-<!-- en: 5aea08e98ac1 -->
+<!-- en: cc220f357cf4 -->
 
 [ガイド](README.ja.md) · [English](databases.md)
 
@@ -78,4 +78,4 @@ aws_profile = "dev"
 
 IAM で認証するユーザーには、保存しておくパスワードが要りません。`[db.<name>.iam]` に AWS プロファイルを指定すると、そのプロファイルのロールが 15 分間有効なトークンに署名します。RDS、Aurora、Aurora DSQL はこのトークンをパスワードとして受け付けます。トークンはローカルで作られ、送り先はデータベースだけです。ロールには、データベースユーザーに対する `rds-db:connect`（RDS、Aurora）か `dsql:DbConnect` / `dsql:DbConnectAdmin`（Aurora DSQL）の権限が必要です。権限がない場合、ログインを拒否するのは AWS ではなくデータベースです。
 
-書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。変更が失敗したときも、何が残ったかを stdout の JSON の `meta.transaction.outcome` で示します。値は `committed`、`rolled_back`、`not_committed`（コミットはされていないが、データベースがロールバックを確認しなかった）、`unknown`（COMMIT を送ったが、結果が届く前に接続が切れた）のいずれかです。詳しくは [ガード、上限、未検証の事項](../development/database.md) を参照してください。
+書き込みには `--execute` を使います。接続を開く前に 2 つのチェックがあり、どちらかを満たさなければ拒否します。セクションに `allow_write = true` があること、そして呼び出しに `--rollback` か `--commit` が付いていることです。確認のプロンプトは出ません。ただし、エージェントの実行での `--commit` は [Touch ID で確認します](agents.ja.md#確認の内容)。`--rollback` はすべての文を実行したうえで何も残さないので、変更を加える前にその影響を測れます。`COMMIT` のように自分でトランザクションを終える文は拒否します。`CREATE TABLE` のように MySQL が自動でコミットする文も、`--rollback` では拒否します。`--max-affected-rows` は、想定より多くの行を変更した文を、コミットの後ではなく前の段階でロールバックします。変更が失敗したときも、何が残ったかを stdout の JSON の `meta.transaction.outcome` で示します。値は `committed`、`rolled_back`、`not_committed`（コミットはされていないが、データベースがロールバックを確認しなかった）、`unknown`（COMMIT を送ったが、結果が届く前に接続が切れた）のいずれかです。詳しくは [ガード、上限、未検証の事項](../development/database.md) を参照してください。

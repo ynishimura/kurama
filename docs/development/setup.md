@@ -170,7 +170,10 @@ authorization server (`/oauth/token`, `/oauth/device`, OpenID Connect
 discovery) and an API (`/api/...`) reached through `{server}` in the kurama
 config; plus a fake 1Password CLI (`tests/fakes/op`, also `op read` and `op item get`) and a
 fake browser (`tests/fakes/open`, which answers an authorization request with
-the redirect) inside a temporary HOME. The real keychain is never touched:
+the redirect) inside a temporary HOME. The dialog of Touch ID never opens: a
+`test-fakes` build has a stand-in that answers (`src/adapters/person_stand_in.rs`), and a
+run without the feature is given `KURAMA_MCP_CALL_ID`, for which nobody is asked. The
+real keychain is never touched:
 scenarios that need a session cache or a token store use the file backends
 compiled in with `--features test-fakes` (`cargo xtask check` and
 `cargo xtask verify` pass the flag; without it `cargo test` reports those

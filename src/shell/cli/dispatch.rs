@@ -25,6 +25,7 @@ use super::commands::{bash_init_script, zsh_completions, zsh_init_script};
 use super::executor::CliExecutorError;
 use crate::adapters::config::Config;
 use crate::shell::agent_policy::is_agent_run;
+use crate::shell::approval::ask_person;
 use crate::shell::cli::effects::ConsoleHandoff;
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::handle_tui_command;
@@ -91,13 +92,18 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
             };
             match source {
                 CredentialSource::Aws(aws_profile) => {
-                    let profile =
-                        apply_agent_policy(profile, &config, is_agent_run(), &aws_profile)?;
                     check_aws_profile(&profile, &aws_profile)?;
+                    let profile = apply_agent_policy(
+                        profile,
+                        &config,
+                        is_agent_run(),
+                        &aws_profile,
+                        ask_person,
+                    )?;
                     let mut runtime = Runtime::from_config(config, &aws_profile).await;
                     runtime.no_browser =
                         profile.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout);
-                    handle_aws_profile_command(profile, &runtime).await
+                    handle_aws_profile_command(profile, aws_profile, &runtime).await
                 }
                 CredentialSource::Auth(source) => {
                     handle_auth_profile_command(profile, source, config).await
