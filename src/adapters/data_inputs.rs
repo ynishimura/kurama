@@ -60,23 +60,18 @@ pub fn resolve_local(
     limits: &DataLimits,
     examined: &mut usize,
 ) -> Result<Vec<InputFile>, DataError> {
-    let mut files = Vec::new();
     let named = Path::new(&source.path);
-    let (named, matching) = match named.exists() {
-        true => (Some(Ok(named.to_owned())), None),
-        false => (None, Some(glob::glob(&source.path))),
-    };
-    let matching = matching
-        .transpose()
-        .map_err(|_| InvalidInput::InvalidGlob {
-            source_name: source.name.clone(),
-            pattern: source.path.clone(),
-        })?;
-    for path in named.into_iter().chain(matching.into_iter().flatten()) {
-        if *examined == limits.max_source_objects {
-            return Err(InvalidInput::SourceObjectLimit.into());
-        }
-        *examined += 1;
+    if named.exists() {
+        count_one(examined, limits)?;
+        return Ok(vec![local_file(&source.name, named)?]);
+    }
+    let mut files = Vec::new();
+    let paths = glob::glob(&source.path).map_err(|_| InvalidInput::InvalidGlob {
+        source_name: source.name.clone(),
+        pattern: source.path.clone(),
+    })?;
+    for path in paths {
+        count_one(examined, limits)?;
         let path = path.map_err(|error| DataError::InputIo {
             path: error.path().to_owned(),
             source: error.into(),
@@ -91,6 +86,14 @@ pub fn resolve_local(
         .into());
     }
     Ok(files)
+}
+
+fn count_one(examined: &mut usize, limits: &DataLimits) -> Result<(), DataError> {
+    if *examined == limits.max_source_objects {
+        return Err(InvalidInput::SourceObjectLimit.into());
+    }
+    *examined += 1;
+    Ok(())
 }
 
 /// `max_source_objects` bounds enumeration for every operation.

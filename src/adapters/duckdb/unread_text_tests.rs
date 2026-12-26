@@ -315,6 +315,9 @@ fn data_a_guessed_order_of_day_and_month_is_named() {
         if date.is_some() {
             assert_eq!(typed("date"), guessed, "{dates:?}");
         }
+        if timestamp.is_some() {
+            assert_eq!(typed("datetime"), guessed, "{dates:?}");
+        }
         let given = |source: &mut DataSource| {
             source.date_format = date.map(Into::into);
             source.timestamp_format = timestamp.map(Into::into);

@@ -1810,9 +1810,10 @@ order too, the result says which one was taken (`guessed_date_format` or
 # the dates of data are read as %d/%m/%Y, and could be in another order. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).
 ```
 
-A path that is there is that file, whatever its name: `kurama data 'report[1].csv'`,
-which is the table `data` only. Any other path with `*`, `?` or `[` is a pattern, and so
-is an S3 URL: a key with one of these characters is not read.
+A path that is there is that file, also with `*`, `?` or `[` in it: `kurama data
+'report[1].csv'`, which is the table `data` only. One that has a `\` as well is refused:
+rename it. Any other path with `*`, `?` or `[` is a pattern, and so is an S3 URL: a key
+with one of these characters is not read.
 
 A SELECT that does not run says why, and where, before a row is read:
 

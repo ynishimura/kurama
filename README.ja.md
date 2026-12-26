@@ -1066,7 +1066,7 @@ DuckDB は `#` をコメントの始まりと見なすことがあります。�
 # the dates of data are read as %d/%m/%Y, and could be in another order. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).
 ```
 
-実在するパスは、名前にどんな文字があってもそのファイルを指します (`kurama data 'report[1].csv'`。この場合のテーブル名は `data` だけです)。それ以外で `*`、`?`、`[` を含むパスはパターンです。S3 の URL も同じで、これらの文字を含むキーは読めません。
+実在するパスは、`*`、`?`、`[` を含んでいてもそのファイルを指します (`kurama data 'report[1].csv'`。この場合のテーブル名は `data` だけです)。これらに加えて `\` も含むパスは拒否されるので、名前を変えてください。それ以外で `*`、`?`、`[` を含むパスはパターンです。S3 の URL も同じで、これらの文字を含むキーは読めません。
 
 実行できない SELECT は、行を読む前に、何がどこで間違っているかを示して終わります。
 

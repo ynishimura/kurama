@@ -101,7 +101,10 @@ fn sniff(
             .map(str::to_owned)
     };
     // The question leaves out the types that the source gives its columns.
-    let is_date = |kind: &str| ["DATE", "TIMESTAMP"].contains(&kind.to_ascii_uppercase().as_str());
+    let is_date = |kind: &str| {
+        let kind = kind.to_ascii_uppercase();
+        kind.starts_with("DATE") || kind.starts_with("TIMESTAMP")
+    };
     let is_text = |column: &str| {
         let mut given = source.types.iter();
         given.any(|(name, kind)| name.eq_ignore_ascii_case(column) && !is_date(kind))
