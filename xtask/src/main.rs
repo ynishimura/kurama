@@ -306,6 +306,7 @@ fn main() -> ExitCode {
 fn with_the_layer_first(mut args: Vec<String>) -> Vec<String> {
     if args.first().is_some_and(|name| name == "verify")
         && let Some(at) = args.iter().position(|arg| arg == "--layer")
+        && at + 1 < args.len()
     {
         args[1..].rotate_left(at - 1);
     }
@@ -321,7 +322,7 @@ fn refuse_an_unread_argument(args: &[String]) -> Result<(), String> {
         Some("search") => (1, "search <PATTERN>"),
         Some("verify") if !runs_a_layer(args) => (
             1,
-            "verify <all|affected|FEATURE|PREFIX> [--layer <local|throwaway|real>]",
+            "verify <all|affected|FEATURE|PREFIX>, or verify --layer <local|throwaway|real> [all|FEATURE]",
         ),
         _ => return Ok(()),
     };
@@ -651,8 +652,10 @@ mod main_tests {
             &["doctor", "database"],
             &["search", "read", "file"],
             &["verify", "database", "mcp"],
+            &["verify", "database", "--layer"],
         ] {
-            let refused = refuse_an_unread_argument(&args(command)).unwrap_err();
+            let refused =
+                refuse_an_unread_argument(&with_the_layer_first(args(command))).unwrap_err();
             let unread = format!("`{}` is not read", command.last().unwrap());
             assert!(refused.starts_with(&unread), "{command:?}: {refused}");
         }

@@ -53,7 +53,6 @@ fn module_doc(path: &str) -> String {
 pub(crate) fn map(named: &[String]) -> Result<(), String> {
     let features = load_features()?;
     let dependencies = dependencies(&features);
-    let scenarios = list_scenarios(DuckDb::Prebuilt)?;
     let selected: Vec<(&String, &Feature)> = if named.is_empty() {
         features.iter().collect()
     } else {
@@ -67,6 +66,7 @@ pub(crate) fn map(named: &[String]) -> Result<(), String> {
         };
         named.iter().map(find).collect::<Result<_, _>>()?
     };
+    let scenarios = list_scenarios(DuckDb::Prebuilt)?;
     for (name, feature) in selected {
         println!("[{name}] {}", feature.summary);
         println!(

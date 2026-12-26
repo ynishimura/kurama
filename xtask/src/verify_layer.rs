@@ -22,7 +22,7 @@ use serde_json::Value;
 use crate::cases::{CaseFile, read_cases};
 use crate::{
     DuckDb, Gate, cargo, conclude_in, coverage_gate_in, databases, json_files, list_scenarios,
-    qualify_scenarios, root, write_report_in,
+    load_features, qualify_scenarios, root, write_report_in,
 };
 
 pub(crate) const USAGE: &str = "usage: cargo xtask verify --layer <local|throwaway|real> [all|FEATURE] [throwaway: --profile NAME --yes]";
@@ -99,7 +99,10 @@ pub(crate) fn verify_layer(layer: &str, args: &[String]) -> Result<(), String> {
 pub(crate) fn layer_target<'a>(layer: &str, args: &'a [String]) -> Result<&'a str, String> {
     match args {
         [] => Ok("all"),
-        [target] if !target.starts_with('-') => Ok(target.as_str()),
+        [target] if target == "all" || load_features()?.contains_key(target) => Ok(target),
+        [target] if !target.starts_with('-') => {
+            Err(format!("no feature is named `{target}`\n{USAGE}"))
+        }
         _ => Err(format!(
             "`--layer {layer}` takes one target and no option\n{USAGE}"
         )),

@@ -127,6 +127,10 @@ fn scratch(name: &str, base_config: Option<&str>) -> Scratch {
         "tests/cases/probed/probed_reads_the_real_service.toml",
         CASE_WITH_REAL,
     );
+    scratch.write(
+        ".agent/features/probed.toml",
+        "[probed]\nsummary = \"\"\nentry = \"\"\nfiles = []\n",
+    );
     if let Some(config) = base_config {
         scratch.write(".kurama/config.toml", config);
     }
