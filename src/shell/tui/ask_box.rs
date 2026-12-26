@@ -80,17 +80,17 @@ pub enum Paste {
 }
 
 /// Read a paste; `typed` is the statement or filter where it has the keys. A
-/// code block is the answer in any case, and so is any other text unless the
-/// person is in the middle of a change: then it goes where the cursor is.
+/// code block is the answer in any case, and so is a whole statement or filter
+/// unless the person is in the middle of a change. Any other text goes where the
+/// cursor is, but not before what is there: a sentence of the AI is no part of it.
 pub fn read_paste(pasted: &str, language: AnswerLanguage, typed: Option<&LineInput>) -> Paste {
-    let is_inside = typed.is_some_and(LineInput::is_edited);
+    let is_edited = typed.is_some_and(LineInput::is_edited);
+    let takes_text = typed.is_some_and(|input| input.is_empty() || input.cursor() > 0);
     match read_answer(pasted, language) {
         _ if is_prompt(pasted) => Paste::Refused(PASTED_PROMPT),
         PastedAnswer::Block(code) => Paste::Answer(code),
-        PastedAnswer::Code(code) if !is_inside => Paste::Answer(code),
-        PastedAnswer::Code(text) | PastedAnswer::Text(text)
-            if is_inside || typed.is_some_and(LineInput::is_empty) =>
-        {
+        PastedAnswer::Code(code) if !is_edited => Paste::Answer(code),
+        PastedAnswer::Code(text) | PastedAnswer::Text(text) if is_edited || takes_text => {
             Paste::Text(text)
         }
         _ => Paste::Refused(match language {

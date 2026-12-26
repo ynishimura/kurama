@@ -273,7 +273,7 @@ fn db_tui_a_paste_into_a_statement_goes_where_the_cursor_is() {
         key(&mut model, KeyCode::Char(ch));
     });
     (0..12).for_each(|_| press(&mut model, KeyCode::Left));
-    paste(&mut model, " id,\r\n  total ");
+    paste(&mut model, "id,\r\n  total\r\n");
     assert_eq!(model.sql.as_str(), "SELECT id,\n  total FROM orders");
     // Whatever is pasted there is typed, but for what has code blocks.
     paste(&mut model, "+ 1");
@@ -330,11 +330,21 @@ fn db_tui_the_next_answer_replaces_a_statement_that_nobody_is_typing() {
         step(&mut model);
         assert!(model.sql.cursor() > 0 && model.types_sql(), "{at}");
         let before = model.sql.as_str().to_owned();
-        paste(&mut model, "Which orders?");
+        // A piece of one goes where the cursor is, until Ctrl-Z.
+        let (start, end) = before.split_at(model.sql.cursor());
+        paste(&mut model, ", c");
+        assert_eq!(model.sql.as_str(), format!("{start}, c{end}"), "{at}");
+        key(&mut model, CTRL_Z);
         assert_eq!(model.sql.as_str(), before, "{at}");
-        assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
+        paste(&mut model, " LIMIT 5");
+        assert_eq!(model.sql.as_str(), format!("{before} LIMIT 5"), "{at}");
+        key(&mut model, CTRL_Z);
         paste(&mut model, "SELECT 2");
         assert_eq!((model.sql.as_str(), model.sql.cursor()), ("SELECT 2", 0));
+        // At its start a sentence is no part of it.
+        paste(&mut model, "Which orders?");
+        assert_eq!(model.sql.as_str(), "SELECT 2");
+        assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
         key(&mut model, CTRL_Z);
         assert_eq!(model.sql.as_str(), before, "{at}");
     }

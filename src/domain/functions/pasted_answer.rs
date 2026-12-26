@@ -14,7 +14,8 @@ pub enum PastedAnswer {
     Block(String),
     /// The same without a code block around it.
     Code(String),
-    /// Something else, which only a place where text is typed can take.
+    /// Something else, which only a place where text is typed can take, with
+    /// the blanks at its ends: they part it from what is there.
     Text(String),
     /// Nothing, or code blocks without a statement or filter.
     Nothing,
@@ -73,7 +74,7 @@ pub fn read_answer(pasted: &str, language: AnswerLanguage) -> PastedAnswer {
         return match is_code(&code, language) {
             true => PastedAnswer::Code(code),
             false if code.is_empty() => PastedAnswer::Nothing,
-            false => PastedAnswer::Text(code),
+            false => PastedAnswer::Text(text.trim_matches('\n').to_owned()),
         };
     }
     // A sample of the data can be in a block before the one that is asked for.
@@ -122,7 +123,10 @@ fn is_code(text: &str, language: AnswerLanguage) -> bool {
             FIRST_WORDS.contains(&word.to_ascii_lowercase().as_str())
                 && !last.ends_with(SENTENCE_ENDS)
         }
-        AnswerLanguage::Jq if word.is_empty() => !code.is_empty() && !code.starts_with(['`', '*']),
+        // What begins with a pipe goes on from a filter.
+        AnswerLanguage::Jq if word.is_empty() => {
+            !code.is_empty() && !code.starts_with(['`', '*', '|', ','])
+        }
         AnswerLanguage::Jq => {
             word.starts_with(|c: char| c.is_ascii_lowercase()) || ["IN", "INDEX"].contains(&word)
         }

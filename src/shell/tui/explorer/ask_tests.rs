@@ -157,6 +157,9 @@ fn explorer_a_paste_into_a_filter_goes_where_the_cursor_is() {
     assert_eq!(paste(&mut model, ".id").as_deref(), Some(".id"));
     key(&mut model, CTRL_Z);
     assert_eq!(filter(&model), next);
+    // What goes on from a filter is none by itself.
+    let longer = ".tags\n| length| .id";
+    assert_eq!(paste(&mut model, "| .id").as_deref(), Some(longer));
 }
 
 /// Where there is no response, or none that jq reads, nothing is replaced.

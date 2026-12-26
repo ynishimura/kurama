@@ -119,9 +119,11 @@ A statement or a filter that failed goes back with its error: `a` on the error (
 `Ctrl-G`) and Enter, without a word. A pasted statement never runs before Enter. The jq
 box shows the first outputs of a pasted filter at once, as it does while you type: a
 filter only reads the response that is on the screen. `Ctrl-Z` brings back what a paste
-replaced, and with another press the pasted one. While you are changing a statement or a
-filter, a paste without a code block goes where the cursor is, and `Ctrl-Z` takes it out.
-Once it has run or you have asked about it, the next paste is the answer again.
+replaced, and with another press the pasted one.
+
+A piece of a statement or a filter, such as `LIMIT 5`, goes where the cursor is, and
+`Ctrl-Z` takes it out. So does a whole one without a code block while you are changing the
+text; once that has run or you have asked about it, the next one is the answer again.
 
 kurama sends nothing to an AI: the question is on the clipboard, and only after Enter.
 It has names and types, and no host, user, path of a file or credential. No value of a
