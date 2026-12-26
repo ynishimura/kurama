@@ -61,8 +61,10 @@ pub const WIDE: Size = Size {
 };
 
 /// How long expected text may take to appear (binary start-up included),
-/// unless `KURAMA_TEST_PTY_TIMEOUT_SECS` says otherwise.
-const WAIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// unless `KURAMA_TEST_PTY_TIMEOUT_SECS` says otherwise. Only a failure waits
+/// that long, and a limit in seconds of the processor (a jq filter's 5) is
+/// several times as many on the clock of a busy machine.
+const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the process may take to exit after the last key, unless
 /// `KURAMA_TEST_PTY_TIMEOUT_SECS` says otherwise.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);

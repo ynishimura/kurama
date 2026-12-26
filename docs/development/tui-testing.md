@@ -290,7 +290,7 @@ v.finish();
   `with_env_script` sets `KURAMA_ENV_SCRIPT` like the zsh wrapper.
 - `key` waits for the screen to change (text or styles), then for a quiet
   period; a key without a visible effect costs 2 seconds. `wait_for` /
-  `wait_until` poll up to 10 seconds, read the screen once more at the
+  `wait_until` poll up to 30 seconds, read the screen once more at the
   deadline, and fail with the screen and the machine's load average.
   `KURAMA_TEST_PTY_TIMEOUT_SECS` replaces that deadline and the one for the
   process to exit, for a machine too loaded to draw in time.
@@ -397,7 +397,7 @@ system font, no tmux, no external tool, so the image is identical everywhere.
 ## Limits
 
 - The PTY scenarios run the debug binary; timing constants are generous
-  (10 s waits) so a slow CI machine does not flake.
+  (30 s waits) so a slow CI machine does not flake.
 - 1Password TOTP through the TUI is not driven on the PTY; the shared
   executor is covered by the CLI scenarios.
 - `Terminal::resume` (after `$EDITOR`) clears the screen and resets both
