@@ -3,6 +3,7 @@
 //! body for a terminal.
 
 use super::agent_policy::diagnostic_method;
+use super::form_body::is_form;
 use crate::domain::types::http::{HttpRequest, HttpResponse};
 use crate::domain::types::oauth_client::check_no_user_info;
 
@@ -156,10 +157,18 @@ pub fn render_dry_run(request: &HttpRequest, credential_headers: &[&str]) -> Vec
     }
     lines.push(format!("> {} headers", request.headers.len()));
     lines.push(match &request.body {
+        Some(body) if is_form_body(request) => format!("> body ({} bytes, a form)", body.len()),
         Some(body) => format!("> body ({} bytes)", body.len()),
         None => "> (no body)".to_owned(),
     });
     lines
+}
+
+/// Whether the request has a form for its body: that it says so is not enough,
+/// as JSON is none.
+pub fn is_form_body(request: &HttpRequest) -> bool {
+    let body = request.body.as_deref().unwrap_or_default();
+    request.header("content-type").is_some_and(is_form) && json_text(body).is_none()
 }
 
 /// The body as JSON when it is JSON.

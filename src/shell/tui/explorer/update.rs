@@ -22,7 +22,8 @@ use super::model::{
 use crate::domain::functions::api_request::{
     body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
 };
-use crate::domain::functions::operation_command::{example_command, is_json};
+use crate::domain::functions::form_body::write_form_body;
+use crate::domain::functions::operation_command::{example_body, example_command};
 use crate::domain::functions::operation_request::build_operation_request;
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
@@ -393,7 +394,7 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
                 let json = operation
                     .request_body
                     .as_ref()
-                    .is_some_and(|body| is_json(&body.content_type));
+                    .is_some_and(|body| example_body(body).is_some());
                 vec![ExplorerEffect::EditBody {
                     text: text.clone(),
                     suffix: if json { "json" } else { "txt" },
@@ -409,6 +410,7 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
             let values = form_values(form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
             let command = build_operation_request("", operation, &values, body)
+                .and_then(|request| write_form_body(request, operation))
                 .map_err(|error| error.to_string())
                 .and_then(|_| {
                     let api = model.api.argument();
@@ -432,10 +434,13 @@ fn on_form_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> 
             };
             let values = form_values(form);
             let body = form_body(form).map(|text| text.as_bytes().to_vec());
-            match build_operation_request(base_url, operation, &values, body) {
+            let request = build_operation_request(base_url, operation, &values, body)
+                .map(|request| {
+                    with_default_headers(with_headers(request, model.api.headers.iter()))
+                })
+                .and_then(|request| write_form_body(request, operation));
+            match request {
                 Ok(request) => {
-                    let request =
-                        with_default_headers(with_headers(request, model.api.headers.iter()));
                     if let Some(media_type) = missing_boundary(&request) {
                         form.error = Some(format!(
                             "{media_type} needs a boundary: Ctrl-Y copies the command, whose -H names it"

@@ -161,6 +161,14 @@ parameter with a `content`, with no schema or type, or with a `$ref` outside the
 document, in the query, the path and a header. An object for a list of strings is one of
 its items. A list for the path or a header is plain text, `-P ids=1,2`; JSON is refused
 there.
+An operation whose body is `application/x-www-form-urlencoded` takes the same JSON object
+as every other: `-d '{"amount": 100, "metadata": {"order": 1}, "tags": ["a", "b"]}'` is
+sent as `amount=100&metadata[order]=1&tags=a&tags=b` (encoded), in the styles of the
+`encoding` of the description where it has them (`tags[]=a` for `deepObject`). `null` is
+the empty value, and an empty list or object is refused, as a form has no pair for it. A
+body that is no JSON object is sent as you typed it (`-d 'amount=100'`), and so is JSON
+with `-H 'Content-Type: application/json'`. `--dry-run` says `a form`.
+
 A `multipart/...` body is sent as `-d` gives it, its parts and their boundary lines
 included, so name the boundary: `-H 'Content-Type: multipart/form-data; boundary=x'`,
 as the `example_command` does. Without one it is `API_ARGUMENT_INVALID` and nothing is
@@ -397,9 +405,9 @@ and again after the description changes.
   `-v` the human dry run too. The plan:
   `{"schema_version": 1, "dry_run": true, "api", "target", "request":
   {"method", "url", "headers": [{"name", "value", "masked"}], "body": null
-  | {"bytes", "json"}}, "auth", "description", "agent", "effects"}`. The target is
+  | {"bytes", "json", "form"}}, "auth", "description", "agent", "effects"}`. The target is
   redacted, the request URL is the origin, and every header value is masked.
-  The body records only size and whether it is JSON.
+  The body records only size and whether it is JSON or a form.
   `auth` is `{"mode": "none"}`, `{"mode": "bearer", "kind": "oauth" |
   "token", "source", "header"}` (the credential of an `[auth.*]` source in
   `header`; `grant_type` for `oauth`), `{"mode": "basic", "kind": "token",

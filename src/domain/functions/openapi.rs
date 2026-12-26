@@ -14,6 +14,8 @@
 //! document (`openapi` and `paths` only) is read with defaults, not warnings:
 //! an undeclared `{name}` of a path is a required string path parameter.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use crate::domain::types::api_spec::{
@@ -419,6 +421,7 @@ impl<'d> Normalizer<'d> {
             .unwrap_or_else(|| "application/json".to_string());
         RequestBody {
             other_content_types: other_media_types(types, &content_type),
+            encoding: BTreeMap::new(),
             content_type: sanitize_text(&content_type),
             required: parameter
                 .get("required")
@@ -457,12 +460,13 @@ impl<'d> Normalizer<'d> {
         let media_type = content
             .and_then(|content| pick_media_type(content.keys().map(String::as_str)))
             .unwrap_or_else(|| "application/json".to_string());
-        let schema = content
-            .and_then(|content| content.get(&media_type))
+        let media = content.and_then(|content| content.get(&media_type));
+        let schema = media
             .and_then(|media| media.get("schema"))
             .map(|schema| self.document.root_schema(schema))
             .unwrap_or_default();
         Some(RequestBody {
+            encoding: media.map(form_encoding).unwrap_or_default(),
             other_content_types: other_media_types(
                 content
                     .into_iter()
@@ -591,6 +595,24 @@ fn value_style(
         "tsv" => ValueStyle::Joined("%09"),
         _ => ValueStyle::Joined(","),
     })
+}
+
+/// The `encoding` of a form. A `contentType` counts for a member that has no
+/// style: one of JSON is JSON text.
+fn form_encoding(media: &Value) -> BTreeMap<String, Option<ValueStyle>> {
+    let encoding = media.get("encoding").and_then(Value::as_object);
+    let read = |(name, encoding): (&String, &Value)| {
+        let encoding = encoding.as_object()?;
+        let style = if encoding.contains_key("style") || encoding.contains_key("explode") {
+            value_style(DocumentFormat::OpenApi3, encoding, ParameterLocation::Query)
+        } else if encoding.get("contentType")?.as_str()?.contains("json") {
+            None
+        } else {
+            return None;
+        };
+        Some((name.clone(), style))
+    };
+    encoding.into_iter().flatten().filter_map(read).collect()
 }
 
 /// The scopes named by a `security` requirement list, sorted and unique.

@@ -174,6 +174,7 @@ impl Types<'_> {
                 .collect();
             RequestBody {
                 content_type: "application/json".to_string(),
+                encoding: Default::default(),
                 other_content_types: Vec::new(),
                 required: properties.iter().any(|property| property.required),
                 schema: Schema {

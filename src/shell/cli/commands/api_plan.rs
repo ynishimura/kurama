@@ -20,7 +20,7 @@ use super::api_spec::source_json;
 use crate::adapters::credential_store::choose_store;
 use crate::domain::functions::agent_policy::diagnostic_method;
 use crate::domain::functions::api_pages::PageStyle;
-use crate::domain::functions::api_request::diagnostic_origin;
+use crate::domain::functions::api_request::{diagnostic_origin, is_form_body};
 use crate::domain::types::{
     GrantType, Profile, ProfileAuth, SecretRef, SigningKeys, TokenPlacement,
 };
@@ -199,11 +199,12 @@ impl DryRunPlan<'_> {
             .map(|(name, _)| json!({"name": name, "value": "****", "masked": true}))
             .collect();
         // The body is the caller's own and may hold a secret: its size and
-        // whether it is JSON, never its bytes.
+        // whether it is JSON or a form, never its bytes.
         let body = self.request.body.as_ref().map(|body| {
             json!({
                 "bytes": body.len(),
                 "json": serde_json::from_slice::<serde::de::IgnoredAny>(body).is_ok(),
+                "form": is_form_body(self.request),
             })
         });
         json!({
@@ -692,7 +693,10 @@ mod tests {
         assert_eq!(plan["request"]["headers"][0]["masked"], true);
         assert_eq!(plan["request"]["headers"][1]["value"], "****");
         assert_eq!(plan["request"]["headers"][2]["masked"], true);
-        assert_eq!(plan["request"]["body"], json!({"bytes": 22, "json": true}));
+        assert_eq!(
+            plan["request"]["body"],
+            json!({"bytes": 22, "json": true, "form": false})
+        );
         assert_eq!(plan["description"], Value::Null);
         assert_eq!(
             plan["auth"],

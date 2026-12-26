@@ -3,8 +3,11 @@
 use serde_json::{Value, json};
 
 use crate::domain::functions::api_request::is_multipart;
+use crate::domain::functions::form_body::{is_form, write_form};
 use crate::domain::functions::parameter_value::{read_plain_value, write_query_pairs};
-use crate::domain::types::api_spec::{Operation, Parameter, ParameterLocation, Schema};
+use crate::domain::types::api_spec::{
+    Operation, Parameter, ParameterLocation, RequestBody, Schema,
+};
 
 /// How a command line names the API: an `[api.*]` section, or a description
 /// file with the `--base-url` it was opened with.
@@ -146,8 +149,7 @@ fn name_place(value: &mut Value, name: &str) {
 
 /// The command `--describe` prints: every required parameter as
 /// `-P name=<name>`, an object or a list as JSON, and the body when the
-/// operation takes one: the JSON skeleton, or `@<file>` for another media
-/// type.
+/// operation takes one: that of `example_body`, or `@<file>`.
 pub fn example_command<'a>(api: impl Into<ApiArgument<'a>>, operation: &Operation) -> String {
     let params: Vec<(String, String)> = operation
         .parameters
@@ -160,13 +162,22 @@ pub fn example_command<'a>(api: impl Into<ApiArgument<'a>>, operation: &Operatio
         })
         .collect();
     let body = operation.request_body.as_ref().map(|body| {
-        if is_json(&body.content_type) {
-            body.schema.skeleton().to_string()
-        } else {
-            "@<file>".to_string()
-        }
+        example_body(body).map_or_else(|| "@<file>".to_string(), |json| json.to_string())
     });
     cli_command(api, operation, &params, body.as_deref(), None)
+}
+
+/// The JSON a person starts from: the skeleton, of a form too where it can be
+/// written as one. `None` for a body of another media type.
+pub fn example_body(body: &RequestBody) -> Option<Value> {
+    let skeleton = body.schema.skeleton();
+    let is_sent = is_json(&body.content_type)
+        || (is_form(&body.content_type)
+            && matches!(
+                write_form(body, skeleton.to_string().as_bytes()),
+                Some(Ok(_))
+            ));
+    is_sent.then_some(skeleton)
 }
 
 /// Whether a media type carries JSON (`application/json`,
@@ -241,6 +252,7 @@ mod tests {
             request_body: Some(RequestBody {
                 content_type: "application/json".into(),
                 other_content_types: vec![],
+                encoding: Default::default(),
                 required: true,
                 schema: Schema {
                     properties: vec![Property {

@@ -5,6 +5,8 @@
 //! a `Schema` reduced to what the CLI and the explorer show: the type, the
 //! enum, an example and the properties a request body skeleton needs.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 /// The kind of document an API description is, named by the `[api.*]` key
@@ -209,6 +211,9 @@ pub struct RequestBody {
     /// The other media types the operation accepts, whose schemas are not
     /// read.
     pub other_content_types: Vec<String>,
+    /// How the members of a form are written where the description says it,
+    /// as `Parameter::style` has it.
+    pub encoding: BTreeMap<String, Option<ValueStyle>>,
     pub required: bool,
     pub schema: Schema,
     pub description: Option<String>,

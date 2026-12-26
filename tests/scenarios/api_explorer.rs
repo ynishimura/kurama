@@ -517,6 +517,55 @@ fn tui_explorer_edits_the_body_in_the_editor_and_copies_the_command() {
     );
     v.finish();
 }
+/// The body of an operation that takes a form is edited, copied and shown as
+/// JSON, and sent as the pairs of a form.
+#[test]
+fn tui_explorer_sends_the_json_of_a_form_operation_as_a_form() {
+    let id = "tui_explorer_sends_the_json_of_a_form_operation_as_a_form";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-explorer")
+            .with_fake_tools()
+            .with_env("EDITOR", FAKE_EDITOR)
+            .with_extra_config(&PETSTORE_FILE_CONFIG.replace("petstore.json", "forms.yaml")),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("charges/create")
+        .key(Key::Enter)
+        .wait_for("┏ charges/create  POST /charges ")
+        .expect_row_with(&["body*", "application/x-www-form-urlencoded", "Ctrl-E edits"])
+        .expect_text("\"order\": \"\"")
+        .key(Key::Ctrl('e'))
+        .wait_for("body updated")
+        .key(Key::Ctrl('y'))
+        .wait_for("command copied to the clipboard")
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK");
+    let mut v = t.quit();
+    v.expect_exit_code(0);
+    let run = v.observed.last().clone();
+    v.check(
+        "the edited JSON was posted as a form",
+        run.api_calls.len() == 1
+            && run.api_calls[0].body == "name=from-editor&tags=edited"
+            && run.api_calls[0]
+                .headers
+                .get("content-type")
+                .map(String::as_str)
+                == Some("application/x-www-form-urlencoded"),
+        format!("{:?}", run.api_calls),
+    );
+    v.check(
+        "Ctrl-Y copied the command with the JSON",
+        run.clipboard_calls
+            == [
+                "kurama api pets charges/create -d '{\"name\":\"from-editor\",\"tags\":[\"edited\"]}'",
+            ],
+        format!("{:?}", run.clipboard_calls),
+    );
+    v.finish();
+}
 #[test]
 fn tui_explorer_resize_keeps_the_selection_and_switches_panes() {
     let id = "tui_explorer_resize_keeps_the_selection_and_switches_panes";

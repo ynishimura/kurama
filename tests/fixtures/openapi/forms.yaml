@@ -1,0 +1,25 @@
+openapi: 3.1.0
+info: {title: Forms, version: "1"}
+paths:
+  /charges:
+    post:
+      operationId: charges/create
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            encoding:
+              expand: {style: deepObject, explode: true}
+              ids: {explode: false}
+              filter: {contentType: application/json}
+            schema:
+              type: object
+              required: [amount, currency, metadata]
+              properties:
+                amount: {type: integer}
+                currency: {type: string}
+                metadata: {type: object, required: [order], properties: {order: {type: string}}}
+                expand: {type: array, items: {type: string}}
+                ids: {type: array, items: {type: integer}}
+                filter: {type: object}
+                tags: {type: array, items: {type: string}}
