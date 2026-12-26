@@ -265,14 +265,41 @@ fn data_request_rejects_conflicting_options() {
 }
 
 #[test]
-fn data_a_request_reads_one_input_or_a_list_of_them() {
-    for (from, inputs) in [
-        (serde_json::json!("a.csv"), vec!["a.csv"]),
-        (serde_json::json!(["a.csv", "b.db"]), vec!["a.csv", "b.db"]),
-        (serde_json::json!(null), vec![]),
+fn data_a_request_reads_a_list_of_inputs() {
+    let args = |value| serde_json::from_value::<DataArgs>(value).map(|args| args.from);
+    let several = args(serde_json::json!({"from": ["a.csv", "b.db"]}));
+    assert_eq!(several.unwrap(), ["a.csv", "b.db"]);
+    assert!(args(serde_json::json!({})).unwrap().is_empty());
+    assert!(args(serde_json::json!({"from": "a.csv"})).is_err());
+}
+
+/// `shop.customers` is a file of that name, and a table of `shop.db`.
+#[test]
+fn data_a_name_of_two_tables_has_to_say_which() {
+    let source = |value| serde_json::from_value::<DataSource>(value).unwrap();
+    let csv = source(serde_json::json!({"name": "shop.Customers", "path": "shop.Customers.csv"}));
+    let mut shop =
+        source(serde_json::json!({"name": "shop", "path": "shop.db", "format": "sqlite"}));
+    shop.tables = vec!["customers".into(), "orders".into()];
+    let sources = [csv, shop];
+    let settle = |table: &str| {
+        let request = DataRequest::Summary(DataArgs {
+            table: Some(table.into()),
+            ..Default::default()
+        });
+        request.selected_table(&sources).map(Option::unwrap)
+    };
+    assert_eq!(
+        settle("shop.customers").unwrap_err().to_string(),
+        "more than one table is listed by this name; \
+         write \"shop.Customers\" or \"shop\".\"customers\", with the quotes"
+    );
+    for (written, sqlite_file) in [
+        ("\"shop.customers\"", None),
+        ("\"shop\".\"customers\"", Some("shop")),
+        ("shop.orders", Some("shop")),
     ] {
-        let args: DataArgs = serde_json::from_value(serde_json::json!({"from": from})).unwrap();
-        assert_eq!(args.from, inputs);
+        let table = settle(written).unwrap();
+        assert_eq!(table.sqlite_file.as_deref(), sqlite_file, "{written}");
     }
-    assert!(serde_json::from_value::<DataArgs>(serde_json::json!({"from": 1})).is_err());
 }

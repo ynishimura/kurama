@@ -23,8 +23,10 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
-use crate::domain::types::database::{DbError, DbFailure};
-use crate::domain::types::dataset::DataError;
+use crate::domain::types::database::{DbError, DbFailure, ServerError};
+use crate::domain::types::dataset::{
+    AD_HOC_TABLE, DataError, DataFormat, own_table_name, sql_identifier,
+};
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{
@@ -37,6 +39,8 @@ use crate::shell::executor::ExecutorError;
 use crate::shell::key_proof::KeyNotTried;
 use crate::shell::oauth_executor::OAuthError;
 use crate::stdout::OutputFailed;
+
+const UNFINISHED_CHANGE_HINT: &str = "open the file once with a program that may write to it, for example `sqlite3 FILE .tables`: that undoes the change";
 
 /// `strum::VariantArray` gives `ErrorCode::VARIANTS`, every code in
 /// declaration order, which `kurama agent --json` groups by exit code.
@@ -380,12 +384,28 @@ impl ErrorCode {
                     "without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them",
                 );
             }
-            Some(DataError::Sqlite {
-                source: DbError::Failed(DbFailure::Locked),
-                ..
-            }) => return Hint::Fixed("another process is writing to the file; try again"),
-            // The message says it, and what a hint of `kurama db` says is about that.
-            Some(DataError::Sqlite { .. }) => return Hint::Derived(None),
+            Some(DataError::Sqlite { path, source, .. }) => {
+                return match source {
+                    DbError::Failed(DbFailure::Locked) => {
+                        Hint::Fixed("another process is writing to the file; try again")
+                    }
+                    DbError::Failed(DbFailure::UnfinishedChange) => {
+                        Hint::Fixed(UNFINISHED_CHANGE_HINT)
+                    }
+                    DbError::Failed(DbFailure::UnreadableValue { .. }) => Hint::derived(format!(
+                        "`kurama db {} --query SQL` reads the table without that column",
+                        shell_quote(path)
+                    )),
+                    // The message says it, and what a hint of `kurama db` says is about that.
+                    DbError::Invalid(_)
+                    | DbError::Unreachable(_)
+                    | DbError::TunnelUnavailable(_)
+                    | DbError::CertificateName(_)
+                    | DbError::Rejected(_)
+                    | DbError::Failed(_)
+                    | DbError::Io { .. } => Hint::Derived(None),
+                };
+            }
             // The code's own hint, below, or none: the message says it.
             Some(
                 DataError::Sql(_)
@@ -426,10 +446,16 @@ impl ErrorCode {
                         .to_owned(),
                 ),
                 // Its message lists the tables, and the missing one can be a file.
-                DbError::Rejected(server) if server.misses_a_sqlite_table() => Some(
-                    "`kurama data app.db events.csv --query SQL` joins the tables of a SQLite file with CSV, JSONL and Parquet files, there as app.TABLE"
-                        .to_owned(),
-                ),
+                DbError::Rejected(ServerError {
+                    joinable: Some(file),
+                    ..
+                }) if DataFormat::from_path(file) == Some(DataFormat::Sqlite) => {
+                    Some(format!(
+                        "`kurama data {} events.csv --query SQL` joins the tables of this file with CSV, JSONL and Parquet files, there as {}.TABLE",
+                        shell_quote(file),
+                        sql_identifier(own_table_name(file).unwrap_or(AD_HOC_TABLE))
+                    ))
+                }
                 DbError::Rejected(server) => Some(match server.next_operation() {
                     Some(operation) => format!(
                         "the database refused the name; run the same database with --{} to see what it has",
@@ -441,6 +467,9 @@ impl ErrorCode {
                     "another process held the file for the whole wait; retry, or raise --timeout"
                         .to_owned(),
                 ),
+                DbError::Failed(DbFailure::UnfinishedChange) => {
+                    Some(UNFINISHED_CHANGE_HINT.to_owned())
+                }
                 DbError::Failed(DbFailure::AffectedRowsLimit { .. }) => Some(
                     "narrow the statement, or raise max_affected_rows when the count is intended"
                         .to_owned(),

@@ -69,7 +69,7 @@ pub fn command() -> Command {
                 .conflicts_with("export"),
         )
         .group(ArgGroup::new("operation").args(OPERATIONS))
-        .after_help("Examples:\n  kurama data ./events.jsonl\n  kurama data ./orders.parquet --describe\n  kurama data 's3://bucket/key.parquet' --aws-profile dev\n  kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'\n  kurama data ./events.csv ./shop.db --query 'SELECT c.name, count(*) FROM events e JOIN shop.customers c ON c.id = e.customer_id GROUP BY c.name'\n  kurama data lake --preview orders\n  kurama data ./orders.csv --explore\n\nAd-hoc inputs default to a preview of at most 100 rows. A workspace name without an operation opens the explorer on a terminal; elsewhere it needs one.\nTABLE may be omitted when there is exactly one source. --dry-run never reads inputs.\nS3 HTTPS URLs are converted to s3://; URL credentials are discarded. An AWS profile or S3 source is still required.\nPasting a signed URL into argv can expose it in shell history; use --request - to pass it through stdin.");
+        .after_help("Examples:\n  kurama data ./events.jsonl\n  kurama data ./orders.parquet --describe\n  kurama data 's3://bucket/key.parquet' --aws-profile dev\n  kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'\n  kurama data ./events.csv ./shop.db --query 'SELECT c.name, count(*) FROM events e JOIN shop.customers c ON c.id = e.customer_id GROUP BY c.name'\n  kurama data lake --preview orders\n  kurama data ./orders.csv --explore\n\nAd-hoc inputs default to a preview of at most 100 rows. A workspace name without an operation opens the explorer on a terminal; elsewhere it needs one.\nTABLE may be omitted when there is exactly one table. --dry-run never reads inputs.\nS3 HTTPS URLs are converted to s3://; URL credentials are discarded. An AWS profile or S3 source is still required.\nPasting a signed URL into argv can expose it in shell history; use --request - to pass it through stdin.");
     for (name, value, help) in [
         (
             "from",
@@ -141,15 +141,15 @@ pub fn command() -> Command {
     for (name, help) in [
         (
             "describe",
-            "Show column names and types; TABLE is optional for a single source",
+            "Show column names and types; TABLE is optional when there is one table",
         ),
         (
             "preview",
-            "Show the first rows (default at most 100); TABLE is optional for a single source",
+            "Show the first rows (default at most 100); TABLE is optional when there is one table",
         ),
         (
             "summary",
-            "Scan all input rows for column statistics; TABLE is optional for a single source",
+            "Scan all input rows for column statistics; TABLE is optional when there is one table",
         ),
     ] {
         command = command.arg(
@@ -183,7 +183,7 @@ pub fn command() -> Command {
         ),
         (
             "max-source-bytes",
-            "Maximum size of the objects an operation reads in full (default 10737418240; not transfer bytes, and not applied to metadata operations or Parquet)",
+            "Maximum size of the objects an operation reads in full (default 10737418240; not transfer bytes, and not applied to metadata operations or Parquet; a SQLite file counts whole)",
         ),
     ] {
         command = command.arg(

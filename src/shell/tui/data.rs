@@ -110,11 +110,11 @@ impl Files {
         match ask {
             DbAsk::Tables { .. } => DataRequest::Tables(args),
             DbAsk::Describe { schema, table } => {
-                args.table = Some(TableName::listed(schema, table).to_string());
+                args.table = Some(TableName::listed(schema, table).sql());
                 DataRequest::Describe(args)
             }
             DbAsk::Preview { schema, table } => {
-                args.table = Some(TableName::listed(schema, table).to_string());
+                args.table = Some(TableName::listed(schema, table).sql());
                 DataRequest::Preview(args)
             }
             DbAsk::Query { sql } => {
@@ -163,7 +163,7 @@ impl Tables for Files {
             lines.map(|note| format!("{note}; set header to refuse it")),
             comments.map(|note| format!("{note}; set comment to \"\" to read them")),
             dates.map(|note| format!("{note}; set date_format or timestamp_format to decide it")),
-            mixed.map(|note| format!("{note}; CAST or TRY_CAST one to use it as a number")),
+            mixed.map(|note| format!("{note}; TRY_CAST makes one a number")),
         ]
         .into_iter()
         .flatten()
@@ -296,7 +296,8 @@ mod tests {
             schema: "shop".into(),
             table: "customers".into(),
         });
-        assert_eq!(request.args().table.as_deref(), Some("shop.customers"));
+        let table = request.args().table.as_deref();
+        assert_eq!(table, Some("\"shop\".\"customers\""));
     }
 
     /// `s3://` has no place for the region the URL named, so the command says it.

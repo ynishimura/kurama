@@ -168,7 +168,7 @@ pub struct S3NextAction {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DataHandoffArgs {
     /// `s3://bucket/key`, the key exactly as listed.
-    pub from: String,
+    pub from: [String; 1],
     /// `s3_source`, the `[s3.*]` whose AWS profile and region sign the read,
     /// or `aws_profile`, the profile itself.
     #[serde(flatten)]

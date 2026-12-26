@@ -97,19 +97,20 @@ async fn data_a_sqlite_table_that_a_statement_does_not_name_is_not_read() {
     let error = run(analysis).await.unwrap_err();
     let DataError::Sqlite {
         source_name,
+        path,
         source,
     } = &error
     else {
         panic!("{error}");
     };
     assert_eq!(source_name, "shop");
+    assert!(path.ends_with("/shop.db"), "{path}");
     assert_eq!(
         source.to_string(),
         "column note holds a TEXT value kurama could not read"
     );
 }
 
-/// The plan and the columns need no row.
 #[tokio::test]
 async fn data_an_unknown_column_is_answered_with_the_tables_as_a_statement_names_them() {
     let (_directory, analysis) = shop(
@@ -126,18 +127,43 @@ async fn data_an_unknown_column_is_answered_with_the_tables_as_a_statement_names
     );
 }
 
+/// The columns need no row, and a preview only its own; a plan is one of the rows.
 #[tokio::test]
-async fn data_a_sqlite_table_is_copied_with_its_rows_only_for_a_scan() {
-    const TABLE: &str = "CREATE TABLE t (note TEXT); INSERT INTO t VALUES (CAST(x'ff' AS TEXT))";
+async fn data_a_sqlite_table_is_copied_with_the_rows_that_the_operation_needs() {
+    // The second row holds a text that is none.
+    const TABLE: &str =
+        "CREATE TABLE t (note TEXT); INSERT INTO t VALUES ('a'), (CAST(x'ff' AS TEXT))";
     let explain = DataRequest::Query(DataArgs {
         sql: Some("SELECT * FROM shop.t".into()),
         explain: true,
         ..Default::default()
     });
-    for request in [explain, DataRequest::Describe(DataArgs::default())] {
-        let (_directory, analysis) = shop(TABLE, request).await;
-        run(analysis).await.unwrap();
+    for (request, max_rows, is_read) in [
+        (DataRequest::Describe(DataArgs::default()), 9, false),
+        // One row more says that there are more.
+        (DataRequest::Preview(DataArgs::default()), 0, false),
+        (DataRequest::Preview(DataArgs::default()), 1, true),
+        (DataRequest::Summary(DataArgs::default()), 0, true),
+        (explain, 0, true),
+    ] {
+        let (_directory, mut analysis) = shop(TABLE, request).await;
+        analysis.limits.max_rows = max_rows;
+        let done = run(analysis).await;
+        assert_eq!(matches!(done, Err(DataError::Sqlite { .. })), is_read);
+        assert_eq!(done.is_ok(), !is_read);
     }
+}
+
+/// More than the engine may have in memory, in rows that it would keep there.
+#[tokio::test]
+async fn data_the_rows_of_a_sqlite_file_can_be_more_than_the_memory() {
+    let (_directory, mut analysis) = shop(
+        "CREATE TABLE t AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n LIMIT 96) SELECT randomblob(1000000) AS b FROM n",
+        query("SELECT count(*) FROM shop.t"),
+    )
+    .await;
+    analysis.limits.memory_limit = "50MB".into();
+    assert_eq!(run(analysis).await.unwrap().0, json!([[96]]));
 }
 
 #[tokio::test]
@@ -163,7 +189,8 @@ async fn data_a_stopped_analysis_ends_the_read_of_a_sqlite_file() {
         let mut open = open_all(&mut sources, &mut files, 1, &cancel).unwrap();
         cancel.cancel();
         let (file, tables) = (open.remove("shop").unwrap(), sources[0].table_names());
-        file.copy(&connection, &tables, &mut sources[0], true)
+        let operation = DataOperation::Query;
+        file.copy(&connection, &tables, &mut sources[0], operation, 1)
     });
     let error = stopped.await.unwrap().unwrap_err();
     assert!(matches!(error, DataError::Sqlite { .. }), "{error}");
@@ -183,4 +210,59 @@ async fn data_a_sqlite_file_has_to_stay_the_same_only_where_nothing_locks_it() {
         assert_eq!(matches!(done, Err(DataError::Changed)), is_discarded);
         assert_eq!(done.is_ok(), !is_discarded);
     }
+}
+
+/// The wait ends with the lock, before the timeout, and once it is asked to stop.
+#[tokio::test]
+async fn data_a_locked_sqlite_file_is_waited_for_and_not_for_long() {
+    let wait = async |timeout_secs, unlocked_after, stopped_after| {
+        let (directory, mut analysis) = shop("CREATE TABLE t (id)", query("SELECT 1")).await;
+        let options = sqlx::sqlite::SqliteConnectOptions::new();
+        let options = options.filename(directory.path().join("shop.db"));
+        let mut writer = options.connect().await.unwrap();
+        let lock = sqlx::raw_sql("BEGIN EXCLUSIVE");
+        lock.execute(&mut writer).await.unwrap();
+        let cancel = Arc::<Cancellation>::default();
+        let stop = cancel.clone();
+        let started = Instant::now();
+        let opened = tokio::task::spawn_blocking(move || {
+            let (sources, files) = (&mut analysis.sources, &mut analysis.files);
+            open_all(sources, files, timeout_secs, &cancel).map(|_| ())
+        });
+        let after = |time: Option<u64>| {
+            tokio::time::sleep(time.map_or(Duration::from_secs(9), Duration::from_millis))
+        };
+        let mut opened = std::pin::pin!(opened);
+        let opened = tokio::select! {
+            opened = &mut opened => opened,
+            () = after(unlocked_after) => {
+                writer.close().await.unwrap();
+                opened.await
+            }
+            () = after(stopped_after) => {
+                stop.cancel();
+                opened.await
+            }
+        };
+        (opened.unwrap(), started.elapsed().as_millis())
+    };
+    let is_locked = |opened: &Result<(), DataError>| {
+        let locked = DbError::Failed(DbFailure::Locked).to_string();
+        matches!(opened, Err(DataError::Sqlite { source, .. }) if source.to_string() == locked)
+    };
+    let (opened, whole) = wait(60, None, None).await;
+    assert!(
+        is_locked(&opened) && (1000..5000).contains(&whole),
+        "{whole}"
+    );
+    let (opened, half) = wait(1, None, None).await;
+    assert!(
+        is_locked(&opened) && half >= 500 && half + 250 < whole,
+        "{half}"
+    );
+    let (opened, millis) = wait(60, Some(200), None).await;
+    assert!(opened.is_ok() && millis < 1000, "{millis}");
+    let (opened, millis) = wait(60, None, Some(200)).await;
+    let is_stopped = matches!(opened, Err(DataError::Interrupted(_)));
+    assert!(is_stopped && millis < 1000, "{millis}");
 }

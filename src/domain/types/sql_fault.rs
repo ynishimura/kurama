@@ -34,7 +34,7 @@ impl SqlPosition {
 pub struct SqlFault {
     pub kind: SqlFaultKind,
     pub at: Option<SqlPosition>,
-    /// The tables there are, or the columns of the tables the statement reads.
+    /// The tables there are, or columns of the tables the statement reads.
     pub known: Option<NameList>,
 }
 
@@ -59,6 +59,10 @@ pub enum SqlFaultKind {
     Syntax,
     #[error("only one read-only SELECT runs here; a PIVOT in it must list its values with IN")]
     NotOneSelect,
+    /// The engine refuses a type or a value, and tables that are read have columns
+    /// whose SQLite values are of several types: a text is what they are here.
+    #[error("the statement failed")]
+    MixedTypes,
     /// The engine gave a reason kurama does not read.
     #[error("SQL must be one read-only SELECT; check syntax and column names with --describe")]
     Unexplained,
@@ -81,6 +85,7 @@ fn guess(kind: &SqlFaultKind) -> String {
             closest: Some(name),
             ..
         } => format!("; did you mean {name}?"),
+        SqlFaultKind::MixedTypes => "; TRY_CAST makes one a number".into(),
         _ => String::new(),
     }
 }
@@ -93,6 +98,7 @@ fn place(at: &Option<SqlPosition>) -> String {
 fn listed(kind: &SqlFaultKind, known: &Option<NameList>) -> String {
     let what = match kind {
         SqlFaultKind::UnknownTable { .. } | SqlFaultKind::Syntax => "tables are",
+        SqlFaultKind::MixedTypes => "columns with values of several types are read as text:",
         // A CTE, a subquery or an alias can have others where the fault is.
         _ => "tables read have",
     };
@@ -141,6 +147,10 @@ impl SqlFault {
             SqlFaultKind::UnknownTable { closest, .. } => closest
                 .as_ref()
                 .map(|name| format!("Read the table {name}; --tables lists the sources.")),
+            SqlFaultKind::MixedTypes => Some(
+                "Convert such a column with TRY_CAST, which makes NULL of what does not fit."
+                    .into(),
+            ),
             _ => None,
         }
     }

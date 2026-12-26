@@ -543,7 +543,7 @@ fn modal(model: &S3Model, area: Rect) -> Option<Modal<'static>> {
                         theme::hint(),
                     )),
                     Line::from(""),
-                    row("from", safe_text(&action.args.from)),
+                    row("from", safe_text(&action.args.from[0])),
                     row(signer, safe_text(name)),
                     row(
                         "etag",

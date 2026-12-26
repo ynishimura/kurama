@@ -33,6 +33,7 @@ pub enum DataError {
     #[error("the SQLite file {source_name} was not read")]
     Sqlite {
         source_name: String,
+        path: String,
         source: DbError,
     },
     #[error("{source_name} starts with lines that do not fit its columns, and its format is given")]
@@ -109,12 +110,16 @@ pub enum InvalidInput {
     CredentialSourceConflict,
     #[error("name one table; --tables lists what there is")]
     TableRequired,
+    #[error("more than one table is listed by this name; write {0}, with the quotes")]
+    AmbiguousTable(String),
     #[error("choose one workspace, or input files without one")]
     WorkspaceOrInput,
     #[error("unknown data workspace; use status --kind data")]
     UnknownWorkspace,
     #[error("workspace CSV options belong in its source configuration")]
     WorkspaceCsvOptions,
+    #[error("a CSV option is for one CSV, and there are several")]
+    SharedCsvOptions,
     #[error("unknown s3_source")]
     UnknownS3Source,
     #[error("export needs a local .csv or .parquet path")]
@@ -264,7 +269,7 @@ impl InvalidInput {
                 "check the input path or narrow the glob; raise the source limit only when the full input is intended",
             ),
             Self::SourceByteLimit => Some(
-                "object size bounds only row formats read end to end; run --tables, --describe or --explain to read metadata instead, narrow the glob, or raise --max-source-bytes when the full input is intended",
+                "object size bounds only row formats read end to end; run --tables, --describe or (not for SQLite) --explain to read metadata instead, narrow the glob, or raise --max-source-bytes when the full input is intended",
             ),
             Self::UnsupportedFormat { is_json: true } => Some(
                 "a JSON list becomes JSONL, one object a line, with `jq -c '.[]'`; name the output .jsonl",
@@ -274,6 +279,9 @@ impl InvalidInput {
             }
             Self::InvalidSourceNames => Some(
                 "an input is called what its file is; name the sources of a [data.*] workspace to read two with one name",
+            ),
+            Self::SharedCsvOptions => Some(
+                "name the files as sources of a [data.*] workspace, each with options of its own",
             ),
             Self::TableRequired => {
                 Some("run the same data input with --tables, then choose a listed table")

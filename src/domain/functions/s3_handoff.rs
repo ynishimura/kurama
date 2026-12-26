@@ -36,7 +36,7 @@ pub fn data_handoff(
     DataFormat::from_path(object.key)
         .filter(|format| *format != DataFormat::Sqlite && !is_pattern(object.key))?;
     let args = DataHandoffArgs {
-        from: format!("s3://{}/{}", object.bucket, object.key),
+        from: [format!("s3://{}/{}", object.bucket, object.key)],
         source: source.clone(),
         region: region.map(str::to_owned),
     };
@@ -73,7 +73,7 @@ fn command_line(args: &DataHandoffArgs) -> String {
         .unwrap_or_default();
     format!(
         "kurama data --from {} {flag} {}{region} --describe",
-        shell_quote(&args.from),
+        shell_quote(&args.from[0]),
         shell_quote(name)
     )
 }
@@ -110,10 +110,10 @@ mod tests {
         let assets = S3Source::Section("assets".into());
         let action = data_handoff(&assets, None, &observed("a b/'x'.PARQUET")).unwrap();
         assert_eq!((action.kind, action.operation), ("data", "describe"));
-        assert_eq!(action.args.from, "s3://lake/a b/'x'.PARQUET");
+        assert_eq!(action.args.from, ["s3://lake/a b/'x'.PARQUET"]);
         assert_eq!(
             serde_json::to_value(&action.args).unwrap(),
-            serde_json::json!({"from": "s3://lake/a b/'x'.PARQUET", "s3_source": "assets"})
+            serde_json::json!({"from": ["s3://lake/a b/'x'.PARQUET"], "s3_source": "assets"})
         );
         assert_eq!(
             action.provenance,
@@ -136,7 +136,7 @@ mod tests {
         let action = data_handoff(&dev, None, &observed("r.csv")).unwrap();
         assert_eq!(
             serde_json::to_value(&action.args).unwrap(),
-            serde_json::json!({"from": "s3://lake/r.csv", "aws_profile": "dev"})
+            serde_json::json!({"from": ["s3://lake/r.csv"], "aws_profile": "dev"})
         );
         assert_eq!(
             handoff_command(&action),
@@ -146,7 +146,7 @@ mod tests {
         let action = data_handoff(&dev, Some("eu-west-1"), &observed("r.csv")).unwrap();
         assert_eq!(
             serde_json::to_value(&action.args).unwrap(),
-            serde_json::json!({"from": "s3://lake/r.csv", "aws_profile": "dev", "region": "eu-west-1"})
+            serde_json::json!({"from": ["s3://lake/r.csv"], "aws_profile": "dev", "region": "eu-west-1"})
         );
         assert_eq!(
             handoff_command(&action),

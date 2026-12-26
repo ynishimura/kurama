@@ -15,6 +15,10 @@ pub struct ServerError {
     /// the one namespace every arm below reads.
     pub code: String,
     pub message: String,
+    /// The SQLite file, as it was given, of a query that reads a table it does not have:
+    /// that can be another file.
+    #[serde(skip)]
+    pub joinable: Option<String>,
 }
 
 /// The longest server message kurama repeats.
@@ -77,6 +81,7 @@ impl ServerError {
         Self {
             code: code.into(),
             message: bounded_one_line(message),
+            joinable: None,
         }
     }
 
@@ -162,6 +167,16 @@ impl DbError {
     /// Nothing was sent: the connection was never opened.
     pub fn unreachable(detail: impl Into<Detail>) -> Self {
         Self::Unreachable(detail.into())
+    }
+
+    /// Say that a query of the SQLite file at `path` was refused.
+    pub fn in_a_query_of(mut self, path: &str) -> Self {
+        if let Self::Rejected(server) = &mut self
+            && server.misses_a_sqlite_table()
+        {
+            server.joinable = Some(path.to_owned());
+        }
+        self
     }
 
     /// Say which statement of a change the parameters do not fit.
@@ -259,6 +274,9 @@ pub enum DbFailure {
     Interrupted { end: StatementEnd },
     #[error("the database file stayed locked for the whole wait; nothing was changed")]
     Locked,
+    /// Of SQLite, which has to write to the file to undo it.
+    #[error("a program stopped in the middle of a change to the file, which is not undone yet")]
+    UnfinishedChange,
     #[error("result display limit reached; narrow the statement or raise the display limits")]
     Incomplete,
     /// Whoever takes this for a cut read runs the change twice.

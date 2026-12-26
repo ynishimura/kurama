@@ -612,9 +612,14 @@ pub(super) fn driver_error(error: sqlx::Error) -> DbError {
             }
             .into();
         }
-        // SQLITE_BUSY: another process held the write lock for the whole wait.
-        if code == "5" {
+        // SQLITE_BUSY and SQLITE_BUSY_RECOVERY: another process held the lock for the
+        // whole wait.
+        if ["5", "261"].contains(&code.as_str()) {
             return DbFailure::Locked.into();
+        }
+        // SQLITE_READONLY_ROLLBACK: a journal has what is needed to undo the change.
+        if code == "776" {
+            return DbFailure::UnfinishedChange.into();
         }
         // SQLITE_NOTADB: the file opens and holds something else. It surfaces
         // at the first statement that reads it, whichever one that is.

@@ -29,7 +29,7 @@ pub(super) fn print_text_result(output: &DataOutput) {
     }
     if let Some(note) = output.meta.mixed_columns() {
         crate::console::progress!(
-            "# {}. CAST or TRY_CAST makes it a number or a date.",
+            "# {}. TRY_CAST makes it a number, and NULL of what is none.",
             safe_text(&note)
         );
     }

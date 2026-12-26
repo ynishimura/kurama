@@ -51,6 +51,12 @@ impl Appender {
         check(unsafe { ffi::duckdb_appender_end_row(self.0) })
     }
 
+    /// Write what it has into the table, whose blocks can go to disk.
+    pub(super) fn flush(&self) -> Result<(), DataError> {
+        // SAFETY: the appender is live.
+        check(unsafe { ffi::duckdb_appender_flush(self.0) })
+    }
+
     /// Write what is still in memory, which dropping it does without a word.
     pub(super) fn close(self) -> Result<(), DataError> {
         // SAFETY: the appender is live, and destroyed after this.

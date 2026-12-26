@@ -37,7 +37,8 @@ Name several inputs to join them. Each is then a table of its own name only. The
 of a SQLite file (`.db`, `.sqlite`, `.sqlite3`) are behind the name of that file, also
 when it is the only input: `shop.customers` for `shop.db`. kurama copies the rows of the
 tables that a request names into the DuckDB session, in one read transaction, and leaves
-the file as it is. PostgreSQL and MySQL databases are for [`kurama db`](databases.md).
+the file as it is. In WAL mode a program can write to the file meanwhile; with a
+rollback journal, the default of SQLite, it waits until the copy ends. PostgreSQL and MySQL databases are for [`kurama db`](databases.md).
 
 SQLite gives a type to each value and not to a column. A column of whole numbers is a
 BIGINT, one of numbers a DOUBLE, one of texts a VARCHAR. A column that
@@ -45,7 +46,7 @@ holds several types is read as text, and the result says so (`mixed_columns` of 
 in `meta.sources`). Dates are the text that the file has.
 
 ```text
-# shop.orders.amount holds values of several types and is read as text. CAST or TRY_CAST makes it a number or a date.
+# shop.orders.amount holds values of several types and is read as text. TRY_CAST makes it a number, and NULL of what is none.
 ```
 
 In the JSON a number is a number with every digit, however long, so `--jq`
@@ -60,8 +61,9 @@ profile's region.
 
 Named `[data.*]` workspaces join several sources, and
 `status --kind data --json` lists them without connecting. An input given
-on the command line is previewed by default. With a single source,
-`--describe`, `--preview` and `--summary` need no table name. `--jq`
+on the command line is previewed by default. With a single table,
+`--describe`, `--preview` and `--summary` need no table name. Options for a CSV, such as
+`--type` and `--delimiter`, are for one CSV: with several, each has its own in a workspace. `--jq`
 prints a line for each result (`.rows[] | @tsv`) and keeps the exit code of a
 failure.
 

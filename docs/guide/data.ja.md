@@ -4,7 +4,7 @@
 [ガイド](README.ja.md) · [English](data.md)
 
 ## ファイルの分析
-<!-- en: 78c7972b97d3 -->
+<!-- en: ba5eb1eebc7a -->
 
 <p align="center">
   <img src="../assets/kurama-chart.webp" alt="orders.csv を開いたデータエクスプローラー。SQL の結果である 5 人の顧客と金額を棒グラフで表示" width="100%">
@@ -27,19 +27,19 @@ kurama agent data --json
 
 1 つのファイルはテーブル `data` であり、ファイル自身の名前でも同じテーブルとして読めます。`events.jsonl` なら `FROM events`、`order.2026-08.csv` なら `FROM "order.2026-08"` です。`--tables` は両方の名前を一覧にします。`./orders/*.parquet` のような複数のファイルは、テーブル `data` だけになります。
 
-入力を複数書くと、JOIN できます。このときの各ファイルは、ファイル自身の名前のテーブルだけになります。SQLite ファイル（`.db`、`.sqlite`、`.sqlite3`）のテーブルは、ファイル名を前に付けて指定します。`shop.db` なら `shop.customers` で、入力が 1 つだけのときも同じです。kurama は、リクエストが指定したテーブルの行だけを 1 つの読み取りトランザクションで DuckDB のセッションにコピーし、元のファイルは変更しません。PostgreSQL と MySQL のデータベースには [`kurama db`](databases.ja.md) を使います。
+入力を複数書くと、JOIN できます。このときの各ファイルは、ファイル自身の名前のテーブルだけになります。SQLite ファイル（`.db`、`.sqlite`、`.sqlite3`）のテーブルは、ファイル名を前に付けて指定します。`shop.db` なら `shop.customers` で、入力が 1 つだけのときも同じです。kurama は、リクエストが指定したテーブルの行だけを 1 つの読み取りトランザクションで DuckDB のセッションにコピーし、元のファイルは変更しません。WAL モードのファイルには、その間もほかのプログラムが書き込めます。SQLite の既定であるロールバックジャーナルのファイルでは、コピーが終わるまで書き込みが待たされます。PostgreSQL と MySQL のデータベースには [`kurama db`](databases.ja.md) を使います。
 
 SQLite の型は、列ではなく値ごとに決まります。整数だけの列は BIGINT、数値だけの列は DOUBLE、文字列だけの列は VARCHAR になります。複数の型の値が入っている列は文字列として読み、結果にその旨を示します（`meta.sources` の各ソースの `mixed_columns`）。日付は、ファイルに入っている文字列のままです。
 
 ```text
-# shop.orders.amount holds values of several types and is read as text. CAST or TRY_CAST makes it a number or a date.
+# shop.orders.amount holds values of several types and is read as text. TRY_CAST makes it a number, and NULL of what is none.
 ```
 
 JSON の数値は、どれだけ長くてもすべての桁を保った数値です。そのため `--jq '[.rows[] | select(.[1] > 500)]'` は値の大小で比較します。フィルターの中では、小数部のある数値は約 15 桁までで比較されるため、それより長いものは SQL の中で比較してください。JSON に対応する数値がない `NaN` と無限大は文字列です。リストや構造体はその JSON を文字列にしたもので、`fromjson` で中の値を取り出せます。
 
 S3 のオブジェクトはバケット自身のリージョンで読みます。AWS プロファイルにそのリージョンを書いておく必要はなく、`--region` で固定することもできます。AssumeRole はプロファイルのリージョンで実行します。
 
-名前付きの `[data.*]` ワークスペースで複数のソースを結合できます。`status --kind data --json` は、接続せずにワークスペースを一覧表示します。コマンドラインで指定した入力は、既定でプレビューされます。ソースが 1 つだけなら、`--describe`、`--preview`、`--summary` にテーブル名は要りません。`--jq` は結果を 1 件 1 行で出し（`.rows[] | @tsv` など）、失敗時の終了コードはそのまま保ちます。
+名前付きの `[data.*]` ワークスペースで複数のソースを結合できます。`status --kind data --json` は、接続せずにワークスペースを一覧表示します。コマンドラインで指定した入力は、既定でプレビューされます。テーブルが 1 つだけなら、`--describe`、`--preview`、`--summary` にテーブル名は要りません。`--type` や `--delimiter` のような CSV 用のオプションは、1 つの CSV のためのものです。CSV が複数あるときは、ワークスペースでそれぞれに指定します。`--jq` は結果を 1 件 1 行で出し（`.rows[] | @tsv` など）、失敗時の終了コードはそのまま保ちます。
 
 結果には行数とバイト数の上限が明示されており、切り詰められた結果は終了コード 1 で終わります。Parquet では、`--describe` で行グループ、各列の圧縮後サイズ、min/max 統計の有無も表示するので、クエリを書く前に重い列を見つけられます。入力バイト数の上限は、オペレーションが最初から最後まで読む量だけを制限します。そのため、上限より大きいオブジェクトでもメタデータの読み取りは拒否されません。SQLite ファイルは、どのテーブルを読むかにかかわらず、ファイル全体のサイズで数えます。
 

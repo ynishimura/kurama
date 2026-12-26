@@ -29,7 +29,7 @@ stdin = """
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"ledger","request":{"operation":"tables"}}}}
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"/tmp/any.sqlite3","request":{"operation":"tables"}}}}
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT id FROM orders ORDER BY id","max_rows":100000}}}}}
-{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"query_data","arguments":{"request":{"operation":"preview","args":{"from":"/etc/hosts"}}}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"query_data","arguments":{"request":{"operation":"preview","args":{"from":["/etc/hosts"]}}}}}
 {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"sql":"SELECT id FROM orders ORDER BY id"}}}}}
 {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":[null,null,[],"SELECT id FROM orders",null,[],null,null,null,100000]}}}}
 {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"query_db","arguments":{"database":"app","request":{"operation":"query","args":{"file":"/etc/hosts"}}}}}

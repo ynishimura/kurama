@@ -6,7 +6,9 @@
 use super::connection::Connection;
 use super::{result, sql};
 use crate::domain::functions::close_names::closest_name;
-use crate::domain::types::dataset::{DataLimits, SqlFault, SqlFaultKind, SqlPosition, sql_string};
+use crate::domain::types::dataset::{
+    DataError, DataLimits, SqlFault, SqlFaultKind, SqlPosition, sql_string,
+};
 use crate::domain::types::{CellValue, NameList, PlainName, TableName};
 use serde_json::Value;
 
@@ -91,6 +93,24 @@ pub(super) fn explain_binding(
         kind,
         at: error_position(sql, error),
         known,
+    }
+}
+
+/// `error` of a statement that reads tables with the columns `mixed`, whose values are
+/// of several types and text here, where one can be its cause.
+pub(super) fn explain_types(error: DataError, mixed: &[Option<PlainName>]) -> DataError {
+    let at = match &error {
+        DataError::Sql(fault) if fault.kind == SqlFaultKind::Unexplained => fault.at,
+        DataError::Refused(_) => None,
+        _ => return error,
+    };
+    match NameList::of(mixed.iter().cloned()) {
+        Some(names) => DataError::Sql(SqlFault {
+            kind: SqlFaultKind::MixedTypes,
+            at,
+            known: Some(names),
+        }),
+        None => error,
     }
 }
 

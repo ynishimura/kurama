@@ -26,13 +26,12 @@ async fn file(statements: &'static str) -> (tempfile::TempDir, PathBuf) {
 }
 
 async fn open(path: &Path) -> SqliteSnapshot {
-    let opened = SqliteSnapshot::open(path, Duration::ZERO, Arc::default()).await;
+    let opened = SqliteSnapshot::open(path, Arc::default()).await;
     opened.unwrap_or_else(|error| panic!("{error}"))
 }
 
 async fn count(snapshot: &mut SqliteSnapshot, table: &str) -> usize {
-    let columns = snapshot.columns(table).await.unwrap();
-    let rows: Vec<_> = snapshot.rows(table, &columns).try_collect().await.unwrap();
+    let rows: Vec<_> = snapshot.rows(table, None).try_collect().await.unwrap();
     rows.len()
 }
 
@@ -54,7 +53,7 @@ async fn data_the_kind_of_a_sqlite_column_is_what_every_value_of_it_is() {
     )
     .await;
     let mut snapshot = open(&path).await;
-    let columns = snapshot.columns("t").await.unwrap();
+    let columns = snapshot.columns("t", None).await.unwrap();
     let kinds: Vec<_> = columns
         .iter()
         .map(|column| (column.name.as_str(), column.kind))
@@ -75,13 +74,68 @@ async fn data_the_kind_of_a_sqlite_column_is_what_every_value_of_it_is() {
             ("untyped", ColumnKind::Texts),
         ]
     );
-    let rows: Vec<_> = snapshot.rows("t", &columns).try_collect().await.unwrap();
+    let rows: Vec<_> = snapshot.rows("t", None).try_collect().await.unwrap();
     let value = |row: usize, column: usize| stored_value(&rows[row], column, "").unwrap();
     assert_eq!(value(0, 1), StoredValue::Integer(9_007_199_254_740_993));
     assert_eq!(value(1, 0), StoredValue::Null);
     assert_eq!(value(1, 2), StoredValue::Real(1.5));
     assert_eq!(value(0, 4), StoredValue::Text("1"));
     assert_eq!(value(0, 5), StoredValue::Blob(&[0]));
+}
+
+/// `n` is made of `i`, and the virtual table has columns that `*` leaves out.
+#[tokio::test]
+async fn data_the_columns_of_a_sqlite_table_are_the_ones_of_its_rows() {
+    let (_directory, path) = file(
+        "CREATE TABLE t (i INT, n AS (i || 'a'), \"\", s TEXT); INSERT INTO t VALUES (1, 2.5, 'z');
+         CREATE VIEW v AS SELECT i, s AS i, * FROM t; CREATE VIRTUAL TABLE f USING fts5(body);
+         INSERT INTO f VALUES ('text')",
+    )
+    .await;
+    let mut snapshot = open(&path).await;
+    for (table, names) in [
+        ("t", &["i", "n", "column2", "s"][..]),
+        ("v", &["i", "i:1", "i:2", "n", "column4", "s"]),
+        ("f", &["body"]),
+    ] {
+        let columns = snapshot.columns(table, None).await.unwrap();
+        let found: Vec<_> = columns.iter().map(|column| &column.name).collect();
+        assert_eq!(found, names);
+        let row = snapshot
+            .rows(table, None)
+            .try_next()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.len(), names.len(), "{table}");
+        for (index, column) in columns.iter().enumerate() {
+            let kind = match stored_value(&row, index, "").unwrap() {
+                StoredValue::Integer(_) => ColumnKind::Integers,
+                StoredValue::Real(_) => ColumnKind::Numbers,
+                StoredValue::Text(_) => ColumnKind::Texts,
+                value => panic!("{value:?}"),
+            };
+            assert_eq!(column.kind, kind, "{table}.{}", column.name);
+        }
+    }
+}
+
+/// The first rows decide what the columns of the first rows are.
+#[tokio::test]
+async fn data_the_first_rows_of_a_sqlite_table_are_read_alone() {
+    let (_directory, path) =
+        file("CREATE TABLE t (id); INSERT INTO t VALUES (1), (2), ('three'), (4)").await;
+    let mut snapshot = open(&path).await;
+    for (first, kind, count) in [
+        (Some(2), ColumnKind::Integers, 2),
+        (Some(3), ColumnKind::Mixed, 3),
+        (Some(9), ColumnKind::Mixed, 4),
+        (None, ColumnKind::Mixed, 4),
+    ] {
+        assert_eq!(snapshot.columns("t", first).await.unwrap()[0].kind, kind);
+        let rows: Vec<_> = snapshot.rows("t", first).try_collect().await.unwrap();
+        assert_eq!(rows.len(), count);
+    }
 }
 
 #[test]
@@ -106,7 +160,7 @@ async fn data_a_sqlite_table_and_its_columns_can_have_any_name() {
         file("CREATE TABLE \"a`b\"\"c.d\" (\"x`y\"\"\", \"select\"); INSERT INTO \"a`b\"\"c.d\" VALUES (1, 'z')").await;
     let mut snapshot = open(&path).await;
     assert_eq!(snapshot.tables().await.unwrap(), ["a`b\"c.d"]);
-    let columns = snapshot.columns("a`b\"c.d").await.unwrap();
+    let columns = snapshot.columns("a`b\"c.d", None).await.unwrap();
     assert_eq!(columns[0].name, "x`y\"");
     assert_eq!(columns[0].kind, ColumnKind::Integers);
     assert_eq!(count(&mut snapshot, "a`b\"c.d").await, 1);
@@ -161,7 +215,7 @@ async fn data_a_sqlite_file_that_cannot_be_read_says_why() {
         "no database, and longer than the header of one\n".repeat(9),
     )
     .unwrap();
-    let opened = SqliteSnapshot::open(&text, Duration::ZERO, Arc::default()).await;
+    let opened = SqliteSnapshot::open(&text, Arc::default()).await;
     assert!(matches!(
         error(opened),
         DbError::Invalid(InvalidDb::NotADatabase)
@@ -169,7 +223,7 @@ async fn data_a_sqlite_file_that_cannot_be_read_says_why() {
     let (_directory, path) = file("CREATE TABLE t (id)").await;
     let mut writer = writer(&path).await;
     run(&mut writer, "BEGIN EXCLUSIVE").await;
-    let opened = SqliteSnapshot::open(&path, Duration::ZERO, Arc::default()).await;
+    let opened = SqliteSnapshot::open(&path, Arc::default()).await;
     assert!(matches!(error(opened), DbError::Failed(DbFailure::Locked)));
 }
 
@@ -180,11 +234,11 @@ async fn data_a_stopped_read_of_a_sqlite_file_ends() {
     )
     .await;
     let stop = Arc::new(AtomicBool::default());
-    let opened = SqliteSnapshot::open(&path, Duration::ZERO, stop.clone()).await;
+    let opened = SqliteSnapshot::open(&path, stop.clone()).await;
     let mut snapshot = opened.unwrap_or_else(|error| panic!("{error}"));
     stop.store(true, Ordering::Relaxed);
     assert!(matches!(
-        snapshot.columns("t").await.map(|_| ()),
+        snapshot.columns("t", None).await.map(|_| ()),
         Err(DbError::Failed(DbFailure::Interrupted { .. }))
     ));
 }

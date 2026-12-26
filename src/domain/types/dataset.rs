@@ -10,7 +10,7 @@ pub use super::sql_fault::{SqlFault, SqlFaultKind, SqlPosition};
 use super::table_name::TableName;
 use crate::domain::functions::found_file::is_pattern;
 use schemars::JsonSchema;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -74,7 +74,7 @@ pub struct DataSource {
 /// Published on both the effective limits and the request that can set them.
 /// `tests/architecture/` checks the rule itself against the table in
 /// `docs/development/data.md`.
-const SOURCE_BYTES: &str = "Total size of the objects a request reads end to end. Object size is not transfer: it bounds a CSV, JSONL or SQLite scan, and a Parquet one only when the request reads every column (`summary`, or `preview` without `columns`). It never bounds tables/describe/explain.";
+const SOURCE_BYTES: &str = "Total size of the objects a request reads end to end. Object size is not transfer: it bounds a CSV, JSONL or SQLite scan, and a Parquet one only when the request reads every column (`summary`, or `preview` without `columns`). It never bounds tables/describe, and explain only on SQLite, whose rows are copied first.";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -307,8 +307,7 @@ pub enum DataRequest {
 #[derive(Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DataArgs {
-    #[serde(default, deserialize_with = "one_or_several")]
-    #[schemars(with = "Option<OneOrSeveral>")]
+    #[serde(default)]
     pub from: Vec<String>,
     pub aws_profile: Option<String>,
     pub s3_source: Option<String>,
@@ -358,22 +357,6 @@ pub struct DataArgs {
     pub max_source_bytes: Option<u64>,
 }
 
-/// One path, or a list of them.
-#[derive(Deserialize, JsonSchema)]
-#[serde(untagged)]
-enum OneOrSeveral {
-    One(String),
-    Several(Vec<String>),
-}
-
-fn one_or_several<'de, D: Deserializer<'de>>(paths: D) -> Result<Vec<String>, D::Error> {
-    Ok(match Option::deserialize(paths)? {
-        None => vec![],
-        Some(OneOrSeveral::One(path)) => vec![path],
-        Some(OneOrSeveral::Several(paths)) => paths,
-    })
-}
-
 impl DataRequest {
     pub fn args(&self) -> &DataArgs {
         match self {
@@ -414,7 +397,11 @@ impl DataRequest {
     /// object is read; `docs/development/data.md` publishes this as a table,
     /// and `tests/architecture/` checks the table against this function.
     pub fn spends_byte_budget(&self, format: DataFormat) -> bool {
-        self.operation().scans_input() && (format.reads_whole_object() || self.reads_every_column())
+        let operation = self.operation();
+        // Its rows are in the session before there is a plan.
+        let is_copied = format == DataFormat::Sqlite && operation == DataOperation::Explain;
+        let is_scanned = format.reads_whole_object() || self.reads_every_column();
+        is_copied || operation.scans_input() && is_scanned
     }
 
     pub fn validate(&self) -> Result<(), DataError> {
@@ -441,7 +428,8 @@ impl DataRequest {
         Ok(())
     }
 
-    /// The table of a describe, a preview or a summary, in any case of its letters.
+    /// The table of a describe, a preview or a summary, in any case of its letters: as
+    /// `--tables` lists it, or in quotes as an error has it, which is never two tables.
     /// An omitted one is the only one there is. The tables of a SQLite file are
     /// known once it is open.
     pub fn selected_table(&self, sources: &[DataSource]) -> Result<Option<TableName>, DataError> {
@@ -458,12 +446,20 @@ impl DataRequest {
                 _ => Err(InvalidInput::TableRequired.into()),
             };
         };
-        let is_wanted = |table: &&TableName| table.to_string().eq_ignore_ascii_case(wanted);
-        match tables.iter().find(is_wanted) {
-            Some(table) => Ok(Some(table.clone())),
-            None => {
+        let is_wanted = |table: &TableName| {
+            let names = [table.to_string(), table.sql()];
+            names.iter().any(|name| name.eq_ignore_ascii_case(wanted))
+        };
+        let found: Vec<_> = tables.iter().filter(|table| is_wanted(table)).collect();
+        match found[..] {
+            [table] => Ok(Some(table.clone())),
+            [] => {
                 let written = PlainName::of(&[wanted]);
                 Err(SqlFault::unknown_table(wanted, written, None, &tables).into())
+            }
+            _ => {
+                let names: Vec<_> = found.into_iter().map(TableName::sql).collect();
+                Err(InvalidInput::AmbiguousTable(names.join(" or ")).into())
             }
         }
     }

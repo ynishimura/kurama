@@ -253,24 +253,44 @@ it in another way either. kurama reads it with the SQLite of `kurama db`
 (`adapters/duckdb/sqlite_tables.rs`).
 
 - **What is read.** The names of the tables and views, for `--tables` and the errors.
-  Then, of the tables that the parsed statement names, the types of the values, and the
-  rows for an operation that reads rows: `--describe` and `--explain` do not.
+  Then, of the tables that the parsed statement names, the types of the values and the
+  rows. `--describe` reads the types alone. `--preview` reads as many rows as it shows and
+  one more, and the types of these: a later row can have another. `--explain` copies the
+  rows as the query does, because the plan over an empty table is another plan.
 - **One state.** A file is open read-only in one transaction from the first name to the
-  last row, so a table and another one of the same file fit each other while a writer
-  goes on. A database in WAL mode that nobody has open is opened as `immutable`, as SQLite
-  would else make a `-wal` and a `-shm` beside it. No lock keeps a writer away
-  then, and the check for changed inputs that CSV has follows. A writer that holds the
-  file exclusively is waited for at most 5 seconds, and not longer than the timeout.
+  last row, so a table and another one of the same file fit each other. In WAL mode a
+  writer goes on meanwhile. With a rollback journal, the default of SQLite, its commit
+  waits until the copy ends.
+- **Locks.** A file that a writer holds is tried again for 1 second, or half of a
+  shorter timeout, and then it is `DATA_FAILED` with the reason. kurama waits
+  itself: SQLite's own wait does not end on Ctrl-C.
+- **What stays beside the file.** Nothing, of a file that nobody has open and no crash
+  left a journal of. A database in WAL mode is opened as `immutable` then, as SQLite
+  would else make a `-wal` and a `-shm`. No lock keeps a writer away, and the check for
+  changed inputs that CSV has follows. With a `-wal` that has changes SQLite needs a `-shm`:
+  it makes one after a writer that crashed, and it stays. A writer that closes the
+  file while kurama reads leaves its `-wal` and `-shm` to kurama, which may not take them
+  away. The next program that writes to the file does. A rollback journal of a crashed
+  writer has to be undone in the file: `DbFailure::UnfinishedChange` says so.
 - **Types.** SQLite types values and not columns, so one scan asks for the types that
   the values of each column have (`ColumnKind`): integers are BIGINT, integers and reals DOUBLE,
   texts VARCHAR, blobs BLOB, without a value the declared type decides. Anything else is
   text as SQLite writes it, and so are reals beside an integer beyond 2^53, which a
   DOUBLE would round. `meta.sources[].mixed_columns` has the names, and the text output a
-  note. No value is changed to NULL and no column is refused.
+  note. A statement that fails over a type or a value names them too
+  (`SqlFaultKind::MixedTypes`). `TRY_CAST` is what they need: `CAST` fails at the first
+  value that does not fit. No value is changed to NULL, and one column is refused: a TEXT
+  that is not UTF-8, also where the statement does not name it. The hint has the
+  `kurama db` that reads the table without it. A column without a name is `column0`, after
+  its place, as DuckDB calls that of a CSV.
 - **Size.** The whole file with its `-wal` counts for `max_source_bytes`, as nothing tells
   how much of it a table is. The scan for the types of `--describe` is not counted, as
-  nothing of it reaches the session; the timeout ends it. The copy itself is
-  under `memory_limit` and spills as any table does.
+  nothing of it reaches the session; the timeout ends it.
+- **Memory.** The copied values are written into the table after each 4 MiB, and its
+  blocks spill under `memory_limit` as those of any table do. Beside that limit are the
+  4 MiB and the rows that SQLite reads ahead, four: 60 rows of 20 MB took 306 MB with
+  a limit of 100 MB. A statement that reads the large values needs more: DuckDB reads up
+  to 2,048 rows of a column at once, and has them in memory together.
 
 A name that would hide a schema of the engine (`main`, `temp`, `information_schema`) is
 `data` instead: `data.orders` of `main.db`. Two inputs of one name are refused. A file on S3 and a
@@ -296,11 +316,12 @@ it bounds only the objects an operation reads end to end:
 
 <!-- checked against `DataRequest::spends_byte_budget` by tests/architecture/ -->
 
-| Operation | CSV / JSONL / SQLite | Parquet |
-| --- | --- | --- |
-| `--tables`, `--describe`, `--explain` | no | no |
-| `--preview TABLE --columns NAME`, `--query`, `--export` | yes | no |
-| `--preview TABLE` without `--columns`, `--summary` | yes | yes |
+| Operation | CSV / JSONL | SQLite | Parquet |
+| --- | --- | --- | --- |
+| `--tables`, `--describe` | no | no | no |
+| `--explain` | no | yes | no |
+| `--preview TABLE --columns NAME`, `--query`, `--export` | yes | yes | no |
+| `--preview TABLE` without `--columns`, `--summary` | yes | yes | yes |
 
 A row format is read from the first byte to the last, so its object size is its
 transfer whatever is asked of it. A columnar one is refused for its size only

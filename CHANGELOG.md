@@ -24,15 +24,21 @@ skips it.
   change.
   - A column that holds several types of values is read as text, and
     `meta.sources[].mixed_columns` and a note name it.
-  - `--from` can be given several times, `args.from` of a request can be a list, and a
-    source of a `[data.<name>]` can be a SQLite file. With several inputs each has its own
-    name only.
+  - `--from` can be given several times, and a source of a `[data.<name>]` can be a SQLite
+    file. With several inputs each has its own name only.
   - The whole file counts for `--max-source-bytes`, and `DATA_INVALID` comes before a row
     is read.
-  - The error of `kurama db` for a table that a SQLite file does not have names this form.
+  - The error of `kurama db FILE --query` for a table that the file does not have names
+    this form.
 
 ### Changed
 
+- **Breaking:** `args.from` of a `kurama data` request is a list, also for one input:
+  `{"from": ["orders.csv"]}`. The `next_actions` of `kurama s3` have it as one too.
+- A statement of `kurama data` that fails because a value does not fit a type says
+  `check the input format`, and no longer that memory or disk can be the reason.
+- A SQLite file whose writer crashed in the middle of a change is `DB_FAILED` with
+  what to do about it. It was `DB_REJECTED` with `attempt to write a readonly database`.
 - A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is
   `CONFIG_INVALID`: `kurama data` reads the word as a file.
 

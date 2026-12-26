@@ -40,13 +40,7 @@ pub(crate) fn plan(
                     false => InvalidInput::UnknownWorkspace,
                 })
             })?;
-            if !a.types.is_empty()
-                || a.header.is_some()
-                || a.delimiter.is_some()
-                || a.comment.is_some()
-                || a.date_format.is_some()
-                || a.timestamp_format.is_some()
-            {
+            if has_csv_options(a) {
                 return Err(DataError::Invalid(InvalidInput::WorkspaceCsvOptions));
             }
             (
@@ -156,9 +150,23 @@ pub(crate) fn plan(
     })
 }
 
+fn has_csv_options(a: &DataArgs) -> bool {
+    !a.types.is_empty()
+        || a.header.is_some()
+        || a.delimiter.is_some()
+        || a.comment.is_some()
+        || a.date_format.is_some()
+        || a.timestamp_format.is_some()
+}
+
 /// The files of the command line, each called what its file is.
 fn ad_hoc_sources(a: &DataArgs) -> Result<Vec<DataSource>, DataError> {
     let mut names = BTreeSet::new();
+    let formats = a.from.iter().map(|path| DataFormat::from_path(path));
+    let csvs = formats.filter(|format| *format == Some(DataFormat::Csv));
+    if csvs.count() > 1 && has_csv_options(a) {
+        return Err(InvalidInput::SharedCsvOptions.into());
+    }
     let source = |path: &String| {
         let format = DataFormat::from_path(path)
             .ok_or_else(|| DataError::Invalid(InvalidInput::unsupported_format(path)))?;
@@ -316,6 +324,32 @@ path = "s3://bucket/orders.csv"
                 Err(DataError::Invalid(InvalidInput::SqliteNotOneFile))
             ));
         }
+    }
+
+    /// Each option is about how one file is written.
+    #[test]
+    fn data_plan_an_option_for_a_csv_is_for_one() {
+        for (option, value) in [
+            ("--type", "id=VARCHAR"),
+            ("--header", "true"),
+            ("--delimiter", "|"),
+            ("--comment", ""),
+            ("--date-format", "%Y"),
+            ("--timestamp-format", "%Y"),
+        ] {
+            let plan = |inputs: &[&str]| {
+                let args = [&["data"], inputs, &["--tables", option, value]].concat();
+                make_plan(&args, &Config::default()).map(|_| ())
+            };
+            for inputs in [&["*.csv"][..], &["a.csv", "b.db", "c.jsonl"]] {
+                assert!(plan(inputs).is_ok(), "{option} {inputs:?}");
+            }
+            assert!(matches!(
+                plan(&["a.csv", "b.db", "c.csv.gz"]),
+                Err(DataError::Invalid(InvalidInput::SharedCsvOptions))
+            ));
+        }
+        assert!(make_plan(&["data", "a.csv", "b.csv", "--tables"], &Config::default()).is_ok());
     }
 
     #[test]

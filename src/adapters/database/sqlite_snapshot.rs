@@ -22,7 +22,7 @@ pub struct SqliteSnapshot {
     pub is_locked: bool,
 }
 
-/// What the values of a column are, of every row and without the NULLs.
+/// What the values of a column are, of the rows that are read and without the NULLs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColumnKind {
     Integers,
@@ -35,19 +35,24 @@ pub enum ColumnKind {
 }
 
 pub struct SnapshotColumn {
+    /// One without a name is called after its place, as in a CSV.
     pub name: String,
     pub kind: ColumnKind,
 }
 
 impl SqliteSnapshot {
-    /// Read-only, and in one transaction until it is closed. Another process may hold
-    /// the lock for `wait`, and a set `stop` ends what the connection is running.
-    pub async fn open(path: &Path, wait: Duration, stop: Arc<AtomicBool>) -> Result<Self, DbError> {
+    /// Read-only, and in one transaction until it is closed, which the first read
+    /// begins. It does not wait for a lock, and a set `stop` ends what the connection
+    /// is running.
+    pub async fn open(path: &Path, stop: Arc<AtomicBool>) -> Result<Self, DbError> {
         let is_locked = !is_closed_in_wal_mode(path);
         let options = SqliteConnectOptions::new()
             .filename(path)
             .read_only(true)
-            .busy_timeout(wait)
+            .busy_timeout(Duration::ZERO)
+            // Rows SQLite reads ahead, each of which may be a large one. With one row the
+            // copy of a table of small ones takes twice as long as with these.
+            .row_buffer_size(4)
             .immutable(!is_locked);
         let mut connection = connect(options, stop).await?;
         sqlx::query("BEGIN")
@@ -73,8 +78,13 @@ impl SqliteSnapshot {
             .map_err(driver_error)
     }
 
-    /// The columns of `table`. Each of its rows is read for what they hold.
-    pub async fn columns(&mut self, table: &str) -> Result<Vec<SnapshotColumn>, DbError> {
+    /// The columns of `table`, of the kinds that its rows hold: each of them, or the
+    /// `first` ones.
+    pub async fn columns(
+        &mut self,
+        table: &str,
+        first: Option<usize>,
+    ) -> Result<Vec<SnapshotColumn>, DbError> {
         let declared: Vec<(String, Option<String>)> = sqlx::query_as(
             "SELECT name, type FROM pragma_table_xinfo(?1) WHERE hidden <> 1 ORDER BY cid",
         )
@@ -93,9 +103,9 @@ impl SqliteSnapshot {
         });
         let kinds: Vec<_> = kinds.collect();
         let sql = format!(
-            "SELECT {} FROM {}",
+            "SELECT {} FROM ({})",
             kinds.join(", "),
-            quote_identifier(table, Quoting::Ansi)
+            rows_sql(table, first)
         );
         let row = sqlx::query(AssertSqlSafe(sql))
             .fetch_one(&mut self.connection)
@@ -104,31 +114,42 @@ impl SqliteSnapshot {
         let column = |(index, (name, declared)): (usize, (String, Option<String>))| {
             let stored: Option<String> = row.try_get(index).map_err(driver_error)?;
             Ok(SnapshotColumn {
-                name,
+                name: if name.is_empty() {
+                    format!("column{index}")
+                } else {
+                    name
+                },
                 kind: column_kind(&stored.unwrap_or_default(), &declared.unwrap_or_default()),
             })
         };
         declared.into_iter().enumerate().map(column).collect()
     }
 
-    /// Every row of `table`, whose values `sqlite::stored_value` reads.
+    /// Every row of `table`, or the `first` ones, whose values `sqlite::stored_value`
+    /// reads.
     pub fn rows(
         &mut self,
         table: &str,
-        columns: &[SnapshotColumn],
+        first: Option<usize>,
     ) -> BoxStream<'_, Result<SqliteRow, DbError>> {
-        let columns = columns.iter().map(|column| &column.name);
-        let columns: Vec<_> = columns
-            .map(|name| quote_identifier(name, Quoting::Ansi))
-            .collect();
-        let sql = format!(
-            "SELECT {} FROM {}",
-            columns.join(", "),
-            quote_identifier(table, Quoting::Ansi)
-        );
-        let rows = sqlx::query(AssertSqlSafe(sql)).fetch(&mut self.connection);
-        Box::pin(rows.map_err(driver_error))
+        let sql = AssertSqlSafe(rows_sql(table, first));
+        Box::pin(
+            sqlx::query(sql)
+                .fetch(&mut self.connection)
+                .map_err(driver_error),
+        )
     }
+}
+
+/// `*` has the columns that `columns` asks for, in that order.
+fn rows_sql(table: &str, first: Option<usize>) -> String {
+    let limit = first
+        .map(|rows| format!(" LIMIT {rows}"))
+        .unwrap_or_default();
+    format!(
+        "SELECT * FROM {}{limit}",
+        quote_identifier(table, Quoting::Ansi)
+    )
 }
 
 /// The kind of a column with the storage classes `stored`. Without a value it is

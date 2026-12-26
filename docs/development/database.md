@@ -48,8 +48,8 @@ A name that SQLite does not know is answered with the ones there are
 (`sqlite_names.rs`): the tables of the file, or the columns of the table that
 `--preview` names. A preview quotes its columns with backticks, because SQLite takes
 an unknown name in double quotes for a string and returns the word as each cell. The
-error for a table also names `kurama data`, which joins a SQLite file with CSV, JSONL and
-Parquet files (`sqlite_snapshot.rs`, `data.md`).
+error of a `--query` or `--file` for a table also names the `kurama data` that joins the
+file with CSV, JSONL and Parquet files (`sqlite_snapshot.rs`, `data.md`).
 
 ## The only FFI
 

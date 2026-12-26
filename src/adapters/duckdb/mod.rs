@@ -141,7 +141,7 @@ pub fn execute(
         _ => None,
     };
     let operation = analysis.request.operation();
-    let mut read = vec![];
+    let (mut read, mut mixed) = (vec![], vec![]);
     for source in &mut analysis.sources {
         cancel.check()?;
         let mut tables = source.table_names();
@@ -151,7 +151,8 @@ pub fn execute(
         });
         read.extend(tables.clone());
         if let Some(file) = sqlite_files.remove(&source.name) {
-            file.copy(&connection, &tables, source, operation.scans_input())?;
+            let max_rows = analysis.limits.max_rows;
+            mixed.extend(file.copy(&connection, &tables, source, operation, max_rows)?);
             continue;
         }
         let of_source = |file: &&InputFile| file.source == source.name;
@@ -172,13 +173,18 @@ pub fn execute(
         }
     }
     if let Some((sql, tree)) = &statement {
-        connection.bind_select(sql, tree, &read)?;
+        connection
+            .bind_select(sql, tree, &read)
+            .map_err(|error| refusal::explain_types(error, &mixed))?;
     }
     let query = sql::query_sql(&analysis.request, selected.as_ref(), &known);
     let (result, export) = if let (Some(file), Some(destination)) = (&temporary, destination) {
         (
             None,
-            Some(export_query(&connection, &query, file, destination)?),
+            Some(
+                export_query(&connection, &query, file, destination)
+                    .map_err(|error| refusal::explain_types(error, &mixed))?,
+            ),
         )
     } else {
         (
@@ -189,7 +195,7 @@ pub fn execute(
                             refusal::explain_preview(&connection, table, &args.columns)
                                 .map_or(error, Into::into)
                         }
-                        _ => error,
+                        _ => refusal::explain_types(error, &mixed),
                     }
                 })?,
             ),

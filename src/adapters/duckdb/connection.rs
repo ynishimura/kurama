@@ -289,6 +289,7 @@ fn result_error(result: &mut ResultSet, stage: &'static str) -> DataError {
             s3_error(&unsafe { engine_error(ffi::duckdb_result_error(&mut result.0)) })
         }
         ffi::duckdb_error_type_DUCKDB_ERROR_CATALOG
+        | ffi::duckdb_error_type_DUCKDB_ERROR_CONVERSION
         | ffi::duckdb_error_type_DUCKDB_ERROR_INVALID_INPUT => DataError::Refused(stage),
         _ => DataError::Engine(stage),
     }

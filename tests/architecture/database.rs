@@ -56,6 +56,7 @@ pub(crate) const RUST_ENTRY_POINTS: &[&str] = &[
     "duckdb_append_double",
     "duckdb_append_varchar_length",
     "duckdb_appender_end_row",
+    "duckdb_appender_flush",
     "duckdb_appender_close",
     "duckdb_appender_destroy",
 ];
@@ -80,6 +81,7 @@ pub(crate) const RAW_TYPES_AND_CONSTANTS: &[&str] = &[
     "duckdb_error_type_DUCKDB_ERROR_PARSER",
     "duckdb_error_type_DUCKDB_ERROR_BINDER",
     "duckdb_error_type_DUCKDB_ERROR_CATALOG",
+    "duckdb_error_type_DUCKDB_ERROR_CONVERSION",
     "duckdb_error_type_DUCKDB_ERROR_INVALID_INPUT",
     "duckdb_error_type_DUCKDB_ERROR_INTERRUPT",
     "duckdb_error_type_DUCKDB_ERROR_HTTP",
