@@ -12,10 +12,10 @@
 ┃         ┃                                                          ┃         ┃
 ┃         ┃  Enter copies it, after reading the columns of 4         ┃         ┃
 ┃         ┃  tables… 2 s                                             ┃         ┃
+┃         ┃  Looking for an AI to ask from here…                     ┃         ┃
 ┃         ┃  Tables the list has not fetched are not in it.          ┃         ┃
 ┃         ┃                                                          ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

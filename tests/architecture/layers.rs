@@ -53,7 +53,12 @@ fn domain_and_workflows_do_no_io_and_read_no_clock() {
 /// owns one child and names the test that exercises it; another must be a
 /// deliberate decision, not a stray `Command::new`. `allowlists.rs` holds
 /// each entry to an existing file that still spawns, a reason and that test.
-pub(crate) const FILES_THAT_SPAWN: [Allowed; 9] = [
+pub(crate) const FILES_THAT_SPAWN: [Allowed; 10] = [
+    (
+        "src/adapters/ask_ai/program.rs",
+        "Claude Code, Codex or the command of `[tui] ask`, with the prompt on stdin, both streams read up to a limit, few variables, and a process group that is killed at its end, at the deadline and when nobody waits",
+        "ask_ai_a_program_nobody_waits_for_ends_with_its_children",
+    ),
     (
         "src/adapters/jq_process.rs",
         "kurama itself for a jq filter, which reads its limit of CPU time and the JSON on stdin, with stdout captured, killed and reaped when nobody waits for it",

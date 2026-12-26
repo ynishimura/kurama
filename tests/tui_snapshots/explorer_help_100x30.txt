@@ -12,7 +12,7 @@
 ┃                   ┃  Ctrl-A/E     move to the start/end of input             ┃                   ┃
 ┃                   ┃  e or Ctrl-E  edit the focused body row in $EDITOR       ┃                   ┃
 ┃                   ┃  c or Ctrl-Y  copy the CLI command (Ctrl-Y in the form)  ┃e form             ┃
-┃                   ┃  a or Ctrl-G  ask an AI for jq, then paste its answer    ┃                   ┃
+┃                   ┃  a or Ctrl-G  ask an AI for jq, or paste its answer      ┃                   ┃
 ┃                   ┃  j            jq filter on the result; Ctrl-Z: last one  ┃                   ┃
 ┃                   ┃  h / t        response headers / tree; y copies a path   ┃                   ┃
 ┃                   ┃  o            open the documentation link                ┃                   ┃

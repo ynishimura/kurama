@@ -9,10 +9,13 @@ use super::update::ask;
 use crate::domain::functions::ask_prompt::{
     AskedTable, FailedCode, Prompt, SqlQuestion, sql_prompt,
 };
+use crate::domain::functions::model_context::{FittedPrompt, fit_prompt};
 use crate::domain::functions::pasted_answer::AnswerLanguage;
+use crate::domain::types::asked_ai::AskedAi;
 use crate::domain::types::limits::ASK;
 use crate::shell::tui::ask_box::{
-    AskAction, AskStep, AskedWith, NO_QUESTION, PASTED, Paste, read_paste,
+    ANSWERED, AskAction, AskEffect, AskNews, AskStep, AskedWith, NO_QUESTION, PASTED, Paste,
+    SendTo, read_paste,
 };
 
 /// Open the box, and read what goes with the question while it is typed: once
@@ -22,9 +25,11 @@ pub fn open(model: &mut DbModel) -> Vec<DbEffect> {
         table.columns.take_if(|columns| columns.is_err());
     }
     model.sql.settle();
-    model.ask.step = AskStep::Question;
+    let look = DbEffect::Ai(model.ask.open());
     model.modal = Some(DbModal::Ask);
-    read_next(model)
+    let mut effects = read_next(model);
+    effects.push(look);
+    effects
 }
 
 /// The next request that the question needs, while no other one runs: the list
@@ -69,22 +74,40 @@ pub fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
             model.modal = None;
             Vec::new()
         }
-        AskAction::Copy if model.ask.is_empty() && failed(model).is_none() => {
+        AskAction::Stop => vec![DbEffect::Ai(AskEffect::Stop)],
+        AskAction::Send(_) if model.ask.is_empty() && failed(model).is_none() => {
             model.notice = Some(NO_QUESTION.into());
             Vec::new()
         }
-        AskAction::Copy if model.running.is_some() => {
-            model.ask.step = AskStep::Waiting;
+        AskAction::Send(to) if model.running.is_some() => {
+            model.ask.step = AskStep::Waiting(to);
             Vec::new()
         }
-        AskAction::Copy => copy(model),
+        AskAction::Send(to) => send(model, to),
     }
 }
 
-pub fn copy(model: &DbModel) -> Vec<DbEffect> {
-    vec![DbEffect::CopyToClipboard {
-        text: prompt(model).text,
-    }]
+pub fn send(model: &mut DbModel, to: SendTo) -> Vec<DbEffect> {
+    match to {
+        SendTo::Clipboard => {
+            let text = prompt(model, ASK.schema_chars).text;
+            vec![DbEffect::CopyToClipboard { text }]
+        }
+        SendTo::Ai => {
+            let prompt = fitted(model).prompt.text;
+            let send = model.ask.send(prompt);
+            send.map(DbEffect::Ai).into_iter().collect()
+        }
+    }
+}
+
+/// The answer of an AI goes where a pasted one does.
+pub fn on_news(model: &mut DbModel, news: AskNews) -> Vec<DbEffect> {
+    if let Some(sql) = model.ask.take_news(news, AnswerLanguage::Sql) {
+        take_statement(model, sql);
+        model.notice = Some(ANSWERED.into());
+    }
+    Vec::new()
 }
 
 /// The statement of the SQL tab, where it is the one that failed.
@@ -121,7 +144,13 @@ fn tables_in_order(model: &DbModel) -> TablesInOrder {
     }
 }
 
-fn prompt(model: &DbModel) -> Prompt {
+/// As much as the AI that Enter asks has room for.
+fn fitted(model: &DbModel) -> FittedPrompt {
+    let context = model.ask.named().and_then(AskedAi::context);
+    fit_prompt(context, |schema_chars| prompt(model, schema_chars))
+}
+
+fn prompt(model: &DbModel, schema_chars: usize) -> Prompt {
     let TablesInOrder {
         columns_of,
         names_of,
@@ -147,6 +176,7 @@ fn prompt(model: &DbModel) -> Prompt {
         max_rows: model.summary.max_rows,
         tables: described.chain(named).collect(),
         more_tables: model.more_tables.is_some(),
+        schema_chars,
     })
 }
 
@@ -158,11 +188,13 @@ pub fn asked_with(model: &DbModel) -> AskedWith {
     let not_listed = model.more_tables.is_some();
     let not_listed =
         not_listed.then(|| "Tables the list has not fetched are not in it.".to_owned());
+    let fitted = fitted(model);
     AskedWith {
         contents: match &model.running {
             Some(running) => Err(reading(running)),
-            None => Ok(prompt(model).contents),
+            None => Ok(fitted.prompt.contents),
         },
+        is_cut: fitted.is_cut,
         notes: not_read(model).into_iter().chain(not_listed).collect(),
         code: "statement",
         has_failed: failed(model).is_some(),
@@ -202,6 +234,13 @@ pub fn on_paste(model: &mut DbModel, pasted: &str) -> Vec<DbEffect> {
             return Vec::new();
         }
     };
+    take_statement(model, sql);
+    model.notice = Some(PASTED.into());
+    let stop = model.ask.stop_asking();
+    stop.map(DbEffect::Ai).into_iter().collect()
+}
+
+fn take_statement(model: &mut DbModel, sql: String) {
     model.sql.replace(sql, 0);
     model.sql_fault = None;
     model.modal = None;
@@ -209,8 +248,6 @@ pub fn on_paste(model: &mut DbModel, pasted: &str) -> Vec<DbEffect> {
     model.finding = false;
     model.tab = Tab::Sql;
     model.focus = Focus::Detail;
-    model.notice = Some(PASTED.into());
-    Vec::new()
 }
 
 #[cfg(test)]

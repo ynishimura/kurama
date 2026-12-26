@@ -9,6 +9,7 @@ use super::model::ReadColumns;
 use crate::domain::types::Secret;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
+use crate::shell::tui::ask_box::AskNews;
 use crate::shell::tui::clicks::ClickTarget;
 
 pub enum DbMessage {
@@ -25,6 +26,8 @@ pub enum DbMessage {
     Pasted(Secret),
     /// The SQL after `$EDITOR`.
     SqlEdited(Result<String, String>),
+    /// What came of a [`DbEffect::Ai`](super::effects::DbEffect::Ai).
+    Ai(AskNews),
 }
 
 pub struct Answer {

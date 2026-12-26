@@ -1,0 +1,32 @@
+# The section can be added whole, and without the key the first AI that is
+# found is asked again.
+id = "config_add_and_unset_name_the_ai_to_ask_first"
+feature = "config"
+
+[combination]
+command = "config-add"
+"tui.ask" = "ollama"
+
+[input]
+args = ["config", "add", "--file", "{home}/tui.toml"]
+then_run = [["config", "show", "--json"], ["config", "unset", "tui.ask"], ["config", "show", "--json"]]
+replace_config = """
+[core]
+log_level = "warn"
+"""
+
+[input.home_files]
+"tui.toml" = """
+[tui]
+ask = "ollama"
+"""
+
+[expect]
+exit_code = 0
+stdout_json = { "/value/tui/ask" = "<null>" }
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/value/tui/ask" = "ollama" }

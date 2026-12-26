@@ -1,0 +1,40 @@
+ 鞍馬 kurama api  answered; look at it, then Enter runs it                                              bearer   sigv4
+┏ pets/get  HTTP 200 OK  42 ms ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ {                                                                                                                    ┃
+┃   "id": "p-1",                                                                                                       ┃
+┃   "name": "Rex",                                                                                                     ┃
+┃   "tags": [                                                                                                          ┃
+┃     "dog",                                                                                                           ┃
+┃     "friendly"                                                                                                       ┃
+┃   ],                                                                                                                 ┃
+┃   "owner": {                                                                                                         ┃
+┃     "login": "octocat"                                                                                               ┃
+┃   }                                                                                                                  ┃
+┃ }                                                                                                                    ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                             ┏ jq filter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Filter  ▏.tags[]                                        ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  preview (1 shown)                                       ┃                             ┃
+┃                             ┃  dog                                                     ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Empty filter restores the response body.                ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Tab complete  Enter apply  ^G ask AI  F1 examples  Esc cancel  ↑↓ history

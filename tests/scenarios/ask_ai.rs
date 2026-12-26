@@ -7,7 +7,7 @@ use super::api_explorer::PETSTORE_FILE_CONFIG;
 use crate::support::tui::{self, Key, Tui};
 use crate::support::{Scenario, Verification};
 
-const APP_CONFIG: &str = concat!(
+pub(super) const APP_CONFIG: &str = concat!(
     "[db.app]\nengine = \"sqlite\"\npath = \"",
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/db/app.sqlite3\"\n"

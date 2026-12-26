@@ -1,0 +1,55 @@
+# `[tui] ask` is one of four names, or the words of a command. What is neither
+# is refused with the names there are, also a command that is not a list.
+id = "config_set_names_the_ai_to_ask_first"
+feature = "config"
+
+[combination]
+command = "config-set"
+"tui.ask" = "claude"
+
+[input]
+args = ["config", "set", "tui.ask", "claude"]
+then_run = [
+  ["config", "show", "--json"],
+  ["config", "set", "tui.ask", "[\"llm\", \"-m\", \"x y\"]"],
+  ["config", "show", "--json"],
+  ["config", "set", "tui.ask", "llm"],
+  ["config", "set", "tui.ask", "[]"],
+  ["config", "check"],
+]
+replace_config = """
+[tui]
+mouse = false
+"""
+
+[expect]
+exit_code = 0
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout_json = { "/value/tui" = { mouse = false, ask = "claude" } }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout_json = { "/value/tui/ask" = ["llm", "-m", "x y"] }
+
+[[expect.runs]]
+run = 4
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["with tui.ask set: after the edit, config.toml line ", "expected one of `ollama`, `claude`, `codex`, `copy`"]
+
+[[expect.runs]]
+run = 5
+error = { code = "CONFIG_INVALID", exit = 2 }
+stderr_contains = ["\"copy\" or the words of a command"]

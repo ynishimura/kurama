@@ -7,6 +7,9 @@ use super::model::DbModel;
 use super::testing::fixtures;
 use super::update::update;
 use crate::domain::functions::ask_prompt::AskedColumn;
+use crate::domain::types::asked_ai::{AskedAi, ModelPlace};
+use crate::shell::tui::ask_box::AskNews;
+use crate::shell::tui::testing::{claude_code, ollama};
 use crossterm::event::KeyCode;
 
 pub fn press(model: &mut DbModel, code: KeyCode) {
@@ -59,9 +62,18 @@ fn asking() -> DbModel {
     model
 }
 
+pub fn found(model: &mut DbModel, ais: &[AskedAi]) {
+    update(model, DbMessage::Ai(AskNews::Found(ais.to_vec())));
+}
+
+pub fn local_model(context: usize) -> AskedAi {
+    ollama("gemma4:12b", context, ModelPlace::ThisComputer)
+}
+
 /// `Enter` came before the columns.
 fn ask_waiting() -> DbModel {
     let mut model = asking();
+    found(&mut model, &[]);
     model.ask.question = "accounts without a project".into();
     press(&mut model, KeyCode::Enter);
     model
@@ -74,6 +86,73 @@ pub fn asked() -> DbModel {
                           アカウントが1つもないプロジェクトも0件として一覧に入れてほしい"
         .into();
     columns_read(&mut model);
+    found(&mut model, &[]);
+    model
+}
+
+/// The same with a local model, or with Claude Code.
+pub fn ask_ai() -> DbModel {
+    let mut model = asked();
+    model.ask.open();
+    found(&mut model, &[local_model(131_072), claude_code()]);
+    model
+}
+
+fn ask_ai_asking() -> DbModel {
+    let mut model = ask_ai();
+    press(&mut model, KeyCode::Enter);
+    update(&mut model, DbMessage::Ai(AskNews::Waited(12)));
+    model
+}
+
+/// `Enter` came before the columns.
+fn ask_ai_waiting() -> DbModel {
+    let mut model = asking();
+    found(&mut model, &[local_model(131_072), claude_code()]);
+    model.ask.question = "accounts without a project".into();
+    press(&mut model, KeyCode::Enter);
+    model
+}
+
+/// A model with little room gets less.
+fn ask_ai_cut() -> DbModel {
+    let mut model = asked();
+    model.ask.open();
+    found(&mut model, &[local_model(2620)]);
+    model
+}
+
+pub fn ai_answers(model: &mut DbModel, answer: Result<&str, &str>) {
+    let answer = answer.map(str::to_owned).map_err(str::to_owned);
+    update(model, DbMessage::Ai(AskNews::Answered(answer)));
+}
+
+fn ask_ai_failed() -> DbModel {
+    let mut model = ask_ai();
+    press(&mut model, KeyCode::Tab);
+    press(&mut model, KeyCode::Enter);
+    ai_answers(&mut model, Err("Not logged in · Please run /login"));
+    model
+}
+
+/// An answer that is a question itself, to a correction: the box at its longest.
+fn ask_ai_prose() -> DbModel {
+    let mut model = ask_correction();
+    found(&mut model, &[local_model(131_072), claude_code()]);
+    model.ask.question = "プロジェクトごとの件数。".repeat(12).into();
+    press(&mut model, KeyCode::Enter);
+    let answer = "I need more information to answer this.\n\n1. Which of the two account columns \
+                  is the one that your team uses for billing, and why?\n2. Is a closed project \
+                  still one?\n3. Which month?";
+    ai_answers(&mut model, Ok(answer));
+    model
+}
+
+fn ask_ai_answered() -> DbModel {
+    let mut model = ask_ai();
+    press(&mut model, KeyCode::Enter);
+    let sql = "```sql\nSELECT project_id, count(*)\nFROM open_projects\nGROUP BY project_id;\n```";
+    ai_answers(&mut model, Ok(sql));
     model
 }
 
@@ -139,6 +218,7 @@ fn ask_correction() -> DbModel {
     model.ask.question = "orders by status".into();
     press(&mut model, KeyCode::Char('a'));
     columns_read(&mut model);
+    found(&mut model, &[]);
     model
 }
 
@@ -152,5 +232,12 @@ pub fn all() -> Vec<(&'static str, DbModel)> {
         ("sql_pasted_long", sql_pasted_long()),
         ("statement_refused", statement_refused()),
         ("ask_correction", ask_correction()),
+        ("ask_ai", ask_ai()),
+        ("ask_ai_waiting", ask_ai_waiting()),
+        ("ask_ai_asking", ask_ai_asking()),
+        ("ask_ai_cut", ask_ai_cut()),
+        ("ask_ai_failed", ask_ai_failed()),
+        ("ask_ai_prose", ask_ai_prose()),
+        ("ask_ai_answered", ask_ai_answered()),
     ]
 }

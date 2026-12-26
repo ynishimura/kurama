@@ -499,7 +499,7 @@ fn db_tui_every_hinted_key_acts() {
 /// What a key can change, enough to tell that it changed something.
 fn fingerprint(model: &DbModel) -> String {
     format!(
-        "{:?} {:?} {} {} {} {} {} {} {} {:?} {:?} {:?}",
+        "{:?} {:?} {} {} {} {} {} {} {} {:?} {:?} {:?} {:?}",
         model.focus,
         model.tab,
         model.searching,
@@ -512,6 +512,7 @@ fn fingerprint(model: &DbModel) -> String {
         model.notice,
         model.grid().map(|grid| (grid.row, grid.column)),
         model.grid().map(|grid| std::mem::discriminant(&grid.view)),
+        model.ask,
     )
 }
 

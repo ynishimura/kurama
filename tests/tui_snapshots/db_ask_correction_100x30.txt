@@ -4,7 +4,7 @@
 ┃   aws_account_addresses      ┃┃                                                                  ┃
 ┃   projects                   ┃┃ Enter or F5 runs it in a read-only transaction; one statement a  ┃
 ┃   open_projects (view)       ┃┃ run.                                                             ┃
-┃                              ┃┃ ^G (or a from the list) asks an AI for it: paste the answer      ┃
+┃                              ┃┃ ^G (or a from the list) asks an AI for it; an answer can be      ┃
 ┃                   ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  What do you want to know?                               ┃                   ┃

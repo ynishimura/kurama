@@ -3,7 +3,7 @@
 ┃ SELECT status, count(*) FROM orders GROUP BY status▏                         ┃
 ┃                                                                              ┃
 ┃ Enter or┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
-┃ ^G (or a┃                                                          ┃         ┃
+┃ ^G (or a┃                                                          ┃ere.     ┃
 ┃         ┃  What do you want to know?                               ┃         ┃
 ┃         ┃                                                          ┃         ┃
 ┃         ┃  orders by status▏                                       ┃         ┃

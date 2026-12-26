@@ -7,6 +7,7 @@ use crossterm::event::KeyEvent;
 
 use super::history::HistoryEntry;
 use crate::domain::types::api_spec::ApiSpec;
+use crate::shell::tui::ask_box::AskNews;
 use crate::shell::tui::clicks::ClickTarget;
 
 #[derive(Debug, Clone)]
@@ -34,6 +35,8 @@ pub enum ExplorerMessage {
     JqPreviewed(Result<Vec<String>, String>),
     /// The API's request history, oldest first.
     HistoryLoaded(Vec<HistoryEntry>),
+    /// What came of an [`ExplorerEffect::Ai`](super::effects::ExplorerEffect::Ai).
+    Ai(AskNews),
     /// A line for the header, from an effect.
     Notice(String),
 }

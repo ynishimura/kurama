@@ -7,6 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use ratatui::buffer::Buffer;
 
+use super::ask_box::AskEffect;
 use super::{activity, database, explorer, s3, tea, testing};
 
 type Hints = Vec<(&'static str, &'static str)>;
@@ -97,7 +98,11 @@ impl Screen for explorer::model::ExplorerModel {
         Pressed {
             hints: after.hints(),
             quits: after.should_exit,
-            stops: effects.contains(&explorer::effects::ExplorerEffect::StopRequest),
+            stops: matches!(
+                effects.as_slice(),
+                [explorer::effects::ExplorerEffect::StopRequest
+                    | explorer::effects::ExplorerEffect::Ai(AskEffect::Stop)]
+            ),
             shows_help: after.modal == Some(explorer::model::ExplorerModal::Help),
         }
     }
@@ -131,7 +136,11 @@ impl Screen for database::model::DbModel {
         Pressed {
             hints: self.hints(),
             quits: self.should_exit,
-            stops: matches!(effects.as_slice(), [database::effects::DbEffect::Stop]),
+            stops: matches!(
+                effects.as_slice(),
+                [database::effects::DbEffect::Stop
+                    | database::effects::DbEffect::Ai(AskEffect::Stop)]
+            ),
             shows_help: matches!(self.modal, Some(database::model::DbModal::Help)),
         }
     }

@@ -12,10 +12,14 @@ files = [
   "src/domain/functions/ask_prompt.rs",
   "src/domain/functions/ask_prompt_tests.rs",
   "src/domain/functions/pasted_answer.rs",
+  "src/domain/functions/model_context.rs",
+  "src/domain/types/asked_ai.rs",
+  "src/adapters/ask_ai/",
   "tests/scenarios/tui_add_provider.rs",
   "tests/scenarios/tui_connect_aws.rs",
   "tests/scenarios/tui_home.rs",
   "tests/scenarios/ask_ai.rs",
+  "tests/scenarios/ask_directly.rs",
   "tests/tui_snapshots/",
 ]
 tests = ["tui", "ask_"]

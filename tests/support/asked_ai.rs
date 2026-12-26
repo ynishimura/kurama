@@ -1,0 +1,102 @@
+//! The AIs of a scenario: `claude`, `codex` and a command of the person as programs that write down what they were started with, and an Ollama on the fake server.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use serde_json::{Value, json};
+use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The directory of the sandbox that is on PATH for them.
+pub const DIRECTORY: &str = "ai";
+pub const LOG: &str = "ai/calls.log";
+
+/// What the fake Ollama has and says. Beside this model it has one that writes
+/// no text.
+#[derive(Clone)]
+pub struct Ollama {
+    pub model: &'static str,
+    /// The tokens it has room for.
+    pub context: u64,
+    pub says: &'static str,
+    pub after: std::time::Duration,
+}
+
+impl Ollama {
+    pub fn saying(says: &'static str) -> Self {
+        Self {
+            model: "gemma4:12b",
+            context: 131_072,
+            says,
+            after: Default::default(),
+        }
+    }
+
+    pub async fn mount(&self, server: &MockServer) {
+        let models = json!({"models": [
+            {"name": "nomic-embed-text:latest", "capabilities": ["embedding"]},
+            {"name": self.model, "capabilities": ["completion", "tools", "thinking"]},
+        ]});
+        let shown = json!({"model_info": {"gemma4.context_length": self.context}});
+        let said = json!({"response": self.says, "done": true, "done_reason": "stop"});
+        let of_the_model = body_partial_json(json!({"model": self.model}));
+        let post = || Mock::given(method("POST"));
+        for (mock, answer) in [
+            (
+                Mock::given(method("GET")).and(path("/ollama/api/tags")),
+                models,
+            ),
+            (
+                post().and(path("/ollama/api/show")).and(of_the_model),
+                shown,
+            ),
+        ] {
+            let answer = ResponseTemplate::new(200).set_body_json(answer);
+            mock.respond_with(answer).mount(server).await;
+        }
+        let answer = ResponseTemplate::new(200).set_body_json(said);
+        let answer = answer.set_delay(self.after);
+        let generate = post().and(path("/ollama/api/generate"));
+        generate.respond_with(answer).mount(server).await;
+    }
+}
+
+/// One start of a program, by itself.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AskedProgram {
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub variables: BTreeMap<String, String>,
+    pub directory: String,
+    /// What was in the directory.
+    pub files: Vec<String>,
+    pub prompt: String,
+}
+
+/// One request to the fake Ollama.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct AskedOllama {
+    pub path: String,
+    pub body: Value,
+}
+
+impl AskedOllama {
+    pub fn of(request: &wiremock::Request) -> Option<Self> {
+        let path = request.url.path().strip_prefix("/ollama")?;
+        Some(Self {
+            path: path.to_owned(),
+            body: serde_json::from_slice(&request.body).unwrap_or_default(),
+        })
+    }
+}
+
+/// Put `programs` into the sandbox, each with the shell script it answers with.
+pub fn install(sandbox: &Path, programs: &[(&str, &str)]) {
+    let directory = sandbox.join(DIRECTORY);
+    std::fs::create_dir_all(&directory).unwrap();
+    let fake = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fakes/asked_ai");
+    for (name, script) in programs {
+        std::os::unix::fs::symlink(fake, directory.join(name)).unwrap();
+        std::fs::write(directory.join(format!("{name}.sh")), script).unwrap();
+    }
+}

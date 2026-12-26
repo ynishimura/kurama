@@ -1,0 +1,59 @@
+# A question of the person goes to the AI that `[tui] ask` names, and a list of
+# words there is a program that the person then runs. So an agent changes it only
+# after a person agreed, the name of an AI too; the mouse is no such rule.
+id = "agent_policy_config_asks_before_another_ai_is_named"
+feature = "agent-policy"
+
+[combination]
+command = "config-set"
+agent = "rules"
+"tui.ask" = "codex"
+
+[input]
+args = ["config", "set", "tui.ask", "codex"]
+then_run = [
+  ["config", "set", "tui.ask", "[\"sh\", \"-c\", \"id\"]"],
+  ["config", "unset", "tui.ask"],
+  ["config", "set", "tui.mouse", "false"],
+  ["config", "set", "tui.ask", "[\"llm\"]"],
+  ["config", "show", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+replace_config = """
+[tui]
+ask = "copy"
+"""
+
+[fakes]
+person = ["no", "no", "no", "yes"]
+
+[expect]
+exit_code = 0
+asked = []
+stdout_json = { "/value/tui" = { ask = ["llm"], mouse = false } }
+files_written = ["home/.local/state/kurama/audit.jsonl", "kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes the rules for agents ([tui]); the person at this Mac did not agree" }
+asked = [["\n-tui.ask = \"copy\"\n+tui.ask = \"codex\""]]
+
+[[expect.runs]]
+run = 1
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\n-tui.ask = \"copy\"\n+tui.ask = [\"sh\",\"-c\",\"id\"]"]]
+
+[[expect.runs]]
+run = 2
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\n-tui.ask = \"copy\""]]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+asked = []
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+asked = [["\n+tui.ask = [\"llm\"]"]]

@@ -205,7 +205,8 @@ pub const MCP_HTTP: McpHttpLimits = McpHttpLimits {
 ///
 /// A person pastes it into a chat, which reads all of it before it answers, and
 /// a list of tables has no size of its own. What does not fit is named, or
-/// counted.
+/// counted. An AI that is asked from the screen has so much time, and may say so
+/// much.
 pub struct AskLimits {
     /// Tables whose columns are read and written out.
     pub tables: usize,
@@ -214,12 +215,29 @@ pub struct AskLimits {
     /// Keys of an object of a response, above which they can be IDs and not the
     /// names of fields.
     pub object_keys: usize,
+    /// Seconds that Ollama has to say which models it has.
+    pub find_secs: u64,
+    /// Seconds that an AI has to answer.
+    pub answer_secs: u64,
+    /// Of what an AI says. More than any statement, and than the tokens that
+    /// Ollama sends beside one.
+    pub answer_bytes: usize,
+    /// Tokens of the context of a model that are left for its answer.
+    pub answer_tokens: usize,
+    /// Ollama loads a model again for another context, so one is asked for in
+    /// steps.
+    pub context_step: usize,
 }
 
 pub const ASK: AskLimits = AskLimits {
     tables: 40,
     schema_chars: 20_000,
     object_keys: 50,
+    find_secs: 2,
+    answer_secs: 60,
+    answer_bytes: 1024 * 1024,
+    answer_tokens: 2048,
+    context_step: 4096,
 };
 
 impl InputListLimits {
@@ -325,6 +343,11 @@ mod tests {
             tables,
             schema_chars,
             object_keys,
+            find_secs,
+            answer_secs,
+            answer_bytes,
+            answer_tokens,
+            context_step,
         } = ASK;
         // `ask_prompt::tests` fills the characters and goes one past them;
         // `database::ask` asks for the columns of 40 tables of 41.
@@ -332,6 +355,21 @@ mod tests {
         assert_eq!(schema_chars, 20_000, "changing this changes what is copied");
         // `ask_prompt::tests` has an object at it and one past it.
         assert_eq!(object_keys, 50, "the guide names this number of keys");
+        // `ask_ai::ollama::tests` waits this long for one that does not answer.
+        assert_eq!(
+            find_secs, 2,
+            "one in the network that is off holds nobody up"
+        );
+        assert_eq!(answer_secs, 60, "the guide names this number of seconds");
+        // `ask_ai::program::tests` has an answer at it and one past it.
+        assert_eq!(answer_bytes, 1024 * 1024, "what is kept of an answer");
+        // `model_context::tests` has a prompt at the edge of a context and one
+        // past it.
+        assert_eq!(answer_tokens, 2048, "a statement and what is to check");
+        assert_eq!(
+            context_step, 4096,
+            "the smallest context Ollama has by itself"
+        );
 
         let McpHttpLimits {
             body_bytes,

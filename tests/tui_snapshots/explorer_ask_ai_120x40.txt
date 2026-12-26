@@ -1,0 +1,40 @@
+ 鞍馬 kurama api  pets  Petstore 1.2.0                                                                  bearer   sigv4
+┏ pets/get  HTTP 200 OK  42 ms ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ {                                                                                                                    ┃
+┃   "id": "p-1",                                                                                                       ┃
+┃   "name": "Rex",                                                                                                     ┃
+┃   "tags": [                                                                                                          ┃
+┃     "dog",                                                                                                           ┃
+┃     "friendly"                                                                                                       ┃
+┃   ],                                                                                                                 ┃
+┃   "owner": {                                                                                                         ┃
+┃     "login": "octocat"                                                                                               ┃
+┃   }                                                                                                                  ┃
+┃ }                                                                                                                    ┃
+┃                                                                                                                      ┃
+┃                             ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  What do you want to know?                               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  タグの名前だけを一覧にしたい▏                           ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Enter asks gemma4:12b in Ollama, on this computer,      ┃                             ┃
+┃                             ┃  with 7 paths: the names of fields and their types.      ┃                             ┃
+┃                             ┃  Tab: Claude Code instead.                               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type question  Enter ask  Tab next AI  ^Y copy  Esc cancel

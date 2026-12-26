@@ -90,7 +90,7 @@ pub async fn browse(
     tables: impl Tables + 'static,
     config: &TuiConfig,
 ) -> Result<()> {
-    let (mut app, channels) = DbRuntime::new(DbModel::new(summary));
+    let (mut app, channels) = DbRuntime::new(DbModel::new(summary), config);
     finish_before_exit(serve(tables, channels));
     Ok(TuiSession::new(config)?.run(&mut app).await?)
 }

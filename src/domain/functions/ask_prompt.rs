@@ -143,6 +143,9 @@ pub struct SqlQuestion<'a> {
     pub tables: Vec<AskedTable<'a>>,
     /// The list goes on where it was not read yet.
     pub more_tables: bool,
+    /// Characters that the tables may have: `ASK.schema_chars`, or fewer for an
+    /// AI that has less room.
+    pub schema_chars: usize,
 }
 
 pub fn sql_prompt(asked: &SqlQuestion) -> Prompt {
@@ -169,7 +172,7 @@ pub fn sql_prompt(asked: &SqlQuestion) -> Prompt {
              TRY_CAST makes one a number.\n",
         );
     }
-    let mut left = ASK.schema_chars;
+    let mut left = asked.schema_chars;
     let mut described = Vec::new();
     let mut named = Vec::new();
     let mut unnamed = 0;
@@ -280,6 +283,8 @@ pub struct JqQuestion<'a> {
     pub question: &'a str,
     pub failed: Option<&'a FailedCode>,
     pub shape: &'a JsonShape,
+    /// Characters that the paths may have.
+    pub schema_chars: usize,
 }
 
 /// What the engine of kurama has of jq, and what it has not, of what an AI
@@ -315,7 +320,7 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
     ));
     let mut paths = Vec::new();
     list_paths(asked.shape, ".", &mut paths);
-    let mut left = ASK.schema_chars;
+    let mut left = asked.schema_chars;
     let mut shown = 0;
     for (path, kind) in &paths {
         let line = format!("{path}  {kind}\n");

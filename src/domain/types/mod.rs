@@ -12,6 +12,7 @@
 
 pub mod api_spec;
 pub mod approval;
+pub mod asked_ai;
 pub mod audit;
 pub mod auth_source;
 pub mod base_url;

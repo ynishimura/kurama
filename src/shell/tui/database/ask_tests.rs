@@ -1,13 +1,15 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::super::ask_fixtures::{
-    ask_copied, asked, column, columns_read, press, statement_refused,
+    ai_answers, ask_ai, ask_copied, asked, column, columns_read, found, local_model, press,
+    statement_refused,
 };
 use super::super::messages::{Answer, Answered, DbMessage, Failure};
 use super::super::testing::fixtures;
 use super::super::update::update;
 use super::*;
 use crate::shell::tui::ask_box::{NO_STATEMENT, PASTED_PROMPT};
+use crate::shell::tui::testing::claude_code;
 
 const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
 const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
@@ -41,12 +43,15 @@ fn failure(statement_error: Option<&str>) -> Failure {
     }
 }
 
-/// The tables whose columns the effects ask for.
+/// The tables whose columns the effects ask for. Beside it, the box that opens
+/// looks for an AI.
 fn asked_for(effects: &[DbEffect]) -> Vec<&str> {
     match effects {
-        [DbEffect::Ask(DbAsk::Columns { tables })] => {
-            tables.iter().map(|(_, name)| name.as_str()).collect()
-        }
+        [DbEffect::Ask(DbAsk::Columns { tables })]
+        | [
+            DbEffect::Ask(DbAsk::Columns { tables }),
+            DbEffect::Ai(AskEffect::Find),
+        ] => tables.iter().map(|(_, name)| name.as_str()).collect(),
         _ => Vec::new(),
     }
 }
@@ -182,7 +187,7 @@ fn db_tui_a_question_about_many_tables_has_the_columns_of_the_shown_ones() {
     let columns = vec![Ok(vec![column("id", "int", None)]); 10];
     answer(&mut model, Ok(Answered::Columns(columns)));
     model.ask.question = "x".into();
-    let text = prompt(&model);
+    let text = prompt(&model, ASK.schema_chars);
     assert_eq!(
         text.contents,
         "10 tables, 10 columns, 31 more by name, no rows"
@@ -292,7 +297,7 @@ fn db_tui_a_paste_into_a_statement_goes_where_the_cursor_is() {
     press(&mut model, KeyCode::Esc);
     let mut asked = asked();
     asked.sql = "SELECT 1".into();
-    asked.ask.step = AskStep::Copied;
+    asked.ask.step = AskStep::Sent;
     paste(&mut asked, "SELECT 2");
     assert_eq!(asked.sql.as_str(), "SELECT 2");
 }
@@ -356,7 +361,7 @@ fn db_tui_the_next_answer_replaces_a_statement_that_nobody_is_typing() {
 fn db_tui_a_paste_that_is_no_answer_changes_nothing() {
     let mut model = ask_copied();
     model.sql = "SELECT 1".into();
-    let question = prompt(&model).text;
+    let question = prompt(&model, ASK.schema_chars).text;
     for (pasted, notice) in [
         (question.as_str(), PASTED_PROMPT),
         (" \r\n", NO_STATEMENT),
@@ -376,7 +381,9 @@ fn db_tui_an_answer_does_not_close_the_question() {
     for is_answered in [true, false] {
         let mut model = fixtures::sql();
         key(&mut model, KeyCode::Enter);
-        assert!(key(&mut model, CTRL_G).is_empty(), "one request at a time");
+        let effects = key(&mut model, CTRL_G);
+        let is_one = matches!(effects.as_slice(), [DbEffect::Ai(AskEffect::Find)]);
+        assert!(is_one, "one request at a time");
         key(&mut model, KeyCode::Char('x'));
         let effects = match is_answered {
             true => answer(
@@ -390,7 +397,7 @@ fn db_tui_an_answer_does_not_close_the_question() {
         assert_eq!(asked_with(&model).has_failed, !is_answered);
     }
     // The statement answers a question that was copied, and not one that waits.
-    for step in [AskStep::Question, AskStep::Copied] {
+    for step in [AskStep::Question, AskStep::Sent] {
         let mut model = fixtures::sql();
         model.ask.question = "x".into();
         model.ask.step = step;
@@ -399,7 +406,7 @@ fn db_tui_an_answer_does_not_close_the_question() {
             &mut model,
             Ok(Answered::Rows(fixtures::rows(&["n"], vec![]), None)),
         );
-        assert_eq!(model.ask.question.is_empty(), step == AskStep::Copied);
+        assert_eq!(model.ask.question.is_empty(), step == AskStep::Sent);
     }
 }
 
@@ -410,7 +417,10 @@ fn db_tui_a_question_needs_the_list_of_the_tables() {
     let effects = key(&mut model, KeyCode::Char('a'));
     assert!(matches!(
         effects.as_slice(),
-        [DbEffect::Ask(DbAsk::Tables { .. })]
+        [
+            DbEffect::Ask(DbAsk::Tables { .. }),
+            DbEffect::Ai(AskEffect::Find)
+        ]
     ));
     answer(&mut model, Err(failure(None)));
     assert!(matches!(model.modal, Some(DbModal::Error(_))));
@@ -421,4 +431,118 @@ fn db_tui_a_question_needs_the_list_of_the_tables() {
         next: None,
     };
     assert_eq!(asked_for(&answer(&mut model, Ok(listing))), ["orders"]);
+}
+
+/// The one that is asked, with the prompt that it gets.
+fn sent(effects: &[DbEffect]) -> (&AskedAi, &str) {
+    match effects {
+        [DbEffect::Ai(AskEffect::Send { ai, prompt })] => (ai, prompt),
+        _ => panic!("no AI is asked"),
+    }
+}
+
+/// `Enter` gives the AI what `Ctrl-Y` copies, and its statement waits where a
+/// pasted one does.
+#[test]
+fn db_tui_an_ai_writes_the_statement() {
+    let mut model = ask_ai();
+    model.sql = "SELECT 1".into();
+    let copy = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
+    let copied = copied(&key(&mut model, copy)).to_owned();
+    let effects = key(&mut model, KeyCode::Enter);
+    assert_eq!(sent(&effects), (&local_model(131_072), copied.as_str()));
+    assert!(model.ask.is_asking());
+    let sql = "```sql\nSELECT 2\n```";
+    ai_answers(&mut model, Ok(sql));
+    assert!(model.types_sql() && model.modal.is_none() && model.running.is_none());
+    assert_eq!((model.sql.as_str(), model.sql.cursor()), ("SELECT 2", 0));
+    assert_eq!(model.notice.as_deref(), Some(ANSWERED));
+    key(&mut model, CTRL_Z);
+    assert_eq!(model.sql.as_str(), "SELECT 1");
+    // Its result ends the question.
+    key(&mut model, KeyCode::Enter);
+    let rows = Answered::Rows(fixtures::rows(&["n"], vec![]), None);
+    answer(&mut model, Ok(rows));
+    assert!(model.ask.is_empty());
+}
+
+/// The columns come first, and then the one that was named is asked.
+#[test]
+fn db_tui_an_ai_is_asked_once_the_columns_are_read() {
+    let mut model = fixtures::loaded();
+    key(&mut model, KeyCode::Char('a'));
+    found(&mut model, &[claude_code()]);
+    key(&mut model, KeyCode::Char('x'));
+    assert!(key(&mut model, KeyCode::Enter).is_empty());
+    let columns = vec![Ok(vec![column("id", "bigint", None)]); 4];
+    let effects = answer(&mut model, Ok(Answered::Columns(columns)));
+    let (ai, prompt) = sent(&effects);
+    assert_eq!(ai, &claude_code());
+    assert!(prompt.contains("\nprojects(id bigint)\n"), "{prompt}");
+}
+
+/// A question goes with the failed statement to an AI too, by two keys.
+#[test]
+fn db_tui_an_ai_corrects_a_failed_statement() {
+    let mut model = statement_refused();
+    key(&mut model, KeyCode::Char('a'));
+    columns_read(&mut model);
+    found(&mut model, &[claude_code()]);
+    let effects = key(&mut model, KeyCode::Enter);
+    let (_, prompt) = sent(&effects);
+    assert!(prompt.contains("The error: SQLSTATE 42S22"), "{prompt}");
+    // Without words and without a failure there is nothing to ask.
+    let mut model = asked();
+    found(&mut model, &[claude_code()]);
+    model.ask.question.clear();
+    assert!(copy_is_refused(&mut model));
+}
+
+/// Kurama leaves columns out, and not Ollama, and the box says so. All of them
+/// are copied.
+#[test]
+fn db_tui_a_model_with_little_room_gets_fewer_columns() {
+    let mut model = asked();
+    model.ask.open();
+    let columns: Vec<_> = (0..200)
+        .map(|n| column(&format!("c{n:03}"), "bigint", None))
+        .collect();
+    model.tables[0].columns = Some(Ok(columns));
+    let all = asked_with(&model);
+    assert!(!all.is_cut);
+    found(&mut model, &[local_model(3300)]);
+    let with = asked_with(&model);
+    assert!(with.is_cut);
+    assert_ne!(with.contents, all.contents);
+    let effects = key(&mut model, KeyCode::Enter);
+    let (_, prompt) = sent(&effects);
+    assert!(prompt.contains(" more columns)"), "{prompt}");
+    assert!(crate::domain::functions::model_context::context_for(prompt, 3300).is_some());
+    key(&mut model, KeyCode::Esc);
+    let copy = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
+    assert!(copied(&key(&mut model, copy)).contains("c199 bigint)"));
+}
+
+/// The question stays for the next try, and a paste is still the answer.
+#[test]
+fn db_tui_an_ai_that_does_not_help_changes_nothing() {
+    let mut model = ask_ai();
+    model.sql = "SELECT 1".into();
+    let question = model.ask.question.clone();
+    for answer in [Ok("Which table?"), Err("Not logged in")] {
+        key(&mut model, KeyCode::Enter);
+        ai_answers(&mut model, answer);
+        assert!(model.asks() && model.ask.takes_text());
+        assert_eq!(model.sql.as_str(), "SELECT 1");
+        assert_eq!(model.ask.question, question);
+    }
+    key(&mut model, KeyCode::Enter);
+    let effects = key(&mut model, KeyCode::Esc);
+    let is_stopped = |effects: &[DbEffect]| matches!(effects, [DbEffect::Ai(AskEffect::Stop)]);
+    assert!(is_stopped(&effects));
+    assert!(model.asks() && model.ask.question == question);
+    key(&mut model, KeyCode::Enter);
+    let effects = update(&mut model, DbMessage::Pasted("SELECT 2".into()));
+    assert!(is_stopped(&effects));
+    assert_eq!(model.sql.as_str(), "SELECT 2");
 }

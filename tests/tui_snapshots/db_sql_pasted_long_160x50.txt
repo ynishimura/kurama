@@ -35,7 +35,7 @@
 ┃                              ┃┃ FROM open_projects                                                                                                           ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃ Enter or F5 runs it in a read-only transaction; one statement a run.                                                         ┃
-┃                              ┃┃ ^G (or a from the list) asks an AI for it: paste the answer here.                                                            ┃
+┃                              ┃┃ ^G (or a from the list) asks an AI for it; an answer can be pasted here.                                                     ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃

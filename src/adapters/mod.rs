@@ -21,6 +21,7 @@
 //! - `oauth/` - the loopback listener of the authorization code grant
 //! - `profile_lock` - per-profile lock across processes
 //! - `browser` - open a URL
+//! - `ask_ai/` - the AIs on this computer that a screen can ask: Ollama, Claude Code, Codex
 //! - `device_owner` - ask the person at this Mac, with Touch ID or the login password
 //! - `jq` - jq filters through jaq
 //! - `jq_process` - each filter in a process of its own
@@ -35,6 +36,7 @@
 //! - `editor` - edit a text in `$EDITOR`
 //! - `request_history` - the explorer's request history file
 
+pub mod ask_ai;
 pub mod audit_log;
 pub mod auth;
 pub mod aws;

@@ -105,7 +105,7 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 DbAsk::Preview { .. } => Tab::Preview,
                 DbAsk::Query { .. } | DbAsk::Tables { .. } | DbAsk::Columns { .. } => Tab::Result,
             };
-            let was_asked = model.ask.step == AskStep::Copied && !model.asks();
+            let was_asked = model.ask.step == AskStep::Sent && !model.asks();
             if tab == Tab::Result && was_asked {
                 // It is answered; the next one is another.
                 model.ask.question.clear();
@@ -136,7 +136,7 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
     }
 }
 
-/// With the box of a question open, read the next thing that it needs, or copy
+/// With the box of a question open, read the next thing that it needs, or send
 /// it where it waited for the last one.
 fn go_on_asking(model: &mut DbModel) -> Vec<DbEffect> {
     if !model.asks() {
@@ -144,7 +144,7 @@ fn go_on_asking(model: &mut DbModel) -> Vec<DbEffect> {
     }
     let effects = ask_ai::read_next(model);
     match model.ask.step {
-        AskStep::Waiting if effects.is_empty() => ask_ai::copy(model),
+        AskStep::Waiting(to) if effects.is_empty() => ask_ai::send(model, to),
         _ => effects,
     }
 }

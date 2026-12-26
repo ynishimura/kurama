@@ -55,7 +55,7 @@ fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
         DbMessage::Copied(result) => {
             model.notice = match result {
                 Ok(()) if model.asks() => {
-                    model.ask.step = AskStep::Copied;
+                    model.ask.step = AskStep::Sent;
                     None
                 }
                 Ok(()) => Some("copied to the clipboard".into()),
@@ -67,6 +67,7 @@ fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
             Vec::new()
         }
         DbMessage::Pasted(text) => ask_ai::on_paste(model, text.expose()),
+        DbMessage::Ai(news) => ask_ai::on_news(model, news),
         DbMessage::SqlEdited(result) => {
             match result {
                 Ok(text) => {

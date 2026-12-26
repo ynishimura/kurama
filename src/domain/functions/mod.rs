@@ -48,6 +48,7 @@
 //! - `mcp_http` - what an HTTP request to `kurama mcp --listen` is answered with
 //! - `ask_prompt` - what a person's question to an AI is copied with: the tables, or the shape of a response
 //! - `pasted_answer` - the statement or the filter in an AI's answer
+//! - `model_context` - how much of a prompt a model in Ollama has room for
 //! - `cell_key` - the kind of a result column, and what orders and places its cells
 //! - `declared_type` - what the name of a column's type says of its values
 //! - `column_summary` - nulls, distinct values, smallest, largest and spread of each column of a result
@@ -82,6 +83,7 @@ pub mod mcp_access;
 pub mod mcp_answer;
 pub mod mcp_http;
 pub mod mcp_tools;
+pub mod model_context;
 pub mod oauth;
 pub mod obsidian;
 pub mod onepassword;

@@ -1,0 +1,40 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234def567890                                  READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ Columns  Preview  [SQL]  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ aws_accounts               ┃┃ SELECT status, count(*) FROM orders GROUP BY status▏                                 ┃
+┃   aws_account_addresses      ┃┃                                                                                      ┃
+┃   projects                   ┃┃ Enter or F5 runs it in a read-only transaction; one statement a run.                 ┃
+┃   open_projects (view)       ┃┃ ^G (or a from the list) asks an AI for it; an answer can be pasted here.             ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                             ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  What do you want to know?                               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  件数。プロジェクトごとの件数。プロジェクトごとの件数。  ┃                             ┃
+┃                             ┃  プロジェクトごとの件数。プロジェクトごとの件数。プロジ  ┃                             ┃
+┃                             ┃  ェクトごとの件数。▏                                     ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Enter asks gemma4:12b in Ollama, on this computer,      ┃                             ┃
+┃                             ┃  with 3 tables, 6 columns, 1 more by name, no rows.      ┃                             ┃
+┃                             ┃  Tab: Claude Code instead.                               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  gemma4:12b in Ollama says:                              ┃                             ┃
+┃                             ┃  I need more information to answer this.                 ┃                             ┃
+┃                             ┃  1. Which of the two account columns is the one that     ┃                             ┃
+┃                             ┃  your team uses for billing, and why?                    ┃                             ┃
+┃                             ┃  2. Is a closed project still one?                       ┃                             ┃
+┃                             ┃  …                                                       ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type question  Enter ask  Tab next AI  ^Y copy  Esc cancel
