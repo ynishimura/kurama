@@ -1,6 +1,6 @@
 //! Resolve workspace and request precedence into one validated analysis plan.
 use crate::{
-    adapters::{aws::s3_data, config::Config},
+    adapters::{aws::s3_data, config::Config, data_inputs::path_in},
     domain::types::dataset::{
         AD_HOC_TABLE, DataError, DataLimits, DataRequest, DataSource, InvalidInput, own_table_name,
     },
@@ -80,6 +80,8 @@ pub(crate) fn plan(
                 hive_partitioning: false,
                 skipped_lines: None,
                 guessed_comment: None,
+                guessed_date_format: None,
+                guessed_timestamp_format: None,
                 file_count: 0,
             };
             (
@@ -142,7 +144,7 @@ pub(crate) fn plan(
             if source.path.contains("://") {
                 return Err(DataError::Invalid(InvalidInput::UnsupportedSourceProtocol));
             }
-            source.path = root.join(&source.path).to_string_lossy().into_owned();
+            source.path = path_in(&root, &source.path).to_string_lossy().into_owned();
         }
     }
     if let Some(path) = &a.export

@@ -77,10 +77,16 @@ fn data_result_schema_comes_from_the_same_type_as_the_output() {
     assert_eq!(value["operation"], "tables");
 }
 
-/// The two fields of a source that are an answer and no option.
+/// The fields of a source that are an answer and no option.
 #[test]
 fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
-    for answer in ["skipped_lines", "guessed_comment"] {
+    let answers = [
+        "skipped_lines",
+        "guessed_comment",
+        "guessed_date_format",
+        "guessed_timestamp_format",
+    ];
+    for answer in answers {
         let written = json!({"name": "a", "path": "a.csv", answer: null});
         let refused = serde_json::from_value::<DataSource>(written).unwrap_err();
         assert!(
@@ -94,9 +100,11 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     let mut source: DataSource = serde_json::from_value(configured).unwrap();
     let properties = &result_schema()["$defs"]["DataSource"]["properties"];
     let value = serde_json::to_value(&source).unwrap();
-    assert!(value.get("skipped_lines").is_none() && value.get("guessed_comment").is_none());
+    assert!(answers.iter().all(|answer| value.get(answer).is_none()));
     (source.skipped_lines, source.file_count) = (Some(2), 12);
     source.guessed_comment = Some("#".into());
+    source.guessed_date_format = Some("%d/%m/%Y".into());
+    source.guessed_timestamp_format = Some("%d/%m/%Y %H:%M:%S".into());
     for key in serde_json::to_value(&source)
         .unwrap()
         .as_object()
@@ -113,8 +121,12 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     let limits = DataLimits::default;
     let whole = DataMeta::planned(vec![], limits(), None, None);
     assert_eq!(
-        (whole.lines_not_read(), whole.guessed_comments()),
-        (None, None)
+        (
+            whole.lines_not_read(),
+            whole.guessed_comments(),
+            whole.guessed_dates()
+        ),
+        (None, None, None)
     );
     let commented = DataMeta::planned(vec![third], limits(), None, None);
     assert_eq!(commented.lines_not_read(), None);
@@ -123,11 +135,18 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
         Some("\"#\" begins a comment in c: rows can be missing and values cut")
     );
     other.guessed_comment = None;
+    other.guessed_timestamp_format = None;
     let short = DataMeta::planned(vec![source, other], limits(), None, None);
     assert_eq!(
         short.guessed_comments().as_deref(),
         Some(
             "\"#\" begins a comment in the first of 12 files of a, and perhaps in the others: rows can be missing and values cut"
+        )
+    );
+    assert_eq!(
+        short.guessed_dates().as_deref(),
+        Some(
+            "the dates of the first of 12 files of a are read as %d/%m/%Y and %d/%m/%Y %H:%M:%S, and could be in another order; the dates of b are read as %d/%m/%Y, and could be in another order"
         )
     );
     assert_eq!(

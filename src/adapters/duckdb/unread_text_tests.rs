@@ -263,6 +263,81 @@ fn data_a_guessed_comment_is_named_and_an_empty_one_reads_everything() {
     }
 }
 
+/// Dates that are dates in both orders are read in one of them, and the source
+/// says in which. One day after the 12th settles it, in any column.
+#[test]
+fn data_a_guessed_order_of_day_and_month_is_named() {
+    let day_first = Some("%d/%m/%Y");
+    for (dates, date, timestamp) in [
+        (["01/02/2024", "03/04/2024"], day_first, None),
+        (["1/2/24", "3/4/24"], Some("%d/%m/%y"), None),
+        (["05/12/24", "31/12/24"], Some("%y/%m/%d"), None),
+        (["05/12/24", "45/12/24"], None, None),
+        (["01-02-2024", "03-04-2024"], Some("%d-%m-%Y"), None),
+        (["01/02/2024", "13/04/2024"], None, None),
+        (["01/02/2024", "03/14/2024"], None, None),
+        (["2024-01-02", "2024-03-04"], None, None),
+        (["2024/01/02", "2024/03/04"], None, None),
+        (["one", "two"], None, None),
+        (
+            ["01/02/2024 10:00:00", "03/04/2024 11:00:00"],
+            None,
+            Some("%d/%m/%Y %H:%M:%S"),
+        ),
+        (["01/02/2024 10:00:00", "13/04/2024 11:00:00"], None, None),
+        (["01/02/2024 10:00:00", "03/14/2024 11:00:00"], None, None),
+        (
+            ["01/02/2024 10:00:00 PM", "03/04/2024 11:00:00 AM"],
+            None,
+            Some("%m/%d/%Y %I:%M:%S %p"),
+        ),
+    ] {
+        let text = format!("day,n\n{},1\n{},2\n", dates[0], dates[1]);
+        let asked = |change: &dyn Fn(&mut DataSource)| {
+            let mut lake = Lake::of(&[&text]);
+            change(&mut lake.analysis.sources[0]);
+            lake.analysis.request = query("SELECT * FROM data");
+            let done = execute(lake.analysis, Arc::default(), &ScannedColumns::default()).unwrap();
+            let source = &done.sources[0];
+            let guesses = [
+                &source.guessed_date_format,
+                &source.guessed_timestamp_format,
+            ];
+            guesses.map(|guess| guess.as_deref().map(str::to_owned))
+        };
+        let guessed = [date, timestamp].map(|guess| guess.map(str::to_owned));
+        assert_eq!(asked(&|_| ()), guessed, "{dates:?}");
+        let typed = |name: &str| {
+            let types = [("DAY".to_owned(), name.to_owned())];
+            asked(&|source: &mut DataSource| source.types = types.clone().into())
+        };
+        assert_eq!(typed("VARCHAR"), [None, None], "{dates:?}");
+        if date.is_some() {
+            assert_eq!(typed("date"), guessed, "{dates:?}");
+        }
+        if timestamp.is_some() {
+            assert_eq!(typed("datetime"), guessed, "{dates:?}");
+        }
+        let given = |source: &mut DataSource| {
+            source.date_format = date.map(Into::into);
+            source.timestamp_format = timestamp.map(Into::into);
+        };
+        assert_eq!(asked(&given), [None, None], "{dates:?}");
+    }
+    // One column says how the other is written, and each says it of itself.
+    for text in [
+        "a,b\n01/02/2024,13/01/2024\n03/04/2024,14/01/2024\n",
+        "a,b\n13/01/2024,01/13/2024\n14/01/2024,01/14/2024\n",
+    ] {
+        let lake = Lake::of(&[text]);
+        let mut analysis = lake.analysis;
+        analysis.request = query("SELECT * FROM data");
+        let done = execute(analysis, Arc::default(), &ScannedColumns::default()).unwrap();
+        assert_eq!(done.sources[0].guessed_date_format, None, "{text}");
+        drop(lake.directory);
+    }
+}
+
 /// The engine guesses no delimiter but the usual ones, so a file with another
 /// one keeps its comments where only the delimiter is given.
 #[test]

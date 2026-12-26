@@ -158,9 +158,11 @@ impl Tables for Files {
         let meta = &finished.output.meta;
         let lines = meta.lines_not_read();
         let comments = meta.guessed_comments();
+        let dates = meta.guessed_dates();
         let notes: Vec<_> = [
             lines.map(|note| format!("{note}; set header to refuse it")),
             comments.map(|note| format!("{note}; set comment to \"\" to read them")),
+            dates.map(|note| format!("{note}; set date_format or timestamp_format to decide it")),
         ]
         .into_iter()
         .flatten()

@@ -1,0 +1,55 @@
+# A path that is there is that file: the shell or a person took the name from the
+# directory. A pattern still finds several, also in a directory whose name looks
+# like one.
+id = "data_a_file_with_brackets_in_its_name_is_read"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+home_files = { "rep[1].csv" = "name\nbrackets\n", "rep1.csv" = "name\nplain\n", "alone[2].csv" = "name\nalone\n", "app [slug]/q?.csv" = "name\nmark\n" }
+args = ["data", "{home}/rep[1].csv", "--query", "SELECT name FROM data"]
+then_run = [
+  ["data", "{home}/alone[2].csv", "--query", "SELECT name FROM data"],
+  ["data", "{home}/app [slug]/q?.csv", "--query", "SELECT name FROM data"],
+  ["data", "{home}/rep?.csv", "--query", "SELECT name FROM data"],
+  ["data", "{home}/rep[0-9].csv", "--query", "SELECT name FROM data"],
+  ["data", "{home}/rep*.csv", "--query", "SELECT name FROM data ORDER BY name"],
+]
+
+[expect]
+exit_code = 0
+stdout = { equals = "name\nbrackets\nplain\n" }
+stderr_empty = true
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "name\nbrackets\n" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "name\nalone\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "name\nmark\n" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "name\nplain\n" }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = "name\nplain\n" }

@@ -18,7 +18,8 @@ kurama data lake --file ./monthly.sql --export ./monthly.parquet --json
 Choose a configured `[data.<name>]` or `--from PATH_OR_S3_URI`. One file is the
 table `data`, and the same table under its own name: `FROM orders` for
 `orders.csv`, and `FROM "order.2026-08"`, in quotes, for a name that SQL does not
-take as it is. Several files (a glob) are the table `data` only. Operations: `--tables`, `--describe TABLE`, `--preview TABLE`,
+take as it is. Several files (a glob), and one
+with `*`, `?` or `[` in its path, are the table `data` only. Operations: `--tables`, `--describe TABLE`, `--preview TABLE`,
 `--summary TABLE`, `--query SQL` or `--file FILE`. Query may add `--explain`
 or `--export LOCAL.csv|LOCAL.parquet`. `--request FILE` accepts a strict JSON
 request such as `{"operation":"query","args":{"sql":"SELECT count(*) FROM orders"}}`;
@@ -64,6 +65,13 @@ file and decide: `args.comment` or `--comment` (in a workspace, `comment` of the
 source) is `"#"` for a file with comments and `""` for one without, where a line
 that is no row fails the query. For a glob the guess is about the first file only,
 and the others may have comments too, also when it is absent.
+`meta.sources[].guessed_date_format` (`guessed_timestamp_format` where they have a
+time) says how the dates of a CSV are read when they are dates in another order too:
+`01/02/2024` is February 1st with `%d/%m/%Y`. Find out which one the file means, and
+pass it: `--date-format '%m/%d/%Y'`, or `date_format` of the source. It is absent where
+a date at the beginning of the file fits one order only (`13/01/2024`), and
+about the first file of a glob only.
+A path that is there is that file, also with `[`, `?` or `*` in its name.
 
 Results keep ordered `columns` and positional `rows`, including duplicate column
 names. A number is a JSON number with every digit, so `--jq` compares it by value:
@@ -71,6 +79,7 @@ names. A number is a JSON number with every digit, so `--jq` compares it by valu
 any other value a string, `NaN` and the infinities too. A list, a struct or a map
 is its JSON in a string: select the element in SQL, or use `fromjson`. `--jq` compares an integer
 exactly and a number with a fraction as a 64-bit float: compare one of more than 15 digits in SQL.
+In JSONL a whole number above 18446744073709551615 is read as such a float too, and loses digits.
 `meta` contains
 effective limits and bounded input provenance; consistency is `best_effort`.
 `meta.request_count` and `meta.bytes_transferred` are filled for an S3 read

@@ -109,6 +109,14 @@ skips it.
   the filter was typed. A filter runs in a process of its own now, for 5 seconds at most.
 - The API explorer shows the lines of a filter's output as lines, and a tab as spaces. An
   output with several lines was one line, cut at the edge of the pane.
+- `kurama data 'rep[1].csv'` reads that file. It read `rep1.csv` where there was one, and
+  refused the file where there was none. A name with `?` or `*`, and a file in a directory
+  like `app [slug]`, are read too, and the home screen lists them. Only one with a `\` as
+  well is refused. The S3 explorer no longer offers `kurama data` for a key with such a
+  character, which it cannot read.
+- `kurama data` says when it guessed the order of a date: `01/02/2024` in a CSV is mostly
+  read with the day first, where no date settles it. `meta.sources` has
+  `guessed_date_format` or `guessed_timestamp_format`, and the text output a note.
 
 ## 0.5.1 - 2026-12-26
 

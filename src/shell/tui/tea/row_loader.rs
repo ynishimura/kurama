@@ -15,6 +15,7 @@ use super::connect_rows::{claude_code_row, connect_rows};
 use super::home_list::LoadedRows;
 use super::rows::{HomeRow, Kind};
 use crate::adapters::config::{Config, DbConnection, SpecSource};
+use crate::adapters::data_inputs::path_in;
 use crate::adapters::openapi::expand_home;
 use crate::adapters::profile::list_profiles;
 use crate::adapters::token_store::create_token_store;
@@ -159,7 +160,7 @@ impl ConfiguredFiles {
             workspace
                 .sources
                 .iter()
-                .filter_map(move |source| resolved_pattern(&root.join(&source.path)))
+                .filter_map(move |source| resolved_pattern(&path_in(root, &source.path)))
         });
         let descriptions = config.api_profiles().into_iter().filter_map(|api| {
             let SpecSource::File(path) = api.spec?.source else {

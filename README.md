@@ -1803,6 +1803,20 @@ the source in `meta.sources`):
 `--comment '#'` says that these are comments, and `--comment ''` that the file has
 none. A line that is no row then fails the query.
 
+`01/02/2024` is February 1st or January 2nd. DuckDB settles on one order by the
+beginning of the file, mostly with the day first. When the dates there fit another
+order too, the result says which one was taken (`guessed_date_format` or
+`guessed_timestamp_format` of the source in `meta.sources`):
+
+```text
+# the dates of data are read as %d/%m/%Y, and could be in another order. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).
+```
+
+A path that is there is that file, also with `*`, `?` or `[` in it: `kurama data
+'report[1].csv'`, which is the table `data` only. One that has a `\` as well is refused:
+rename it. Any other path with `*`, `?` or `[` is a pattern, and so is an S3 URL: a key
+with one of these characters is not read.
+
 A SELECT that does not run says why, and where, before a row is read:
 
 ```text
