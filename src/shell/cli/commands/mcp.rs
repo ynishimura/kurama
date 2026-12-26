@@ -92,9 +92,9 @@ pub async fn run(listen: bool, config: &Config) -> Result<()> {
     let access = config.mcp.access();
     // One request at a time: the next line is read only once this one is
     // answered, so a blocking read holds up nothing.
-    for line in std::io::stdin().lock().lines() {
+    for line in std::io::stdin().lock().split(b'\n') {
         let line = line?;
-        if line.trim().is_empty() {
+        if line.trim_ascii().is_empty() {
             continue;
         }
         let message = read_message(&line, &exposed, &access);

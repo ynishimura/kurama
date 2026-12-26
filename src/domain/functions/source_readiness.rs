@@ -40,11 +40,42 @@ pub struct SourceReadiness {
     pub next_actions: Vec<String>,
 }
 
-/// Whether 1Password can be read without a person: a service account token
-/// in the environment, or a keychain entry the configuration names.
-#[derive(Clone, Copy, Debug)]
-pub struct OnePassword {
-    pub headless: bool,
+/// What a read from 1Password takes.
+#[derive(Clone, Debug)]
+pub enum OnePassword {
+    /// Nobody: there is a service account token in the environment, or a
+    /// keychain entry the configuration names.
+    Headless,
+    /// A person who approves it.
+    Prompts,
+    /// The CLI at this path, which is not there or no program.
+    NoCli(String),
+}
+
+impl OnePassword {
+    fn condition(&self, what: &str) -> Condition {
+        let (state, reason) = match self {
+            Self::Headless => (
+                Readiness::Ready,
+                format!("{what} come from 1Password with the service account"),
+            ),
+            Self::Prompts => (
+                Readiness::WillPrompt,
+                format!("reading {what} from 1Password asks a person to approve"),
+            ),
+            Self::NoCli(path) => (
+                Readiness::NeedsHuman,
+                format!(
+                    "{what} come from 1Password, whose CLI ({path}) cannot be started: install it, or set [onepassword] cli_path"
+                ),
+            ),
+        };
+        Condition {
+            state,
+            reason,
+            next_actions: vec![],
+        }
+    }
 }
 
 /// What a source rests on, as a state, a reason and what to run.
@@ -140,7 +171,7 @@ fn next_step(not_kept: Option<NotKept>, name: &str) -> String {
 /// the keys that sign for the profile take.
 pub fn aws_readiness(
     status: &ProfileStatus,
-    one_password: OnePassword,
+    one_password: &OnePassword,
     now: Timestamp,
 ) -> SourceReadiness {
     let name = &status.name;
@@ -184,7 +215,7 @@ pub fn aws_readiness(
             },
             None,
         ),
-        _ if one_password.headless => (
+        _ if matches!(one_password, OnePassword::Headless) => (
             Condition::ready(format!(
                 "{why}; the TOTP comes from 1Password with the service account"
             )),
@@ -228,11 +259,7 @@ pub fn aws_readiness(
             _ => "the next run renews the IAM Identity Center login, which has ended".into(),
         })
         .and(condition),
-        (SigningKeys::OnePassword, None) if !one_password.headless => condition.and(Condition {
-            state: Readiness::WillPrompt,
-            reason: "reading the keys from 1Password asks a person to approve".into(),
-            next_actions: vec![],
-        }),
+        (SigningKeys::OnePassword, None) => condition.and(one_password.condition("the keys")),
         _ => condition,
     };
     condition.row(name, "aws", expires_at)
@@ -242,18 +269,11 @@ pub fn aws_readiness(
 /// an AWS profile for `aws-*://`.
 pub fn secret_condition(
     secret: &SecretRef,
-    one_password: OnePassword,
+    one_password: &OnePassword,
     aws: &dyn Fn(&str) -> Condition,
 ) -> Condition {
     match secret {
-        SecretRef::OnePassword(_) if one_password.headless => {
-            Condition::ready("the secret is read from 1Password with the service account")
-        }
-        SecretRef::OnePassword(_) => Condition {
-            state: Readiness::WillPrompt,
-            reason: "reading the secret from 1Password asks a person to approve".into(),
-            next_actions: vec![],
-        },
+        SecretRef::OnePassword(_) => one_password.condition("its secrets"),
         SecretRef::Aws(reference) => aws(&reference.aws_profile),
         SecretRef::Keychain(_) => unreachable!("an [auth.*] alone names one, and its status says"),
     }
@@ -280,7 +300,7 @@ fn pasted_condition(name: &str, pasted: &PastedKey) -> Condition {
 pub fn auth_readiness(
     source: &AuthSource,
     status: &AuthStatus,
-    one_password: OnePassword,
+    one_password: &OnePassword,
     aws: &dyn Fn(&str) -> Condition,
     now: Timestamp,
 ) -> SourceReadiness {
@@ -425,7 +445,7 @@ mod tests {
     fn row_of(
         status: &ProfileStatus,
         keys: SigningKeys,
-        one_password: OnePassword,
+        one_password: &OnePassword,
         now: Timestamp,
     ) -> SourceReadiness {
         let status = ProfileStatus {
@@ -438,8 +458,8 @@ mod tests {
         row
     }
 
-    const HEADLESS: OnePassword = OnePassword { headless: true };
-    const PROMPTING: OnePassword = OnePassword { headless: false };
+    const HEADLESS: &OnePassword = &OnePassword::Headless;
+    const PROMPTING: &OnePassword = &OnePassword::Prompts;
 
     /// An agent hands the command to a person, who runs it as it is.
     #[test]

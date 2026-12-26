@@ -276,6 +276,26 @@ mod tests {
         );
     }
 
+    /// Another kurama process is between its comparison and its rename.
+    #[test]
+    fn a_save_waits_for_the_one_that_holds_the_lock_and_then_compares() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file_with(dir.path(), Some(EXISTING));
+        let file = EditedFile::read(path.clone()).unwrap();
+        let other = File::open(dir.path()).unwrap();
+        other.lock().unwrap();
+        std::thread::scope(|scope| {
+            let (saved, outcome) = std::sync::mpsc::channel();
+            scope.spawn(move || saved.send(file.save(EDITED)));
+            let waited = outcome.recv_timeout(std::time::Duration::from_millis(200));
+            assert!(waited.is_err(), "{waited:?}");
+            fs::write(&path, "[core]\n# edited elsewhere\n").unwrap();
+            other.unlock().unwrap();
+            let error = outcome.recv().unwrap().unwrap_err();
+            assert!(matches!(error, WriteError::Changed { .. }), "{error}");
+        });
+    }
+
     /// Its directory would let it be replaced.
     #[test]
     fn a_file_a_person_made_read_only_is_left_alone() {

@@ -22,7 +22,7 @@
 //! document, and a `secrets` source's values are for `exec`.
 
 use super::source::{ensure_source_credential, resolve_source_secrets};
-use super::unset::managed_token_vars;
+use super::unset::exported_token_vars;
 use crate::adapters::config::Config;
 use crate::adapters::env_script::output_shell_script;
 use crate::console::progress;
@@ -254,7 +254,7 @@ pub async fn handle_auth_profile_command(
     if config.action.env_var().is_some() && source.kind() == AuthKind::Secrets {
         return Err(unsupported("--env-var").into());
     }
-    let managed = managed_token_vars(&app_config);
+    let managed = exported_token_vars();
     let options = ApiRuntimeOptions {
         report_secret_reads: config.verbose,
         ..ApiRuntimeOptions::default()

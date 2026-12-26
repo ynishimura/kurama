@@ -16,7 +16,7 @@ fn tool_run(name: &str, arguments: &Value, access: &Access) -> Result<ToolRun, S
 fn a_notification_is_not_answered_and_a_bad_line_is_a_parse_error() {
     assert_eq!(
         read_message(
-            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
             &every(),
             &Access::open(),
         ),
@@ -24,19 +24,21 @@ fn a_notification_is_not_answered_and_a_bad_line_is_a_parse_error() {
     );
     assert_eq!(
         read_message(
-            r#"{"jsonrpc":"2.0","id":1,"result":{}}"#,
+            br#"{"jsonrpc":"2.0","id":1,"result":{}}"#,
             &every(),
             &Access::open()
         ),
         Incoming::Nothing
     );
-    let Incoming::Answer(answer) = read_message("{not json", &every(), &Access::open()) else {
-        panic!("a parse error is answered");
-    };
-    assert_eq!(answer["error"]["code"], -32700);
-    assert_eq!(answer["id"], Value::Null);
+    for line in [&b"{not json"[..], b"{\"id\":1,\"method\":\"\xff\"}"] {
+        let Incoming::Answer(answer) = read_message(line, &every(), &Access::open()) else {
+            panic!("a parse error is answered");
+        };
+        assert_eq!(answer["error"]["code"], -32700);
+        assert_eq!(answer["id"], Value::Null);
+    }
     let Incoming::Answer(answer) = read_message(
-        r#"{"jsonrpc":"2.0","id":7,"method":"x"}"#,
+        br#"{"jsonrpc":"2.0","id":7,"method":"x"}"#,
         &every(),
         &Access::open(),
     ) else {
@@ -52,7 +54,7 @@ fn initialize_answers_the_version_asked_for_when_it_is_spoken() {
         let line = format!(
             r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"{asked}"}}}}"#
         );
-        match read_message(&line, &every(), &Access::open()) {
+        match read_message(line.as_bytes(), &every(), &Access::open()) {
             Incoming::Answer(answer) => answer["result"]["protocolVersion"].clone(),
             other => panic!("{other:?}"),
         }
@@ -80,7 +82,7 @@ fn every_listed_tool_has_a_command_line() {
             "name": "query_data", "arguments": {"request": {"operation": "tables"}}
         }});
         assert!(matches!(
-            read_message(&call.to_string(), &every(), &Access::open()),
+            read_message(call.to_string().as_bytes(), &every(), &Access::open()),
             Incoming::Refused { .. }
         ));
     }
@@ -127,14 +129,15 @@ fn a_tool_left_out_is_neither_listed_nor_run() {
         .collect();
     assert_eq!(names, ["list_operations", "call_api"]);
     let line = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ready","arguments":{}}}"#;
-    let Incoming::Refused { answer, .. } = read_message(line, &exposed, &Access::open()) else {
+    let Incoming::Refused { answer, .. } = read_message(line.as_bytes(), &exposed, &Access::open())
+    else {
         panic!("refused before running");
     };
     assert_eq!(answer["result"]["isError"], true);
     assert_eq!(answer["result"]["content"][0]["text"], "no tool ready");
     let line = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"call_api","arguments":{"api":"a","target":"/t"}}}"#;
     assert!(matches!(
-        read_message(line, &exposed, &Access::open()),
+        read_message(line.as_bytes(), &exposed, &Access::open()),
         Incoming::Call { .. }
     ));
 }
@@ -314,7 +317,8 @@ fn a_number_of_a_call_goes_out_as_the_client_wrote_it() {
         "query": {"z": 18446744073709551616, "a": 1.10},
         "body": {"id": 1234567890123456789012345, "prices": [1.10, 1e2]}
     }}}"#;
-    let Incoming::Call { run, .. } = read_message(line, &every(), &Access::open()) else {
+    let Incoming::Call { run, .. } = read_message(line.as_bytes(), &every(), &Access::open())
+    else {
         panic!("the call runs");
     };
     assert_eq!(
@@ -376,7 +380,9 @@ fn a_call_sends_the_values_that_were_checked() {
     // Read as the name of a tool, but as no list of arguments.
     let nested = r#"{"id": 1, "method": "tools/call", "params":
         {"$serde_json::private::RawValue": "{\"name\": \"call_api\"}"}}"#;
-    let Incoming::Refused { answer, .. } = read_message(nested, &every(), &Access::open()) else {
+    let Incoming::Refused { answer, .. } =
+        read_message(nested.as_bytes(), &every(), &Access::open())
+    else {
         panic!("{nested} is refused");
     };
     let text = answer["result"]["content"][0]["text"].as_str().unwrap();
@@ -431,7 +437,7 @@ fn the_read_tools_refuse_a_write_and_a_missing_argument() {
 fn an_unrecognized_tool_name_never_becomes_an_audit_label() {
     let msg = json!({"id":1, "method":"tools/call", "params":{"name":"PRIVATE_NAME"}});
     assert!(matches!(
-        read_message(&msg.to_string(), &every(), &Access::open()),
+        read_message(msg.to_string().as_bytes(), &every(), &Access::open()),
         Incoming::Refused {
             tool: "unknown",
             ..
@@ -454,7 +460,8 @@ fn call_result_is_one_answer_with_the_digits_of_its_result() {
 #[test]
 fn a_refused_call_is_answered_as_a_tool_error_not_a_protocol_error() {
     let line = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query_db","arguments":{}}}"#;
-    let Incoming::Refused { answer, .. } = read_message(line, &every(), &Access::open()) else {
+    let Incoming::Refused { answer, .. } = read_message(line.as_bytes(), &every(), &Access::open())
+    else {
         panic!("refused before running");
     };
     assert_eq!(answer["id"], 3);
@@ -475,7 +482,7 @@ fn a_call_names_its_tool_and_runs_only_what_the_access_admits() {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": name, "arguments": arguments}
         });
-        read_message(&message.to_string(), &every(), &access)
+        read_message(message.to_string().as_bytes(), &every(), &access)
     };
     let Incoming::Call { tool, run, .. } =
         call("call_api", json!({"api": "pets", "target": "/pets"}))
@@ -526,7 +533,7 @@ fn a_tool_left_out_answers_as_no_tool_whatever_its_arguments_are() {
             "params": {"name": "query_db", "arguments": arguments}
         });
         let Incoming::Refused { answer, .. } =
-            read_message(&message.to_string(), &exposed, &Access::open())
+            read_message(message.to_string().as_bytes(), &exposed, &Access::open())
         else {
             panic!("refused before running");
         };

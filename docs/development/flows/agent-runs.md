@@ -33,8 +33,8 @@ asks the two checks that run makes, `check_sender` and `check_api_request`, so
 there is no second reading of the rules. The run can still differ where it fetches
 a description with a credential: a dry run goes by the cached copy.
 
-`src/shell/cli/mod.rs` opens one audit entry per `api`,
-`exec`, `env`, `db` and `data` run (`src/shell/audit.rs`), the commands note the
+`src/shell/cli/mod.rs` opens one audit entry per run of a command that uses a
+connection (`contract` in `command.rs`, `src/shell/audit.rs`), the commands note the
 method and optional unexpanded OpenAPI route, the status and the SQL fingerprint, and
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run
 ends -- or before `exec` replaces kurama. A write failure is a warning.

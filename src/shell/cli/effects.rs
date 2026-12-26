@@ -91,20 +91,6 @@ impl ProfileEffectContext {
     }
 }
 
-/// Effects of the unset command
-#[derive(Debug, Clone)]
-pub enum UnsetEffect {
-    /// Log a message at info level
-    Log { message: String },
-
-    /// Output the unset script; `token_vars` are the variables of the
-    /// `[auth.*]` sources (`token_managed_vars`)
-    OutputUnsetScript { token_vars: Vec<String> },
-
-    /// Print success message
-    PrintSuccess,
-}
-
 impl ProfileEffect {
     pub fn info(message: impl Into<String>) -> Self {
         Self::Log {

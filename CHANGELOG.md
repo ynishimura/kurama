@@ -103,6 +103,16 @@ skips it.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
 - `INDEX` and `IN` work in a `--jq` filter.
+- `kurama status --ready` says `needs_human` where a source needs the 1Password CLI and it
+  is not installed, with the path it looked at. It said `ready` or `will_prompt`, and the
+  run failed. The hint of `SECRET_UNAVAILABLE` names `[onepassword] cli_path`.
+- `kurama unset` works with a configuration that does not load. It clears the variables
+  that `kurama env` set in this shell, and no longer every `env_var` of the
+  configuration, which can be variables of your own.
+- The audit log has the `kurama token` and `kurama s3` calls of an agent.
+- `aws_profile` of an `[api.*]` signs for hosts of the AWS European Sovereign Cloud
+  (`amazonaws.eu`) without `service` and `region`.
+- `kurama mcp` answers a line that is not UTF-8 with a parse error, where it ended.
 
 ## 0.5.1 - 2026-12-26
 

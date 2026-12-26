@@ -446,8 +446,9 @@ Each switch first unsets stale credential and profile variables, including
 For an `[auth.*]` source, `kurama env` exports the token into the source's
 `env_var` -- or, for a `kind = "secrets"` source, each secret into its own
 variable. It also sets `KURAMA_AUTH` to the source name and `KURAMA_AUTH_VAR`
-to the variables' names, space separated. That way `kurama unset` can still
-clear them after the configuration renames or removes a variable.
+to the variables' names, space separated. `kurama unset` clears the variables that
+this one names and reads no configuration, so it works after a variable was renamed
+or removed there, and with a file that does not load.
 
 `kurama exec` sets the same variables for one command only, then replaces
 itself with that command. The exit code and signals are the command's own.
@@ -1108,8 +1109,8 @@ stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
 
-By default, each `api`, `exec`, `env`, `db` and `data` call of an agent run is
-appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
+By default, each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call
+of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
 changes that, as shown below. An entry records:
 
 - the time, the command, and the API, source, database or workspace (`ad-hoc`

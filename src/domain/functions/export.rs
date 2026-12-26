@@ -36,8 +36,7 @@ pub const ACTIVE_AUTH_VAR: &str = "KURAMA_AUTH";
 
 /// Names of the variables `kurama env <auth>` exported into, space
 /// separated (one for a token, one per secret of a `secrets` source),
-/// exported with them, so `unset` clears those variables after the
-/// configuration stopped naming them.
+/// exported with them: what `unset` and the next `env` clear.
 pub const ACTIVE_AUTH_ENV_VAR: &str = "KURAMA_AUTH_VAR";
 
 /// Every variable the export script sets or unsets.
@@ -131,7 +130,7 @@ pub fn generate_credential_json(credentials: &Credentials) -> serde_json::Value 
 }
 
 /// Shell script that unsets every variable kurama exports: the AWS set and
-/// the token variables of every `[auth.*]` source (`token_managed_vars`).
+/// `token_vars` (`token_managed_vars`).
 pub fn generate_unset_script(token_vars: &[String]) -> String {
     managed_vars()
         .map(str::to_string)
@@ -141,31 +140,18 @@ pub fn generate_unset_script(token_vars: &[String]) -> String {
         .join("\n")
 }
 
-/// Every variable `kurama env <auth>` manages: each configured variable
-/// once, in order, then the names in `previous` -- the shell's
-/// `KURAMA_AUTH_VAR`, which the configuration may no longer name -- when
-/// every one of them is a variable name (the value comes from the shell and
-/// ends up in a script the shell runs, so a value that is not a list of
-/// names is not read in part), then `KURAMA_AUTH` and `KURAMA_AUTH_VAR`.
-pub fn token_managed_vars<'a>(
-    env_vars: impl IntoIterator<Item = &'a str>,
-    previous: Option<&'a str>,
-) -> Vec<String> {
-    let mut previous: Vec<&str> = previous
-        .map(|names| names.split_whitespace().collect())
-        .unwrap_or_default();
-    if !previous.iter().all(|var| check_env_var(var).is_ok()) {
-        previous.clear();
+/// What `kurama env <auth>` and `unset` clear: the names in `exported`, the
+/// shell's `KURAMA_AUTH_VAR`, when every one of them is a variable name (the
+/// value comes from the shell and ends up in a script the shell runs, so a value
+/// that is not a list of names is not read in part), then `KURAMA_AUTH` and
+/// `KURAMA_AUTH_VAR`.
+pub fn token_managed_vars(exported: Option<&str>) -> Vec<String> {
+    let mut vars: Vec<&str> = exported.unwrap_or_default().split_whitespace().collect();
+    if !vars.iter().all(|var| check_env_var(var).is_ok()) {
+        vars.clear();
     }
-    let mut vars: Vec<String> = Vec::new();
-    for var in env_vars.into_iter().chain(previous) {
-        if !vars.iter().any(|known| known == var) {
-            vars.push(var.to_string());
-        }
-    }
-    vars.push(ACTIVE_AUTH_VAR.to_string());
-    vars.push(ACTIVE_AUTH_ENV_VAR.to_string());
-    vars
+    vars.extend([ACTIVE_AUTH_VAR, ACTIVE_AUTH_ENV_VAR]);
+    vars.into_iter().map(str::to_owned).collect()
 }
 
 /// The variables `env` / `exec` set for the source `name`, in export order:
@@ -342,74 +328,33 @@ mod tests {
         assert!(script.ends_with("unset GITHUB_TOKEN"));
     }
 
+    /// The names come from the shell and end up in a script the shell runs.
     #[test]
-    fn token_vars_are_deduplicated_and_end_with_the_active_markers() {
-        assert_eq!(
-            token_managed_vars(["GITHUB_TOKEN", "KURAMA_TOKEN", "GITHUB_TOKEN"], None),
-            [
-                "GITHUB_TOKEN",
-                "KURAMA_TOKEN",
-                "KURAMA_AUTH",
-                "KURAMA_AUTH_VAR"
-            ]
-        );
-        assert_eq!(
-            token_managed_vars([], None),
-            ["KURAMA_AUTH", "KURAMA_AUTH_VAR"]
-        );
-    }
-
-    /// The variable an earlier `env` exported into is cleared even when no
-    /// source names it any more, and only when it is a variable name: the
-    /// value comes from the shell and ends up in a script the shell runs.
-    #[test]
-    fn the_previously_exported_variable_is_cleared_when_it_is_a_name() {
-        assert_eq!(
-            token_managed_vars(["GITHUB_TOKEN"], Some("OLD_TOKEN")),
-            [
-                "GITHUB_TOKEN",
-                "OLD_TOKEN",
-                "KURAMA_AUTH",
-                "KURAMA_AUTH_VAR"
-            ]
-        );
-        assert_eq!(
-            token_managed_vars(["GITHUB_TOKEN"], Some("GITHUB_TOKEN")),
-            ["GITHUB_TOKEN", "KURAMA_AUTH", "KURAMA_AUTH_VAR"]
-        );
-        // A `secrets` source recorded several names; each is cleared.
-        assert_eq!(
-            token_managed_vars(["GITHUB_TOKEN"], Some("SITE_USER SITE_PASS")),
-            [
-                "GITHUB_TOKEN",
-                "SITE_USER",
-                "SITE_PASS",
-                "KURAMA_AUTH",
-                "KURAMA_AUTH_VAR"
-            ]
-        );
-        assert_eq!(
-            token_managed_vars([], Some("SITE_USER $(rm -rf ~) 1X")),
-            ["KURAMA_AUTH", "KURAMA_AUTH_VAR"]
-        );
-        for hostile in ["X; rm -rf ~", "", "1X"] {
-            assert_eq!(
-                token_managed_vars(["GITHUB_TOKEN"], Some(hostile)),
-                ["GITHUB_TOKEN", "KURAMA_AUTH", "KURAMA_AUTH_VAR"],
-                "{hostile:?}"
-            );
+    fn the_exported_variables_are_cleared_when_all_of_them_are_names() {
+        let markers = ["KURAMA_AUTH", "KURAMA_AUTH_VAR"];
+        for (exported, names) in [
+            (Some("OLD_TOKEN"), &["OLD_TOKEN"][..]),
+            (Some("SITE_USER SITE_PASS"), &["SITE_USER", "SITE_PASS"]),
+            (None, &[]),
+            (Some(""), &[]),
+            (Some("1X"), &[]),
+            (Some("X; rm -rf ~"), &[]),
+            (Some("SITE_USER $(rm -rf ~)"), &[]),
+        ] {
+            let cleared = [names, &markers].concat();
+            assert_eq!(token_managed_vars(exported), cleared, "{exported:?}");
         }
     }
 
     #[test]
-    fn token_export_script_unsets_every_token_variable_then_exports_the_source() {
+    fn token_export_script_clears_what_was_exported_then_exports_the_source() {
         let token = SourceCredential::OAuth(OAuthToken::bearer("gho_secret'quote"));
-        let managed = token_managed_vars(["GITHUB_TOKEN", "OTHER_TOKEN"], None);
+        let managed = token_managed_vars(Some("OLD_TOKEN OTHER_TOKEN"));
         let script =
             generate_auth_export_script(token_env_vars(&token, "github", "GITHUB_TOKEN"), &managed);
         assert_eq!(
             script,
-            "unset GITHUB_TOKEN\nunset OTHER_TOKEN\nunset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
+            "unset OLD_TOKEN\nunset OTHER_TOKEN\nunset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
              export GITHUB_TOKEN='gho_secret'\"'\"'quote'\nexport KURAMA_AUTH='github'\n\
              export KURAMA_AUTH_VAR='GITHUB_TOKEN'"
         );
@@ -422,11 +367,11 @@ mod tests {
         let credential = SourceCredential::Issued("api-key".into());
         let script = generate_auth_export_script(
             token_env_vars(&credential, "example", "EXAMPLE_TOKEN"),
-            &token_managed_vars(["EXAMPLE_TOKEN"], None),
+            &token_managed_vars(None),
         );
         assert_eq!(
             script,
-            "unset EXAMPLE_TOKEN\nunset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
+            "unset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
              export EXAMPLE_TOKEN='api-key'\nexport KURAMA_AUTH='example'\n\
              export KURAMA_AUTH_VAR='EXAMPLE_TOKEN'"
         );
@@ -444,11 +389,8 @@ mod tests {
             ],
         );
         assert_eq!(
-            generate_auth_export_script(
-                vars,
-                &token_managed_vars(["SITE_PASS", "SITE_USER"], None)
-            ),
-            "unset SITE_PASS\nunset SITE_USER\nunset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
+            generate_auth_export_script(vars, &token_managed_vars(None)),
+            "unset KURAMA_AUTH\nunset KURAMA_AUTH_VAR\n\
              export SITE_PASS='p'\"'\"'w'\nexport SITE_USER='me'\nexport KURAMA_AUTH='site'\n\
              export KURAMA_AUTH_VAR='SITE_PASS SITE_USER'"
         );

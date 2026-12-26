@@ -70,7 +70,8 @@ pub fn reads_obsidian(tool: &str) -> bool {
 
 /// Read one JSON-RPC message, whichever transport carried it. `exposed` names
 /// the tools offered and `access` the sections they may name.
-pub fn read_message(text: &str, exposed: &[String], access: &Access) -> Incoming {
+pub fn read_message(line: &[u8], exposed: &[String], access: &Access) -> Incoming {
+    let text = std::str::from_utf8(line).unwrap_or_default();
     match serde_json::from_str(text) {
         Ok(message) => read_parsed(&message, text, exposed, access),
         Err(_) => Incoming::Answer(error(Value::Null, -32700, "the line is not JSON")),

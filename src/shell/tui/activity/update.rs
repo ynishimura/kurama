@@ -117,8 +117,7 @@ pub fn rerun_command(entry: &AuditEntry) -> Option<String> {
             "kurama exec {target} -- {}",
             shell_quote(entry.program.as_deref()?)
         )),
-        "env" => Some(format!("kurama env {target}")),
-        "db" => Some(format!("kurama db {target}")),
+        command @ ("env" | "token" | "db" | "s3") => Some(format!("kurama {command} {target}")),
         _ => None,
     }
 }
@@ -537,7 +536,7 @@ mod tests {
             rerun_command(&exec).as_deref(),
             Some("kurama exec dev -- aws")
         );
-        let db = AuditEntry {
+        let mut db = AuditEntry {
             command: "db".into(),
             target: "my app".into(),
             method: None,
@@ -545,6 +544,8 @@ mod tests {
             ..entry(1, "/")
         };
         assert_eq!(rerun_command(&db).as_deref(), Some("kurama db 'my app'"));
+        db.command = "s3".into();
+        assert_eq!(rerun_command(&db).as_deref(), Some("kurama s3 'my app'"));
         let no_request = AuditEntry {
             method: None,
             route: None,

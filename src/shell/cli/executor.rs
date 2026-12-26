@@ -33,14 +33,14 @@
 //! └─────────────────────────────────────────────────────────────┘
 //! ```
 
-use super::effects::{ConsoleHandoff, ProfileEffect, ProfileEffectContext, UnsetEffect};
+use super::effects::{ConsoleHandoff, ProfileEffect, ProfileEffectContext};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::env_script::output_shell_script;
 use crate::adapters::profile::{find_profile, load_profiles};
 use crate::console::progress;
 use crate::domain::functions::export::{
-    credential_env_vars, generate_credential_json, generate_export_script, generate_unset_script,
+    credential_env_vars, generate_credential_json, generate_export_script,
 };
 use crate::domain::{Credentials, OutputFormat, Profile};
 use crate::shell::runtime::Runtime;
@@ -197,38 +197,6 @@ async fn execute_single_profile_effect(
 
         ProfileEffect::PrintSuccess { profile_name } => {
             progress!("# Profile '{}' loaded successfully", profile_name);
-        }
-    }
-
-    Ok(())
-}
-
-// =============================================================================
-// Unset Effect Executor
-// =============================================================================
-
-/// Execute a sequence of unset effects
-pub fn execute_unset_effects(effects: Vec<UnsetEffect>) -> Result<()> {
-    for effect in effects {
-        execute_single_unset_effect(effect)?;
-    }
-    Ok(())
-}
-
-/// Execute a single unset effect
-fn execute_single_unset_effect(effect: UnsetEffect) -> Result<()> {
-    match effect {
-        UnsetEffect::Log { message } => info!("{message}"),
-
-        UnsetEffect::OutputUnsetScript { token_vars } => {
-            let script = generate_unset_script(&token_vars);
-            output_shell_script(&script)?;
-        }
-
-        UnsetEffect::PrintSuccess => {
-            progress!(
-                "# Cleared the exported variables (AWS_*, KURAMA_AWS, token variables, KURAMA_AUTH)"
-            );
         }
     }
 

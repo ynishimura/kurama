@@ -252,7 +252,7 @@ brew uninstall kurama    # or: cargo uninstall kurama, or rm ~/.cargo/bin/kurama
 </details>
 
 ## 使い方
-<!-- en: def509a59cd7 -->
+<!-- en: 94ef476ae354 -->
 
 ```bash
 kurama                       # TUI: pick a profile (needs a terminal)
@@ -329,7 +329,7 @@ AWS プロファイルの場合、`kurama env` は `AWS_ACCESS_KEY_ID`、`AWS_SE
 
 切り替えのたびに、まず古い認証情報とプロファイルの変数を削除します。`AWS_CREDENTIAL_EXPIRATION` と `AWS_DEFAULT_PROFILE` も対象です。`AWS_CA_BUNDLE` は TLS を制御する変数なので残します。
 
-`[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。こうしておくと、設定で変数の名前を変えたり削除したりした後でも、`kurama unset` で消せます。
+`[auth.*]` ソースの場合、`kurama env` はトークンをソースの `env_var` にエクスポートします。`kind = "secrets"` のソースでは、各シークレットをそれぞれの変数にエクスポートします。あわせて `KURAMA_AUTH` にソース名を、`KURAMA_AUTH_VAR` に変数名を（空白区切りで）設定します。`kurama unset` は設定を読まず、`KURAMA_AUTH_VAR` にある変数を消します。そのため、設定で変数の名前を変えたり削除したりした後でも、設定ファイルを読み込めないときでも使えます。
 
 `kurama exec` は同じ変数を 1 つのコマンドにだけ設定し、自身をそのコマンドに置き換えます。終了コードとシグナルはコマンド自身のものになります。
 
@@ -692,7 +692,7 @@ tools = ["diagnose_execution"]
 対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。
 
 ### 監査ログ（`kurama audit`）
-<!-- en: 729774beee0c -->
+<!-- en: cea25dce3e2c -->
 
 実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
 
@@ -704,7 +704,7 @@ tools = ["diagnose_execution"]
 
 `call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
 
-既定では、エージェントの実行による `api`、`exec`、`env`、`db`、`data` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
+既定では、エージェントの実行による `api`、`exec`、`env`、`token`、`db`、`data`、`s3`、`obsidian` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
 
 - 時刻、コマンド、API・ソース・データベース・ワークスペースの名前（エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
 - HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録

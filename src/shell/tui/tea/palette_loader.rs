@@ -93,6 +93,8 @@ fn audited_place(entry: &AuditEntry) -> Option<PaletteTarget> {
     let target = &entry.target;
     let (kind, is_path) = match entry.command.as_str() {
         "exec" | "env" => (Kind::Aws, false),
+        "token" => (Kind::Auth, false),
+        "s3" => (Kind::S3, false),
         "api" => (Kind::Api, is_description_path(target)),
         "db" => (Kind::Db, is_sqlite_path(target)),
         "data" => (Kind::Data, is_data_path(target)),
@@ -146,6 +148,8 @@ mod tests {
     fn an_audited_call_names_the_row_it_was_made_from() {
         for (command, target, place) in [
             ("exec", "dev", Some(row(Kind::Aws, "dev"))),
+            ("token", "github", Some(row(Kind::Auth, "github"))),
+            ("s3", "assets", Some(row(Kind::S3, "assets"))),
             ("api", "github", Some(row(Kind::Api, "github"))),
             ("db", "app", Some(row(Kind::Db, "app"))),
             ("db", "./app.sqlite", Some(row(Kind::Db, "./app.sqlite"))),

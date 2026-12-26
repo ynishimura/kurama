@@ -574,7 +574,7 @@ impl ErrorCode {
                 });
             }
             Self::SecretUnavailable => {
-                "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference"
+                "run `op signin`, or export OP_SERVICE_ACCOUNT_TOKEN (or set [onepassword] service_account_keychain) for an unattended run; check the op:// reference, and [onepassword] cli_path where `op` is not on PATH"
             }
             Self::SecretInvalid => {
                 "a secret reference is op://<vault>/<item>/<field>, aws-secrets://<aws-profile>/<secret-id>[?region=<region>][#<json-key>] or aws-ssm://<aws-profile>/<parameter-name>[?region=<region>]"

@@ -146,7 +146,8 @@ person can be asked before the first exit code 3:
   an SSO profile, or of the one a role goes through, is missing or has ended;
   with none, `reason` says what to change, or that
   no login helps and a person runs the command itself in a terminal, where it
-  asks for an MFA code; `kurama env <profile>`, where no session is kept, is
+  asks for an MFA code, or that the 1Password CLI is not installed; `kurama env
+  <profile>`, where no session is kept, is
   for the programs of the shell it runs in, not for kurama) or
   `misconfigured` (the configuration names an AWS profile that does not
   exist; `next_actions` is `kurama status`, which lists those that do).
