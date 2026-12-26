@@ -51,13 +51,13 @@ fn api_terminal_include_envelope_stays_one_line() {
     t.wait_for("\"status\":200");
     // The envelope wraps on the screen; join the rows to read the document.
     let joined: String = t.screen_text().lines().collect();
-    // The envelope carries the parsed body, so 10.00 arrives as 10.0: the
-    // bytes are only preserved on the body path.
+    // The envelope is one line whatever the layout of the body, whose numbers
+    // keep the digits of the server.
     let ok = joined.contains("{\"status\":200,\"headers\":{")
         && !joined.contains("\"status\": 200")
-        && joined.contains("\"amount\":10.0}");
+        && joined.contains("\"amount\":10.00}");
     t.check(
-        "--include is the compact envelope on a terminal too, with the body reserialized",
+        "--include is the compact envelope on a terminal too, with the digits of the body",
         ok,
         if ok { String::new() } else { joined },
     )
