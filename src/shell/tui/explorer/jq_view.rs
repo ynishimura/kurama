@@ -90,8 +90,7 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
                 theme::label(),
             )));
             for line in lines.iter().take(rows.preview) {
-                let text = line.replace('\n', "\\n").replace('\r', "\\r");
-                body.push(Line::from(fit(&text, width)));
+                body.push(Line::from(fit(line, width)));
             }
             if lines.is_empty() {
                 body.push(Line::from(Span::styled("No output", theme::hint())));

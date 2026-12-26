@@ -53,7 +53,12 @@ fn domain_and_workflows_do_no_io_and_read_no_clock() {
 /// owns one child and names the test that exercises it; another must be a
 /// deliberate decision, not a stray `Command::new`. `allowlists.rs` holds
 /// each entry to an existing file that still spawns, a reason and that test.
-pub(crate) const FILES_THAT_SPAWN: [Allowed; 8] = [
+pub(crate) const FILES_THAT_SPAWN: [Allowed; 9] = [
+    (
+        "src/adapters/jq_process.rs",
+        "kurama itself for a jq filter, which reads its limit of CPU time and the JSON on stdin, with stdout captured, killed and reaped when nobody waits for it",
+        "tui_explorer_jq_output_keeps_its_lines",
+    ),
     (
         "src/adapters/own_command.rs",
         "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured, told to end when its caller stops waiting",

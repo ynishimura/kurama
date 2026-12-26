@@ -19,6 +19,7 @@ files = [
   "src/adapters/http.rs",
   "src/adapters/output_file.rs",
   "src/adapters/jq.rs",
+  "src/adapters/jq_process.rs",
   "src/adapters/sigv4.rs",
   "src/shell/aws_profile_credentials.rs",
   "src/shell/api_runtime_tests.rs",
@@ -44,6 +45,7 @@ scenarios = [
   "config_headers_refuse_a_newline_in_a_value_exits_2",
   "api_dry_run_json_names_every_call_the_run_makes",
   "api_output_waits_as_long_as_the_body_arrives",
+  "api_ctrl_c_during_a_filter_is_no_failure_of_it",
   "api_output_writes_the_body_bytes_to_the_path",
   "api_output_refuses_a_read_only_directory_or_file_untouched",
 ]

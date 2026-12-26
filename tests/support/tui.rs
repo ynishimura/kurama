@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -547,6 +548,25 @@ impl Tui {
             self.fail(&format!(
                 "{count} 1Password call(s) with {needle:?}: not within {limit:?}: {}",
                 calls()
+            ));
+        }
+        self
+    }
+
+    /// Wait up to `limit` until `count` programs that kurama started run.
+    pub fn wait_for_children(&mut self, count: usize, limit: Duration) -> &mut Self {
+        let parent = self.child.0.process_id().expect("kurama runs").to_string();
+        let children = || {
+            let processes = Command::new("ps").args(["-axo", "ppid="]).output();
+            String::from_utf8_lossy(&processes.expect("ps runs").stdout)
+                .lines()
+                .filter(|line| line.trim() == parent)
+                .count()
+        };
+        if !poll_until(limit, || children() == count) {
+            self.fail(&format!(
+                "{count} program(s) of kurama: {} after {limit:?}",
+                children()
             ));
         }
         self

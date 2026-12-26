@@ -5,6 +5,7 @@
 use crate::support::tui::{self};
 use crate::support::{ApiFake, AwsSecrets, OnePassword, PUBLIC_API_CONFIG, Sandbox, Scenario, run};
 use std::io::{Read, Write};
+use std::time::Duration;
 
 #[test]
 fn api_terminal_lays_out_the_json_body() {
@@ -469,6 +470,27 @@ fn api_ctrl_c_ends_the_read_of_a_body() {
     let mut v = t.exit();
     v.expect_exit_code(130)
         .expect_api_calls(0, None)
+        .expect_no_files_written();
+    v.finish();
+}
+/// Ctrl-C while a filter computes ends kurama as it ends any command: the shell
+/// sees the signal, and no error blames the filter.
+#[test]
+fn api_ctrl_c_during_a_filter_is_no_failure_of_it() {
+    let mut t = tui::launch_command(
+        Scenario::tui("api_ctrl_c_during_a_filter_is_no_failure_of_it")
+            .for_feature("api-client")
+            .with_extra_config(PUBLIC_API_CONFIG),
+        tui::STANDARD,
+        &["api", "public", "/user", "--jq", "[repeat(1)]"],
+    );
+    t.wait_for_children(1, Duration::from_secs(10))
+        .key(tui::Key::Ctrl('c'))
+        .wait_for_exit()
+        .expect_no_text("JQ_ERROR");
+    let mut v = t.exit();
+    v.expect_exit_code(130)
+        .expect_api_calls(1, None)
         .expect_no_files_written();
     v.finish();
 }

@@ -30,7 +30,6 @@ pub enum ExplorerMessage {
     /// The lines a jq filter produced on the response body.
     JqApplied(Result<Vec<String>, String>),
     JqPreviewed(Result<Vec<String>, String>),
-    JqPreviewUnavailable(&'static str),
     /// The API's request history, oldest first.
     HistoryLoaded(Vec<HistoryEntry>),
     /// A line for the header, from an effect.

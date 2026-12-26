@@ -1,0 +1,52 @@
+# A filter runs in a process of its own. One that recurses without an end uses up
+# the stack there, and one that never ends is stopped after 5 s of computing: both
+# are JQ_ERROR of a kurama that says that the call was made, and records it. One that
+# recurses deep and ends has its result.
+id = "api_jq_that_overflows_reports_the_call_that_was_made"
+feature = "api-client"
+
+[combination]
+command = "api"
+source = "none"
+jq = "runtime-error"
+
+[input]
+args = ["api", "public", "/things", "-d", "{}", "--jq", "def f: 1 + f; f"]
+then_run = [
+  ["api", "public", "/things", "-d", "{}", "--jq", "[repeat(1)]"],
+  ["api", "public", "/things", "--jq", "def s: if . > 0 then . + (. - 1 | s) else 0 end; 3000 | s"],
+  ["audit", "--jq", ".entries[] | [.target, .status, .error_code] | @csv"],
+]
+config = """
+[audit]
+enabled = true
+
+[api.public]
+base_url = "{server}/api"
+"""
+
+[expect]
+exit_code = 0
+stdout = { equals = "\"public\",200,\"JQ_ERROR\"\n\"public\",200,\"JQ_ERROR\"\n\"public\",200,\n" }
+
+[[expect.runs]]
+run = 0
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+stderr_lines = 1
+stderr_json = { "/error/message" = "jq: the filter recurses too deep", "/error/next_actions/0/message" = { contains = "The command had run when its filter failed" } }
+api_calls = { count = 1, calls = [{ method = "POST" }] }
+
+[[expect.runs]]
+run = 1
+json_error = { code = "JQ_ERROR", exit = 1 }
+stdout = "empty"
+stderr_lines = 1
+stderr_json = { "/error/message" = "jq: the filter was stopped after 5 s" }
+api_calls = { count = 1, calls = [{ method = "POST" }] }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "4501500\n" }
+api_calls = { count = 1 }

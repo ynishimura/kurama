@@ -1246,12 +1246,66 @@ fn tui_explorer_applying_jq_keeps_events_responsive() {
         .snapshot("jq-running")
         .key(Key::Char('h'))
         .wait_for("content-type: application/json")
-        .wait_for("jq: the filter ran longer than 5 seconds and was stopped")
+        .wait_for("jq: the filter was stopped after 5 s")
         .snapshot("jq-stopped")
         .key(Key::Char('q'));
     let mut v = t.exit();
     v.expect_exit_code(0)
         .expect_api_calls(1, None)
+        .expect_op_calls(0)
+        .expect_sts_actions(&[]);
+    v.finish();
+}
+/// The lines of an output are lines of the screen, and a filter that nobody
+/// waits for any more does not go on.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_explorer_jq_output_keeps_its_lines() {
+    let id = "tui_explorer_jq_output_keeps_its_lines";
+    let mut t = tui::launch_command(
+        Scenario::tui(id)
+            .for_feature("api-explorer")
+            .with_config(PETSTORE_FILE_CONFIG)
+            .api(ApiFake::Ok),
+        tui::STANDARD,
+        &["api", "pets"],
+    );
+    t.wait_for("Operations (5)")
+        .key(Key::Enter)
+        .key(Key::Enter)
+        .wait_for("HTTP 200 OK")
+        .key(Key::Char('j'))
+        .type_text(r#""one\ttab\nnext", 7"#)
+        .wait_for("preview (3 shown)")
+        .expect_row_with(&["┃  one     tab"])
+        .expect_row_with(&["┃  next"])
+        .expect_row_with(&["┃  7"])
+        .snapshot("jq-preview-lines")
+        .key(Key::Enter)
+        .wait_for("┃ one     tab")
+        .expect_row_with(&["┃ next"])
+        .expect_row_with(&["┃ 7"])
+        .snapshot("jq-lines")
+        .key(Key::Char('j'))
+        .key(Key::Ctrl('u'))
+        .type_text("def f: 1 + f; f")
+        .wait_for("preview: the filter recurses too deep")
+        .key(Key::Ctrl('u'))
+        .type_text("[repeat(1)]")
+        .wait_for("preview: the filter was stopped after 1 s")
+        .key(Key::Enter)
+        .wait_for("jq: running [repeat(1)]")
+        .wait_for_children(1, Duration::from_secs(2))
+        // It has 5 s, so it is gone because the result was left.
+        .key(Key::Esc)
+        .wait_for_children(0, Duration::from_secs(2))
+        .key(Key::Esc)
+        .wait_for("Operations (5)")
+        .key(Key::Char('q'));
+    let mut v = t.exit();
+    v.expect_exit_code(0)
+        .expect_api_calls(1, None)
+        .expect_token_grants(&[])
         .expect_op_calls(0)
         .expect_sts_actions(&[]);
     v.finish();
@@ -1284,8 +1338,8 @@ fn tui_explorer_jq_completes_from_the_response_and_previews() {
         .type_text(".log")
         .key(Key::Tab)
         .wait_for("Filter  .login▏")
-        .wait_for("preview (1 shown)")
-        .expect_text("octocat")
+        .wait_for("┃  octocat")
+        .expect_text("preview (1 shown)")
         .snapshot("jq-preview")
         .key(Key::Enter)
         .wait_for("jq: .login")

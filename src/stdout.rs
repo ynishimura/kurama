@@ -13,7 +13,8 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
-use crate::adapters::jq::{JqFailed, filter_json};
+use crate::adapters::jq::JqFailed;
+use crate::adapters::jq_process::filter_json;
 use crate::domain::functions::terminal_text::safe_lines;
 use crate::shell::tui::terminal::stdout_is_interactive;
 
