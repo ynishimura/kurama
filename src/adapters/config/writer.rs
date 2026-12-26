@@ -31,6 +31,7 @@ use super::agent::changed_rules;
 use super::changed_keys::changed_keys;
 use super::edit::Edit;
 use super::input::{InputError, check_input};
+use super::known_keys::find_list_for_table;
 use super::references::{aws_references, check_aws};
 use super::saved::Saved;
 use super::{Config, describe, line_of, read_error};
@@ -206,6 +207,10 @@ impl ConfigFile {
         units: &[String],
         had: Option<Vec<String>>,
     ) -> Result<Validated> {
+        if let Some(name) = find_list_for_table(&toml::from_str(&text)?) {
+            let why = format!("{name} is a list; write a table, which names each value");
+            return Err(InputError::Invalid(why).into());
+        }
         let (found, warnings) = problems(&config).await?;
         let caused = |section: &str, error: &CoreError| {
             units
@@ -246,7 +251,7 @@ impl ConfigFile {
             .concat()
             .into_iter()
             .collect();
-        let changes = |unit: &String| before.text_of(unit) != after.text_of(unit);
+        let changes = |unit: &String| before.json_of(unit) != after.json_of(unit);
         Ok(units.into_iter().filter(changes).collect())
     }
 

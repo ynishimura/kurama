@@ -21,25 +21,27 @@ pub fn path_of(url: &str) -> String {
 /// What an entry calls a target that is no section of the configuration.
 pub const AD_HOC: &str = "ad-hoc";
 
-/// How many characters of a target an entry keeps. An agent chooses the names of
-/// the sections it adds, and a long one would push older entries out of the log.
-const TARGET_CHARS: usize = 200;
+/// How many characters of a name an entry keeps.
+const NAME_CHARS: usize = 200;
+
+/// What an entry keeps of the name of a target or a program. An agent chooses
+/// them, and a long one would push older entries out of the log.
+pub fn cut_name(name: &str) -> &str {
+    let end = name.char_indices().nth(NAME_CHARS);
+    end.map_or(name, |(end, _)| &name[..end])
+}
 
 /// The `target` of an entry: the section's name. What else an agent, or a
 /// client of `kurama mcp`, wrote there is any text at all and is left out; a
 /// person's is the file they opened, or a URL, which keeps no query.
 pub fn target_text(target: &str, is_section: bool, agent_run: bool) -> &str {
-    let text = match (is_section, agent_run) {
+    match (is_section, agent_run) {
         (true, _) => target,
         (false, true) => AD_HOC,
         (false, false) if target.contains("://") => {
             target.split(['?', '#']).next().unwrap_or_default()
         }
         (false, false) => target,
-    };
-    match text.char_indices().nth(TARGET_CHARS) {
-        Some((end, _)) => &text[..end],
-        None => text,
     }
 }
 
@@ -466,6 +468,12 @@ mod tests {
         #[case] text: &str,
     ) {
         assert_eq!(target_text(target, is_section, agent_run), text);
+    }
+
+    #[test]
+    fn a_long_name_is_cut_between_two_characters() {
+        assert_eq!(cut_name("/usr/bin/true"), "/usr/bin/true");
+        assert_eq!(cut_name(&"\u{3042}".repeat(1000)), "\u{3042}".repeat(200));
     }
 
     #[test]

@@ -1,9 +1,9 @@
 # A section an agent adds asks the person where it brings rules of its own: the
 # new API would let agents POST. A yes saves what was shown. What says nothing
 # about agents, here `core.log_level` and a section without rules, asks nobody,
-# and neither does a dry run. The question has the lines of the sections that count,
-# their rules first and no comment, whatever else the agent puts before them. The
-# audit log records it by the settings of the file as it was.
+# and neither does a dry run. The question has each key that changes; a change that
+# needs more room than macOS has is refused, and nobody is asked. The audit log
+# records it by the settings of the file as it was.
 id = "agent_policy_config_add_asks_for_the_rules_of_a_new_section"
 feature = "agent-policy"
 
@@ -22,6 +22,7 @@ then_run = [
   ["config", "add", "--file", "-"],
   ["config", "show", "api.svc.agent"],
   ["config", "add", "--file", "{home}/buried.toml"],
+  ["config", "add", "--file", "{home}/more_than_a_dialog_shows.toml"],
   ["audit", "--json"],
 ]
 env = { KURAMA_AGENT = "1" }
@@ -46,6 +47,14 @@ base_url = "https://plain.example.com"
 "agent.toml" = """
 [agent]
 allow_methods = ["GET", "POST"]
+"""
+
+"more_than_a_dialog_shows.toml" = """
+[api.shop]
+base_url = "https://shop.example.com"
+[api.shop.agent]
+allow_methods = ["GET", "DELETE"]
+deny_paths = ["/v1/accounts/*", "/v1/billing/*", "/v1/contracts/*", "/v1/customers/*", "/v1/employees/*", "/v1/invoices/*", "/v1/keys/*", "/v1/members/*", "/v1/orders/*", "/v1/payments/*", "/v1/permissions/*", "/v1/secrets/*", "/v1/sessions/*", "/v1/settings/*", "/v1/tokens/*", "/v1/users/*", "/v1/webhooks/*"]
 """
 
 "buried.toml" = """
@@ -84,12 +93,12 @@ person = ["no", "no", "yes", "no"]
 [expect]
 exit_code = 0
 files_written = ["home/.local/state/kurama/audit.jsonl", "kurama-config.toml"]
-stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "config", "/entries/0/target" = "[api.svc]", "/entries/0/agent" = true, "/entries/0/approval" = "no", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/2/target" = "[api.svc]", "/entries/2/approval" = "yes", "/entries/2/exit_code" = 0, "/entries/3/target" = "[agent], [audit], [api.long]" }
+stdout_json = { "/entries" = { length = 5 }, "/entries/0/command" = "config", "/entries/0/target" = "[api.svc]", "/entries/0/agent" = true, "/entries/0/approval" = "no", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/2/target" = "[api.svc]", "/entries/2/approval" = "yes", "/entries/2/exit_code" = 0, "/entries/3/target" = "[agent], [audit], [api.long]", "/entries/4/approval" = "too_long" }
 
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["let an agent change the rules for agents\n\nFile: /", "\nChanges: [api.svc]\n+api.svc.agent.allow_methods = [\"GET\",\"POST\"]\n+api.svc.base_url = \"https://svc.example.com\""]]
+asked = [["let an agent change the rules for agents\n\nFile: /", "\n+api.svc.agent.allow_methods = [\"GET\",\"POST\"]\n+api.svc.base_url = \"https://svc.example.com\""]]
 
 [[expect.runs]]
 run = 1
@@ -116,13 +125,13 @@ error = { code = "CONFIG_INVALID", exit = 2 }
 [[expect.runs]]
 run = 6
 exit_code = 0
-asked = [["\nChanges: [api.svc]\n"]]
+asked = [["\n+api.svc.agent.allow_methods = "]]
 stderr_contains = ["# added [api.svc] to "]
 
 [[expect.runs]]
 run = 4
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent]\n+agent.allow_methods = [\"GET\",\"POST\"]"]]
+asked = [["\n+agent.allow_methods = [\"GET\",\"POST\"]"]]
 
 [[expect.runs]]
 run = 7
@@ -133,4 +142,10 @@ asked = []
 [[expect.runs]]
 run = 8
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent], [audit], [api.long]\n+agent.allow_methods = [\"GET\",\"DELETE\"]\n+audit.enabled = false\n+api.long.agent.allow_methods = [\"POST\"]\n+api.long.base_url = "]]
+asked = [["\n+agent.allow_methods = [\"GET\",\"DELETE\"]\n+api.long.agent.allow_methods = [\"POST\"]\n+api.long.base_url = \"https://long.example.com\"\n+api.long.description = \"long\"\n+api.long.max_response_bytes = 1000\n+audit.enabled = false"]]
+
+[[expect.runs]]
+run = 9
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes the rules for agents ([api.shop]); nobody was asked, because macOS shows 512 characters and the question needs more" }
+hint = "do less in one command, such as fewer keys of config.toml, or a person runs the same command themselves in a terminal of this machine"
+asked = []

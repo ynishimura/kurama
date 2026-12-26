@@ -73,6 +73,28 @@ pub fn sections_reading(key: &str) -> Vec<String> {
     keys.remove(key).unwrap_or_default().into_iter().collect()
 }
 
+/// The first table of the configuration that `document` writes as a list. serde
+/// takes that and reads the values in the order of the type's fields, so nothing
+/// in the file says which is `allow_paths` and which `deny_paths`.
+pub(super) fn find_list_for_table(document: &toml::Table) -> Option<String> {
+    let sample = toml::from_str(SAMPLE).expect("the sample parses");
+    find_list(&sample, document, "")
+}
+
+fn find_list(sample: &toml::Table, document: &toml::Table, above: &str) -> Option<String> {
+    document.iter().find_map(|(key, value)| {
+        let expected = sample.get(key).or_else(|| sample.get(ANY_NAME))?;
+        let name = format!("{above}{}", toml_edit::Key::new(key).display_repr());
+        match (expected, value) {
+            (toml::Value::Table(expected), toml::Value::Table(below)) => {
+                find_list(expected, below, &format!("{name}."))
+            }
+            (toml::Value::Table(_), _) => Some(name),
+            _ => None,
+        }
+    })
+}
+
 /// Where a key sits: the tables above it, and whether the innermost is an
 /// array of tables (`[[data.*.sources]]`).
 #[derive(Default)]
@@ -131,6 +153,25 @@ fn record_keys(value: &Value, section: &Section, keys: &mut BTreeMap<String, BTr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_table_written_as_a_list_is_found() {
+        let found = |text: &str| find_list_for_table(&toml::from_str(text).unwrap());
+        assert_eq!(
+            found("[api.\"a b\"]\nagent = [[\"GET\"], [\"/admin*\"], []]\n").unwrap(),
+            "api.\"a b\".agent"
+        );
+        assert_eq!(
+            found("[agent]\nstep_functions = [1, \"p\", \"r\", \"m\"]\n").unwrap(),
+            "agent.step_functions"
+        );
+        assert_eq!(
+            found("[mcp.clients]\na = [\"t\", []]\n").unwrap(),
+            "mcp.clients.a"
+        );
+        assert_eq!(found(SAMPLE), None);
+        assert_eq!(found("[api.a]\nagent.allow_methods = [\"GET\"]\n"), None);
+    }
 
     #[rstest::rstest]
     #[case("api", "the top level")]

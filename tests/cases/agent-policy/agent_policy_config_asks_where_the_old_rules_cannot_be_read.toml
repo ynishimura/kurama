@@ -22,5 +22,5 @@ person = ["no"]
 
 [expect]
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [core]\n-core.nope = 1"]]
+asked = [["\n-core.nope = 1"]]
 files_written = ["home/.local/state/kurama/audit.jsonl"]

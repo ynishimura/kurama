@@ -35,7 +35,8 @@ skips it.
 
 - **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
   ID or the login password, where the agent's `--confirm` said that you had. macOS shows
-  what kurama would do, where, with whose credential, and what the agent wrote; a yes is
+  what kurama would do, where, with whose credential, and what the agent wrote, with a
+  count of what does not fit; a yes is
   for one call, and a request that changes after it is asked again.
   - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
     --commit` where the section has `allow_write = true`, `kurama exec` and `kurama
@@ -43,7 +44,8 @@ skips it.
     `--readonly`, which asked nobody.
   - `kurama config add`, `set`, `unset` and `remove` ask before they save where an agent
     changes the rules for agents: `[agent]`, an `[api.<name>]` that has rules of its
-    own, `allow_write = true` of a database, `[audit]` or `[mcp]`. `--dry-run` says so.
+    own, `allow_write = true` of a database, `[audit]`, `[mcp]` or `[obsidian]`.
+    `--dry-run` says so. A table written as a list is refused.
   - `kurama exec` and `kurama env` of a role stay read-only for an agent. The new
     `--full-access` asks you for all its permissions; in your own run it changes nothing.
   - `--confirm` is gone. After a no, 60 seconds without an answer, or where nobody can be

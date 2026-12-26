@@ -2,6 +2,7 @@
 
 use std::io::Write;
 
+use crate::domain::functions::approval_question::QUESTION_UNITS;
 use crate::domain::types::approval::Answer;
 
 /// Answers with the next of `KURAMA_TEST_PERSON` (names of `Answer`, with a
@@ -10,6 +11,8 @@ use crate::domain::types::approval::Answer;
 /// there is nobody.
 #[cfg(feature = "test-fakes")]
 pub fn ask(question: &str) -> Answer {
+    let length = question.encode_utf16().count();
+    assert!(length <= QUESTION_UNITS, "macOS would cut this question");
     let Ok(log) = std::env::var("KURAMA_TEST_PERSON_LOG") else {
         return Answer::NoScreen;
     };

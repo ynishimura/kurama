@@ -81,7 +81,7 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
                 "db --commit",
                 "an agent's change is rolled back unless a person agrees to keep it",
             )
-            .unless_approved(ask_person, &question)?;
+            .unless_approved(ask_person, question.as_deref())?;
         }
     } else if command.commit.is_some() {
         return Err(DbError::from(InvalidDb::ExecuteOptionsOnly).into());

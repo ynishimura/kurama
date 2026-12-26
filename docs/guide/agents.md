@@ -77,9 +77,11 @@ Body: {"body":"Fixed in 1.4."}
   goes with the request. Two sections can have one host.
 - Read it before you agree: the agent wrote or chose everything after the first line. A line
   break, a character that does not print and the spaces of a long run are shown as `\n`,
-  `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's. A text is cut after
-  300 characters, with the number that are missing, and of more than ten statements or
-  lines the rest is counted.
+  `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's.
+- macOS shows 512 characters. Of a longer body, command or list of statements you see the
+  beginning and how much is missing: `... and 1200 more characters`. Say no if that is not
+  enough, and have the agent show you the rest. Where the call goes and with whose
+  credential is never cut.
 - The value of a header that carries a credential is shown as `****`. For `exec` you see
   the file that runs, whatever `PATH` the agent set. What a script says, in a file or on
   stdin, is not shown.
@@ -90,9 +92,10 @@ Body: {"body":"Fixed in 1.4."}
 - A call through `kurama mcp` asks nobody and is refused.
 - `kurama config` asks too, before it saves, when an agent changes the rules for agents:
   `[agent]`, an `[api.<name>]` that has rules of its own, `allow_write = true` of a
-  database, what is logged (`[audit]`) and what `kurama mcp` offers (`[mcp]`). The dialog
-  has a line for each key that changes, such as `+agent.allow_methods = ["GET","POST"]`,
-  and the rules are first.
+  database, what is logged (`[audit]`), what `kurama mcp` offers (`[mcp]`) and which notes
+  it reads (`[obsidian]`). The dialog has a line for each key that changes, such as
+  `+agent.allow_methods = ["GET","POST"]`. A change that does not fit is refused and nobody
+  is asked: the agent changes fewer keys at once, or you run the command.
 
 It keeps an agent from answering for you. It does not stop a program that sets out to get
 around kurama: that runs as you, so it can remove the variable that marks its run, edit
@@ -102,7 +105,7 @@ config.toml by hand, name another file with other rules (`KURAMA_CONFIG_PATH`, `
 service, give one without rules another `auth`, or change what an `[auth.*]` reads, and
 nobody is asked. What has to hold for every API belongs in `[agent]`. For a profile whose
 role the AWS SDK gets itself (IAM Identity Center, `web_identity_token_file`,
-`credential_source`), the SDK reads `~/.aws/config` once more after your answer. **What makes something impossible
+`credential_source`, a role that only `~/.aws/credentials` names), the SDK reads `~/.aws/config` once more after your answer. **What makes something impossible
 is a token or a role without the permission for it.** `kurama exec`, `env` and `token` with
 an `[auth.*]` source hand the agent a token, and nobody is asked.
 

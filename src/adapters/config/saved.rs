@@ -286,9 +286,11 @@ fn redact_urls(value: &mut Value) {
 /// `text` with what stands before its last `@` redacted; `None` for one that
 /// has none, or no `:` before it, and for a secret reference. It is no parser of
 /// URLs: where a mistyped one hides its password is not to be told, so an `@` in
-/// a path hides the host.
+/// a path hides the host. A pattern of a path, `/v1/a:b@c`, is a rule that a
+/// person reads, and no URL.
 fn without_user_info(text: &str) -> Option<String> {
-    if SecretRef::parse(text).is_ok() {
+    let is_path = text.starts_with('/') && !text.starts_with("//");
+    if is_path || SecretRef::parse(text).is_ok() {
         return None;
     }
     let (before, host) = text.rsplit_once('@')?;

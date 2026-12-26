@@ -21,7 +21,7 @@ use crate::adapters::config::Config;
 use crate::adapters::config::audit::AuditConfig;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::diagnostic_method;
-use crate::domain::functions::audit::{sql_fingerprint, target_text};
+use crate::domain::functions::audit::{cut_name, sql_fingerprint, target_text};
 use crate::domain::types::approval::Answer;
 use crate::domain::types::audit::{AuditEntry, Decision};
 
@@ -89,12 +89,12 @@ fn new_entry(call: Call<'_>, agent_run: bool) -> AuditEntry {
     AuditEntry {
         time: crate::adapters::clock::now(),
         command: call.command.to_owned(),
-        target: call.target.to_owned(),
+        target: cut_name(call.target).to_owned(),
         agent: agent_run,
         method: None,
         route: None,
         status: None,
-        program: call.program.map(str::to_owned),
+        program: call.program.map(|program| cut_name(program).to_owned()),
         sql_sha256: None,
         exit_code: None,
         error_code: None,

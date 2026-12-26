@@ -209,7 +209,7 @@ pub fn apply_agent_policy(
     };
     AgentPolicyDenied::new(what, why)
         .allowed_by("set exec_readonly = false in [agent] of config.toml")
-        .unless_approved(ask, &ask_for_profile(profile, &wanted))?;
+        .unless_approved(ask, ask_for_profile(profile, &wanted).as_deref())?;
     Ok(config)
 }
 
@@ -354,8 +354,8 @@ mod tests {
     }
 
     /// Nobody is asked in the runs that must not.
-    fn nobody(question: &str) -> Answer {
-        panic!("asked: {question}")
+    fn nobody(question: Option<&str>) -> Answer {
+        panic!("asked: {question:?}")
     }
 
     /// What an agent's run hands out of a role is read-only unless the person
@@ -369,7 +369,7 @@ mod tests {
         let defaults = Config::default();
         let off = Config::parse("[agent]\nexec_readonly = false\n").unwrap();
         let yes: AskPerson = |question| {
-            assert!(question.contains("all"), "{question}");
+            assert!(question.unwrap().contains("all"));
             Answer::Yes
         };
         for (access, app, agent, ask, expected) in [

@@ -23,6 +23,8 @@ pub enum Answer {
     NotAMac,
     /// macOS did not show the question or took it away.
     NotShown,
+    /// The dialog has no room for what a person has to see of the question.
+    TooLong,
 }
 
 impl Answer {
@@ -49,6 +51,9 @@ impl Answer {
             }
             Self::NotShown => {
                 "nobody could be asked, because macOS did not show the question or took it away"
+            }
+            Self::TooLong => {
+                "nobody was asked, because macOS shows 512 characters and the question needs more"
             }
         }
     }

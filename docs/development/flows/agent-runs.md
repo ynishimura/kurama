@@ -29,14 +29,18 @@ open the dialog; a build without it reads no variable that answers.
 `save_config` (`src/shell/approval.rs`) is how every command saves config.toml. In an
 agent's run it compares the file before and after (`changed_rules`,
 `src/adapters/config/agent.rs`) and asks before it writes where `[agent]` changed, a
-section of an API that has rules of its own, an `allow_write = true`, `[audit]` or
-`[mcp]`. Where the file was one that kurama refuses, every section that changes counts.
-The question has a line for each key of those sections that changes, under its whole name
-and with the rules first, as it shows ten (`changed_keys.rs`). A diff of the text would
-not do: a line that moves to another section is no change there, and a value can hold a
-line break. `keep_key` writes without it: only a person at a terminal pastes a key. A `--dry-run` has
-`foresee_question` instead. An edit of the file by hand is not seen, nor another file that
-`KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME` names.
+section of an API that has rules of its own, an `allow_write = true`, `[audit]`, `[mcp]`
+or `[obsidian]`. Where the file was one that kurama refuses, every section that changes
+counts. The question has a line for each key of those sections that changes, under its
+whole name (`changed_keys.rs`). `keep_key` writes without it: only a person at a terminal
+pastes a key. A `--dry-run` has `foresee_question` instead. An edit of the file by hand is
+not seen, nor another file that `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME` names.
+
+macOS cuts a question after 512 UTF-16 units and says nothing of it. So
+`src/domain/functions/approval_question.rs` makes none that is longer: it cuts a body, a
+command or a list of statements and counts the rest, and where a target, a credential or
+a changed key does not fit, nobody is asked and the call is refused
+(`Answer::TooLong`). The stand-in of `test-fakes` fails on a longer one.
 
 `ApiGate` holds the requests of one `kurama api` to the policy. It keeps the method,
 the methods that headers name, the origin and the path the person last agreed to, and

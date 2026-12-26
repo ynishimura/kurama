@@ -1,6 +1,7 @@
 //! What a save of config.toml changes, each key on a line of its own under its whole
-//! name: `+agent.allow_methods = ["GET","POST"]`. A person who is shown a few lines
-//! only sees which section a key is in, and a value cannot look like another key.
+//! name: `+agent.allow_methods = ["GET","POST"]`. A diff of the text would not do: a
+//! line that moves to another section is no change there, and a value can hold a line
+//! break.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,29 +10,25 @@ use toml_edit::Key;
 
 use super::saved::Saved;
 
-/// Which group of lines a key is in, and its name.
-type Place = (u8, String);
-
-/// The keys of `sections` that differ between `before` and `after`. The rules for
-/// agents are first, those for every API before all. A literal secret is redacted,
-/// and one that changes has its lines.
+/// The keys of `sections` that differ between `before` and `after`. A literal
+/// secret is redacted, and one that changes has its lines.
 pub fn changed_keys(before: &mut Saved, after: &mut Saved, sections: &[String]) -> Vec<String> {
     let (was, is) = (keys_of(before, sections), keys_of(after, sections));
     before.redact();
     after.redact();
     let (shown_was, shown_is) = (keys_of(before, sections), keys_of(after, sections));
-    let places: BTreeSet<&Place> = was.keys().chain(is.keys()).collect();
-    let changed = places.into_iter().filter(|at| was.get(at) != is.get(at));
-    let lines = changed.flat_map(|at| {
-        [('-', shown_was.get(at)), ('+', shown_is.get(at))].map(|(sign, value)| {
-            let name = &at.1;
-            value.map(|value| format!("{sign}{name} = {value}"))
-        })
+    let names: BTreeSet<&String> = was.keys().chain(is.keys()).collect();
+    let changed = names
+        .into_iter()
+        .filter(|name| was.get(*name) != is.get(*name));
+    let lines = changed.flat_map(|name| {
+        [('-', shown_was.get(name)), ('+', shown_is.get(name))]
+            .map(|(sign, value)| value.map(|value| format!("{sign}{name} = {value}")))
     });
     lines.flatten().collect()
 }
 
-fn keys_of(saved: &Saved, sections: &[String]) -> BTreeMap<Place, Json> {
+fn keys_of(saved: &Saved, sections: &[String]) -> BTreeMap<String, Json> {
     let mut keys = BTreeMap::new();
     for section in sections {
         if let Some(value) = saved.json_of(section) {
@@ -41,7 +38,7 @@ fn keys_of(saved: &Saved, sections: &[String]) -> BTreeMap<Place, Json> {
     keys
 }
 
-fn add_keys(name: String, value: Json, keys: &mut BTreeMap<Place, Json>) {
+fn add_keys(name: String, value: Json, keys: &mut BTreeMap<String, Json>) {
     match value {
         Json::Object(table) if !table.is_empty() => {
             for (key, value) in table {
@@ -50,19 +47,8 @@ fn add_keys(name: String, value: Json, keys: &mut BTreeMap<Place, Json>) {
             }
         }
         value => {
-            keys.insert((rank(&name), name), value);
+            keys.insert(name, value);
         }
-    }
-}
-
-fn rank(name: &str) -> u8 {
-    let keys = Key::parse(name).unwrap_or_default();
-    let keys: Vec<&str> = keys.iter().map(Key::get).collect();
-    match keys[..] {
-        ["agent", ..] => 0,
-        ["audit" | "mcp", ..] | ["db", _, "allow_write"] => 1,
-        ["api", _, "agent", ..] => 2,
-        _ => 3,
     }
 }
 
@@ -113,31 +99,18 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_are_before_everything_else_a_section_has() {
-        let after = "[api.a]\nbase_url = \"https://a\"\n[api.a.agent]\ndeny_paths = []\n\
-                     [audit]\nenabled = false\n[mcp]\napis = [\"a\"]\n[agent]\nexec_readonly = false\n\
-                     [db.p]\nengine = \"sqlite\"\nallow_write = true\n";
-        assert_eq!(
-            changed("", after, &["agent", "audit", "mcp", "api.a", "db.p"]),
-            [
-                "+agent.exec_readonly = false",
-                "+audit.enabled = false",
-                "+db.p.allow_write = true",
-                "+mcp.apis = [\"a\"]",
-                "+api.a.agent.deny_paths = []",
-                "+api.a.base_url = \"https://a\"",
-                "+db.p.engine = \"sqlite\"",
-            ]
-        );
-    }
-
-    #[test]
     fn a_secret_that_changes_is_named_and_not_shown() {
         let file = |token: &str| format!("[mcp]\ntoken = \"{token}\"\ntools = []\n");
         let lines = changed(&file("one"), &file("two"), &["mcp"]);
         assert_eq!(
             lines,
             ["-mcp.token = \"<redacted>\"", "+mcp.token = \"<redacted>\""]
+        );
+        // A pattern is a rule, though it looks like a user and a password.
+        let after = "[agent]\ndeny_paths = [\"/v1/a:b@c\"]\n";
+        assert_eq!(
+            changed("", after, &["agent"]),
+            ["+agent.deny_paths = [\"/v1/a:b@c\"]"]
         );
     }
 }

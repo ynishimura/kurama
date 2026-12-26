@@ -29,14 +29,16 @@ pub fn is_mcp_call() -> bool {
 
 /// Asks unless `kurama mcp` made the call. The audit log keeps the answer and
 /// not the question.
-pub fn ask_person(question: &str) -> Answer {
-    let answer = if is_mcp_call() {
-        Answer::Mcp
-    } else {
-        progress!(
-            "# Asking the person at this Mac with Touch ID, for at most {ANSWER_SECONDS} seconds"
-        );
-        person::ask(question)
+pub fn ask_person(question: Option<&str>) -> Answer {
+    let answer = match question {
+        _ if is_mcp_call() => Answer::Mcp,
+        None => Answer::TooLong,
+        Some(question) => {
+            progress!(
+                "# Asking the person at this Mac with Touch ID, for at most {ANSWER_SECONDS} seconds"
+            );
+            person::ask(question)
+        }
     };
     note_approval(answer);
     answer
@@ -57,9 +59,9 @@ pub fn save_config(file: &ConfigFile, validated: Validated) -> Result<()> {
             audit::begin(call, &file.config().unwrap_or_default(), true);
             let path = file.path().display().to_string();
             let lines = file.changed_lines(&validated, &sections)?;
-            let question = ask_to_change_rules(&path, &names, &lines);
+            let question = ask_to_change_rules(&path, &lines);
             AgentPolicyDenied::new("this change of config.toml", describe_change(&names))
-                .unless_approved(ask_person, &question)?;
+                .unless_approved(ask_person, question.as_deref())?;
         }
     }
     Ok(file.lock()?.write(validated)?)
@@ -140,7 +142,7 @@ impl ApiGate {
         let asked = Agreed::on(request);
         let mut agreed = self.agreed.lock().unwrap_or_else(|e| e.into_inner());
         if agreed.as_ref() != Some(&asked) {
-            denied.unless_approved(self.ask, &ask_to_send(request, &self.words))?;
+            denied.unless_approved(self.ask, ask_to_send(request, &self.words).as_deref())?;
             *agreed = Some(asked);
         }
         Ok(())
@@ -158,7 +160,7 @@ mod tests {
     #[test]
     fn a_request_that_is_not_the_one_agreed_to_is_asked_again() {
         static ASKED: AtomicUsize = AtomicUsize::new(0);
-        fn yes(_: &str) -> Answer {
+        fn yes(_: Option<&str>) -> Answer {
             ASKED.fetch_add(1, Ordering::SeqCst);
             Answer::Yes
         }

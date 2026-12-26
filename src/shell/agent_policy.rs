@@ -58,8 +58,9 @@ fn answer_text(answer: &Option<Answer>) -> String {
     answer.map_or_else(String::new, |answer| format!("; {}", answer.reason()))
 }
 
-/// Shows a question to the person at this Mac.
-pub type AskPerson = fn(&str) -> Answer;
+/// Shows a question to the person at this Mac; `None` is one without room for
+/// what they have to see.
+pub type AskPerson = fn(Option<&str>) -> Answer;
 
 impl AgentPolicyDenied {
     pub fn new(what: impl Into<String>, why: impl Into<String>) -> Self {
@@ -79,7 +80,7 @@ impl AgentPolicyDenied {
     }
 
     /// The refusal stands unless the person who is asked `question` agrees.
-    pub fn unless_approved(self, ask: AskPerson, question: &str) -> Result<(), Self> {
+    pub fn unless_approved(self, ask: AskPerson, question: Option<&str>) -> Result<(), Self> {
         match ask(question) {
             Answer::Yes => Ok(()),
             answer => Err(Self {
@@ -101,6 +102,9 @@ impl AgentPolicyDenied {
             Some(Answer::Timeout) => format!(
                 "say what the call is for, and run it once more when the person is at this Mac{allow}"
             ),
+            Some(Answer::TooLong) => {
+                "do less in one command, such as fewer keys of config.toml, or a person runs the same command themselves in a terminal of this machine".into()
+            }
             _ => format!(
                 "a person runs the same command themselves in a terminal of this machine{allow}"
             ),
@@ -249,9 +253,9 @@ mod tests {
     #[test]
     fn a_refusal_says_what_came_of_asking() {
         let denied = || AgentPolicyDenied::new("db --commit", "it keeps a change");
-        assert!(denied().unless_approved(|_| Answer::Yes, "?").is_ok());
+        assert!(denied().unless_approved(|_| Answer::Yes, Some("?")).is_ok());
         let refused = denied()
-            .unless_approved(|_| Answer::Locked, "?")
+            .unless_approved(|_| Answer::Locked, Some("?"))
             .unwrap_err();
         assert_eq!(
             refused.to_string(),
@@ -263,7 +267,9 @@ mod tests {
         );
         let hint = refused.allowed_by("change it").hint();
         assert!(hint.ends_with("machine; to allow it for every agent run, they change it"));
-        let refused = denied().unless_approved(|_| Answer::No, "?").unwrap_err();
+        let refused = denied()
+            .unless_approved(|_| Answer::No, Some("?"))
+            .unwrap_err();
         assert!(refused.hint().starts_with("do not run it again"));
     }
 
