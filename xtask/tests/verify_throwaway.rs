@@ -125,6 +125,10 @@ fn scratch(name: &str, up_status: &str) -> Scratch {
         "tests/cases/probed/probed_tunnels_to_the_bastion.toml",
         CASE_BASTION,
     );
+    scratch.write(
+        ".agent/features/probed.toml",
+        "[probed]\nsummary = \"\"\nentry = \"\"\nfiles = []\n",
+    );
     let log = scratch.0.join("run.log");
     let state = scratch.0.join("stacks");
     std::fs::create_dir_all(&state).unwrap();
@@ -622,6 +626,10 @@ fn scratch_with_dsql_and_s3(name: &str) -> Scratch {
     scratch.write(
         "tests/cases/probed/probed_reads_both_buckets.toml",
         CASE_S3_DATA,
+    );
+    scratch.write(
+        ".agent/features/probed.toml",
+        "[probed]\nsummary = \"\"\nentry = \"\"\nfiles = []\n",
     );
     let log = scratch.0.join("run.log");
     let state = scratch.0.join("stacks");
