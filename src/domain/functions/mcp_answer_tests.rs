@@ -571,7 +571,7 @@ fn every_tool_has_a_rule_or_is_named_as_answered_whole() {
 /// As of a row, also in a failure, and none of a header goes with it.
 #[test]
 fn a_body_reaches_the_client_as_the_server_wrote_it() {
-    let body = r#"{"id":1234567890123456789012345,"price":1.10,"most":1e999,"id":null}"#;
+    let body = r#"{"id":1234567890123456789012345,"price":1.10,"most":1E5,"id":null}"#;
     let printed = |headers| format!(r#"{{"status":200,"headers":{headers},"body":{body}}}"#);
     let stdout = printed(r#"{"set-cookie":["a=1"],"etag":"x"}"#);
     let whole = super::tool_answer("call_api", &Access::open(), true, &stdout, "");

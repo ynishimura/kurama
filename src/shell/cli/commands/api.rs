@@ -38,10 +38,9 @@ use crate::adapters::output_file::OutputFile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
-use crate::domain::functions::api_request::{
-    indent_json, json_text, parse_target, render_dry_run, response_envelope,
-};
+use crate::domain::functions::api_request::{parse_target, render_dry_run, response_envelope};
 use crate::domain::functions::graphql_call::has_graphql_errors;
+use crate::domain::functions::json_body::{indent_json, json_text};
 use crate::domain::functions::signing_target::SigningHint;
 use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;

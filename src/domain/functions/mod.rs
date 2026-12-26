@@ -71,6 +71,7 @@ pub mod fuzzy_match;
 pub mod graphql;
 pub mod graphql_call;
 pub mod jq_completion;
+pub mod json_body;
 pub mod mcp;
 pub mod mcp_access;
 pub mod mcp_answer;

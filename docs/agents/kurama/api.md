@@ -277,7 +277,9 @@ and again after the description changes.
   added (not even a final newline, which `--json` adds); a terminal gets a final newline. A
   agent's run gets the pipe's bytes on a terminal too.
 - `--include` and `--jq` print the same results wherever they run. Each of them, `--json`
-  and `--sample` print a number with the digits the server wrote.
+  and `--sample` print a number with the digits the server wrote. A body that many
+  programs cannot read (a number beyond a double such as `1e999`, half a surrogate pair,
+  more than 127 levels) is a string in the envelope, and `--sample` leaves it whole.
 - `--output PATH` writes a 2xx body to PATH byte for byte (binary, an
   empty body, the server's number notation and duplicate keys included) and
   prints nothing on stdout. The bytes go to a temporary file in PATH's

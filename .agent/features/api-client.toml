@@ -12,6 +12,7 @@ files = [
   "src/domain/functions/api_body_fit.rs",
   "src/domain/functions/api_pages.rs",
   "src/domain/functions/api_request.rs",
+  "src/domain/functions/json_body.rs",
   "src/domain/functions/signing_target.rs",
   "src/domain/types/http.rs",
   "src/ports/http.rs",

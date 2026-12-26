@@ -3,7 +3,8 @@
 //! request URL that fetches it, why paging stops, and the one list the pages
 //! come to.
 
-use crate::domain::functions::api_request::{TargetLocation, body_as_json, resolve_url};
+use crate::domain::functions::api_request::{TargetLocation, resolve_url};
+use crate::domain::functions::json_body::body_as_json;
 use crate::domain::types::http::HttpResponse;
 
 /// How the next page is found.

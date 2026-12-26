@@ -10,8 +10,8 @@ use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::{RawValue, to_raw_value};
 
-use super::api_request::body_as_json;
 use super::api_request::join_base_path;
+use super::json_body::body_as_json;
 use super::operation_request::OperationRequestError;
 use super::parameter_value::validate_value;
 use crate::domain::types::api_spec::{DefaultSelection, GraphQlField, Operation, Schema};
