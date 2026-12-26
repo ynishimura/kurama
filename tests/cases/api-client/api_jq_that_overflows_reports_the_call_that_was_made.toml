@@ -58,7 +58,7 @@ run = 3
 json_error = { code = "JQ_ERROR", exit = 1 }
 stdout = "empty"
 stderr_lines = 1
-stderr_json = { "/error/message" = "jq: the filter needs more memory than there is" }
+stderr_json = { "/error/message" = "jq: the filter failed, or needs more memory than there is" }
 api_calls = { count = 1 }
 
 [[expect.runs]]
@@ -66,5 +66,5 @@ run = 4
 json_error = { code = "JQ_ERROR", exit = 1 }
 stdout = "empty"
 stderr_lines = 1
-stderr_json = { "/error/message" = "jq: the filter needs more memory than there is" }
+stderr_json = { "/error/message" = "jq: the filter failed, or needs more memory than there is" }
 api_calls = { count = 1 }

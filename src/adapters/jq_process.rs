@@ -178,7 +178,7 @@ fn describe_end(ended: ExitStatus, seconds: u64) -> String {
     match ended.code() {
         Some(libc::SIGSEGV | libc::SIGBUS) => "the filter recurses too deep".to_owned(),
         Some(libc::SIGXCPU) => format!("the filter was stopped after {seconds} s"),
-        Some(libc::SIGABRT) => "the filter needs more memory than there is".to_owned(),
+        Some(libc::SIGABRT) => "the filter failed, or needs more memory than there is".to_owned(),
         _ => format!("the process of the filter was stopped ({ended})"),
     }
 }
@@ -201,8 +201,8 @@ pub fn run_filter_process() {
         .stack_size(STACK_BYTES)
         .spawn(work)
         .expect("a thread starts");
-    // A value longer than an address can be makes the thread panic, and one
-    // that is only too long for this computer aborts.
+    // A value longer than an address can be makes the thread panic, as a defect
+    // of jaq does, and one that is only too long for this computer aborts.
     if run.join().is_err() {
         std::process::exit(libc::SIGABRT);
     }

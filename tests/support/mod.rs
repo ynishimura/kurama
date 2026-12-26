@@ -1902,6 +1902,17 @@ impl Sandbox {
         })
     }
 
+    /// SIGINT once kurama runs a program, such as the process of a filter.
+    pub fn run_cli_interrupted_beside_a_program(&mut self, args: &[&str]) -> Run {
+        self.run_cli_until_signalled(args, &|_, pid| {
+            let runs_one = !tui::children_of(pid.as_raw_nonzero().get() as u32).is_empty();
+            if runs_one {
+                kill_process(pid, Signal::INT).expect("kurama is running");
+            }
+            runs_one
+        })
+    }
+
     /// `signalled` is asked until it says that every signal was sent.
     fn run_cli_until_signalled(
         &mut self,

@@ -129,8 +129,10 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         session.close().await;
     }
     drop(tunnel);
-    // `--jq` can take its time too.
-    stop_catching_interrupts();
+    // Ctrl-C ends a filter too, unless nothing would say what a change did.
+    if !operation.writes() {
+        stop_catching_interrupts();
+    }
     output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
     output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let run = match outcome {

@@ -85,6 +85,13 @@ fn deadline_of(limit: Duration) -> Duration {
     pty_timeout(limit, std::env::var(PTY_TIMEOUT_ENV).ok().as_deref())
 }
 
+/// The process ids of the programs that the process `parent` started.
+pub fn children_of(parent: u32) -> Vec<String> {
+    let mut running = running_processes();
+    running.retain(|(_, started_by)| *started_by == parent.to_string());
+    running.into_iter().map(|(process, _)| process).collect()
+}
+
 /// Every process with the one that started it.
 fn running_processes() -> Vec<(String, String)> {
     let processes = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
@@ -567,10 +574,7 @@ impl Tui {
 
     /// The process ids of the programs that kurama started.
     pub fn children(&self) -> Vec<String> {
-        let parent = self.child.0.process_id().expect("kurama runs").to_string();
-        let mut running = running_processes();
-        running.retain(|(_, started_by)| *started_by == parent);
-        running.into_iter().map(|(process, _)| process).collect()
+        children_of(self.child.0.process_id().expect("kurama runs"))
     }
 
     /// Wait up to `limit` until `count` programs that kurama started run.
