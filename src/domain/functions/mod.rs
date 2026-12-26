@@ -46,6 +46,8 @@
 //! - `mcp_answer` - the fields of a tool's answer that reach the client
 //! - `mcp_tools` - the tools it offers, and the check of a call's arguments
 //! - `mcp_http` - what an HTTP request to `kurama mcp --listen` is answered with
+//! - `ask_prompt` - what a person's question to an AI is copied with: the tables, or the shape of a response
+//! - `pasted_answer` - the statement or the filter in an AI's answer
 //! - `cell_key` - the kind of a result column, and what orders and places its cells
 //! - `declared_type` - what the name of a column's type says of its values
 //! - `column_summary` - nulls, distinct values, smallest, largest and spread of each column of a result
@@ -59,6 +61,7 @@ pub mod api_request;
 pub mod api_schema;
 pub mod api_skill;
 pub mod approval_question;
+pub mod ask_prompt;
 pub mod assume_role;
 pub mod audit;
 pub mod auth_status;
@@ -90,6 +93,7 @@ pub mod operation_lookup;
 pub mod operation_request;
 pub mod parameter_value;
 pub mod parquet_advice;
+pub mod pasted_answer;
 pub mod pasted_key;
 pub mod preset_inputs;
 pub mod preset_render;

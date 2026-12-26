@@ -1,0 +1,24 @@
+ 鞍馬 kurama db  pasted; look at it, then Enter runs it              READ ONLY
+┏ Columns  Preview  [SQL]  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▏-- by project                                                               ┃
+┃ SELECT project_id,                                                           ┃
+┃   sum(m01) AS m01,                                                           ┃
+┃   sum(m02) AS m02,                                                           ┃
+┃   sum(m03) AS m03,                                                           ┃
+┃   sum(m04) AS m04,                                                           ┃
+┃   sum(m05) AS m05,                                                           ┃
+┃   sum(m06) AS m06,                                                           ┃
+┃   sum(m07) AS m07,                                                           ┃
+┃   sum(m08) AS m08,                                                           ┃
+┃   sum(m09) AS m09,                                                           ┃
+┃   sum(m10) AS m10,                                                           ┃
+┃   sum(m11) AS m11,                                                           ┃
+┃   sum(m12) AS m12,                                                           ┃
+┃   sum(m13) AS m13,                                                           ┃
+┃   sum(m14) AS m14,                                                           ┃
+┃   sum(m15) AS m15,                                                           ┃
+┃ ↓ 16 lines below                                                             ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter run  ^G ask AI  ^E $EDITOR  Tab result  Esc tables  F1 help

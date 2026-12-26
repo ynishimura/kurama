@@ -8,6 +8,7 @@
 //! by the view tests.
 
 pub mod activity;
+pub mod ask_box;
 pub mod clicks;
 pub mod components;
 #[cfg(feature = "analytics")]

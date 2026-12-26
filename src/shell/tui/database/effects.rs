@@ -17,6 +17,8 @@ pub enum DbAsk {
     Preview { schema: String, table: String },
     /// The statement a person typed.
     Query { sql: String },
+    /// The columns of each of these `(schema, name)`, for a question to an AI.
+    Columns { tables: Vec<(String, String)> },
 }
 
 impl DbAsk {
@@ -27,13 +29,17 @@ impl DbAsk {
             Self::Describe { table, .. } => format!("reading the columns of {table}"),
             Self::Preview { table, .. } => format!("previewing {table}"),
             Self::Query { .. } => "running the statement".to_owned(),
+            Self::Columns { tables } => match tables.as_slice() {
+                [_] => "reading the columns of 1 table".to_owned(),
+                tables => format!("reading the columns of {} tables", tables.len()),
+            },
         }
     }
 
     /// What the rows are of, for the title of their tab.
     pub fn source(&self) -> &str {
         match self {
-            Self::Tables { .. } => "tables",
+            Self::Tables { .. } | Self::Columns { .. } => "tables",
             Self::Describe { table, .. } | Self::Preview { table, .. } => table,
             Self::Query { .. } => "query",
         }
@@ -46,7 +52,7 @@ impl DbAsk {
             schema => format!("{schema}.{table}"),
         };
         let (option, value) = match self {
-            Self::Tables { .. } => return vec!["--tables".to_owned()],
+            Self::Tables { .. } | Self::Columns { .. } => return vec!["--tables".to_owned()],
             Self::Describe { schema, table } => ("--describe", target(schema, table)),
             Self::Preview { schema, table } => ("--preview", target(schema, table)),
             Self::Query { sql } => ("--query", sql.clone()),

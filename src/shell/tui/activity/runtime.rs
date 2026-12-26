@@ -75,7 +75,7 @@ impl TuiApplication for ActivityRuntime {
         self.model.should_exit
     }
 
-    fn takes_text(&self) -> bool {
+    fn types_pastes(&self) -> bool {
         self.model.searching
     }
 

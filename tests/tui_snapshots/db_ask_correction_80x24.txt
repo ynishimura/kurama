@@ -1,0 +1,24 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
+┏ Columns  Preview  [SQL]  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ SELECT status, count(*) FROM orders GROUP BY status▏                         ┃
+┃                                                                              ┃
+┃ Enter or┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃ ^G (or a┃                                                          ┃         ┃
+┃         ┃  What do you want to know?                               ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┃  orders by status▏                                       ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┃  The statement that failed goes with it, and its error:  ┃         ┃
+┃         ┃  Enter alone asks for the correction.                    ┃         ┃
+┃         ┃  Enter copies it with 3 tables, 6 columns, 1 more by     ┃         ┃
+┃         ┃  name, no rows.                                          ┃         ┃
+┃         ┃  Without the columns of open_projects: the database      ┃         ┃
+┃         ┃  rejected the statement (42000): SHOW VIEW command       ┃         ┃
+┃         ┃  denied                                                  ┃         ┃
+┃         ┃  Tables the list has not fetched are not in it.          ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type question  Enter copy  Esc cancel

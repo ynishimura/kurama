@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::domain::types::Timestamp;
+use crate::domain::types::{Secret, Timestamp};
 use crossterm::event::KeyEvent;
 
 use super::history::HistoryEntry;
@@ -13,6 +13,8 @@ use crate::shell::tui::clicks::ClickTarget;
 pub enum ExplorerMessage {
     Key(KeyEvent),
     Clicked(ClickTarget),
+    /// A paste, where no input takes its characters.
+    Pasted(Secret),
     Resize,
     /// The clock, read by the runtime on every tick.
     Tick(Timestamp),

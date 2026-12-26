@@ -16,6 +16,9 @@ pub struct ShapeLimits {
     /// few that refer to each other are millions at `depth`, so one with more
     /// is read again with a level less, until it fits.
     pub nodes: usize,
+    /// Items of a list that its type is read of, so that a long one costs no
+    /// more than a page.
+    pub items: usize,
     /// Characters of a scalar kept as its sample; the rest is never shown.
     pub sample_chars: usize,
 }
@@ -23,6 +26,7 @@ pub struct ShapeLimits {
 pub const SHAPE: ShapeLimits = ShapeLimits {
     depth: 6,
     nodes: 5000,
+    items: 100,
     sample_chars: 48,
 };
 
@@ -197,6 +201,27 @@ pub const MCP_HTTP: McpHttpLimits = McpHttpLimits {
     body_secs: 30,
 };
 
+/// How much of a schema goes with a question to an AI.
+///
+/// A person pastes it into a chat, which reads all of it before it answers, and
+/// a list of tables has no size of its own. What does not fit is named, or
+/// counted.
+pub struct AskLimits {
+    /// Tables whose columns are read and written out.
+    pub tables: usize,
+    /// Characters of the tables, or of the paths of a response.
+    pub schema_chars: usize,
+    /// Keys of an object of a response, above which they can be IDs and not the
+    /// names of fields.
+    pub object_keys: usize,
+}
+
+pub const ASK: AskLimits = AskLimits {
+    tables: 40,
+    schema_chars: 20_000,
+    object_keys: 50,
+};
+
 impl InputListLimits {
     /// The prefix reported one by one, and how many were left out.
     ///
@@ -220,6 +245,7 @@ mod tests {
         let ShapeLimits {
             depth,
             nodes,
+            items,
             sample_chars,
         } = SHAPE;
 
@@ -228,6 +254,8 @@ mod tests {
         assert_eq!(depth, 6, "changing this changes what --describe prints");
         // `openapi_schema::tests` holds 19531 schemas to it with a level less.
         assert_eq!(nodes, 5000, "changing this changes what --describe prints");
+        // `json_shape::tests` pins the 100th and 101st item.
+        assert_eq!(items, 100, "the prompt to an AI names this number");
         // `json_shape::tests` pins the 48th and 49th character.
         assert_eq!(sample_chars, 48, "a candidate's sample is one line of it");
 
@@ -292,6 +320,18 @@ mod tests {
         assert_eq!(description_chars, 800, "the description's paragraph");
         assert_eq!(enum_values, 5, "the values one parameter line names");
         assert!(detailed_operations < listed_operations);
+
+        let AskLimits {
+            tables,
+            schema_chars,
+            object_keys,
+        } = ASK;
+        // `ask_prompt::tests` fills the characters and goes one past them;
+        // `database::ask` asks for the columns of 40 tables of 41.
+        assert_eq!(tables, 40, "the guide names this number of tables");
+        assert_eq!(schema_chars, 20_000, "changing this changes what is copied");
+        // `ask_prompt::tests` has an object at it and one past it.
+        assert_eq!(object_keys, 50, "the guide names this number of keys");
 
         let McpHttpLimits {
             body_bytes,

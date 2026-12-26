@@ -7,31 +7,38 @@
 //! the screen opens, so a missing file or a refused role ends as the CLI's
 //! own `error[CODE]` and a prompt for an MFA code is never under the screen.
 
+use std::collections::HashMap;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::Result;
 
 use crate::adapters::config::Config;
-use crate::domain::types::TableName;
+use crate::domain::functions::ask_prompt::{AskedColumn, Dialect, SqlEngine};
+use crate::domain::functions::terminal_text::one_line;
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
 use crate::domain::types::dataset::{
-    DataArgs, DataError, DataFormat, DataRequest, DataResult, DataSource,
+    DataArgs, DataError, DataFormat, DataOutput, DataRequest, DataResult, DataSource,
 };
+use crate::domain::types::{CellValue, TableName};
 use crate::shell::aws_profile_credentials::AssumedRoles;
 use crate::shell::cli::commands::data_command::{DataCommand, input_words};
 use crate::shell::data_analysis::{FinishedAnalysis, PlannedAnalysis};
 use crate::shell::tui::database::browse;
 use crate::shell::tui::database::effects::DbAsk;
 use crate::shell::tui::database::messages::Answered;
-use crate::shell::tui::database::model::{DbSummary, Reads};
+use crate::shell::tui::database::model::{DbSummary, ReadColumns, Reads};
 use crate::shell::tui::database::runtime::Tables;
 use crate::shell::tui::session::StopSignal;
 
 pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Result<()> {
     let (request, url_region) = command.read_request()?;
     let files = Files::of(command.workspace.clone(), &request, url_region, config);
-    let opened = files.run(request, std::future::pending()).await?;
+    let opened = files.run(request, None, std::future::pending()).await?;
     let engine = opened.output.payload.map(|payload| payload.engine);
+    let version = engine.as_ref().map(|engine| engine.version.as_str());
+    let dialect = Dialect::new(SqlEngine::DuckDb, version, None);
+    let max_rows = opened.output.meta.limits.max_rows;
     let sources = opened.output.meta.sources;
     let signed = sources
         .iter()
@@ -54,6 +61,8 @@ pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Resul
             .filter(|_| signed)
             .map(|profile| format!("as {profile}")),
         command: files.command(),
+        dialect,
+        max_rows,
     };
     let screen = files.config.tui.clone();
     browse(summary, Files { sources, ..files }, &screen).await
@@ -108,7 +117,8 @@ impl Files {
     fn request(&self, ask: &DbAsk) -> DataRequest {
         let mut args = self.args.clone();
         match ask {
-            DbAsk::Tables { .. } => DataRequest::Tables(args),
+            // The columns are a request for each table: `columns_of`.
+            DbAsk::Tables { .. } | DbAsk::Columns { .. } => DataRequest::Tables(args),
             DbAsk::Describe { schema, table } => {
                 args.table = Some(TableName::listed(schema, table).sql());
                 DataRequest::Describe(args)
@@ -124,20 +134,60 @@ impl Files {
         }
     }
 
+    /// Run it on all sources, or on the one that is named.
     async fn run(
         &self,
         request: DataRequest,
+        source: Option<&str>,
         stop: impl Future<Output = ()> + Send,
     ) -> Result<FinishedAnalysis> {
         let (workspace, region) = (self.workspace.as_deref(), self.url_region.clone());
-        let planned =
+        let mut planned =
             PlannedAnalysis::new(workspace, request, region, &self.config, &self.roles).await?;
+        if let Some(source) = source {
+            planned.keep_source(source);
+        }
         let mut stop = std::pin::pin!(stop);
         let credentials = tokio::select! {
             credentials = planned.assume_role(&self.roles) => credentials?,
             () = &mut stop => return Err(planned.interrupted()),
         };
         planned.run(credentials, stop, |_| ()).await
+    }
+
+    /// The columns of each table, with nothing but its own source opened: that
+    /// is all a request reads, and one that cannot be read keeps none back.
+    async fn columns_of(
+        &self,
+        tables: &[(String, String)],
+        mut stop: Pin<&mut (impl Future<Output = ()> + Send)>,
+    ) -> Result<Vec<ReadColumns>> {
+        let mut unread: HashMap<&str, String> = HashMap::new();
+        let mut columns = Vec::new();
+        for (schema, table) in tables {
+            let source = if schema.is_empty() { table } else { schema };
+            if let Some(reason) = unread.get(source.as_str()) {
+                columns.push(Err(reason.clone()));
+                continue;
+            }
+            let request = self.request(&DbAsk::Describe {
+                schema: schema.clone(),
+                table: table.clone(),
+            });
+            let read = self.run(request, Some(source), stop.as_mut()).await;
+            columns.push(match read {
+                Ok(described) => Ok(asked_columns(table, described.output)),
+                Err(error) => match error.downcast_ref() {
+                    None | Some(DataError::Interrupted(_)) => return Err(error),
+                    Some(_) => {
+                        let reason = one_line(&format!("{error:#}"));
+                        unread.insert(source, reason.clone());
+                        Err(reason)
+                    }
+                },
+            });
+        }
+        Ok(columns)
     }
 }
 
@@ -153,7 +203,11 @@ impl Tables for Files {
         let stop = async {
             let _ = stop.await;
         };
-        let finished = self.run(self.request(ask), stop).await?;
+        if let DbAsk::Columns { tables } = ask {
+            let columns = self.columns_of(tables, std::pin::pin!(stop)).await?;
+            return Ok(Answered::Columns(columns));
+        }
+        let finished = self.run(self.request(ask), None, stop).await?;
         let meta = &finished.output.meta;
         let lines = meta.lines_not_read();
         let comments = meta.guessed_comments();
@@ -213,6 +267,27 @@ fn listing(sources: &[DataSource]) -> DbResult {
     )
 }
 
+/// The columns of a described `table`, and which of them the engine reads as text.
+fn asked_columns(table: &str, described: DataOutput) -> Vec<AskedColumn> {
+    let sources = described.meta.sources.iter();
+    let mixed: Vec<_> = sources.flat_map(|source| &source.mixed_columns).collect();
+    let result = described.payload.and_then(|payload| payload.result);
+    let rows = result.map(|result| result.rows).unwrap_or_default();
+    let column = |row: &Vec<CellValue>| {
+        let text = |at: usize| row.get(at).and_then(CellValue::as_str).map(str::to_owned);
+        let name = text(0).unwrap_or_default();
+        match mixed.contains(&&format!("{table}.{name}")) {
+            true => AskedColumn::mixed(name, text(1)),
+            false => AskedColumn {
+                name,
+                data_type: text(1),
+                note: None,
+            },
+        }
+    };
+    rows.iter().map(column).collect()
+}
+
 /// The engine's answer as the table explorer takes it.
 fn into_table(result: DataResult) -> DbResult {
     let columns = result.columns.into_iter().map(|column| DbColumn {
@@ -235,7 +310,6 @@ fn into_table(result: DataResult) -> DbResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::CellValue;
 
     fn files(args: DataArgs) -> Files {
         let config = Config::parse(
@@ -245,6 +319,37 @@ mod tests {
         .unwrap();
         let request = DataRequest::Tables(args);
         Files::of(None, &request, Some("eu-west-1".into()), config)
+    }
+
+    /// One file is gone since the screen opened, and the other is read.
+    #[tokio::test]
+    async fn data_explorer_reads_the_columns_of_the_files_that_are_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name).display().to_string();
+        std::fs::write(path("orders.csv"), "id,placed\n1,2026-12-27\n").unwrap();
+        std::fs::write(path("gone.csv"), "id\n1\n").unwrap();
+        let mut files = files(DataArgs {
+            from: vec![path("gone.csv"), path("orders.csv")],
+            ..DataArgs::default()
+        });
+        std::fs::remove_file(path("gone.csv")).unwrap();
+        let tables = ["gone", "orders"].map(|name| (String::new(), name.to_owned()));
+        let ask = DbAsk::Columns {
+            tables: tables.to_vec(),
+        };
+        let (_running, stop) = tokio::sync::oneshot::channel();
+        let Ok(Answered::Columns(columns)) = files.answer(&ask, stop).await else {
+            panic!("the columns are read");
+        };
+        let [Err(reason), Ok(orders)] = columns.as_slice() else {
+            panic!("one of them is there: {columns:?}");
+        };
+        assert!(reason.contains("gone.csv"), "{reason}");
+        let named: Vec<_> = orders
+            .iter()
+            .map(|column| (column.name.as_str(), column.data_type.as_deref()))
+            .collect();
+        assert_eq!(named, [("id", Some("BIGINT")), ("placed", Some("DATE"))]);
     }
 
     /// Every request of the screen keeps what bounds the command.

@@ -91,8 +91,8 @@ pub enum Screen {
     Help,
     /// What to know of a row Enter has nothing to run for, until it is closed.
     Explanation(String),
-    AddProvider(AddProvider),
-    ConnectAws(ConnectAws),
+    AddProvider(Box<AddProvider>),
+    ConnectAws(Box<ConnectAws>),
 }
 
 /// MFA input model

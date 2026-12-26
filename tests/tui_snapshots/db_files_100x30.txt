@@ -27,4 +27,4 @@
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓ move  Enter columns  p preview  s SQL  q quit  / filter  Tab tabs  ? help
+ ↑↓ move  Enter columns  p preview  a ask AI  s SQL  q quit  / filter  Tab tabs  ? help

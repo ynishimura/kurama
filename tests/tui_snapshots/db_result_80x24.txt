@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃ 2 rows  2 ms                                                                 ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ↑↓←→ cell  Enter detail  v chart  Esc tables  Tab next  / find  y copy  ? help
+ ↑↓←→ cell  Enter detail  v chart  Esc tables  a ask AI  Tab next  ? help
