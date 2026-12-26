@@ -177,9 +177,18 @@ mod tests {
         );
     }
 
-    /// The README, so its configuration sample is checked by the same parser
-    /// that reads a real `config.toml`.
-    const README: &str = include_str!("../../../../README.md");
+    /// The README and the pages of the guide, so their configuration samples
+    /// are checked by the same parser that reads a real `config.toml`.
+    fn guide() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_dir(root.join("docs/guide"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|extension| extension == "md"))
+            .chain([root.join("README.md")])
+            .map(|path| std::fs::read_to_string(path).unwrap())
+            .collect()
+    }
 
     /// `<...>` stands for a value a person fills in; TOML needs a real one.
     fn without_placeholders(sample: &str) -> String {
@@ -233,8 +242,9 @@ mod tests {
     /// or a sample that is not the shape it claims has to fail here.
     #[test]
     fn the_configuration_samples_parse_as_configuration() {
-        let samples: Vec<String> = [AgentPage::All.text().as_str(), README]
+        let samples: Vec<String> = guide()
             .iter()
+            .chain([&AgentPage::All.text()])
             .flat_map(|text| fenced_blocks(text, "toml"))
             .collect();
         assert!(

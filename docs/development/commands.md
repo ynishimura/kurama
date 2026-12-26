@@ -4,7 +4,7 @@ Every `cargo xtask` command; `cargo xtask --help` is the short form. The xtask t
 
 | Command | Purpose |
 | --- | --- |
-| `cargo xtask doctor` | Toolchain, the feature map's test filters and the fakes are ready, which optional tools are installed, and (a warning) which `README.ja.md` sections are behind the English. The feature map's paths are held by ARCH-003 and its scenario names by `verify`'s coverage gate |
+| `cargo xtask doctor` | Toolchain, the feature map's test filters and the fakes are ready, which optional tools are installed, and (a warning) which sections of `README.ja.md` and `docs/guide/*.ja.md` are behind the English. The feature map's paths are held by ARCH-003 and its scenario names by `verify`'s coverage gate |
 | `cargo xtask map [FEATURE ...]` | Feature map: entry file, files with their `//!` purpose line, test filters, the features its code imports and those whose code imports it, runtime scenarios |
 | `cargo xtask search <PATTERN>` | Public symbols whose name contains PATTERN, with file:line and doc |
 | `cargo xtask impact [--base REF]` | Changed files -> features and the features that depend on them -> test filters -> scenarios (JSON) |

@@ -37,7 +37,9 @@ fn after_help() -> String {
 pub fn build_command() -> Command {
     Command::new("kurama")
         .version(env!("CARGO_PKG_VERSION"))
-        .about("Credential switcher and API client for AWS profiles and OAuth sources")
+        .about(
+            "One command for AWS roles, APIs, databases and files, for you and your coding agent",
+        )
         .after_help(after_help())
         .subcommand(build_env_command())
         .subcommand(build_exec_command())

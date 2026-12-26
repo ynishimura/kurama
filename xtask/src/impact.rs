@@ -880,12 +880,12 @@ mod tests {
         }
     }
 
-    /// `agent.rs` parses the configuration samples of `README.md` through
-    /// `include_str!`: a change to the README alone runs that test.
+    /// `agent.rs` parses the configuration samples of the guide: a change to
+    /// one page alone runs that test.
     #[test]
-    fn impact_of_the_readme_runs_the_test_that_parses_its_samples() {
+    fn impact_of_the_guide_runs_the_test_that_parses_its_samples() {
         let features = load_features().unwrap();
-        let changed = names(&["README.md"]);
+        let changed = names(&["docs/guide/configuration.md"]);
         let selection = select_features(
             &features,
             &deps::dependencies(&features),

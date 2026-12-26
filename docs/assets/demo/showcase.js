@@ -1,38 +1,53 @@
-// Capture the cover and terminal from the local site, using its sample data.
-// Serve site/ on port 8000 and run the following from an empty directory
-// with a fresh playwright-cli session opened there. Copy kurama-* to docs/assets.
-// playwright-cli run-code --filename=/path/to/docs/assets/demo/showcase.js
-// ffmpeg -framerate 10 -i frame-%03d.png -vf "split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 kurama-tour.gif
+// Take the images of the README and the guide from the site, at twice their
+// size: docs/assets/demo/images.sh serves the site and runs this.
 async page => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("http://127.0.0.1:8000/");
-  await page.addStyleTag({ content: `
-    .top, .actions, .tools, .caption { display: none }
-    .landscape { bottom: 0 }
-    .hero .wrap { padding: 0; height: 482px; display: grid; align-content: center; gap: 25px }
-    .hero h1 { font-size: 142px }
-    .hero p { margin: 0; font: 22px var(--mono); letter-spacing: .16em; color: var(--moon) }
-    .demo { width: 1080px }
-    .console { border-radius: 0 }
-    .toolbar { height: 62px }
-    .toolbar button { font-size: 18px; height: 62px }
-    #screen { height: 274px; font-size: 20px; line-height: 1.68 }
-  ` });
-  await page.locator(".hero p").evaluate(p => { p.textContent = "AWS  /  APIs  /  SQL"; });
-  await page.locator(".hero").screenshot({ path: "kurama-cover.png" });
+  const context = await page.context().browser().newContext({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 1280, height: 1000 } });
+  page = await context.newPage();
+  const open = async (language, style = "") => {
+    await page.goto("http://127.0.0.1:8138/" + (language === "ja" ? "?lang=ja" : ""));
+    await page.locator("#audit .screen .bold").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({ content: ".top { display: none !important }" + style });
+  };
+  const next = async player => page.locator(player + " .next").click();
 
-  // Advance the paused terminal a few characters per frame. Hold each
-  // result for three seconds so it can be read even in a small README.
-  let frame = 0;
-  const clip = await page.locator(".console").boundingBox();
-  await page.screenshot({ clip, path: "kurama-still.png" });
-  for (const button of await page.locator("[data-scene]").all()) {
-    await button.click();
-    const size = await page.locator("#command").evaluate(el => el.textContent.length);
-    for (let end = 7; end < size + 128; end += 4) {
-      await page.evaluate(n => { typed = n; renderScene(); }, Math.min(end, size + 1));
-      await page.screenshot({ clip, path: "frame-" + String(frame++).padStart(3, "0") + ".png" });
+  const cover = height => `
+    .lead, .actions, .facts, .watch { display: none }
+    .landscape { bottom: 0; background-position: 50% 45% }
+    .landscape::after { background: linear-gradient(90deg, #070c16e6, #090f19a6 34%, transparent 58%) }
+    .hero .wrap { height: ${height}px; padding: 0; display: grid; align-content: center }
+    .seal { font-size: 24px; margin-bottom: 26px }
+    h1, :lang(ja) h1 { font-size: 88px }`;
+
+  for (const language of ["en", "ja"]) {
+    await open(language, cover(500));
+    await page.locator("#hero").screenshot({ path: `cover.${language}.png` });
+    await open(language, ".crossing { margin: 0; padding: 0 40px 28px; background: #0c131d } .way { animation: none }");
+    await page.locator(".crossing").screenshot({ path: `gate.${language}.png` });
+
+    // The tour shows a step and the key that leads to the next one.
+    await open(language, ".tabs, .toggle, .previous { display: none !important } .console { border-radius: 0; box-shadow: none }");
+    let frame = 0;
+    for (const tour of ["home", "api", "data"]) {
+      await page.locator(`[data-tour=${tour}]`).dispatchEvent("click");
+      const steps = await page.evaluate(id => fetch("screens.json").then(r => r.json()).then(all => all.tours.find(one => one.id === id).steps.length), tour);
+      for (let step = 0; step < steps; step++) {
+        if (step) await next("#tour");
+        await page.locator("#tour").screenshot({ path: `tour.${language}.${String(frame++).padStart(2, "0")}.png` });
+      }
     }
   }
+
+  await open("en", cover(640));
+  await page.locator("#hero").screenshot({ path: "social.png" });
+
+  // The screens of the guide are the terminal alone.
+  await open("en", ".tabs, .caption { display: none !important } .console { border-radius: 0; box-shadow: none; border: 0 }");
+  for (const [name, tour, steps] of [["home", "home", 1], ["db", "home", 4], ["first-run", "connect", 1], ["explorer", "api", 2], ["chart", "data", 4]]) {
+    await page.locator(`[data-tour=${tour}]`).dispatchEvent("click");
+    for (let step = 0; step < steps; step++) await page.locator("#tour .next").dispatchEvent("click");
+    await page.locator("#tour").screenshot({ path: name + ".png" });
+  }
+  await page.locator("#audit").screenshot({ path: "audit.png" });
+  await context.close();
 }

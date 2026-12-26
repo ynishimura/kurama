@@ -1,0 +1,158 @@
+# コーディングエージェント
+<!-- en: 0ecef84c9f1c -->
+
+[ガイド](README.ja.md) · [English](agents.md)
+
+**「いま使っている GitHub アカウントは？」** とエージェントに聞いてみましょう。`github` API を設定しておくと、送信前にリクエストの内容を確認し、ユーザー名だけを取り出せます。
+
+```sh
+kurama api github /user --dry-run --json
+kurama api github /user --jq .login
+```
+
+- **`kurama api` は Kurama が認証を担当します。** プロンプトにトークンを貼らずに API を呼び出せます。ただし、応答自体に機密情報が含まれることがあります。`--jq` で必要な項目を選び、共有前に結果を確認してください。
+- **`kurama exec` は起動したコマンドに認証情報を渡します。** コマンドとその子プロセスは環境変数から認証情報を読めます。信頼できるコマンドと必要最小限のロールを選んでください。元のシェルの環境は変わりません。
+
+無人実行する場合は、[エージェント向けのガードレール](#エージェント向けのガードレールagent)、[監査ログ](#監査ログkurama-audit)、[MCP サーバー](mcp.ja.md)も参照してください。
+
+## コマンドの調べ方、Claude Code のスキル、エラー処理
+<!-- en: d218695d8cc8 -->
+
+| エージェントに必要なこと | kurama が用意するもの |
+| --- | --- |
+| 実行前にコマンドを知る | `kurama agent` が、インストール済みのバージョンの短い最初のページを表示します。守ること、作業ごとの例、章の一覧が載っています。`kurama agent <TOPIC>` は章を 1 つ、`kurama agent --json` は全コマンドのカタログを出力します。 |
+| 呼ぶ前に API を知る | `kurama api <API> --schema` が、すべてのオペレーションを網羅した JSON の契約を 1 つ出力します。`--skill` を付けると Agent Skill（`SKILL.md`）になります。 |
+| 呼び出しが何をするか知る | `--dry-run --json` は、リクエストの概要と、実行した場合に起きる作用を 1 つずつ表示します。作用とは、API リクエスト、1Password の読み取り、STS の呼び出し、ブラウザの起動です。 |
+| 失敗から立て直す | `--json` か `--jq` を付けると、失敗は stderr に 1 つの JSON ドキュメントとして出ます。中身は `code`、`category`、`exit_code`、`message`、`hint`、`retry`、`next_actions` です。 |
+| 手を止めて人に頼むべき時を知る | 終了コード 3 は、人の操作が必要という意味です（ログインの承認、キーの貼り付け、1Password のロック解除など）。エラーには、人に渡すべきコマンドが書かれています。ターミナルがなければ、プロンプトで待ち続けることはありません。 |
+| 無人で動く | キーチェーンから読んだ 1Password のサービスアカウントトークンで、MFA コードとシークレットをプロンプトなしで取得します。キャッシュした 1 つの MFA セッションで、その背後にあるすべてのロールをまかなえます。 |
+
+契約は一度エージェントに渡しておくだけです。
+
+```bash
+kurama agent install   # ~/.claude/skills/kurama/SKILL.md, and one Skill per API
+                       # generated from its description (kurama-api-<name>/SKILL.md)
+```
+
+ホーム画面の `claude-code` の行で Enter を押しても追加できます。API ごとの Skill は、kurama がすでに定義を持っているものだけが対象です。
+
+あとは「自分の GitHub の未解決 Issue を一覧にして」「S3 にある先月の orders は何行？」のように普通の言葉で頼めば、エージェントが kurama を実行します。
+
+```bash
+kurama api github issues/list-for-authenticated-user -P state=open --jq '.[].title'
+kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'SELECT count(*) FROM data' --json
+```
+
+## エージェント向けのガードレール（`[agent]`）
+<!-- en: 782edd1e53dd -->
+
+Claude Code と Codex が実行するコマンドは、設定なしでエージェントの実行として扱われます。どちらも自分が起動するコマンドに環境変数（`CLAUDE_CODE_CHILD_SESSION` と `CODEX_THREAD_ID`。Claude Code は 2.1.172 以降）を設定するので、kurama はそれで見分けます。ほかのエージェントでは、そのエージェント自身の設定で `KURAMA_AGENT=1` を指定してください。kurama を呼び出す MCP サーバーも、`kurama mcp` でなければ同じです。コマンドの前に `KURAMA_AGENT=0` を付けると、その実行は人の実行になります。`export` はしないでください。そのシェルから起動したエージェントにも引き継がれます。エージェントもこれらの変数や config.toml を変更できるので、意図して避けるエージェントを止める境界にはなりません。
+
+エージェントの実行には `[agent]` ポリシーが適用され、人の実行には適用されません。拒否された呼び出しは、認証情報を読む前に `error[AGENT_POLICY_DENIED]`（終了コード 3）で終わります。人が `--confirm` を付ければ通せます。
+
+`operationId` だけではメソッドもパスもわからないため、kurama は API の定義で調べます。定義の取得に API の認証情報が必要な場合（`openapi_auth`）は、取得する前に、キャッシュした定義がどれだけ古くてもそれで判断します。キャッシュにないオペレーションは `error[API_SPEC_UNAVAILABLE]`（終了コード 1）で終わり、キャッシュした後に移動したオペレーションは、元のパスで拒否されることがあります。どちらの場合も、`kurama api <API> --ops --refresh-spec` を実行してからやり直してください。その認証情報で定義を取得し、オペレーションを一覧にするコマンドで、エージェントも実行できます。対象を `METHOD /path/{param}` の形で指定すれば、定義を調べる必要はありません。拒否対象のメソッドやパスへ移ったオペレーションだけは、定義を取得し直してから拒否します。リクエストは送りません。
+
+エージェントの実行は、ストリームが何であっても非対話として扱われます。これは、ハーネスが疑似端末を与えるエージェントで意味を持ちます。TUI は開かず、stdout にはパイプのときと同じバイト列が出力され、進行表示が行を書き換えることも、MFA コードを尋ねることもありません。OAuth のログインと 1Password のプロンプトには影響しません。
+
+```toml
+[agent]
+allow_methods = ["GET", "HEAD"]  # the default: what `kurama api` may send
+allow_paths = []                 # empty: every path; `*` is any run of characters
+deny_paths = ["/admin*"]         # matched against the URL path, never the query
+exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess
+
+[api.github]
+base_url = "https://api.github.com"
+
+[api.github.agent]               # each key named replaces the [agent] one for this API
+allow_methods = ["GET", "POST"]
+```
+
+パスは、送信するままの形と、サーバーが読み取りうる形（デコードし、`//` と `;x` を取り除いたもの）の両方でルールと照合します。`deny_paths` はどちらか一方でも一致すれば拒否し、`allow_paths` は両方の一致を必要とします。エンコードされた `..` は、どちらのルールがある場合も拒否します。サーバーがパスをどう振り分けるかを kurama がすべて知ることはできないので、`deny_paths` より `allow_paths` を優先し、エージェントには、拒否したい操作がそもそもできないトークンを渡してください。リクエストのメソッドの代わりにヘッダーが名指しするメソッド（`X-HTTP-Method-Override` など）も `allow_methods` と照合します。クエリや本文が名指しするもの（`_method=DELETE`）はわかりません。
+
+エージェントの実行では、`allow_write` の値にかかわらず `db --execute --commit` に `--confirm` が必要です。`--rollback` とすべての `--dry-run` には何も要りません。ルールを試すには、自分で `kurama api <API> <TARGET> --dry-run` を実行します。エージェントがそのリクエストを送れるか、`--confirm` が必要か、拒否されるかと、その理由になったルールを表示します。`exec_readonly` のもとでは、AWS プロファイルの `exec` と `env` が受け取るロールに ReadOnlyAccess が付きます。`--confirm` を付けると、ロール本来の権限のままになります。`role_arn` のないプロファイル（IAM ユーザー）や、認証情報の取得元を自分で指定しているプロファイルには、kurama が ReadOnlyAccess を付けられるロールセッションがないため、どちらも拒否され、`--confirm` が必要です。`~/.aws/config` に書いた `credential_process = kurama env <profile> --json` も、エージェントがそのツールを実行したときはこの制限を受けます。ロール本来の権限で使わせるには、その行に `--confirm` を書いておきます。
+
+## 監査ログ（`kurama audit`）
+<!-- en: abc6c39fba74 -->
+
+<p align="center">
+  <img src="../assets/kurama-audit.webp" alt="kurama audit --watch の画面: エージェントの 7 件の呼び出しが新しい順に並び、それぞれの時刻、コマンド、対象、リクエスト、状態、所要時間が分かる。GitHub への POST と DELETE は refused と表示" width="100%">
+</p>
+
+実際の `diagnose` ではローカル CLI でも既定で UID、許可・拒否、リクエスト ID を記録します。診断結果の `request_id` と `kurama audit --json` の同じ項目を照合できます。実行名、ステート名、履歴の内容は記録しません。
+
+`kurama mcp` が受けた `tools/call` ごとに、既定で `mcp` の記録が残ります。stdio でも HTTP でも同じです。`target` は既知のツール名（不明なら `unknown`）、`client` は `[mcp.clients]` に設定した名前（ある場合）、`decision` は次のいずれかです。
+
+- `allow`: コマンドを起動しました。その後、コマンド自身の確認で拒否されることもあります。結果はコマンド自身の記録に残り、`call_id` が同じです。`ready` と `list_apis`、設定が不正で止まったコマンドには、コマンド自身の記録はありません。
+- `deny`: サーバーが拒否し、何も実行していません。
+- `interrupted`: 許可した呼び出しのコマンドが、終わらずに止まりました。`[mcp] call_timeout` に達した、クライアントまたはサーバーがいなくなった、コマンドを起動できなかった、のいずれかで、2 つ目の記録として残ります。
+
+`call_id` はサーバーが作り、クライアントが送った値は使いません。`mcp` の記録には終了コードが付きません。
+
+既定では、エージェントの実行による `api`、`exec`、`env`、`token`、`db`、`data`、`s3`、`obsidian` の各呼び出しが `~/.local/state/kurama/audit.jsonl`（パーミッション 600）に追記されます。下の例のように `[audit] enabled` で変更できます。記録される内容は次のとおりです。
+
+- 時刻、コマンド、API・ソース・データベース・ワークスペース・S3 接続の名前（`s3 --aws-profile` の場合と、エージェントが設定にない名前やパスを渡した場合は `ad-hoc`）
+- HTTP メソッド。OpenAPI の操作では展開前のルートを `route` に記録
+- ステータス、終了コード、所要時間
+- エージェントによる実行かどうか
+- `exec` のプログラム（引数は記録しない）
+- `db` と `data` の SQL の SHA-256
+
+直接指定したパスは記録しません。監査画面では固定ルートをコピーできます。ルートがない場合や未指定のパラメーターがある場合はコピーできません。
+
+シークレット、ヘッダー、本文は一切書き込みません。`kurama audit [--since 12h] [--json]` でログを一覧表示できます。ログを書き込めない場合、kurama は警告を 1 つ出しますが、呼び出し自体は失敗しません。
+
+`kurama audit --watch` は、エージェントが作業している間の呼び出しを新しい順に表示します。`/` に続けて入力した単語をすべて含む呼び出しだけに絞れます。長い語の一部にも一致します。使える単語は、実行した側（`agent`、`person`）、MCP クライアント、コマンド、対象、パス、結果（`ok`、`failed`、`refused`、`404` など）です。次の例では、エージェントが書き込もうとして `[agent]` ポリシーに止められています。
+
+```text
+┏ Calls 1/6  /agent refused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   UTC      CMD  TARGET REQUEST              STATUS      TOOK   ┃
+┃ ▸ 08:01:01 api  pets   POST /v1/pets        refused     3ms    ┃
+```
+
+ここにない呼び出しも、実行されていないとは限りません。残るのは `max_bytes` のファイル 2 つ分で、タイトルに出る日付より前の記録はありません。自分の呼び出しは、`enabled = true` にしない限り `diagnose` しか入りません。読めない行は、表示せずに行数だけを知らせます。
+
+```toml
+[audit]
+enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
+max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
+```
+
+## Step Functions の実行失敗を調べる
+<!-- en: 584b507372bf -->
+
+まずはオフラインで試せます。設定や認証情報を読まず、通信も監査ログへの書き込みも行いません。実行 ARN は指定できません。
+
+```sh
+kurama diagnose --sample
+```
+
+先頭の `"sample": true` がサンプルの目印です。`linked` ではイベントをたどり、失敗したステートを `Charge` と特定できます。`insufficient_evidence` ではステート開始の記録が最初のページに収まらず、ステートは null、確信度は unknown になります。別アカウントの `wrong_account` と別のローカル UID の `unapproved_caller` はどちらも `deny` です。
+
+Standard ワークフローの実際の実行を調べるには、端末で ARN を指定して実行します。
+
+```sh
+kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
+```
+
+最初は、どの実行も診断できません。kurama は ARN のアカウントとリージョンに合うロールを持つ AWS プロファイルを探し、複数あればどれを使うかを尋ねます。続けて下のようなセクション（`states` は空）を表示し、`y` と答えると config.toml に追加して、そのまま診断に進みます。それ以降は、エージェントも同じステートマシンを診断できます。尋ねるのはセクションがないときだけです。すでにあるセクションは変更せず、エージェントの実行では尋ねずに拒否します。
+
+ステート名は、`states` に追加するまで `withheld`（非表示）です。表示してよい名前だけを追加してください。ロールには、対象の実行 ARN に対する `states:DescribeExecution` と `states:GetExecutionHistory` の権限を付与します。`[mcp]` は任意です。この例では stdio で診断ツールだけを公開します。既存のツールを使う場合はリストに追記してください。HTTP では公開できません。自分で書いたセクションは `kurama config add --file FILE` で保存でき、すでに `[agent]` があるファイルにも追加できます。`uid` は `id -u` の結果です。
+
+```toml
+[agent.step_functions]
+uid = 501
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+
+[mcp]
+tools = ["diagnose_execution"]
+```
+
+端末がないときやエージェントの実行で設定がない場合や、実行ユーザー、ロール、アカウント、リージョン、ステートマシンが一致しない場合は、認証情報を取得する前に拒否します。拒否したときは合わないキーの名前を示します。`kurama config check` なら、実行しなくても確認できます。`--confirm` での解除はできません。UID が同じクライアントは権限を共有します。起動方法と設定を信頼できる環境で使ってください。同じユーザーのシェルを操作できる場合、認証情報を子プロセスに渡す `exec` なども実行できます。
+
+たとえば失敗イベントから ID `[6,5,4,3,2]` を順にたどって `Charge` を特定できても、根本原因は未確定です。履歴に証拠がない場合、取得範囲が足りない場合、表示が許可されていない場合はステート名を返しません。取得は直近100イベントの1ページ、各応答は1 MiB、認可後の処理は合計30秒が上限です。入出力や原因の原文、上流のエラー本文は返しません。Lambda やログの追加検索もしません。読み取りが拒否されたときは、待つ（`DIAGNOSIS_THROTTLED`）、もう一度実行する（`DIAGNOSIS_SESSION_EXPIRED`）、ロールの権限を見直す（`DIAGNOSIS_DENIED`）のどれが必要かをコードで示します。
+
+対象は `arn:aws:states` の通常の実行 ARN で、ステートマシン名と実行名には半角英数字、ハイフン、アンダースコアを使えます。単純な Task、Lambda、Fail の履歴をたどれる場合のみステートを表示します。

@@ -31,6 +31,24 @@ render regression, the PTY scenarios and the resize scenario headless on
 Linux and macOS, and uploads `target/agent/tui/` and any
 `tests/tui_snapshots/*.txt.new` as artifacts.
 
+## The screens of the site and the README
+
+`site/screens.json` holds kurama's own screens, step by step, which the
+[site](https://ynishimura.github.io/kurama/) plays as text. The images of the README and
+the guide are taken from the site. All of it runs in a sandbox of made-up accounts, with
+a stand-in for GitHub, so no real account shows. After a change of the screens:
+
+```bash
+cargo build --features test-fakes
+docs/assets/demo/setup.sh                # the sandbox, /tmp/kurama-demo
+uv run docs/assets/demo/record.py        # docs/assets/demo/tours.json -> site/screens.json
+docs/assets/demo/images.sh               # the images; needs playwright-cli and webp
+```
+
+`record.py` ends with an error where a step of `tours.json` does not show what it expects.
+After a change of the words of the site, `uv run docs/assets/demo/fonts.py` cuts its two
+fonts to the letters it uses.
+
 ## Layers
 
 | Path | Role |

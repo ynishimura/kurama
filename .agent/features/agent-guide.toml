@@ -10,6 +10,7 @@ files = [
   "docs/agents/kurama/",
   "docs/agents/SKILL.md",
   "README.md",
+  "docs/guide/",
 ]
 scenarios = [
   "agent_json_is_byte_identical_across_runs",

@@ -242,11 +242,11 @@ fn version_at_least(installed: &str, required: &str) -> bool {
     parse(installed) >= parse(required)
 }
 
-/// The ARCH-045 test that compares each `README.ja.md` marker with the
+/// The ARCH-045 test that compares each marker of the Japanese pages with the
 /// English section it translated. It is ignored, so no gate runs it.
-const README_MARKERS: &str = "readme::the_japanese_readme_markers_name_the_current_english";
+const README_MARKERS: &str = "readme::the_japanese_markers_name_the_current_english";
 
-/// A Japanese README section the English has moved past is a warning, not a
+/// A Japanese section the English has moved past is a warning, not a
 /// failure: a one-line English fix is not blocked on its translation (#85).
 fn readme_translation() {
     let output = DuckDb::Prebuilt.cargo().and_then(|mut cargo| {
@@ -266,7 +266,7 @@ fn readme_translation() {
             &String::from_utf8_lossy(&output.stderr),
         ),
         Err(error) => vec![format!(
-            "warn README.ja.md: could not run {README_MARKERS}: {error}"
+            "warn translations: could not run {README_MARKERS}: {error}"
         )],
     };
     for line in lines {
@@ -278,7 +278,7 @@ fn readme_translation() {
 /// stale sections when it named some, else why it did not run.
 fn readme_lines(passed: bool, stdout: &str, stderr: &str) -> Vec<String> {
     if passed {
-        return vec!["ok   README.ja.md: every section translates the current English".into()];
+        return vec!["ok   translations: every section translates the current English".into()];
     }
     let stale = stale_readme_sections(stdout);
     if stale.is_empty() {
@@ -287,11 +287,11 @@ fn readme_lines(passed: bool, stdout: &str, stderr: &str) -> Vec<String> {
             .find(|line| line.starts_with("error"))
             .unwrap_or("it failed without naming a section");
         return vec![format!(
-            "warn README.ja.md: {README_MARKERS} did not run: {reason}"
+            "warn translations: {README_MARKERS} did not run: {reason}"
         )];
     }
     let mut lines = vec![format!(
-        "warn README.ja.md: {} section(s) behind README.md",
+        "warn translations: {} section(s) behind the English",
         stale.len()
     )];
     lines.extend(stale.iter().map(|line| format!("     {line}")));
@@ -302,7 +302,7 @@ fn readme_lines(passed: bool, stdout: &str, stderr: &str) -> Vec<String> {
 fn stale_readme_sections(output: &str) -> Vec<&str> {
     output
         .lines()
-        .filter(|line| line.contains("changed since README.ja.md translated it"))
+        .filter(|line| line.contains(" translated it: update the translation"))
         .collect()
 }
 
@@ -331,20 +331,20 @@ mod tests {
     fn doctor_says_ok_only_when_the_marker_test_passed() {
         assert_eq!(
             readme_lines(true, "", ""),
-            ["ok   README.ja.md: every section translates the current English"]
+            ["ok   translations: every section translates the current English"]
         );
-        let stale = "`## Usage` changed since README.ja.md translated it: set its marker";
+        let stale = "`## Usage` changed since README.ja.md translated it: update the translation";
         assert_eq!(
             readme_lines(false, stale, ""),
             [
-                "warn README.ja.md: 1 section(s) behind README.md".to_string(),
+                "warn translations: 1 section(s) behind the English".to_string(),
                 format!("     {stale}"),
             ]
         );
         let missing = readme_lines(false, "", "error: no test target named `architecture`");
         assert_eq!(missing.len(), 1);
         assert!(
-            missing[0].starts_with("warn README.ja.md:")
+            missing[0].starts_with("warn translations:")
                 && missing[0].ends_with("did not run: error: no test target named `architecture`"),
             "{missing:?}"
         );
@@ -354,15 +354,15 @@ mod tests {
     fn doctor_lists_each_stale_readme_section_from_the_marker_test() {
         let output = "\
 running 1 test
-test readme::the_japanese_readme_markers_name_the_current_english ... FAILED
+test readme::the_japanese_markers_name_the_current_english ... FAILED
 
 failures:
 
----- readme::the_japanese_readme_markers_name_the_current_english stdout ----
+---- readme::the_japanese_markers_name_the_current_english stdout ----
 
-thread 'readme::the_japanese_readme_markers_name_the_current_english' panicked at tests/architecture/readme.rs:150:5:
+thread 'readme::the_japanese_markers_name_the_current_english' panicked at tests/architecture/readme.rs:150:5:
 `## Usage` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 0a1b2c3d4e5f -->`
-`### TUI` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 111111111111 -->`
+`## Audit` changed since docs/guide/agents.ja.md translated it: update the translation, then set its marker to `<!-- en: 111111111111 -->`
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 ";
 
@@ -370,7 +370,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
             stale_readme_sections(output),
             [
                 "`## Usage` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 0a1b2c3d4e5f -->`",
-                "`### TUI` changed since README.ja.md translated it: update the translation, then set its marker to `<!-- en: 111111111111 -->`",
+                "`## Audit` changed since docs/guide/agents.ja.md translated it: update the translation, then set its marker to `<!-- en: 111111111111 -->`",
             ]
         );
         assert!(stale_readme_sections("test result: ok. 1 passed").is_empty());

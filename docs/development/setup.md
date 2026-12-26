@@ -1,7 +1,7 @@
 # Development setup (macOS)
 
 How to build, test and try kurama while developing. Installation for daily
-use is covered in the [README](../../README.md#installation), and the short
+use is covered in the [guide](../guide/install.md), and the short
 path from a clone to a pull request in
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
