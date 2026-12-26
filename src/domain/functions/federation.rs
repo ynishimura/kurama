@@ -18,6 +18,7 @@
 //! Console URL (String)
 //! ```
 
+use super::signing_target::is_region;
 use crate::domain::constants::{DEFAULT_CONSOLE_URL, FEDERATION_ENDPOINT, FEDERATION_ISSUER};
 use serde_json::{Value, json};
 
@@ -27,7 +28,8 @@ use serde_json::{Value, json};
 ///
 /// # Arguments
 /// * `signin_token` - The signin token received from AWS federation endpoint
-/// * `region` - The region whose console home opens; without one the console chooses
+/// * `region` - The `region` of the profile, whose console home opens; without one, or with
+///   a value that is no region and would name another host, the console chooses
 ///
 /// # Returns
 /// The complete federation URL for console login
@@ -38,7 +40,7 @@ use serde_json::{Value, json};
 /// assert!(url.contains("region%3Dap-northeast-1"));
 /// ```
 pub fn build_console_url(signin_token: &str, region: Option<&str>) -> String {
-    let destination = match region {
+    let destination = match region.filter(|region| is_region(region)) {
         Some(region) => {
             format!("https://{region}.console.aws.amazon.com/console/home?region={region}")
         }
@@ -103,6 +105,9 @@ mod tests {
             Some("ap-northeast-1"),
             "https://ap-northeast-1.console.aws.amazon.com/console/home?region=ap-northeast-1"
         )]
+        #[case("t", Some(""), "https://console.aws.amazon.com/")]
+        #[case("t", Some("evil.example/x?"), "https://console.aws.amazon.com/")]
+        #[case("t", Some("ap-northeast-1 # Tokyo"), "https://console.aws.amazon.com/")]
         fn opens_the_console_of_the_region(
             #[case] token: &str,
             #[case] region: Option<&str>,

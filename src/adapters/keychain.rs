@@ -9,6 +9,8 @@
 //! file-backed secret fake remains available for their runtime scenarios.
 
 use crate::console::progress_once;
+#[cfg(any(target_os = "macos", feature = "test-fakes"))]
+use crate::domain::functions::agent_policy::find_agent_mark;
 use crate::ports::{KeychainDenied, StoreError};
 #[cfg(target_os = "macos")]
 use serde::Serialize;
@@ -21,7 +23,8 @@ use std::sync::{PoisonError, RwLock};
 /// entry another one wrote.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialogs {
-    /// To use the entry. Nobody is asked without a terminal on stdin.
+    /// To use the entry. Nobody is asked without a terminal on stdin, nor in
+    /// an agent's run.
     Allowed,
     /// To list what is there: such an entry is refused at once.
     Off,
@@ -29,11 +32,12 @@ pub enum Dialogs {
 
 #[cfg(any(target_os = "macos", feature = "test-fakes"))]
 impl Dialogs {
-    fn or_off_without_a_terminal(self) -> Self {
-        if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-            self
-        } else {
+    fn or_off_without_a_person(self) -> Self {
+        let is_an_agents = find_agent_mark(|name| std::env::var_os(name)).is_some();
+        if is_an_agents || !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
             Self::Off
+        } else {
+            self
         }
     }
 }
@@ -54,6 +58,7 @@ pub fn load_json<T: DeserializeOwned>(
 pub fn load_secret(
     service: &str,
     key: &str,
+    dialogs: Dialogs,
 ) -> Result<Option<zeroize::Zeroizing<String>>, StoreError> {
     #[cfg(feature = "test-fakes")]
     if let Some(dir) = std::env::var_os("KURAMA_TEST_KEYCHAIN_SECRET_DIR") {
@@ -61,20 +66,22 @@ pub fn load_secret(
         // stored, so a scenario must be able to see a stray newline too.
         let entry = std::path::Path::new(&dir).join(service).join(key);
         return match std::fs::read_to_string(entry) {
-            Ok(value) => Ok(Some(zeroize::Zeroizing::new(value))),
+            Ok(_) if let Some(denied) = fake_denial() => Err(StoreError::Denied(denied)),
+            Ok(value) => {
+                ask_the_fake_person(service, key, dialogs)?;
+                Ok(Some(zeroize::Zeroizing::new(value)))
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(StoreError::Backend(error.to_string())),
         };
     }
     #[cfg(target_os = "macos")]
     {
-        with_entry(service, key, Dialogs::Allowed, |entry| {
-            read_text(entry.password())
-        })
+        with_entry(service, key, dialogs, |entry| read_text(entry.password()))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (service, key);
+        let _ = (service, key, dialogs);
         Err(StoreError::Backend(
             "the keychain is only available on macOS; export OP_SERVICE_ACCOUNT_TOKEN instead"
                 .into(),
@@ -239,7 +246,7 @@ pub fn ask_the_fake_person(service: &str, key: &str, dialogs: Dialogs) -> Result
     if allowed.lines().any(|line| line == entry) {
         return Ok(());
     }
-    if dialogs.or_off_without_a_terminal() == Dialogs::Off {
+    if dialogs.or_off_without_a_person() == Dialogs::Off {
         return Err(StoreError::Denied(KeychainDenied { code: -25308 }));
     }
     allowed.push_str(&entry);
@@ -312,7 +319,7 @@ fn with_entry<T>(
             "a keychain entry needs a service and an account, and one of them is empty".into(),
         ));
     }
-    with_dialogs(dialogs.or_off_without_a_terminal(), || {
+    with_dialogs(dialogs.or_off_without_a_person(), || {
         let keychain =
             SecKeychain::default_for_domain(SecPreferencesDomain::User).map_err(backend_error)?;
         action(Entry {
@@ -369,7 +376,7 @@ mod tests {
     fn native_keychain_reads_report_the_platform_limit() {
         let fake_dir = std::env::var_os("KURAMA_TEST_KEYCHAIN_SECRET_DIR");
         test_env::remove("KURAMA_TEST_KEYCHAIN_SECRET_DIR");
-        let result = load_secret("kurama-unused", "unused");
+        let result = load_secret("kurama-unused", "unused", Dialogs::Allowed);
         test_env::set_or_remove("KURAMA_TEST_KEYCHAIN_SECRET_DIR", fake_dir);
         let Err(StoreError::Backend(message)) = result else {
             panic!("native keychain reads must report the unsupported platform");

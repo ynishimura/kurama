@@ -43,8 +43,8 @@ pub struct SourceReadiness {
 /// What a read from 1Password takes.
 #[derive(Clone, Debug)]
 pub enum OnePassword {
-    /// Nobody: there is a service account token in the environment, or a
-    /// keychain entry the configuration names.
+    /// Nobody: there is a service account token in the environment, or in the
+    /// keychain entry the configuration names, which this build may read.
     Headless,
     /// A person who approves it.
     Prompts,

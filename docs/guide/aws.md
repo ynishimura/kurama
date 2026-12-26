@@ -99,8 +99,8 @@ code-signing identity instead, and
 [the setup guide](../development/setup.md#keychain-prompts) has the
 one-time certificate steps. `cargo install` replaces that signature.
 
-Headless runs, and the lists above, turn off keychain interaction while reading the
-cache. A locked keychain, or an entry that needs approval, then returns an error
+Headless runs, an agent's runs also in a terminal, and the lists above turn off keychain
+interaction while reading the cache. A locked keychain, or an entry that needs approval, then returns an error
 instead of waiting on a dialog. Before unattended use, unlock the keychain
 and authorize the binary interactively. The keychain adapter reads and writes
 generic passwords in the login keychain through Keychain Services.

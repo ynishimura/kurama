@@ -149,7 +149,8 @@ person can be asked before the first exit code 3:
 ```
 
 - `state` is `ready` (nobody is needed), `will_prompt` (1Password asks a
-  person to approve a read first: no service account is configured),
+  person to approve a read first: no service account is configured, or
+  macOS does not let this build of kurama read its token yet),
   `needs_human` (only a person can go on: your run exits 3 until one runs
   `next_actions`, `aws configure` where neither the AWS files nor 1Password
   has keys for the profile, `kurama login <name>` where the login of

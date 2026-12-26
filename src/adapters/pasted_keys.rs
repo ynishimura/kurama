@@ -74,7 +74,10 @@ fn read(name: &str, dialogs: Dialogs) -> Result<Option<Secret>, PastedKeyError> 
 
 /// Whether there is a key for `name`, one that cannot be read included.
 pub fn is_kept(name: &str) -> bool {
-    !matches!(find(name), Ok(None) | Err(PastedKeyError::NoStore { .. }))
+    !matches!(
+        look_up(name),
+        Ok(false) | Err(PastedKeyError::NoStore { .. })
+    )
 }
 
 /// Keep the key a person just gave, in place of the one that was there.

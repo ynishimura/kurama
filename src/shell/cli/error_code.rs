@@ -904,7 +904,7 @@ impl ErrorCode {
                     })
                 ) =>
             {
-                "correct `sso_role_name` and `sso_account_id` in ~/.aws/config, or ask the administrator of your IAM Identity Center to assign the permission set; `connect aws` on the home screen of `kurama` lists what is assigned"
+                "correct `sso_role_name` and `sso_account_id` in ~/.aws/config, or ask the administrator of your IAM Identity Center to assign the permission set; to see what is assigned, press `a` on the home screen of `kurama` and choose `connect aws`"
             }
             Self::StsAccessDenied => {
                 "the trust policy of a role says who may assume it, and can ask for MFA and an external ID: compare it with the profile in ~/.aws/config"

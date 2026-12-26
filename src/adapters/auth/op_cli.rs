@@ -19,7 +19,7 @@ use tokio::process::Command;
 use zeroize::Zeroizing;
 
 use crate::adapters::config::OnePasswordConfig;
-use crate::adapters::keychain;
+use crate::adapters::keychain::{self, Dialogs};
 
 const SERVICE_ACCOUNT_TOKEN: &str = "OP_SERVICE_ACCOUNT_TOKEN";
 
@@ -58,9 +58,7 @@ impl OpCli {
     /// The environment wins: a caller that exported a token means it, and the
     /// child inherits it. Otherwise the keychain answers once per process.
     fn service_account_token(&self) -> Option<Zeroizing<String>> {
-        // An empty export is what a failed `security ... -w` leaves behind,
-        // so it must not shadow the keychain entry the user configured.
-        if std::env::var_os(SERVICE_ACCOUNT_TOKEN).is_some_and(|value| !value.is_empty()) {
+        if is_token_exported() {
             return None;
         }
         let service = self.service_account_keychain.as_ref()?;
@@ -117,6 +115,27 @@ impl OpCli {
     }
 }
 
+/// An empty export is what a failed `security ... -w` leaves behind, so it must
+/// not shadow the keychain entry the user configured.
+fn is_token_exported() -> bool {
+    std::env::var_os(SERVICE_ACCOUNT_TOKEN).is_some_and(|value| !value.is_empty())
+}
+
+/// Whether `op` gets a service account token, as far as that is known without
+/// asking a person: macOS may refuse this build the entry that holds it.
+pub fn has_service_account(config: &OnePasswordConfig) -> bool {
+    let entry = config.service_account_keychain.as_ref();
+    is_token_exported()
+        || entry
+            .zip(std::env::var("USER").ok())
+            .is_some_and(|(service, user)| {
+                matches!(
+                    keychain::load_secret(service, &user, Dialogs::Off),
+                    Ok(Some(_))
+                )
+            })
+}
+
 /// The entry named by `[onepassword] service_account_keychain`, for `$USER`. A
 /// keychain entry kurama may not read is the common first run (macOS grants
 /// access per build signature), so say so instead of running `op` as if no
@@ -129,7 +148,7 @@ fn read_service_account_token(service: &str) -> Option<Zeroizing<String>> {
         );
         return None;
     };
-    match keychain::load_secret(service, &user) {
+    match keychain::load_secret(service, &user, Dialogs::Allowed) {
         Ok(Some(token)) => Some(token),
         Ok(None) => {
             progress!(

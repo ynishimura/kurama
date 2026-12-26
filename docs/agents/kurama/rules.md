@@ -94,8 +94,8 @@
   `kurama agent setup` has the grammar and the permissions.
 - Parallel `kurama api` calls on one source refresh the token once; the
   others wait for the lock and reuse it.
-- A rebuilt binary is not on the keychain's access list, and no terminal
-  means no dialog to add it. Cached MFA sessions and stored tokens then read
+- A rebuilt binary is not on the keychain's access list, and your run opens
+  no dialog to add it, also where it has a terminal. Cached MFA sessions and stored tokens then read
   as `macOS denied this build access to the keychain entry`, one line per
   process however many entries were refused (each is named at debug under
   `RUST_LOG=kurama=debug`): `status` shows

@@ -31,7 +31,7 @@ use crate::domain::functions::export::generate_export_script;
 use crate::domain::functions::profile_status::ProfileStatus;
 use crate::domain::types::{Remedy, Secret};
 use crate::domain::{Credentials, Profile};
-use crate::ports::StsError;
+use crate::ports::{PastedKeyError, StoreError, StsError};
 use crate::shell::executor::{ExecutorError, assume_role_for_profile};
 use crate::shell::runtime::Runtime;
 use crate::shell::tui::event::{Event, EventHandler};
@@ -262,7 +262,14 @@ impl TeaRuntime {
                     aws_profile: profile.map(|row| row.id.name.as_str()),
                     // Only a person has this screen.
                     keeps_keys_in: pasted_keys::find_store(preset.auth.name).ok(),
-                    has_key: |name| Ok(pasted_keys::find(name)?.is_some()),
+                    has_key: |name| match pasted_keys::look_up(name) {
+                        // macOS asks when it is replaced.
+                        Err(PastedKeyError::Unreadable {
+                            why: StoreError::Denied(_),
+                            ..
+                        }) => Ok(true),
+                        found => found,
+                    },
                 };
                 let (planned, previewed) = plan_provider(preset, &request, &machine).await;
                 self.previewed = previewed;

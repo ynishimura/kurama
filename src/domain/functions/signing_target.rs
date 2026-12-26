@@ -141,7 +141,7 @@ fn signing_name(label: &str) -> String {
 /// `ap-northeast-1`, `us-gov-west-1`, `cn-north-1`, `us-isob-east-1`: a
 /// two-letter partition prefix, one or more words, and a number. The European
 /// Sovereign Cloud has `eusc-de-east-1`.
-fn is_region(label: &str) -> bool {
+pub(super) fn is_region(label: &str) -> bool {
     let parts: Vec<&str> = label.split('-').collect();
     let [prefix, words @ .., number] = parts.as_slice() else {
         return false;

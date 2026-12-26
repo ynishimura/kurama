@@ -113,8 +113,8 @@ and its `KURAMA_AUTH_VAR` names both. The exit code and signals are the command'
 for 15 minutes, whoever opens that URL is signed in with the role. When the
 browser does not open, or it is on another machine, `--no-browser` prints the
 URL on stdout instead; an agent's run is refused it, and asks you before the browser
-opens. The console opens in the `region` of the profile in `~/.aws/config`; without
-one the console chooses. It stays signed in
+opens. The console opens in the `region` of the profile in `~/.aws/config`, or in that
+of `[default]` where the profile has none; without either the console chooses. It stays signed in
 as long as the role credentials last, an hour by default; `duration_seconds` of the
 profile in `~/.aws/config` makes them last longer, up to what the role allows.
 

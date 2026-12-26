@@ -46,7 +46,7 @@ stderr_contains = [
     "No access",
     "`sso_role_name`",
     "`sso_account_id`",
-    "`connect aws`",
+    "press `a` on the home screen of `kurama`",
 ]
 stderr_excludes = ["trust policy", "kurama login", "aws configure"]
 sso_role_calls = ["999988887777/Reader"]
