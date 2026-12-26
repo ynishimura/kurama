@@ -103,6 +103,9 @@ skips it.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
 - `INDEX` and `IN` work in a `--jq` filter.
+- The body in the envelope of `--include`, in the answer of the MCP tool `call_api` and
+  under `--sample` has the numbers as the server wrote them. An id of 25 digits was
+  `1.2345678901234568e+24`, and `1.10` was `1.1`.
 - A `--jq` filter that recurses too deep or never ends is `JQ_ERROR`. It ended kurama, or
   went on for ever: after a `POST` nothing said that the call was made, and the audit log
   did not have it; the explorer left the terminal in raw mode, also from a preview while

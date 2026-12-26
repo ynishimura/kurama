@@ -290,12 +290,12 @@ fn token_end(body: &[u8], start: usize) -> Option<usize> {
     }
 }
 
-/// The `--include` envelope: `{"status", "headers", "body"}`. Header names are
-/// lowercased and repeated headers are joined with `, `, except `set-cookie`,
-/// which is always an array with one string per cookie (RFC 6265 §3.1: an
-/// `Expires` date has a comma of its own); the body is JSON when it parses
-/// as JSON, otherwise a string.
-pub fn response_envelope(response: &HttpResponse) -> serde_json::Value {
+/// The `--include` envelope on one line: `{"status", "headers", "body"}`. Header
+/// names are lowercased and repeated headers are joined with `, `, except
+/// `set-cookie`, which is always an array with one string per cookie (RFC 6265
+/// §3.1: an `Expires` date has a comma of its own); the body is the JSON the
+/// server wrote when it is JSON, otherwise a string.
+pub fn response_envelope(response: &HttpResponse) -> String {
     let mut headers = serde_json::Map::new();
     for (name, value) in &response.headers {
         let name = name.to_ascii_lowercase();
@@ -314,14 +314,33 @@ pub fn response_envelope(response: &HttpResponse) -> serde_json::Value {
         };
         headers.insert(name, serde_json::Value::String(joined));
     }
-    let body = body_as_json(&response.body).unwrap_or_else(|| {
-        serde_json::Value::String(String::from_utf8_lossy(&response.body).into_owned())
-    });
-    serde_json::json!({
-        "status": response.status,
-        "headers": headers,
-        "body": body,
-    })
+    let headers = serde_json::Value::Object(headers);
+    let text = || serde_json::Value::from(String::from_utf8_lossy(&response.body)).to_string();
+    let body = join_json(&response.body).unwrap_or_else(text);
+    let status = response.status;
+    format!(r#"{{"status":{status},"headers":{headers},"body":{body}}}"#)
+}
+
+/// A JSON body on one line, in the tokens the server sent. `None` when
+/// `json_text` has none.
+fn join_json(body: &[u8]) -> Option<String> {
+    let text = json_text(body)?;
+    let bytes = text.as_bytes();
+    let mut line = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let end = match bytes[index] {
+            b',' | b':' | b'}' | b']' => index + 1,
+            byte if byte.is_ascii_whitespace() => {
+                index += 1;
+                continue;
+            }
+            _ => token_end(bytes, index)?,
+        };
+        line.push_str(&text[index..end]);
+        index = end;
+    }
+    Some(line)
 }
 
 /// The reason phrase of a status code, for messages and the explorer.
@@ -515,6 +534,9 @@ mod tests {
 
     #[test]
     fn envelope_parses_json_bodies_and_joins_repeated_headers() {
+        let envelope = |response: &HttpResponse| -> serde_json::Value {
+            serde_json::from_str(&response_envelope(response)).unwrap()
+        };
         let response = HttpResponse {
             status: 200,
             headers: vec![
@@ -529,29 +551,56 @@ mod tests {
             ],
             body: br#"{"login":"octocat"}"#.to_vec(),
         };
-        let envelope = response_envelope(&response);
-        assert_eq!(envelope["status"], 200);
-        assert_eq!(envelope["headers"]["content-type"], "application/json");
-        assert_eq!(envelope["headers"]["vary"], "Accept, Origin");
+        let whole = envelope(&response);
+        assert_eq!(whole["status"], 200);
+        assert_eq!(whole["headers"]["content-type"], "application/json");
+        assert_eq!(whole["headers"]["vary"], "Accept, Origin");
         // RFC 6265 §3.1: cookies are never folded into one field, and an
         // Expires date carries a comma of its own.
         assert_eq!(
-            envelope["headers"]["set-cookie"],
+            whole["headers"]["set-cookie"],
             json!(["a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT", "b=2"])
         );
-        let one = response_envelope(&HttpResponse {
+        let one = envelope(&HttpResponse {
             status: 200,
             headers: vec![("Set-Cookie".into(), "a=1".into())],
             body: Vec::new(),
         });
         assert_eq!(one["headers"]["set-cookie"], json!(["a=1"]));
-        assert_eq!(envelope["body"]["login"], "octocat");
-        let text = response_envelope(&HttpResponse {
+        assert_eq!(whole["body"]["login"], "octocat");
+        let text = envelope(&HttpResponse {
             status: 204,
             headers: vec![],
             body: b"plain".to_vec(),
         });
         assert_eq!(text["body"], "plain");
+    }
+
+    /// Nothing but the space between its tokens is touched.
+    #[test]
+    fn envelope_has_the_body_on_one_line_in_the_words_of_the_server() {
+        for (body, line) in [
+            (
+                "{\r\n \"id\" : 1234567890123456789012345,\n \"price\": [1.10, 1E5, 1e999]\n}\n",
+                r#"{"id":1234567890123456789012345,"price":[1.10,1E5,1e999]}"#,
+            ),
+            (
+                r#" {"a": "b : c, \\\"}", "a": null} "#,
+                r#"{"a":"b : c, \\\"}","a":null}"#,
+            ),
+            ("[ ]", "[]"),
+            ("7\n", "7"),
+            ("{1: 2}", r#""{1: 2}""#),
+            ("", r#""""#),
+        ] {
+            let response = HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: body.into(),
+            };
+            let expected = format!(r#"{{"status":200,"headers":{{}},"body":{line}}}"#);
+            assert_eq!(response_envelope(&response), expected);
+        }
     }
 
     #[test]

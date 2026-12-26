@@ -12,9 +12,10 @@
 //! is a string, as in the `--include` envelope: its shape is `"string"`, and a
 //! sample leaves it alone. An empty body stays empty.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json, value::RawValue};
 
-use super::api_request::body_as_json;
+use super::api_request::{body_as_json, json_text};
+use super::parameter_value::Properties;
 
 /// Which cut `--shape` / `--sample` asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,13 +30,20 @@ pub fn fit_body(body: &[u8], fit: BodyFit) -> Vec<u8> {
     if body.trim_ascii().is_empty() {
         return Vec::new();
     }
-    match (fit, body_as_json(body)) {
-        (BodyFit::Shape, Some(value)) => shape_of(&value).to_json().to_string().into_bytes(),
-        (BodyFit::Shape, None) => Shape::Scalar("string").to_json().to_string().into_bytes(),
-        (BodyFit::Sample(keep), Some(value)) => {
-            sample(&value, keep as usize).to_string().into_bytes()
+    match fit {
+        BodyFit::Shape => {
+            let shape = body_as_json(body).map_or(Shape::Scalar("string"), |body| shape_of(&body));
+            shape.to_json().to_string().into_bytes()
         }
-        (BodyFit::Sample(_), None) => body.to_vec(),
+        BodyFit::Sample(keep) => {
+            // A body that nests deeper than a `Value` is left as it is.
+            let text = body_as_json(body).and_then(|_| json_text(body));
+            let json = text.and_then(|text| serde_json::from_str(text).ok());
+            json.map_or_else(
+                || body.to_vec(),
+                |json| sample(json, keep as usize).into_bytes(),
+            )
+        }
     }
 }
 
@@ -157,26 +165,26 @@ impl Shape {
     }
 }
 
-fn sample(value: &Value, keep: usize) -> Value {
-    match value {
-        Value::Object(fields) => Value::Object(
-            fields
+/// The JSON of `value` in the words of the server, so that a number keeps its
+/// digits, without what follows the first `keep` elements of an array.
+fn sample(value: &RawValue, keep: usize) -> String {
+    let text = value.get();
+    match text.as_bytes()[0] {
+        b'{' => {
+            let Properties(members) = serde_json::from_str(text).expect("it is an object");
+            let members = members
                 .iter()
-                .map(|(key, value)| (key.clone(), sample(value, keep)))
-                .collect::<Map<_, _>>(),
-        ),
-        Value::Array(items) => {
-            let mut kept: Vec<Value> = items
-                .iter()
-                .take(keep)
-                .map(|item| sample(item, keep))
-                .collect();
-            if items.len() > keep {
-                kept.push(json!({ "…": { "omitted": items.len() - keep } }));
-            }
-            Value::Array(kept)
+                .map(|(name, member)| format!("{}:{}", json!(name), sample(member, keep)));
+            format!("{{{}}}", members.collect::<Vec<_>>().join(","))
         }
-        scalar => scalar.clone(),
+        b'[' => {
+            let items: Vec<&RawValue> = serde_json::from_str(text).expect("it is an array");
+            let kept = items.iter().take(keep).map(|item| sample(item, keep));
+            let omitted = items.len().saturating_sub(keep);
+            let cut = (omitted > 0).then(|| json!({ "…": { "omitted": omitted } }).to_string());
+            format!("[{}]", kept.chain(cut).collect::<Vec<_>>().join(","))
+        }
+        _ => text.to_owned(),
     }
 }
 
@@ -255,6 +263,20 @@ mod tests {
         assert_eq!(
             fit_body(br#"{"z":1,"a":[1,2]}"#, BodyFit::Sample(1)),
             r#"{"z":1,"a":[1,{"…":{"omitted":1}}]}"#.as_bytes()
+        );
+    }
+
+    #[test]
+    fn a_sample_has_the_numbers_as_the_server_wrote_them() {
+        let body = br#" { "\u0061\n" : [ 1234567890123456789012345, 1.10, 7 ], "e": [] } "#;
+        assert_eq!(
+            fit_body(body, BodyFit::Sample(2)),
+            r#"{"a\n":[1234567890123456789012345,1.10,{"…":{"omitted":1}}],"e":[]}"#.as_bytes()
+        );
+        let deep = "[".repeat(200_000) + &"]".repeat(200_000);
+        assert_eq!(
+            fit_body(deep.as_bytes(), BodyFit::Sample(1)),
+            deep.as_bytes()
         );
     }
 }
