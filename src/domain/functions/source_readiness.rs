@@ -546,6 +546,8 @@ mod tests {
             for session in [SessionState::Sso(login), SessionState::NotRequired] {
                 let keys = SigningKeys::Sso {
                     profile: "corp a".into(),
+                    account_id: String::new(),
+                    role_name: String::new(),
                     portal: Default::default(),
                     login,
                 };

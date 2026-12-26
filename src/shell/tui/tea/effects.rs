@@ -116,6 +116,7 @@ impl std::fmt::Debug for AssumeRoleEffect {
 #[derive(Debug, Clone)]
 pub struct ConsoleUrlEffect {
     pub credentials: CredentialsForConsole,
+    pub region: Option<String>,
 }
 
 /// Credentials needed for console URL generation
@@ -228,6 +229,7 @@ mod tests {
                     secret_access_key: "secret-access-key".into(),
                     session_token: Some("session-token".into()),
                 },
+                region: None,
             }),
             TuiEffect::OpenBrowser {
                 url: "https://signin.aws.amazon.com/federation?SigninToken=session-token".into(),

@@ -262,6 +262,8 @@ fn only_a_refused_login_asks_for_a_new_one() {
     let sso = |error: CredentialsError| {
         let keys = SigningKeys::Sso {
             profile: "corp".into(),
+            account_id: "111122223333".into(),
+            role_name: "Admin".into(),
             portal: Default::default(),
             login: crate::domain::types::SsoLogin::Expired { renewable: true },
         };
@@ -297,7 +299,15 @@ fn only_a_refused_login_asks_for_a_new_one() {
     let absent = GetRoleCredentialsError::generic(answer("ResourceNotFoundException", "No role"));
     let late = CredentialsError::provider_timed_out(std::time::Duration::from_secs(5));
     assert!(matches!(answered(busy), StsError::ServiceError(_)));
-    assert!(matches!(answered(forbidden), StsError::AccessDenied(_)));
+    let not_assigned = answered(forbidden);
+    assert!(
+        matches!(not_assigned, StsError::RoleNotAssigned(_)),
+        "{not_assigned:?}"
+    );
+    assert_eq!(
+        not_assigned.to_string(),
+        "the person who is signed in does not have the permission set Admin of account 111122223333, which profile corp names (ForbiddenException: No access)"
+    );
     assert!(matches!(answered(absent), StsError::RoleNotFound(_)));
     assert!(matches!(sso(late), StsError::ServiceError(_)));
 }

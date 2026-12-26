@@ -553,6 +553,7 @@ async fn generate_console_url(effect: ConsoleUrlEffect) -> Result<String, String
             &effect.credentials.access_key_id,
             &effect.credentials.secret_access_key,
             session_token,
+            effect.region.as_deref(),
         )
         .await
         .map_err(|error| describe(&error.into()))

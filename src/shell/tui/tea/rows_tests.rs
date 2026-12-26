@@ -93,6 +93,8 @@ fn the_next_step_is_the_command_that_helps_or_what_to_correct() {
     };
     let login = |login| SigningKeys::Sso {
         profile: "corp".into(),
+        account_id: String::new(),
+        role_name: String::new(),
         portal: Default::default(),
         login,
     };

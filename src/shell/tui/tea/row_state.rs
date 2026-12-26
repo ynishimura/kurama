@@ -74,6 +74,8 @@ mod tests {
         let expires_at = now() + TimeDelta::minutes(719);
         let sso = |login| SigningKeys::Sso {
             profile: "corp".into(),
+            account_id: String::new(),
+            role_name: String::new(),
             portal: Default::default(),
             login,
         };

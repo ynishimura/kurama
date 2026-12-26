@@ -326,6 +326,8 @@ mod tests {
         let unusable = SigningKeys::Unusable("no sso_region".into());
         let ended = SigningKeys::Sso {
             profile: "corp".into(),
+            account_id: String::new(),
+            role_name: String::new(),
             portal: Default::default(),
             login: SsoLogin::Missing,
         };

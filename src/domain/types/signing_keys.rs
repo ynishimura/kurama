@@ -14,7 +14,10 @@ pub enum SigningKeys {
     /// the one that signs in, or the one its `source_profile` leads to.
     Sso {
         profile: String,
-        portal: SsoPortal,
+        /// `sso_account_id` and `sso_role_name` of that profile.
+        account_id: String,
+        role_name: String,
+        portal: Box<SsoPortal>,
         login: SsoLogin,
     },
     /// Neither an AWS file nor 1Password has keys for this profile. The role of
@@ -169,7 +172,9 @@ mod tests {
         let with_mfa = Profile::new("p").with_mfa_serial_raw("arn:mfa");
         let sso = |login| SigningKeys::Sso {
             profile: "corp a".into(),
-            portal: SsoPortal::default(),
+            account_id: String::new(),
+            role_name: String::new(),
+            portal: Default::default(),
             login,
         };
         let expires_at = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();

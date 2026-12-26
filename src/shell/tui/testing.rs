@@ -589,6 +589,8 @@ region = 'us-east-1'
             mfa_serial: None,
             keys: SigningKeys::Sso {
                 profile: name.into(),
+                account_id: String::new(),
+                role_name: String::new(),
                 portal: Default::default(),
                 login,
             },

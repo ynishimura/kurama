@@ -171,7 +171,7 @@ async fn execute_single_profile_effect(
                 CliExecutorError::CredentialsNotAvailable("Console access".into())
             })?;
 
-            open_aws_console(credentials, handoff).await?;
+            open_aws_console(credentials, ctx.profile.region_raw(), handoff).await?;
         }
 
         ProfileEffect::PrintSuccess { profile_name } => {
@@ -228,7 +228,11 @@ fn output_export_script(
 
 /// Sign in to the AWS console and hand the URL over. The URL signs its
 /// holder in, so it is the browser's or stdout's and never a progress line.
-async fn open_aws_console(credentials: &Credentials, handoff: ConsoleHandoff) -> Result<()> {
+async fn open_aws_console(
+    credentials: &Credentials,
+    region: Option<&str>,
+    handoff: ConsoleHandoff,
+) -> Result<()> {
     match handoff {
         ConsoleHandoff::Browser => progress!("# Opening AWS console..."),
         ConsoleHandoff::Stdout => progress!("# Signing in to the AWS console..."),
@@ -243,6 +247,7 @@ async fn open_aws_console(credentials: &Credentials, handoff: ConsoleHandoff) ->
             credentials.access_key_id(),
             credentials.secret_access_key(),
             session_token,
+            region,
         )
         .await
         .context("Failed to get federation token")?;

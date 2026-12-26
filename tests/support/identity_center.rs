@@ -284,6 +284,17 @@ impl Respond for Tokens {
 /// `UnauthorizedException` for all else.
 async fn mount_portal(server: &MockServer) {
     let portal = || Mock::given(method("GET")).and(path(ROLE_CREDENTIALS));
+    // What AWS answers for a role and for an account the person does not have.
+    portal()
+        .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("x-amzn-ErrorType", "ForbiddenException")
+                .set_body_json(json!({ "message": "No access" })),
+        )
+        .with_priority(u8::MAX - 1)
+        .mount(server)
+        .await;
     for (role, status, code) in [
         ("Absent", 404, "ResourceNotFoundException"),
         ("Throttled", 429, "TooManyRequestsException"),

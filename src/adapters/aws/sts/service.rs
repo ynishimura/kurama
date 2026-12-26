@@ -77,8 +77,9 @@ fn map_answer(error: &impl ProvideErrorMetadata, resource: &str, operation: &str
         StsErrorKind::AccessDenied => StsError::AccessDenied(text),
         StsErrorKind::RoleNotFound => StsError::RoleNotFound(text),
         StsErrorKind::InvalidCredentials => StsError::InvalidCredentials,
-        // Of the last three STS never hears: `unsigned` tells them.
+        // Of the last four STS never hears: `unsigned` tells them.
         StsErrorKind::ServiceError
+        | StsErrorKind::RoleNotAssigned
         | StsErrorKind::CredentialsMissing
         | StsErrorKind::KeysLacking { .. }
         | StsErrorKind::KeysUnreadable => StsError::ServiceError(text),
@@ -142,13 +143,28 @@ fn unsigned(error: &(dyn std::error::Error + 'static), signing: &Signing) -> Opt
         return None;
     }
     if let Some(answer) = below.iter().find_map(|cause| answer_of(*cause)) {
-        if let SigningKeys::Sso { profile, .. } = &signing.keys
-            && below.iter().any(|cause| is_login_refused(*cause))
+        if let SigningKeys::Sso {
+            profile,
+            account_id,
+            role_name,
+            ..
+        } = &signing.keys
+            && let Some(refused) = below
+                .iter()
+                .find_map(|cause| cause.downcast_ref::<GetRoleCredentialsError>())
         {
-            let reason = unreadable(signer, &code_and_message(answer));
-            // By its file the login is valid, which `kurama login` would keep.
-            let lack = KeysLack::of_login(profile, Some("--force"), reason);
-            return Some(StsError::KeysLacking(lack));
+            let said = code_and_message(answer);
+            if refused.is_unauthorized_exception() {
+                // By its file the login is valid, which `kurama login` would keep.
+                let reason = unreadable(signer, &said);
+                let lack = KeysLack::of_login(profile, Some("--force"), reason);
+                return Some(StsError::KeysLacking(lack));
+            }
+            if refused.code() == Some("ForbiddenException") {
+                return Some(StsError::RoleNotAssigned(format!(
+                    "the person who is signed in does not have the permission set {role_name} of account {account_id}, which profile {profile} names ({said})"
+                )));
+            }
         }
         let operation = "get the AWS keys of";
         return Some(match map_answer(answer, signer, operation) {
@@ -188,13 +204,6 @@ fn answer_of<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a Err
                 .map(ProvideErrorMetadata::meta)
         })
         .or_else(|| cause.downcast_ref::<ErrorMetadata>())
-}
-
-/// Whether IAM Identity Center did not take the login: it was revoked.
-fn is_login_refused(cause: &(dyn std::error::Error + 'static)) -> bool {
-    cause
-        .downcast_ref::<GetRoleCredentialsError>()
-        .is_some_and(GetRoleCredentialsError::is_unauthorized_exception)
 }
 
 /// What a person can act on. When no provider had anything, that is what the

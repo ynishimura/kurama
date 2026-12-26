@@ -89,9 +89,14 @@ skips it.
   Until then its row says `stored, macOS asks`, and `kurama status --json`
   `stored_unreadable` in `session` or `token`, where it said `unreadable`: that is a
   keychain error now, such as an entry that is no JSON.
+- `kurama console`, and <kbd>o</kbd> on the home screen, open the console in the `region`
+  of the profile. The console chose one before.
 
 ### Fixed
 
+- Where IAM Identity Center refuses the role of a profile, the error names the permission
+  set and the account, and the hint says to correct them or to ask for the assignment. It
+  spoke of the trust policy of a role, which has no part in it.
 - `kurama api` refuses a method that is no word of HTTP, in `-X` or in a header such as
   `X-HTTP-Method`, as `API_ARGUMENT_INVALID`.
 - On macOS kurama opens the browser with `/usr/bin/open` and no longer with the first

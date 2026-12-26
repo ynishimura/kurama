@@ -321,8 +321,8 @@ fn find_sso_keys(
     .filter(|(_, value)| value.is_none())
     .map(|(key, _)| key)
     .collect();
-    match (lacking.as_slice(), region, url) {
-        ([], Some(region), Some(url)) => {
+    match (lacking.as_slice(), account.zip(role), region.zip(url)) {
+        ([], Some((account, role)), Some((region, url))) => {
             let portal = SsoPortal {
                 start_url: url.to_owned(),
                 region: region.to_owned(),
@@ -332,7 +332,9 @@ fn find_sso_keys(
             let login = read_sso_login(&portal, crate::adapters::clock::now());
             Some(SigningKeys::Sso {
                 profile: name.to_owned(),
-                portal,
+                account_id: account.to_owned(),
+                role_name: role.to_owned(),
+                portal: Box::new(portal),
                 login,
             })
         }
