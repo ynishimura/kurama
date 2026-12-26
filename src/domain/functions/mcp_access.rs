@@ -203,7 +203,7 @@ mod tests {
             ("query_db", json!({"database": "/tmp/any.sqlite3"})),
             (
                 "query_data",
-                json!({"request": {"operation": "preview", "args": {"from": "/tmp/a.csv"}}}),
+                json!({"request": {"operation": "preview", "args": {"from": ["/tmp/a.csv"]}}}),
             ),
             ("ready", json!({})),
         ] {
@@ -276,7 +276,7 @@ mod tests {
         // Another input, another identity, the reader's options, the
         // engine's bounds: each is the workspace's own.
         for (name, value) in [
-            ("from", json!("s3://bucket/key.csv")),
+            ("from", json!(["s3://bucket/key.csv"])),
             ("aws_profile", json!("prod-admin")),
             ("s3_source", json!("archive")),
             ("region", json!("us-east-1")),
@@ -296,7 +296,7 @@ mod tests {
             );
         }
         // Null is how a client spells "not set".
-        assert_eq!(query(json!({"sql": "SELECT 1", "from": null})), Ok(()));
+        assert_eq!(query(json!({"sql": "SELECT 1", "region": null})), Ok(()));
         assert!(
             access
                 .check("query_data", &json!({"request": {"operation": "tables"}}))

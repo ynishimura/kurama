@@ -12,7 +12,6 @@ use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command, ValueHint};
 use clap_complete::engine::ArgValueCandidates;
 
 const STRINGS: &[&str] = &[
-    "from",
     "aws-profile",
     "s3-source",
     "region",
@@ -39,13 +38,14 @@ const OPERATIONS: &[&str] = &[
 
 pub fn command() -> Command {
     let command = Command::new("data")
-        .about("Analyze local/S3 CSV, JSONL and Parquet using embedded DuckDB")
+        .about("Analyze local/S3 CSV, JSONL and Parquet, and local SQLite files, using embedded DuckDB")
         .arg(
             Arg::new("workspace")
                 .value_name("WORKSPACE_OR_INPUT")
+                .num_args(1..)
                 .value_hint(ValueHint::AnyPath)
                 .add(ArgValueCandidates::new(completion::workspaces))
-                .help("Workspace name, local path/glob, s3:// URI or S3 HTTPS URL")
+                .help("Workspace name, or input files: local path/glob, s3:// URI or S3 HTTPS URL")
                 .conflicts_with("from"),
         );
     let mut command = client::envelope_args(
@@ -69,12 +69,12 @@ pub fn command() -> Command {
                 .conflicts_with("export"),
         )
         .group(ArgGroup::new("operation").args(OPERATIONS))
-        .after_help("Examples:\n  kurama data ./events.jsonl\n  kurama data ./orders.parquet --describe\n  kurama data 's3://bucket/key.parquet' --aws-profile dev\n  kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'\n  kurama data lake --preview orders\n  kurama data ./orders.csv --explore\n\nAd-hoc inputs default to a preview of at most 100 rows. A workspace name without an operation opens the explorer on a terminal; elsewhere it needs one.\nTABLE may be omitted when there is exactly one source. --dry-run never reads inputs.\nS3 HTTPS URLs are converted to s3://; URL credentials are discarded. An AWS profile or S3 source is still required.\nPasting a signed URL into argv can expose it in shell history; use --request - to pass it through stdin.");
+        .after_help("Examples:\n  kurama data ./events.jsonl\n  kurama data ./orders.parquet --describe\n  kurama data 's3://bucket/key.parquet' --aws-profile dev\n  kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'\n  kurama data ./events.csv ./shop.db --query 'SELECT c.name, count(*) FROM events e JOIN shop.customers c ON c.id = e.customer_id GROUP BY c.name'\n  kurama data lake --preview orders\n  kurama data ./orders.csv --explore\n\nAd-hoc inputs default to a preview of at most 100 rows. A workspace name without an operation opens the explorer on a terminal; elsewhere it needs one.\nTABLE may be omitted when there is exactly one table. --dry-run never reads inputs.\nS3 HTTPS URLs are converted to s3://; URL credentials are discarded. An AWS profile or S3 source is still required.\nPasting a signed URL into argv can expose it in shell history; use --request - to pass it through stdin.");
     for (name, value, help) in [
         (
             "from",
             "INPUT",
-            "Ad-hoc local path/glob, s3:// URI or S3 HTTPS URL; the SQL table data, and for one file also its own name: orders for orders.csv",
+            "Ad-hoc local path/glob, s3:// URI or S3 HTTPS URL; repeat for several. A file is the SQL table of its own name, orders for orders.csv, and data when it is the only input; the tables of shop.db are shop.<table>",
         ),
         (
             "aws-profile",
@@ -141,15 +141,15 @@ pub fn command() -> Command {
     for (name, help) in [
         (
             "describe",
-            "Show column names and types; TABLE is optional for a single source",
+            "Show column names and types; TABLE is optional when there is one table",
         ),
         (
             "preview",
-            "Show the first rows (default at most 100); TABLE is optional for a single source",
+            "Show the first rows (default at most 100); TABLE is optional when there is one table",
         ),
         (
             "summary",
-            "Scan all input rows for column statistics; TABLE is optional for a single source",
+            "Scan all input rows for column statistics; TABLE is optional when there is one table",
         ),
     ] {
         command = command.arg(
@@ -183,7 +183,7 @@ pub fn command() -> Command {
         ),
         (
             "max-source-bytes",
-            "Maximum size of the objects an operation reads in full (default 10737418240; not transfer bytes, and not applied to metadata operations or Parquet)",
+            "Maximum size of the objects an operation reads in full (default 10737418240; not transfer bytes, and not applied to metadata operations or Parquet; a SQLite file counts whole)",
         ),
     ] {
         command = command.arg(
@@ -236,6 +236,7 @@ pub fn command() -> Command {
         .chain(NUMBERS)
         .copied()
         .chain([
+            "from",
             "tables",
             "describe",
             "preview",
@@ -258,6 +259,7 @@ pub fn command() -> Command {
         })
         .mut_arg("request", |arg| arg.conflicts_with_all(conflicts))
         .mut_arg("aws-profile", |arg| arg.conflicts_with("s3-source"))
+        .mut_arg("from", |arg| arg.action(ArgAction::Append))
 }
 
 /// Whether the command is for the explorer.
@@ -290,8 +292,12 @@ impl DataCommand {
     pub fn parse(matches: &ArgMatches) -> Self {
         let string = |name: &str| matches.get_one::<String>(name).cloned();
         let number = |name: &str| matches.get_one::<u64>(name).copied();
+        let strings = |name: &str| -> Vec<String> {
+            let values = matches.get_many(name).unwrap_or_default();
+            values.cloned().collect()
+        };
         let mut args = DataArgs {
-            from: string("from"),
+            from: strings("from"),
             aws_profile: string("aws-profile"),
             s3_source: string("s3-source"),
             region: string("region"),
@@ -313,15 +319,17 @@ impl DataCommand {
             allow_spill: matches.get_one::<bool>("allow-spill").copied(),
             ..DataArgs::default()
         };
-        let mut workspace = matches.get_one::<String>("workspace").cloned();
-        if workspace.as_deref().is_some_and(is_data_path) {
-            args.from = workspace.take();
+        let mut workspace = None;
+        for input in strings("workspace") {
+            // A second name is no workspace either: `plan` refuses the two.
+            if workspace.is_none() && !is_data_path(&input) {
+                workspace = Some(input);
+            } else {
+                args.from.push(input);
+            }
         }
         args.explain = matches.get_flag("explain");
-        args.columns = matches
-            .get_many::<String>("columns")
-            .map(|v| v.cloned().collect())
-            .unwrap_or_default();
+        args.columns = strings("columns");
         args.sql = matches.get_one::<String>("query").cloned();
         let request_file = matches.get_one::<String>("request").cloned();
         let mut explore = Explore::No;
@@ -343,7 +351,7 @@ impl DataCommand {
             Some(DataRequest::Query(args))
         } else if matches.get_flag("dry-run") {
             Some(DataRequest::Tables(args))
-        } else if args.from.is_some() {
+        } else if !args.from.is_empty() {
             Some(DataRequest::Preview(args))
         } else if workspace.is_some() && request_file.is_none() && !matches.get_flag("json") {
             explore = Explore::OnTerminal;
@@ -358,10 +366,7 @@ impl DataCommand {
             dry_run: matches.get_flag("dry-run"),
             request_file,
             request,
-            type_overrides: matches
-                .get_many::<String>("type")
-                .map(|v| v.cloned().collect())
-                .unwrap_or_default(),
+            type_overrides: strings("type"),
         }
     }
 
@@ -371,7 +376,7 @@ impl DataCommand {
             if self
                 .request
                 .as_ref()
-                .is_some_and(|r| r.args().from.is_some())
+                .is_some_and(|r| !r.args().from.is_empty())
             {
                 return Err(DataError::Invalid(InvalidInput::PositionalRequestConflict));
             }
@@ -393,12 +398,19 @@ impl DataCommand {
             | DataRequest::Summary(a)
             | DataRequest::Query(a) => a,
         };
-        let mut url_region = None;
-        if let Some(input) = &args.from {
+        let mut regions = vec![];
+        for input in &mut args.from {
             let (path, region) = normalize_input(input)?;
-            args.from = Some(path);
-            url_region = region;
+            if path.starts_with("s3://") {
+                regions.push(region);
+            }
+            *input = path;
         }
+        // One region is for one bucket: of several, S3 names each.
+        let url_region = match regions.as_mut_slice() {
+            [region] => region.take(),
+            _ => None,
+        };
         for spec in &self.type_overrides {
             let (name, ty) = spec
                 .split_once('=')
@@ -453,12 +465,15 @@ pub fn input_words(workspace: Option<&str>, args: &DataArgs) -> Vec<String> {
         max_source_bytes,
     } = args;
     let mut words = vec!["kurama".to_owned(), "data".to_owned()];
-    match (workspace, from) {
-        (Some(input), _) => words.push(input.to_owned()),
-        (None, Some(input)) if is_data_path(input) && !input.starts_with('-') => {
-            words.push(input.clone());
-        }
-        (None, input) => words.extend(option_words("--from", input.clone().unwrap_or_default())),
+    words.extend(workspace.map(str::to_owned));
+    let is_positional = |input: &String| is_data_path(input) && !input.starts_with('-');
+    if from.iter().all(is_positional) {
+        words.extend(from.iter().cloned());
+    } else {
+        words.extend(
+            from.iter()
+                .flat_map(|input| option_words("--from", input.clone())),
+        );
     }
     let mut option = |name: &str, value: Option<String>| {
         words.extend(

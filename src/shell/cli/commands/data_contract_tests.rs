@@ -85,6 +85,7 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
         "guessed_comment",
         "guessed_date_format",
         "guessed_timestamp_format",
+        "mixed_columns",
     ];
     for answer in answers {
         let written = json!({"name": "a", "path": "a.csv", answer: null});
@@ -105,6 +106,7 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     source.guessed_comment = Some("#".into());
     source.guessed_date_format = Some("%d/%m/%Y".into());
     source.guessed_timestamp_format = Some("%d/%m/%Y %H:%M:%S".into());
+    source.mixed_columns = vec!["t.x".into(), "t.y".into()];
     for key in serde_json::to_value(&source)
         .unwrap()
         .as_object()
@@ -118,22 +120,29 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     (other.name, other.skipped_lines, other.file_count) = ("b".into(), Some(1), 1);
     let mut third = source.clone();
     (third.name, third.skipped_lines, third.file_count) = ("c".into(), None, 1);
+    third.mixed_columns.pop();
     let limits = DataLimits::default;
     let whole = DataMeta::planned(vec![], limits(), None, None);
     assert_eq!(
         (
             whole.lines_not_read(),
             whole.guessed_comments(),
-            whole.guessed_dates()
+            whole.guessed_dates(),
+            whole.mixed_columns()
         ),
-        (None, None, None)
+        (None, None, None, None)
     );
     let commented = DataMeta::planned(vec![third], limits(), None, None);
     assert_eq!(commented.lines_not_read(), None);
     assert_eq!(
+        commented.mixed_columns().as_deref(),
+        Some("c.t.x holds values of several types and is read as text")
+    );
+    assert_eq!(
         commented.guessed_comments().as_deref(),
         Some("\"#\" begins a comment in c: rows can be missing and values cut")
     );
+    other.mixed_columns.clear();
     other.guessed_comment = None;
     other.guessed_timestamp_format = None;
     let short = DataMeta::planned(vec![source, other], limits(), None, None);
@@ -142,6 +151,10 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
         Some(
             "\"#\" begins a comment in the first of 12 files of a, and perhaps in the others: rows can be missing and values cut"
         )
+    );
+    assert_eq!(
+        short.mixed_columns().as_deref(),
+        Some("a.t.x, a.t.y hold values of several types and are read as text")
     );
     assert_eq!(
         short.guessed_dates().as_deref(),

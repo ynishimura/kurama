@@ -1,8 +1,8 @@
 # Embedded file analysis
 
 `kurama data` reads local and S3 CSV, JSONL/NDJSON (including gzip) and
-Parquet through DuckDB 2.0.1, without importing them into a persistent database
-or requiring the DuckDB CLI. From `[s3.<name>]` it takes only the credential
+Parquet, and local SQLite files, through DuckDB 2.0.1, without importing them into a
+persistent database or requiring the DuckDB CLI. From `[s3.<name>]` it takes only the credential
 reference and bounded S3 input enumeration; browsing a bucket is `kurama s3`.
 On a terminal, `--explore` or a workspace without an operation opens the data
 explorer (`src/shell/tui/data.rs`), the database explorer's screen over the same
@@ -12,6 +12,7 @@ plan and engine.
 kurama data ./events.jsonl
 kurama data 'https://my-bucket.s3.amazonaws.com/orders.parquet' --aws-profile dev
 kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'
+kurama data events.csv shop.db --query 'SELECT c.name, count(*) FROM events e JOIN shop.customers c ON c.id = e.customer_id GROUP BY c.name' --json
 kurama data --from ./orders.csv --type 'amount=DECIMAL(18,2)' --describe data --json
 kurama data --from ./events.jsonl --query 'SELECT event.name, count(*) FROM data GROUP BY event.name' --json
 kurama data --from './orders/*.parquet' --preview data --columns amount --max-rows 20 --json
@@ -25,12 +26,13 @@ Named workspaces can join multiple sources. Relative workspace paths require
 an absolute `root_dir`; ad-hoc, SQL and export paths are relative to the caller.
 
 A positional argument containing `/` or ending in a supported file extension is
-shorthand for `--from`; other names select workspaces. Put the input/workspace
+shorthand for `--from`, and several of them are several inputs; another name selects a
+workspace, and stands alone. Put the inputs or the workspace
 before an option whose TABLE is omitted. Ad-hoc input without an operation
 previews at most 100 rows. A workspace without one opens the explorer on a
 terminal and is `DATA_INVALID` elsewhere.
 `--describe`, `--preview` and `--summary` may omit TABLE when there is exactly
-one source, including in a JSON request. Multiple sources require a table name.
+one table, including in a JSON request. Several tables require a name.
 `--dry-run` without an operation remains a static input plan.
 
 Ad-hoc S3 HTTPS object URLs (standard virtual-hosted or path-style, global or
@@ -169,11 +171,12 @@ use the request field names, including `query_timeout_secs`.
 {"operation":"query","args":{"sql":"SELECT count(*) AS count FROM orders","max_rows":100}}
 ```
 
-SQL uses registered source views and CTEs. One file given by its path is the view
-`data` and has a second name, its own without the extension (`own_table_name`): a
+SQL uses registered source views, the tables of SQLite files and CTEs. One file given
+by its path is the view `data` and has a second name, its own without the extension (`own_table_name`): a
 view of that name is made only for a statement that reads it, as a view opens the
 file. `--describe`, `--preview` and `--summary` settle either name on `data`. A
-glob has no second name, and neither has a file called `data`. Single read-only SELECT statements,
+glob has no second name, and neither has a file called `data`. Of several files each has
+its own name only. Single read-only SELECT statements,
 aggregates, JOINs, windows, and pure `range` / `generate_series` / `unnest`
 table functions are supported. DuckDB parses the statement and its table
 references with CTE scopes and declaration order preserved; catalog inspection
@@ -239,6 +242,60 @@ reachable only from this path: the SQL validator's allowlist is unchanged, so
 `--query 'DESCRIBE data'` and `parquet_metadata(...)` in user SQL are still
 refused.
 
+## SQLite files
+
+A table of a SQLite file is `FILE.TABLE` (`TableName`, `src/domain/types/table_name.rs`),
+as `kurama db FILE --tables` lists it: a schema of the session has the name of the
+file. DuckDB never opens the file. Its `sqlite` extension is not in the binary, and
+would need the file as an allowed path; the file is not one here, so SQL cannot reach
+it in another way either. kurama reads it with the SQLite of `kurama db`
+(`adapters/database/sqlite_snapshot.rs`) and appends the rows to tables of the session
+(`adapters/duckdb/sqlite_tables.rs`).
+
+- **What is read.** The names of the tables and views, for `--tables` and the errors.
+  Then, of the tables that the parsed statement names, the types of the values and the
+  rows. `--describe` reads the types alone. `--preview` reads as many rows as it shows and
+  one more, and the types of these: a later row can have another. `--explain` copies the
+  rows as the query does, because the plan over an empty table is another plan.
+- **One state.** A file is open read-only in one transaction from the first name to the
+  last row, so a table and another one of the same file fit each other. In WAL mode a
+  writer goes on meanwhile. With a rollback journal, the default of SQLite, its commit
+  waits until the copy ends, or fails when the writer's own busy timeout is shorter.
+- **Locks.** A file that a writer holds is tried again for 1 second, or half of a
+  shorter timeout, and then it is `DATA_FAILED` with the reason. kurama waits
+  itself: SQLite's own wait does not end on Ctrl-C.
+- **What stays beside the file.** Nothing, of a file that nobody has open and no crash
+  left a journal of. A database in WAL mode is opened as `immutable` then, as SQLite
+  would else make a `-wal` and a `-shm`. No lock keeps a writer away, and the check for
+  changed inputs that CSV has follows. With a `-wal` that has changes SQLite needs a `-shm`:
+  it makes one after a writer that crashed, and it stays. A writer that closes the
+  file while kurama reads leaves its `-wal` and `-shm` to kurama, which may not take them
+  away. The next program that writes to the file does. A rollback journal of a crashed
+  writer has to be undone in the file: `DbFailure::UnfinishedChange` says so.
+- **Types.** SQLite types values and not columns, so one scan asks for the types that
+  the values of each column have (`ColumnKind`): integers are BIGINT, integers and reals DOUBLE,
+  texts VARCHAR, blobs BLOB, without a value the declared type decides. Anything else is
+  text as SQLite writes it, and so are reals beside an integer beyond 2^53, which a
+  DOUBLE would round. `meta.sources[].mixed_columns` has the names, and the text output a
+  note. A statement that fails over a type or a value names them too
+  (`SqlFaultKind::MixedTypes`). `TRY_CAST` is what they need: `CAST` fails at the first
+  value that does not fit. No value is changed to NULL, and one column is refused: a TEXT
+  that is not UTF-8, also where the statement does not name it. The hint has the
+  `kurama db` that reads the table without it. A column without a name is `column0`, after
+  its place, as DuckDB calls that of a CSV.
+- **Size.** The whole file with its `-wal` counts for `max_source_bytes`, as nothing tells
+  how much of it a table is. The scan for the types of `--describe` is not counted, as
+  nothing of it reaches the session; the timeout ends it.
+- **Memory.** The copied values are written into the table after each 4 MiB, and its
+  blocks spill under `memory_limit` as those of any table do. Beside that limit are the
+  4 MiB and the rows that SQLite reads ahead, four: 60 rows of 20 MB took 306 MB with
+  a limit of 100 MB. A statement that reads the large values needs more: DuckDB reads up
+  to 2,048 rows of a column at once, and has them in memory together.
+
+A name that would hide a schema of the engine (`main`, `temp`, `information_schema`) is
+`data` instead: `data.orders` of `main.db`. Two inputs of one name are refused. A file on S3 and a
+glob are refused, as SQLite reads one local file.
+
 ## Limits and completion
 
 Defaults: 1 GB DuckDB memory, two threads, 60 seconds, 1,000 result rows,
@@ -259,11 +316,12 @@ it bounds only the objects an operation reads end to end:
 
 <!-- checked against `DataRequest::spends_byte_budget` by tests/architecture/ -->
 
-| Operation | CSV / JSONL | Parquet |
-| --- | --- | --- |
-| `--tables`, `--describe`, `--explain` | no | no |
-| `--preview TABLE --columns NAME`, `--query`, `--export` | yes | no |
-| `--preview TABLE` without `--columns`, `--summary` | yes | yes |
+| Operation | CSV / JSONL | SQLite | Parquet |
+| --- | --- | --- | --- |
+| `--tables`, `--describe` | no | no | no |
+| `--explain` | no | yes | no |
+| `--preview TABLE --columns NAME`, `--query`, `--export` | yes | yes | no |
+| `--preview TABLE` without `--columns`, `--summary` | yes | yes | yes |
 
 A row format is read from the first byte to the last, so its object size is its
 transfer whatever is asked of it. A columnar one is refused for its size only
@@ -403,8 +461,8 @@ in the required way. Each fetched chunk is read in place: `cell.rs` reads a
 value from the vector layout the column's type declares (a chunk is flat when
 it is fetched), and a list entry that names rows its child vector does not
 have fails the query instead of being read. The type calls that allocate have
-a small C++ `noexcept` bridge (`type_bridge.cpp`) because the bundled C API
-has allocations outside its catch blocks. Reviewed entry points are enforced
+a small C++ `noexcept` bridge (`type_bridge.cpp`), and so has the append of a blob,
+because the bundled C API has allocations outside its catch blocks. Reviewed entry points are enforced
 by an architecture test; owned handles release results, chunks and logical
 types. Tests cover late errors, cancellation, scoped SQL, result precision and
 bounded row conversion. The result byte limit bounds serialized row conversion

@@ -8,6 +8,7 @@ acquires credentials. A workspace's `sources` register named SQL views.
 ```bash
 kurama data ./events.jsonl --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
+kurama data events.csv shop.db --query 'SELECT c.name, count(*) AS n FROM events e JOIN shop.customers c ON c.id = e.customer_id WHERE e.kind = $$error$$ GROUP BY c.name ORDER BY n DESC LIMIT 3' --json
 kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --json
 kurama data --from ./orders.csv --type 'customer_id=VARCHAR' --preview data --json
 kurama data --from 's3://bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --query 'SELECT sum(amount) FROM data' --json
@@ -15,11 +16,35 @@ kurama data lake --request ./query.json --json
 kurama data lake --file ./monthly.sql --export ./monthly.parquet --json
 ```
 
-Choose a configured `[data.<name>]` or `--from PATH_OR_S3_URI`. One file is the
+Choose a configured `[data.<name>]`, or input files: positional, or each with
+`--from PATH_OR_S3_URI` (`args.from` of a request, always a list). One file is the
 table `data`, and the same table under its own name: `FROM orders` for
 `orders.csv`, and `FROM "order.2026-08"`, in quotes, for a name that SQL does not
 take as it is. Several files (a glob), and one
-with `*`, `?` or `[` in its path, are the table `data` only. Operations: `--tables`, `--describe TABLE`, `--preview TABLE`,
+with `*`, `?` or `[` in its path, are the table `data` only. With several inputs each has
+its own name only, and two of one name are refused: name them in a `[data.*]` workspace.
+
+The tables and views of a SQLite file (`.db`, `.sqlite`, `.sqlite3`; local, one
+file) are `FILE.TABLE`, also when it is the only input: `shop.customers` of `shop.db`,
+in `--query`, `--describe`, `--preview` and `--summary`. An error has a name in quotes,
+`"shop"."customers"`, and these three take that too: a file `shop.customers.csv`
+beside it is `"shop.customers"`. The rows of the tables that the
+request names are copied into the session, in one read transaction. Nothing else of the
+file is read, but its whole size counts for `--max-source-bytes`, also with `--explain`.
+It is not changed. A writer can go on while a file in WAL mode is read. With
+a rollback journal, the default of SQLite, it waits until the copy ends, or fails with
+`database is locked` when its own timeout is shorter. A locked file is
+`DATA_FAILED` after a second: try again. SQLite types values and not columns, so the
+values of the table decide, for `--preview` those of the rows that it shows: whole numbers
+are a BIGINT, numbers a DOUBLE, texts a VARCHAR and bytes a BLOB. A column that holds
+several of them, or fractions beside whole numbers beyond 2^53, is read as text, and
+`meta.sources[].mixed_columns` names it as `TABLE.COLUMN`: use `TRY_CAST(amount AS DOUBLE)`,
+which makes NULL of what is no number, where `CAST` fails. A TEXT that is not UTF-8
+is `DATA_FAILED`, also in a column that the query does not name: the hint is the `kurama db`
+that reads the table without it. A date is the text or the number that the file has:
+`CAST(day AS DATE)`. A PostgreSQL or MySQL database is no input.
+
+Operations: `--tables`, `--describe TABLE`, `--preview TABLE`,
 `--summary TABLE`, `--query SQL` or `--file FILE`. Query may add `--explain`
 or `--export LOCAL.csv|LOCAL.parquet`. `--request FILE` accepts a strict JSON
 request such as `{"operation":"query","args":{"sql":"SELECT count(*) FROM orders"}}`;
@@ -33,7 +58,7 @@ Ad-hoc input without an operation defaults to preview (at most 100 rows).
 A workspace without an operation, and `--explore` after any input, open an
 explorer for a person, only on a terminal: elsewhere it is `DATA_INVALID` and
 exit 2. An agent names an operation. `--describe`, `--preview` and
-`--summary` may omit TABLE when exactly one source exists. `--jq FILTER`
+`--summary` may omit TABLE when exactly one table exists. `--jq FILTER`
 implies JSON mode and prints a line for each result: `.rows[] | @tsv` for the
 rows as tab-separated text (`@csv` too), `.rows` for all of them as one array.
 Always check the exit code because truncation still fails.
@@ -46,9 +71,10 @@ named region is used as it is, and a bucket elsewhere is `DATA_REJECTED` naming 
 glob characters are unsupported. Pass a signed URL as `args.from` via
 `--request -` to keep it out of argv and shell history; do not persist it.
 
-Inputs support CSV, JSONL/NDJSON (also gzip) and Parquet. JSONL schema is
+Inputs support CSV, JSONL/NDJSON (also gzip), Parquet and SQLite. JSONL schema is
 inferred, nested fields are accessible in SQL, and missing fields become NULL.
-Malformed rows fail the query; CSV reader options apply only to CSV. A CSV that
+Malformed rows fail the query; CSV reader options apply only to CSV, and to one: with two
+CSV files give each its own in a `[data.*]` workspace. A CSV that
 does not open with the options it was given is `DATA_INVALID`, and the message names
 each option with what it takes; where each is right, the content of the file is at
 fault. A file that cannot be read is `DATA_FAILED`.
@@ -103,8 +129,8 @@ Default query limits: 60 seconds, 1 GB engine memory, two threads, 1,000 result
 rows (preview: 100), 8 MiB serialized rows, 1,000 examined input candidates,
 10 GiB input bytes, and 10 GB spill. The candidate limit stops every operation.
 The input byte limit is object size, not transfer, so it stops only what is
-read end to end: a CSV or JSONL scan. `--tables`, `--describe` and `--explain`
-read a catalog or a footer, and a local Parquet read takes its footer and the
+read end to end: a scan of CSV, JSONL or SQLite. `--tables`, `--describe` and `--explain` (not of a
+SQLite file) read a catalog or a footer, and a local Parquet read takes its footer and the
 projected column ranges, so neither is refused for size; the timeout, the
 memory limit and the result limits bound those instead. A request that reads
 every column anyway -- `--summary`, and `--preview` without `--columns` -- is
@@ -127,8 +153,11 @@ be used here` is a column missing behind an alias, ambiguous or not grouped, and
 lists the columns too. At most ten names are listed. `next_actions` names the column or
 table to use when one is close. The place is left out when the engine does not
 know it, and any other reason keeps the general `SQL must be one read-only
-SELECT`. A failure while rows are read is `DATA_FAILED` and names neither the
-value nor its column. Errors repeat only names made of letters, digits, `_`, `-`,
+SELECT`. A statement that fails over a type or a value, also while rows are read, and reads
+SQLite columns with values of several types is `DATA_INVALID` and lists these columns. Any
+other failure while rows are read is `DATA_FAILED` and names neither the
+value nor its column: `a row of a CSV or JSONL input cannot be read` is the file's fault,
+and the SQL needs no change. Errors repeat only names made of letters, digits, `_`, `-`,
 `.` and spaces, and no engine diagnostics or cells; the column names of a CSV without
 a header are its first row, here as in `--describe`.
 

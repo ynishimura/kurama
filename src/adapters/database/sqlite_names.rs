@@ -3,6 +3,9 @@ use crate::domain::types::database::{DbError, DbOperation, ServerError};
 use crate::domain::types::{NameList, PlainName};
 use sqlx::sqlite::SqliteConnection;
 
+pub(super) const TABLE_NAMES: &str = "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') \
+     AND name NOT LIKE 'sqlite@_%' ESCAPE '@' ORDER BY name";
+
 /// `refused` with the tables there are when one is missing, and with the
 /// columns of `table`, a schema and a name, when one of a preview is. SQLite
 /// does not say which table of any other statement misses a column.
@@ -15,13 +18,7 @@ pub async fn list_names(
         return refused;
     };
     let (what, names) = match (server.next_operation(), table) {
-        (Some(DbOperation::Tables), _) => (
-            "tables",
-            sqlx::query_scalar(
-                "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') \
-                 AND name NOT LIKE 'sqlite@_%' ESCAPE '@' ORDER BY name",
-            ),
-        ),
+        (Some(DbOperation::Tables), _) => ("tables", sqlx::query_scalar(TABLE_NAMES)),
         (Some(DbOperation::Describe), Some((schema, table))) => (
             "columns",
             sqlx::query_scalar(

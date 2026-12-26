@@ -25,7 +25,8 @@ says. An agent names an operation.
 or `"mysql"` -- or a path to a SQLite file: a value with a `/` or a `.db` /
 `.sqlite` / `.sqlite3` extension is opened read-only with no configuration and
 reports `target: "ad-hoc"`, so a `[db.*]` that is called like one is
-`CONFIG_INVALID`. One operation is
+`CONFIG_INVALID`. To join its tables with a CSV, JSONL or Parquet file, use `kurama
+data app.db events.csv --query SQL`, where they are `app.TABLE`. One operation is
 required and they are exclusive: `--schemas`, `--tables`, `--describe TABLE`,
 `--preview TABLE`, `--query SQL` or `--file FILE`. `--request FILE` carries
 the same operation as strict JSON
@@ -155,7 +156,9 @@ not read.
 
 `--tables` lists tables and views alike; its `type` column says which. The
 message about a table that a SQLite file does not have lists the ones it has, at
-most ten, and so does the one about a column of `--preview`.
+most ten, and so does the one about a column of `--preview`. `DB_FAILED` about a change that
+is not undone yet means that a program crashed while it wrote to a SQLite file: a person
+opens it once with a program that may write to it, as the hint says.
 `--describe` reports each column's own type as `declared_type`, which is not
 the `data_type` of the envelope's own columns, and as `references` the
 `table.column` of each foreign key the column is part of, with a comma between

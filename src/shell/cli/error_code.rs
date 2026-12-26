@@ -23,7 +23,10 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
-use crate::domain::types::dataset::DataError;
+use crate::domain::types::database::{DbError, DbFailure, ServerError};
+use crate::domain::types::dataset::{
+    AD_HOC_TABLE, DataError, DataFormat, own_table_name, sql_identifier,
+};
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{
@@ -36,6 +39,8 @@ use crate::shell::executor::ExecutorError;
 use crate::shell::key_proof::KeyNotTried;
 use crate::shell::oauth_executor::OAuthError;
 use crate::stdout::OutputFailed;
+
+const UNFINISHED_CHANGE_HINT: &str = "open the file once with a program that may write to it, for example `sqlite3 FILE .tables`: that undoes the change";
 
 /// `strum::VariantArray` gives `ErrorCode::VARIANTS`, every code in
 /// declaration order, which `kurama agent --json` groups by exit code.
@@ -379,11 +384,34 @@ impl ErrorCode {
                     "without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them",
                 );
             }
+            Some(DataError::Sqlite { path, source, .. }) => {
+                return match source {
+                    DbError::Failed(DbFailure::Locked) => {
+                        Hint::Fixed("another process is writing to the file; try again")
+                    }
+                    DbError::Failed(DbFailure::UnfinishedChange) => {
+                        Hint::Fixed(UNFINISHED_CHANGE_HINT)
+                    }
+                    DbError::Failed(DbFailure::UnreadableValue { .. }) => Hint::derived(format!(
+                        "`kurama db {} --query SQL` reads the table without that column",
+                        shell_quote(path)
+                    )),
+                    // The message says it, and what a hint of `kurama db` says is about that.
+                    DbError::Invalid(_)
+                    | DbError::Unreachable(_)
+                    | DbError::TunnelUnavailable(_)
+                    | DbError::CertificateName(_)
+                    | DbError::Rejected(_)
+                    | DbError::Failed(_)
+                    | DbError::Io { .. } => Hint::Derived(None),
+                };
+            }
             // The code's own hint, below, or none: the message says it.
             Some(
                 DataError::Sql(_)
                 | DataError::Engine(_)
                 | DataError::Refused(_)
+                | DataError::BrokenRow
                 | DataError::Timeout(_)
                 | DataError::Interrupted(_)
                 | DataError::Incomplete
@@ -397,9 +425,9 @@ impl ErrorCode {
         }
         if let Some(error) = error
             .chain()
-            .find_map(|cause| cause.downcast_ref::<crate::domain::types::database::DbError>())
+            .find_map(|cause| cause.downcast_ref::<DbError>())
         {
-            use crate::domain::types::database::{DbError, DbFailure, StatementEnd};
+            use crate::domain::types::database::StatementEnd;
             return Hint::Derived(match error {
                 DbError::Invalid(reason) => reason.hint().map(str::to_owned),
                 DbError::Unreachable(_) => Some(
@@ -418,6 +446,17 @@ impl ErrorCode {
                     "a parameter is sent as text; write the cast the column needs in the statement, for example $1::int or $1::date"
                         .to_owned(),
                 ),
+                // Its message lists the tables, and the missing one can be a file.
+                DbError::Rejected(ServerError {
+                    joinable: Some(file),
+                    ..
+                }) if DataFormat::from_path(file) == Some(DataFormat::Sqlite) => {
+                    Some(format!(
+                        "`kurama data {} events.csv --query SQL` joins the tables of this file with CSV, JSONL and Parquet files, there as {}.TABLE",
+                        shell_quote(file),
+                        sql_identifier(own_table_name(file).unwrap_or(AD_HOC_TABLE))
+                    ))
+                }
                 DbError::Rejected(server) => Some(match server.next_operation() {
                     Some(operation) => format!(
                         "the database refused the name; run the same database with --{} to see what it has",
@@ -429,6 +468,9 @@ impl ErrorCode {
                     "another process held the file for the whole wait; retry, or raise --timeout"
                         .to_owned(),
                 ),
+                DbError::Failed(DbFailure::UnfinishedChange) => {
+                    Some(UNFINISHED_CHANGE_HINT.to_owned())
+                }
                 DbError::Failed(DbFailure::AffectedRowsLimit { .. }) => Some(
                     "narrow the statement, or raise max_affected_rows when the count is intended"
                         .to_owned(),
@@ -927,8 +969,7 @@ impl ErrorCode {
                     S3Error::Failed => Self::S3Failed,
                 };
             }
-            if let Some(error) = cause.downcast_ref::<crate::domain::types::database::DbError>() {
-                use crate::domain::types::database::DbError;
+            if let Some(error) = cause.downcast_ref::<DbError>() {
                 return match error {
                     DbError::Invalid(_) => Self::DbInvalid,
                     DbError::Unreachable(_)
@@ -938,15 +979,20 @@ impl ErrorCode {
                     DbError::Failed(_) | DbError::Io { .. } => Self::DbFailed,
                 };
             }
-            if let Some(error) = cause.downcast_ref::<crate::domain::types::dataset::DataError>() {
-                use crate::domain::types::dataset::DataError;
+            if let Some(error) = cause.downcast_ref::<DataError>() {
                 return match error {
                     DataError::Invalid(_) | DataError::Sql(_) => Self::DataInvalid,
                     DataError::S3Rejected(_)
                     | DataError::S3OtherRegion { .. }
                     | DataError::S3Redirected { .. } => Self::DataRejected,
-                    DataError::Engine(_)
+                    DataError::Sqlite {
+                        source: DbError::Invalid(_),
+                        ..
+                    } => Self::DataInvalid,
+                    DataError::Sqlite { .. }
+                    | DataError::Engine(_)
                     | DataError::Refused(_)
+                    | DataError::BrokenRow
                     | DataError::LeadingLines { .. }
                     | DataError::Timeout(_)
                     | DataError::Interrupted(_)
@@ -1198,7 +1244,7 @@ impl ErrorCode {
             .find_map(|cause| cause.downcast_ref::<DataError>());
         let database = error
             .chain()
-            .find_map(|cause| cause.downcast_ref::<crate::domain::types::database::DbError>());
+            .find_map(|cause| cause.downcast_ref::<DbError>());
         super::client_error::document(
             self,
             &format!("{error:#}"),
@@ -1324,7 +1370,7 @@ mod tests {
             (
                 anyhow::Error::from(DataError::Invalid(InvalidInput::TableRequired)),
                 ErrorCode::DataInvalid,
-                "multiple sources; specify a table name from --tables",
+                "name one table; --tables lists what there is",
                 Some("run the same data input with --tables, then choose a listed table"),
             ),
             (

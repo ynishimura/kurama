@@ -347,7 +347,7 @@ fn s3_open_as_data_names_the_request_and_runs_nothing() {
     let Some(S3Modal::Handoff(action)) = &model.modal else {
         panic!("no handoff modal");
     };
-    assert_eq!(action.args.from, "s3://example-assets/reports/orders.csv");
+    assert_eq!(action.args.from, ["s3://example-assets/reports/orders.csv"]);
     assert_eq!(action.args.source, S3Source::Section("assets".into()));
     // The size HEAD answered, not the listing's.
     assert_eq!(action.provenance.size, 120_000);

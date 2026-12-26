@@ -1,6 +1,7 @@
 //! What is wrong with a SELECT over files and where: names and words, never
 //! the text of the engine.
 use super::plain_name::{NameList, PlainName};
+use super::table_name::TableName;
 use crate::domain::functions::close_names::closest_name;
 
 /// A place in a statement.
@@ -33,7 +34,7 @@ impl SqlPosition {
 pub struct SqlFault {
     pub kind: SqlFaultKind,
     pub at: Option<SqlPosition>,
-    /// The tables there are, or the columns of the tables the statement reads.
+    /// The tables there are, or columns of the tables the statement reads.
     pub known: Option<NameList>,
 }
 
@@ -58,6 +59,10 @@ pub enum SqlFaultKind {
     Syntax,
     #[error("only one read-only SELECT runs here; a PIVOT in it must list its values with IN")]
     NotOneSelect,
+    /// The engine refuses a type or a value, and tables that are read have columns
+    /// whose SQLite values are of several types: a text is what they are here.
+    #[error("the statement failed")]
+    MixedTypes,
     /// The engine gave a reason kurama does not read.
     #[error("SQL must be one read-only SELECT; check syntax and column names with --describe")]
     Unexplained,
@@ -80,6 +85,7 @@ fn guess(kind: &SqlFaultKind) -> String {
             closest: Some(name),
             ..
         } => format!("; did you mean {name}?"),
+        SqlFaultKind::MixedTypes => "; TRY_CAST makes one a number".into(),
         _ => String::new(),
     }
 }
@@ -92,6 +98,7 @@ fn place(at: &Option<SqlPosition>) -> String {
 fn listed(kind: &SqlFaultKind, known: &Option<NameList>) -> String {
     let what = match kind {
         SqlFaultKind::UnknownTable { .. } | SqlFaultKind::Syntax => "tables are",
+        SqlFaultKind::MixedTypes => "columns with values of several types are read as text:",
         // A CTE, a subquery or an alias can have others where the fault is.
         _ => "tables read have",
     };
@@ -113,16 +120,21 @@ impl SqlFault {
         table: &str,
         written: Option<PlainName>,
         at: Option<SqlPosition>,
-        tables: &[&str],
+        tables: &[TableName],
     ) -> Self {
-        let closest = closest_name(table, tables.iter().copied());
+        let names: Vec<_> = tables.iter().map(TableName::to_string).collect();
+        let closest = closest_name(table, names.iter().map(String::as_str));
+        // The name of the SQLite file is what is left out most.
+        let closest = tables.iter().zip(&names).find(|(known, name)| {
+            known.name.eq_ignore_ascii_case(table) || Some(name.as_str()) == closest
+        });
         Self {
             kind: SqlFaultKind::UnknownTable {
                 name: written,
-                closest: closest.and_then(|name| PlainName::of(&[name])),
+                closest: closest.and_then(|(known, _)| known.plain()),
             },
             at,
-            known: NameList::of(tables.iter().map(|name| PlainName::of(&[name]))),
+            known: NameList::of(tables.iter().map(TableName::plain)),
         }
     }
 
@@ -135,6 +147,10 @@ impl SqlFault {
             SqlFaultKind::UnknownTable { closest, .. } => closest
                 .as_ref()
                 .map(|name| format!("Read the table {name}; --tables lists the sources.")),
+            SqlFaultKind::MixedTypes => Some(
+                "Convert such a column with TRY_CAST, which makes NULL of what does not fit."
+                    .into(),
+            ),
             _ => None,
         }
     }
@@ -163,7 +179,7 @@ mod tests {
             "ordrs",
             PlainName::of(&["main", "ordrs"]),
             SqlPosition::of("FROM main.ordrs", 5),
-            &["data", "orders"],
+            &["data", "orders"].map(TableName::from),
         );
         assert_eq!(
             table.to_string(),

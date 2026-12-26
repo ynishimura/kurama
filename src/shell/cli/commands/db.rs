@@ -143,7 +143,13 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
             if operation.writes() {
                 let _ = print_result(&output, command.json);
             }
-            return Err(error.into());
+            return Err(match operation {
+                DbOperation::Query if is_sqlite_path(&command.database) => {
+                    error.in_a_query_of(&command.database)
+                }
+                _ => error,
+            }
+            .into());
         }
     };
     let cut = record_run(&mut output, run, &cursor_target, operation);

@@ -494,6 +494,7 @@ impl HomeRow {
                     DataFormat::Csv => "csv",
                     DataFormat::Jsonl => "jsonl",
                     DataFormat::Parquet => "parquet",
+                    DataFormat::Sqlite => "sqlite",
                 },
                 READ_ONLY,
                 &["data", &path, "--explore"],

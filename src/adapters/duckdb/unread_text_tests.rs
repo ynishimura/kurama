@@ -2,7 +2,7 @@
 //! about it.
 use super::super::{Analysis, ScannedColumns, execute};
 use super::*;
-use crate::domain::types::dataset::{DataArgs, DataResult};
+use crate::domain::types::dataset::{DataArgs, DataRequest, DataResult};
 use flate2::{Compression, write::GzEncoder};
 use std::{io::Write, sync::Arc};
 

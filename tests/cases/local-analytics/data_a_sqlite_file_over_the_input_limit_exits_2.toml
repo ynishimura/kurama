@@ -1,0 +1,37 @@
+# A SQLite file is as large as its bytes, whatever the statement reads of it, and
+# is refused before any of it is read. Its catalog has no limit.
+id = "data_a_sqlite_file_over_the_input_limit_exits_2"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "sqlite"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT count(*) FROM app.customers", "--max-source-bytes", "12287", "--json"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT count(*) FROM app.customers", "--max-source-bytes", "12288", "--jq", ".rows"],
+  ["data", "{repo}/tests/fixtures/db/app.sqlite3", "--tables", "--max-source-bytes", "1", "--jq", ".rows[0]"],
+]
+
+[expect]
+exit_code = 0
+stdout = { equals = '''["app.customers"]
+''' }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+files_unchanged = ["{repo}/tests/fixtures/db/app.sqlite3"]
+
+[[expect.runs]]
+run = 0
+json_error = { code = "DATA_INVALID", exit = 2 }
+stderr_json = { "/error/message" = "max_source_bytes exceeded by the inputs this operation reads in full; narrow the input pattern" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "[[2]]\n" }

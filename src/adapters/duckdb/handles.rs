@@ -1,14 +1,19 @@
-//! Owned DuckDB result handles, the columns a result declares, and a noexcept bridge to the type calls that allocate.
+//! Owned DuckDB result handles, the columns a result declares, and a noexcept bridge to the calls that allocate.
 use super::engine_type::EngineType;
 use crate::domain::types::dataset::{DataError, InvalidInput};
 use libduckdb_sys as ffi;
-use std::ffi::{CStr, c_char};
+use std::ffi::{CStr, c_char, c_void};
 use zeroize::Zeroizing;
 
 unsafe extern "C" {
     fn kurama_column_type(result: *mut ffi::duckdb_result, index: u64) -> ffi::duckdb_logical_type;
     fn kurama_child_type(ty: ffi::duckdb_logical_type, index: u64) -> ffi::duckdb_logical_type;
     fn kurama_child_name(ty: ffi::duckdb_logical_type, index: u64) -> *mut c_char;
+    pub(super) fn kurama_append_blob(
+        appender: ffi::duckdb_appender,
+        data: *const c_void,
+        length: u64,
+    ) -> ffi::duckdb_state;
 }
 
 macro_rules! owned_handle {
@@ -39,6 +44,7 @@ owned_handle!(
     ffi::duckdb_data_chunk,
     ffi::duckdb_destroy_data_chunk
 );
+owned_handle!(Appender, ffi::duckdb_appender, ffi::duckdb_appender_destroy);
 owned_handle!(
     LogicalType,
     ffi::duckdb_logical_type,

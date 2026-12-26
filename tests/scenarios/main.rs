@@ -34,6 +34,7 @@ mod pasted_key_login;
 mod preset;
 mod s3_explorer;
 mod shell_integration;
+mod sqlite_files;
 mod sso_sign_in;
 mod status;
 mod tui;

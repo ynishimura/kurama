@@ -27,6 +27,12 @@ pub(super) fn print_text_result(output: &DataOutput) {
             safe_text(&note)
         );
     }
+    if let Some(note) = output.meta.mixed_columns() {
+        crate::console::progress!(
+            "# {}. TRY_CAST makes it a number, and NULL of what is none.",
+            safe_text(&note)
+        );
+    }
     if let Some(result) = output.payload.as_ref().and_then(|p| p.result.as_ref())
         && result.truncated
         && output.operation != DataOperation::Preview
