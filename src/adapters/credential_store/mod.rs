@@ -13,7 +13,9 @@ use serde::{Serialize, de::DeserializeOwned};
 
 #[cfg(target_os = "linux")]
 use super::kernel_keyring;
-use super::keychain::{self, Dialogs};
+#[cfg(target_os = "macos")]
+use super::keychain;
+use super::keychain::Dialogs;
 use super::secret_service;
 use crate::domain::types::{CachedSession, NotKept, OAuthToken, Timestamp};
 use crate::ports::StoreError;
