@@ -25,7 +25,8 @@ permitted (below), once as text and once as `structuredContent` when it is
 an object. A failure is a tool result with `isError: true` and the
 command's error document, `next_actions` included, as
 `{"error": {"code", "message", "hint", ...}}`; no other line of stderr is
-passed on. A number of a row, and of the `body` of `call_api`, is a JSON number with every digit, in both. A query cut at `max_rows` or `max_result_bytes` answers the rows
+passed on. A number of a row, and of the `body` of `call_api`, is a JSON number with every digit, in both.
+A body that many programs cannot read (`kurama agent api` says which) is a string there. A query cut at `max_rows` or `max_result_bytes` answers the rows
 it had, `truncated: true`, and that `error` beside them. Nothing waits for
 a person, because the call has no terminal. MCP offers no `--confirm`:
 a call the policy refuses is made by a person on the command line.
