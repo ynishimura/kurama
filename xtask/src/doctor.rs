@@ -52,15 +52,13 @@ pub(crate) fn doctor() -> Result<(), String> {
     feature_map_checks(&mut report);
     for fake in ["op", "open"] {
         let path = root().join("tests/fakes").join(fake);
-        let ok = Command::new(&path)
-            .arg("--version")
+        // Started is enough: `op` refuses a call that kurama does not make.
+        let started = Command::new(&path)
             .env("KURAMA_FAKE_OP_LOG", "")
             .env("KURAMA_FAKE_OPEN_LOG", "")
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
+            .output();
         report(
-            ok,
+            started.is_ok(),
             &format!("fake {fake}"),
             format!("{} executable", path.display()),
         );
