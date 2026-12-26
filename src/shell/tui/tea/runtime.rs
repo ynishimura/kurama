@@ -375,7 +375,7 @@ impl TuiApplication for TeaRuntime {
         self.should_exit()
     }
 
-    fn takes_text(&self) -> bool {
+    fn types_pastes(&self) -> bool {
         self.model.takes_text()
     }
 

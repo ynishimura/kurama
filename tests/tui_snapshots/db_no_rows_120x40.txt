@@ -37,4 +37,4 @@
 ┃                              ┃┃                                                                                      ┃
 ┃                              ┃┃ 0 rows  2 ms                                                                         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Tab next tab  Esc tables  q quit  ? help
+ Tab next tab  Esc tables  a ask AI  q quit  ? help

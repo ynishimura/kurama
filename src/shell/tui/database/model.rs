@@ -4,9 +4,11 @@
 
 use super::effects::DbAsk;
 use super::grid_view::GridView;
+use crate::domain::functions::ask_prompt::{AskedColumn, Dialect, FailedCode};
 use crate::domain::types::CellValue;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
+use crate::shell::tui::ask_box::AskBox;
 use crate::shell::tui::components::LineInput;
 
 /// What the tables are read from, where the two read differently.
@@ -33,6 +35,9 @@ pub struct DbSummary {
     pub access: Option<String>,
     /// The words of the command that reads the same, without an operation.
     pub command: Vec<String>,
+    /// The SQL a statement is written in, and the rows of it that are shown.
+    pub dialect: Dialect,
+    pub max_rows: usize,
 }
 
 /// One row of the table list.
@@ -41,7 +46,12 @@ pub struct TableEntry {
     pub name: String,
     /// `table` or `view`, as the catalog said.
     pub kind: String,
+    /// Read for a question to an AI.
+    pub columns: Option<ReadColumns>,
 }
+
+/// The columns of a table, or why they cannot be read.
+pub type ReadColumns = Result<Vec<AskedColumn>, String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::VariantArray)]
 pub enum Tab {
@@ -117,6 +127,10 @@ pub enum DbModal {
     /// The whole of one cell.
     Cell(CellDetail),
     Error(String),
+    /// The database refused the statement, which an AI can correct.
+    StatementError(String),
+    /// `DbModel::ask`.
+    Ask,
 }
 
 pub struct CellDetail {
@@ -139,13 +153,15 @@ pub enum KeyReader {
     Find,
     /// The statement being typed.
     Sql,
+    /// The question to an AI.
+    Question,
     Pane,
 }
 
 impl KeyReader {
     pub fn takes_text(self) -> bool {
         match self {
-            Self::Filter | Self::Find | Self::Sql => true,
+            Self::Filter | Self::Find | Self::Sql | Self::Question => true,
             Self::Modal | Self::Pane => false,
         }
     }
@@ -175,12 +191,16 @@ pub struct DbModel {
     pub preview: Option<Grid>,
     pub result: Option<Grid>,
     pub sql: LineInput,
+    /// The question to an AI, also while its box is closed.
+    pub ask: AskBox,
     pub running: Option<Running>,
     /// How the last request ended when it brought no result and no box says
     /// so: a stop, or a failure while a statement was typed.
     pub last_stop: Option<String>,
     /// What was wrong with the statement that ran last, shown under it.
     pub sql_fault: Option<SqlFault>,
+    /// The statement that ran last, where it failed, for an AI to correct it.
+    pub failed: Option<FailedCode>,
     pub modal: Option<DbModal>,
     /// One line in the header until the next key.
     pub notice: Option<String>,
@@ -207,6 +227,7 @@ impl DbModel {
             preview: None,
             result: None,
             sql: LineInput::default(),
+            ask: AskBox::default(),
             // The runtime sends it as the screen opens.
             running: Some(Running {
                 ask: DbAsk::Tables { after: None },
@@ -215,6 +236,7 @@ impl DbModel {
             }),
             last_stop: None,
             sql_fault: None,
+            failed: None,
             modal: None,
             notice: None,
             should_exit: false,
@@ -226,7 +248,9 @@ impl DbModel {
     }
 
     pub fn key_reader(&self) -> KeyReader {
-        if self.modal.is_some() {
+        if self.asks() && self.ask.takes_text() {
+            KeyReader::Question
+        } else if self.modal.is_some() {
             KeyReader::Modal
         } else if self.searching {
             KeyReader::Filter
@@ -237,6 +261,11 @@ impl DbModel {
         } else {
             KeyReader::Pane
         }
+    }
+
+    /// Whether the box of the question to an AI is open.
+    pub fn asks(&self) -> bool {
+        matches!(self.modal, Some(DbModal::Ask))
     }
 
     /// Whether the statement is what is being edited.

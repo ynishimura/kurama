@@ -1394,7 +1394,7 @@ fn tui_esc_stops_a_running_assume_role() {
     // that arrives later opens nothing and exports nothing.
     let mut t = tui::launch(
         Scenario::tui("tui_esc_stops_a_running_assume_role")
-            .sts(StsFake::Slow(3))
+            .sts(StsFake::Slow(6))
             .with_env_script(),
         tui::STANDARD,
     );
@@ -1412,7 +1412,7 @@ fn tui_esc_stops_a_running_assume_role() {
         .wait_until("the list is back", |screen| !screen.contains("Assuming"))
         .key(Key::Down)
         .expect_row_with(&["▸", "aws", "ops-mfa"]);
-    std::thread::sleep(std::time::Duration::from_secs(3));
+    std::thread::sleep(std::time::Duration::from_secs(6));
     t.expect_no_text("Success").expect_no_text("Error");
     let mut v = t.quit();
     v.expect_exit_code(0).expect_sts_actions(&["AssumeRole"]);

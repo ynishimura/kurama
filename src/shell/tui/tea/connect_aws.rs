@@ -235,14 +235,14 @@ pub fn start_connecting_aws(mut model: TuiModel) -> UpdateResult {
         model.notice = Some(notice);
         return UpdateResult::no_effect(model);
     }
-    model.screen = Screen::ConnectAws(ConnectAws {
+    model.screen = Screen::ConnectAws(Box::new(ConnectAws {
         step: Step::start_url(),
         start_url: LineInput::default(),
         region: LineInput::default(),
         portal: None,
         picker: RolePicker::default(),
         chosen_in: None,
-    });
+    }));
     UpdateResult::no_effect(model)
 }
 

@@ -1,0 +1,30 @@
+ 鞍馬 kurama api  pasted; look at it, then Enter runs it                            bearer   sigv4
+┏ pets/get  HTTP 200 OK  42 ms  jq: .tags[] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ dog                                                                                              ┃
+┃ friendly                                                                                         ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                   ┏ jq filter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┃  Filter  ▏# the names of the tags                        ┃                   ┃
+┃                   ┃          .tags[] # each                                  ┃                   ┃
+┃                   ┃            | ascii_downcase                              ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┃  preview (1 shown)                                       ┃                   ┃
+┃                   ┃  dog                                                     ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┃  Empty filter restores the response body.                ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter apply  ^Z last one  ^G ask AI  Tab complete  F1 examples  Esc cancel  ↑↓ history

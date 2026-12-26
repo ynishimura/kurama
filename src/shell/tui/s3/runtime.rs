@@ -130,7 +130,7 @@ impl TuiApplication for S3Runtime {
         self.model.should_exit
     }
 
-    fn takes_text(&self) -> bool {
+    fn types_pastes(&self) -> bool {
         self.model.key_reader().takes_text()
     }
 

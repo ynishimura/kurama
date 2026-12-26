@@ -9,18 +9,19 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use strum::VariantArray;
 
+use super::answer::on_answer;
+use super::ask as ask_ai;
 use super::effects::{DbAsk, DbEffect};
 use super::grid_view::GridView;
-use super::messages::{Answer, Answered, DbMessage, Failure};
-use super::model::{
-    CellDetail, DbModal, DbModel, Focus, Grid, KeyReader, Reads, Running, Tab, TableEntry,
-};
+use super::messages::DbMessage;
+use super::model::{CellDetail, DbModal, DbModel, Focus, Grid, KeyReader, Running, Tab};
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::CellValue;
+use crate::shell::tui::ask_box::{AskStep, asks_ai};
 use crate::shell::tui::clicks::{ClickTarget, Pane};
 use crate::shell::tui::components::list_navigation::moved_selection;
-use crate::shell::tui::components::{LineInput, closes_box, opens_help};
+use crate::shell::tui::components::{closes_box, opens_help};
 
 /// What the screen says when a key would start a second request.
 pub const BUSY: &str = "a request is running; Esc stops it";
@@ -52,16 +53,26 @@ fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
         }
         DbMessage::Answered(answer) => on_answer(model, answer),
         DbMessage::Copied(result) => {
-            model.notice = Some(match result {
-                Ok(()) => "copied to the clipboard".into(),
-                Err(message) => format!("copy failed: {message}"),
-            });
+            model.notice = match result {
+                Ok(()) if model.asks() => {
+                    model.ask.step = AskStep::Copied;
+                    None
+                }
+                Ok(()) => Some("copied to the clipboard".into()),
+                Err(message) => {
+                    model.ask.step = AskStep::Question;
+                    Some(format!("copy failed: {message}"))
+                }
+            };
             Vec::new()
         }
+        DbMessage::Pasted(text) => ask_ai::on_paste(model, text.expose()),
         DbMessage::SqlEdited(result) => {
             match result {
                 Ok(text) => {
-                    model.sql = text.trim_end().to_owned().into();
+                    let sql = text.trim_end().to_owned();
+                    let end = sql.len();
+                    model.sql.replace(sql, end);
                     model.tab = Tab::Sql;
                     model.focus = Focus::Detail;
                 }
@@ -72,109 +83,17 @@ fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
     }
 }
 
-fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
-    model.running = None;
-    let Answer {
-        ask,
-        outcome,
-        elapsed_ms,
-    } = answer;
-    // What is being typed is not interrupted, unless it is what was asked for.
-    let filtering = model.searching || model.finding;
-    let is_the_statement = matches!(&ask, DbAsk::Query { sql } if sql == model.sql.as_str());
-    let typing = model.types_sql() && !is_the_statement;
-    match outcome {
-        Err(Failure {
-            message,
-            stopped,
-            sql_fault,
-        }) => {
-            if stopped {
-                // The SQL and the last result stay; the stop is the answer.
-                model.last_stop = Some(message);
-            } else if let Some(fault) = sql_fault.filter(|_| is_the_statement) {
-                if let Some(at) = fault.at {
-                    let sql = model.sql.as_str().to_owned();
-                    model.sql = LineInput::with_cursor(sql, at.offset);
-                }
-                model.sql_fault = Some(fault);
-                if filtering {
-                    model.modal = Some(DbModal::Error(message));
-                } else {
-                    model.tab = Tab::Sql;
-                    model.focus = Focus::Detail;
-                }
-            } else if typing {
-                model.last_stop = message.lines().next().map(str::to_owned);
-            } else {
-                model.modal = Some(DbModal::Error(message));
-            }
-            Vec::new()
-        }
-        Ok(Answered::Listing { result, next }) => {
-            model.tables_loaded = true;
-            model.more_tables = next;
-            model.tables.extend(result.rows.iter().map(|row| {
-                let text = |index: usize| {
-                    row.get(index)
-                        .and_then(CellValue::as_str)
-                        .unwrap_or_default()
-                        .to_owned()
-                };
-                TableEntry {
-                    schema: text(0),
-                    name: text(1),
-                    kind: text(2),
-                }
-            }));
-            model.apply_search();
-            // One file has no list to choose from: its rows are what it was
-            // opened for. A database is asked nothing a key did not ask.
-            if model.summary.reads == Reads::Files && model.tables.len() == 1 {
-                return preview(model);
-            }
-            more_tables(model)
-        }
-        Ok(Answered::Rows(result, note)) => {
-            let tab = match &ask {
-                DbAsk::Describe { .. } => Tab::Columns,
-                DbAsk::Preview { .. } => Tab::Preview,
-                DbAsk::Query { .. } | DbAsk::Tables { .. } => Tab::Result,
-            };
-            let grid = Some(Grid {
-                ask,
-                result,
-                note,
-                elapsed_ms,
-                row: 0,
-                column: 0,
-                first: (0, 0),
-                view: GridView::Table,
-            });
-            match tab {
-                Tab::Columns => model.columns = grid,
-                Tab::Preview => model.preview = grid,
-                Tab::Result | Tab::Sql => model.result = grid,
-            }
-            if filtering || typing {
-                model.notice = Some(format!("{} is ready on its tab", tab.title()));
-            } else {
-                model.tab = tab;
-                model.focus = Focus::Detail;
-            }
-            Vec::new()
-        }
-    }
-}
-
 /// Ask for a request, unless one is running.
-fn ask(model: &mut DbModel, ask: DbAsk) -> Vec<DbEffect> {
+pub(super) fn ask(model: &mut DbModel, ask: DbAsk) -> Vec<DbEffect> {
     if model.running.is_some() {
         model.notice = Some(BUSY.into());
         return Vec::new();
     }
     model.last_stop = None;
     model.sql_fault = None;
+    if matches!(ask, DbAsk::Query { .. }) {
+        model.failed = None;
+    }
     model.running = Some(Running {
         ask: ask.clone(),
         elapsed_secs: 0,
@@ -185,7 +104,7 @@ fn ask(model: &mut DbModel, ask: DbAsk) -> Vec<DbEffect> {
 
 /// The next page of the list, once the selection reaches the last row
 /// fetched. A filter reads only what is here, so it fetches nothing.
-fn more_tables(model: &mut DbModel) -> Vec<DbEffect> {
+pub(super) fn more_tables(model: &mut DbModel) -> Vec<DbEffect> {
     let at_the_end = model.selected + 1 >= model.filtered.len();
     match &model.more_tables {
         Some(after) if at_the_end && model.search.is_empty() && model.running.is_none() => {
@@ -202,6 +121,8 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
         return quit(model);
     }
     match model.key_reader() {
+        KeyReader::Question => ask_ai::on_key(model, key),
+        KeyReader::Modal if model.asks() => ask_ai::on_key(model, key),
         KeyReader::Modal => on_modal_key(model, key),
         KeyReader::Filter => on_search_key(model, key),
         KeyReader::Find => on_find_key(model, key),
@@ -214,6 +135,9 @@ fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
 }
 
 fn on_modal_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
+    if asks_ai(key, false) && matches!(model.modal, Some(DbModal::StatementError(_))) {
+        return ask_ai::open(model);
+    }
     if closes_box(key.code) {
         model.modal = None;
     }
@@ -238,6 +162,9 @@ fn stop(model: &mut DbModel) -> Vec<DbEffect> {
 }
 
 fn on_pane_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
+    if asks_ai(key, false) {
+        return ask_ai::open(model);
+    }
     // Keys every side shares.
     match key.code {
         KeyCode::Char('q') => return quit(model),
@@ -392,9 +319,12 @@ fn select_column(model: &mut DbModel, index: usize) {
     }
 }
 
-/// The SQL tab takes letters as text, so its own keys are Enter, F5, ^E
+/// The SQL tab takes letters as text, so its own keys are Enter, F5, ^E, ^G
 /// and Esc.
 fn on_sql_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
+    if asks_ai(key, true) {
+        return ask_ai::open(model);
+    }
     match (key.code, key.modifiers) {
         (KeyCode::Enter, _) | (KeyCode::F(5), _) => run_sql(model),
         (KeyCode::Char('e'), KeyModifiers::CONTROL) => vec![DbEffect::EditSql {
@@ -524,7 +454,7 @@ fn describe(model: &mut DbModel) -> Vec<DbEffect> {
     ask(model, request)
 }
 
-fn preview(model: &mut DbModel) -> Vec<DbEffect> {
+pub(super) fn preview(model: &mut DbModel) -> Vec<DbEffect> {
     let Some(table) = model.selected_table() else {
         return Vec::new();
     };
@@ -560,6 +490,7 @@ fn run_sql(model: &mut DbModel) -> Vec<DbEffect> {
         model.notice = Some("type a statement first; s opens the SQL tab".into());
         return Vec::new();
     }
+    model.sql.settle();
     let sql = model.sql.as_str().to_owned();
     ask(model, DbAsk::Query { sql })
 }

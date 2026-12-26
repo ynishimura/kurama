@@ -4,7 +4,9 @@ use ratatui::Frame;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::ask::reason;
 use super::jq_input::{JqInputModel, JqPanel, Preview};
+use super::model::one_line;
 use crate::shell::tui::clicks::ListRows;
 use crate::shell::tui::components::{Modal, fit};
 use crate::shell::tui::layout::{below, first_shown, jq_choice_name_width, jq_modal_rows};
@@ -16,9 +18,24 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
     let width = Modal::content_width(area);
     let rows = jq_modal_rows(area.height);
     let label = format!("{:<8}", "Filter");
-    let mut filter = input.input.line(width.saturating_sub(label.width()));
-    filter.spans.insert(0, Span::styled(label, theme::label()));
-    let mut body = vec![filter, Line::default()];
+    // Without a list there are its rows for the lines of an answer.
+    let lines = match input.panel.is_open() {
+        true => 1,
+        false => rows.choices + 1,
+    };
+    let filter = input
+        .input
+        .lines(width.saturating_sub(label.width()), lines, true);
+    let mut body: Vec<Line> = filter;
+    for (index, line) in body.iter_mut().enumerate() {
+        let label = if index == 0 {
+            label.clone()
+        } else {
+            " ".repeat(label.len())
+        };
+        line.spans.insert(0, Span::styled(label, theme::label()));
+    }
+    body.push(Line::default());
     let (title, selected, first, choices): (_, _, _, Vec<_>) = match &input.panel {
         JqPanel::Candidates {
             items,
@@ -97,7 +114,13 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
             }
         }
         Preview::Output(Err(error)) => body.push(Line::from(Span::styled(
-            fit(&format!("preview: {}", error.replace('\n', " ")), width),
+            fit(
+                &format!(
+                    "preview: {}",
+                    one_line(reason(input.as_str().trim(), error))
+                ),
+                width,
+            ),
             theme::hint(),
         ))),
         Preview::Pending => body.push(calculating()),

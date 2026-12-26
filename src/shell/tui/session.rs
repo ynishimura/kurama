@@ -18,8 +18,10 @@ pub type StopSignal = oneshot::Receiver<()>;
 #[async_trait::async_trait]
 pub trait TuiApplication {
     fn should_exit(&self) -> bool;
-    /// Whether an input is open: what is typed is its text and no key.
-    fn takes_text(&self) -> bool;
+    /// Whether a paste is typed into the input that is open. Any other one comes
+    /// as [`Event::Paste`]: on a list its characters would be keys, and one of
+    /// them quits.
+    fn types_pastes(&self) -> bool;
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError>;
     async fn initialize(
         &mut self,
@@ -70,9 +72,7 @@ pub async fn run_application<A: TuiApplication + ?Sized>(
             app.draw(terminal)?;
         }
         match event {
-            // On a list its characters would be keys, and one of them quits.
-            Event::Paste(_) if !app.takes_text() => {}
-            Event::Paste(text) => {
+            Event::Paste(text) if app.types_pastes() => {
                 for key in type_paste(&text) {
                     app.handle_event(Event::Key(key), terminal, events).await?;
                 }
@@ -129,7 +129,7 @@ impl TuiSession {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use crossterm::event::{KeyCode, KeyModifiers, MouseButton};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton};
     use ratatui::layout::Rect;
 
     use super::*;
@@ -144,9 +144,13 @@ mod tests {
         handling: Duration,
         drawing: Duration,
         frames: AtomicUsize,
+        types_pastes: bool,
         /// Events until it ends.
         left: usize,
         found: Vec<Option<ClickTarget>>,
+        /// What came as a paste, and what as keys.
+        pasted: Vec<String>,
+        typed: String,
     }
 
     #[async_trait::async_trait]
@@ -155,8 +159,8 @@ mod tests {
             self.left == 0
         }
 
-        fn takes_text(&self) -> bool {
-            false
+        fn types_pastes(&self) -> bool {
+            self.types_pastes
         }
 
         fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
@@ -194,11 +198,42 @@ mod tests {
             }
             std::thread::sleep(self.handling);
             match event {
+                Event::Key(KeyEvent {
+                    code: KeyCode::Char(ch),
+                    ..
+                }) => self.typed.push(ch),
+                Event::Paste(text) => self.pasted.push(text.expose().to_owned()),
                 Event::Key(_) => self.is_boxed = true,
                 Event::Mouse(mouse) => self.found.push(terminal.target_of(mouse)),
                 _ => return Ok(()),
             }
             self.draw(terminal)
+        }
+    }
+
+    /// Whole where the screen takes it so, else as the characters of its input.
+    #[tokio::test]
+    async fn a_paste_is_typed_or_comes_whole() {
+        for types_pastes in [false, true] {
+            let mut screen = Screen {
+                types_pastes,
+                left: if types_pastes { 3 } else { 1 },
+                ..Screen::default()
+            };
+            let mut terminal = Terminal::without_a_screen();
+            let paste = Event::Paste("a\rb".into());
+            let mut events = EventHandler::with_waiting(vec![paste]);
+            let running = run_application(&mut screen, &mut terminal, &mut events);
+            // One that gets nothing of it never ends.
+            tokio::time::timeout(Duration::from_secs(5), running)
+                .await
+                .expect("the paste arrives")
+                .unwrap();
+            let (pasted, typed) = (screen.pasted.concat(), screen.typed);
+            match types_pastes {
+                true => assert_eq!((pasted.as_str(), typed.as_str()), ("", "a\nb")),
+                false => assert_eq!((pasted.as_str(), typed.as_str()), ("a\rb", "")),
+            }
         }
     }
 

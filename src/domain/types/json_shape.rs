@@ -78,26 +78,42 @@ impl JsonShape {
     }
 
     pub fn from_value(value: &Value) -> Self {
-        Self::value_at_depth(value, 0)
+        Self::of_values(&[value], 0)
     }
 
-    fn value_at_depth(value: &Value, depth: usize) -> Self {
-        if depth >= SHAPE.depth {
+    /// The shape of what one path leads to in several items of a list: the first
+    /// one can have `null` or an empty list where the next one has fields. The
+    /// names are of one object, the one with the most: they can be data, as IDs
+    /// are, and joined there would be more of them than in any item.
+    fn of_values(values: &[&Value], depth: usize) -> Self {
+        let told = values.iter().find(|value| !value.is_null());
+        let Some(first) = told.or(values.first()).filter(|_| depth < SHAPE.depth) else {
             return Self::Unknown;
-        }
-        match value {
-            Value::Object(fields) => Self::Object(
-                fields
-                    .iter()
-                    .map(|(key, value)| (key.clone(), Self::value_at_depth(value, depth + 1)))
-                    .collect(),
-            ),
-            Value::Array(items) => Self::Array {
-                item: Box::new(items.first().map_or(Self::Unknown, |value| {
-                    Self::value_at_depth(value, depth + 1)
-                })),
-                length: Some(items.len()),
-            },
+        };
+        match first {
+            Value::Object(first) => {
+                let objects: Vec<_> = values.iter().filter_map(|v| v.as_object()).collect();
+                let fullest = objects.iter().fold(first, |fullest, object| {
+                    if object.len() > fullest.len() {
+                        object
+                    } else {
+                        fullest
+                    }
+                });
+                let field = |name: &String| {
+                    let same: Vec<_> = objects.iter().filter_map(|o| o.get(name)).collect();
+                    (name.clone(), Self::of_values(&same, depth + 1))
+                };
+                Self::Object(fullest.keys().map(field).collect())
+            }
+            Value::Array(_) => {
+                let lists = values.iter().filter_map(|value| value.as_array());
+                let items: Vec<_> = lists.clone().flatten().take(SHAPE.items).collect();
+                Self::Array {
+                    item: Box::new(Self::of_values(&items, depth + 1)),
+                    length: lists.map(Vec::len).max(),
+                }
+            }
             value => Self::Scalar {
                 kind: match value {
                     Value::Null => "null",
@@ -314,6 +330,62 @@ mod tests {
         ]})));
         assert!(declared.field("first").is_some());
         assert!(declared.field("later").is_none());
+    }
+
+    #[test]
+    fn json_shape_of_a_list_has_the_fields_its_first_item_is_without() {
+        let shape = JsonShape::from_value(&json!([
+            {"id": 1, "assignee": null, "labels": []},
+            {"id": 2, "assignee": {"login": "hana"}, "labels": [{"name": "bug"}]},
+            {"id": 3, "assignee": {"login": "ren", "bot": true}, "labels": [], "due": null},
+        ]));
+        let item = shape.item().unwrap();
+        let described = |path: &[&str]| {
+            let field = |shape: &JsonShape, name: &str| match name {
+                "[]" => shape.item().cloned(),
+                name => shape.field(name).cloned(),
+            };
+            let mut names = path.iter();
+            let found = names.try_fold(item.clone(), |shape, name| field(&shape, name));
+            found.map(|shape| shape.description())
+        };
+        for (path, expected) in [
+            (&["id"][..], "integer  1"),
+            (&["assignee", "login"], "string  \"hana\""),
+            (&["assignee", "bot"], "boolean  true"),
+            (&["labels", "[]", "name"], "string  \"bug\""),
+            (&["due"], "null  null"),
+        ] {
+            assert_eq!(described(path).as_deref(), Some(expected), "{path:?}");
+        }
+    }
+
+    /// The keys of `votes` are IDs.
+    #[test]
+    fn json_shape_has_the_names_of_one_object_and_not_of_all() {
+        let shape = JsonShape::from_value(&json!([
+            {"votes": {"hana": 1}},
+            {"votes": {"ren": 1, "sora": 2}},
+            {"votes": {"yui": 1, "mio": 2}},
+        ]));
+        let votes = shape.item().unwrap().field("votes").unwrap();
+        let JsonShape::Object(fields) = votes else {
+            panic!("{votes:?}");
+        };
+        let names: Vec<_> = fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["ren", "sora"]);
+    }
+
+    #[test]
+    fn json_shape_reads_a_bounded_number_of_items() {
+        let items = |nulls: usize| {
+            let mut items = vec![json!({"at": null}); nulls];
+            items.push(json!({"at": "x"}));
+            let shape = JsonShape::from_value(&Value::Array(items));
+            shape.item().unwrap().field("at").unwrap().description()
+        };
+        assert_eq!(items(99), "string  \"x\"");
+        assert_eq!(items(100), "null  null");
     }
 
     #[test]

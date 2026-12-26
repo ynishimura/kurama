@@ -190,12 +190,19 @@ impl JqInputModel {
                 JqPanel::Examples {
                     items, selected, ..
                 } => {
-                    self.input = items[selected].filter.clone().into();
+                    let filter = items[selected].filter.clone();
+                    let end = filter.len();
+                    self.input.replace(filter, end);
                     return self.changed();
                 }
             },
             KeyCode::Up | KeyCode::Down => {
-                return self.recall(history, key.code);
+                // From the first line and the last one it goes on to the others.
+                let cursor = self.input.cursor();
+                self.input.handle_key(key);
+                if cursor == self.input.cursor() {
+                    return self.recall(history, key.code);
+                }
             }
             _ => {
                 let cursor = self.input.cursor();
@@ -212,9 +219,16 @@ impl JqInputModel {
         InputAction::Stay
     }
 
+    /// Edit the filter with a paste, which closes the lists.
+    pub fn paste(&mut self, edit: impl FnOnce(&mut LineInput)) {
+        edit(&mut self.input);
+        self.panel = JqPanel::None;
+        self.changed();
+    }
+
     fn insert(&mut self, candidate: &Candidate) -> InputAction {
         let (text, cursor) = jq_completion::apply(self.as_str(), self.input.cursor(), candidate);
-        self.input = LineInput::with_cursor(text, cursor);
+        self.input.set(text, cursor);
         self.panel = JqPanel::None;
         self.changed()
     }
@@ -244,9 +258,9 @@ impl JqInputModel {
             (KeyCode::Down, Some(_)) => None,
             _ => return InputAction::Stay,
         };
-        self.input = index
-            .map_or_else(|| self.draft.clone(), |index| history[index].clone())
-            .into();
+        let text = index.map_or_else(|| self.draft.clone(), |index| history[index].clone());
+        let end = text.len();
+        self.input.set(text, end);
         let action = self.changed();
         self.history_index = index;
         action

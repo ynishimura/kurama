@@ -1,0 +1,24 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ aws_accounts                                                               ┃
+┃   aws_account_addresses                                                      ┃
+┃   projec┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓         ┃
+┃   open_p┃                                                          ┃         ┃
+┃         ┃  What do you want to know?                               ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┃  プロジェクトごとに登録されているAWSアカウントの数を多   ┃         ┃
+┃         ┃  い順に知りたい。アカウントが1つもないプロジェクトも0件  ┃         ┃
+┃         ┃  として一覧に入れてほしい▏                               ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┃  Enter copies it with 3 tables, 6 columns, 1 more by     ┃         ┃
+┃         ┃  name, no rows.                                          ┃         ┃
+┃         ┃  Without the columns of open_projects: the database      ┃         ┃
+┃         ┃  rejected the statement (42000): SHOW VIEW command       ┃         ┃
+┃         ┃  denied                                                  ┃         ┃
+┃         ┃  Tables the list has not fetched are not in it.          ┃         ┃
+┃         ┃                                                          ┃         ┃
+┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type question  Enter copy  Esc cancel

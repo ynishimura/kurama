@@ -14,6 +14,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
+use super::ask::asked_with;
 use super::effects::DbAsk;
 use super::grid_render::render_grid;
 use super::grid_view::GridView;
@@ -34,20 +35,22 @@ const TABLES_TITLE: &str = "Tables";
 const TAB_GAP: &str = "  ";
 
 // Priority order: a narrow terminal drops the last hints first.
-const TABLES_HINTS: [(&str, &str); 8] = [
+const TABLES_HINTS: [(&str, &str); 9] = [
     ("↑↓", "move"),
     ("Enter", "columns"),
     ("p", "preview"),
+    ("a", "ask AI"),
     ("s", "SQL"),
     ("q", "quit"),
     ("/", "filter"),
     ("Tab", "tabs"),
     ("?", "help"),
 ];
-const COLUMNS_HINTS: [(&str, &str); 10] = [
+const COLUMNS_HINTS: [(&str, &str); 11] = [
     ("↑↓←→", "cell"),
     ("Enter", "detail"),
     ("Esc", "tables"),
+    ("a", "ask AI"),
     ("Tab", "next"),
     ("/", "find"),
     ("y", "copy"),
@@ -56,11 +59,12 @@ const COLUMNS_HINTS: [(&str, &str); 10] = [
     ("q", "quit"),
     ("?", "help"),
 ];
-const ROWS_HINTS: [(&str, &str); 11] = [
+const ROWS_HINTS: [(&str, &str); 12] = [
     ("↑↓←→", "cell"),
     ("Enter", "detail"),
     ("v", "chart"),
     ("Esc", "tables"),
+    ("a", "ask AI"),
     ("Tab", "next"),
     ("/", "find"),
     ("y", "copy"),
@@ -97,8 +101,18 @@ const SUMMARY_HINTS: [(&str, &str); 7] = [
     ("?", "help"),
 ];
 // Letters are typed into the statement, so its own keys carry no letter.
-const SQL_HINTS: [(&str, &str); 5] = [
+const SQL_HINTS: [(&str, &str); 6] = [
     ("Enter", "run"),
+    ("^G", "ask AI"),
+    ("^E", "$EDITOR"),
+    ("Tab", "result"),
+    ("Esc", "tables"),
+    ("F1", "help"),
+];
+const REPLACED_SQL_HINTS: [(&str, &str); 7] = [
+    ("Enter", "run"),
+    ("^Z", "last one"),
+    ("^G", "ask AI"),
     ("^E", "$EDITOR"),
     ("Tab", "result"),
     ("Esc", "tables"),
@@ -111,8 +125,13 @@ const UNLISTED_HINTS: [(&str, &str); 4] = [
     ("?", "help"),
 ];
 // Nothing is selected: the keys that act on a table are left out.
-const NO_TABLE_HINTS: [(&str, &str); 4] =
-    [("s", "SQL"), ("/", "filter"), ("q", "quit"), ("?", "help")];
+const NO_TABLE_HINTS: [(&str, &str); 5] = [
+    ("s", "SQL"),
+    ("a", "ask AI"),
+    ("/", "filter"),
+    ("q", "quit"),
+    ("?", "help"),
+];
 const FIND_HINTS: [(&str, &str); 3] = [
     ("type", "find a column"),
     ("Enter", "keep"),
@@ -120,9 +139,10 @@ const FIND_HINTS: [(&str, &str); 3] = [
 ];
 const SEARCH_HINTS: [(&str, &str); 3] = [("type", "filter"), ("Enter", "keep"), ("Esc", "clear")];
 // A tab with nothing to select in it.
-const EMPTY_TAB_HINTS: [(&str, &str); 4] = [
+const EMPTY_TAB_HINTS: [(&str, &str); 5] = [
     ("Tab", "next tab"),
     ("Esc", "tables"),
+    ("a", "ask AI"),
     ("q", "quit"),
     ("?", "help"),
 ];
@@ -135,6 +155,7 @@ const RUNNING_SQL_HINTS: [(&str, &str); 4] = [
     ("F1", "help"),
 ];
 const MODAL_HINTS: [(&str, &str); 1] = [("Esc", "close")];
+const STATEMENT_ERROR_HINTS: [(&str, &str); 2] = [("a", "ask AI to correct it"), ("Esc", "close")];
 const CELL_HINTS: [(&str, &str); 2] = [("Esc", "close"), ("y", "copy")];
 /// The last line of a cell's box that has no room for all of its value.
 const CELL_CUT: &str = "cut; y copies all of it";
@@ -155,7 +176,8 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
         },
     }
     frame.render_widget(KeyHints::new(hints(model)), layout.footer);
-    if let Some(modal) = modal(model) {
+    let width = Modal::content_width(frame.area());
+    if let Some(modal) = modal(model, width) {
         match model.modal {
             // The header, which says that it was copied, stays in sight, and so
             // does the row of the keys.
@@ -175,8 +197,11 @@ pub fn render(frame: &mut Frame, model: &DbModel) -> ClickMap {
 /// Key hints for the current state, most important first.
 pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
     match model.key_reader() {
+        KeyReader::Question => return model.ask.hints(),
         KeyReader::Modal => {
             return match model.modal {
+                Some(DbModal::Ask) => model.ask.hints(),
+                Some(DbModal::StatementError(_)) => &STATEMENT_ERROR_HINTS,
                 Some(DbModal::Cell(_)) => &CELL_HINTS,
                 _ => &MODAL_HINTS,
             };
@@ -184,6 +209,7 @@ pub fn hints(model: &DbModel) -> &'static [(&'static str, &'static str)] {
         KeyReader::Filter => return &SEARCH_HINTS,
         KeyReader::Find => return &FIND_HINTS,
         KeyReader::Sql if model.running.is_some() => return &RUNNING_SQL_HINTS,
+        KeyReader::Sql if model.sql.has_replaced() => return &REPLACED_SQL_HINTS,
         KeyReader::Sql => return &SQL_HINTS,
         KeyReader::Pane if model.running.is_some() => return &RUNNING_HINTS,
         KeyReader::Pane => {}
@@ -407,7 +433,7 @@ fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
     });
     let notes = [
         Some(guard.to_owned()),
-        Some("^E (or e from the list) opens it in $EDITOR for several lines.".to_owned()),
+        Some("^G (or a from the list) asks an AI for it: paste the answer here.".to_owned()),
         example.filter(|_| model.sql.is_empty()),
     ];
     for note in notes.iter().flatten() {
@@ -467,18 +493,18 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
     Line::from(Span::styled(fit(&text, width), style))
 }
 
-fn modal(model: &DbModel) -> Option<Modal<'static>> {
+fn modal(model: &DbModel, width: usize) -> Option<Modal<'static>> {
     let modal = match model.modal.as_ref()? {
         DbModal::Help => help(&[
-            ("↑↓ or j/k", "move through the tables or the rows"),
-            ("/", "filter the tables fetched so far"),
+            ("arrows, j/k", "move through tables, rows, columns, lines"),
+            ("/ then n", "filter the tables; find a column, next"),
             ("Enter", "list the tables; columns of one; a cell"),
             ("p", "first rows of the table"),
+            ("a or Ctrl-G", "ask an AI for SQL, then paste its answer"),
+            ("Ctrl-Z", "the statement that a paste replaced"),
             ("s", "type one statement; Enter or F5 runs it"),
             ("e or Ctrl-E", "edit the statement in $EDITOR"),
-            ("/ then n", "find a column of a result, then the next"),
             ("Tab", "the result side, then the next tab"),
-            ("←→", "move through the columns of a result"),
             ("v", "chart the rows, then a summary, then back"),
             ("y / Y", "copy the cell (box too) / the row as TSV"),
             ("c", "copy the kurama command of what is shown"),
@@ -525,7 +551,8 @@ fn modal(model: &DbModel) -> Option<Modal<'static>> {
                 body,
             }
         }
-        DbModal::Error(message) => Modal {
+        DbModal::Ask => model.ask.modal(&asked_with(model), width),
+        DbModal::Error(message) | DbModal::StatementError(message) => Modal {
             title: "Error",
             tone: Tone::Danger,
             body: failure::body(message),

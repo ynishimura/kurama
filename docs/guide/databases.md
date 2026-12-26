@@ -23,6 +23,10 @@ explorer:
   the ones already fetched.
 - The right pane shows the columns (`Enter`), the first rows (`p`), or the
   result of one statement you type after `s` (or edit in `$EDITOR` with `e`).
+- `a` asks an AI for the statement, and `Ctrl-G` does where one is typed: type your
+  question, press Enter, paste it into the AI, and paste its answer back. The
+  question has the tables, their columns and types, and no row. An error goes back the
+  same way. See [Terminal UI](tui.md).
 - Results scroll cell by cell. `Enter` shows a cell in a box, whose last line
   says when the value goes on, and `y` / `Y` copies a whole cell or a row. `/`
   finds a column by a part of its name, and `n` goes to the next one.

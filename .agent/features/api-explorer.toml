@@ -117,6 +117,7 @@ scenarios = [
   "tui_explorer_dumb_terminal_exits_2_without_control_sequences",
   "tui_explorer_form_sends_the_request_and_filters_the_result_with_jq",
   "tui_explorer_jq_completes_from_the_response_and_previews",
+  "tui_explorer_a_question_about_a_response_becomes_a_filter",
   "tui_explorer_applying_jq_keeps_events_responsive",
   "tui_explorer_jq_output_keeps_its_lines",
   "tui_explorer_an_answer_at_rest_draws_nothing",

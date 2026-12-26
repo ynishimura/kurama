@@ -1,4 +1,5 @@
-//! One-line text editing at UTF-8 boundaries and a display-width-aware cursor window.
+//! Text editing at UTF-8 boundaries and a display-width-aware cursor window, of
+//! one line or of the lines a paste brought.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::{Line, Span};
@@ -18,6 +19,11 @@ const DOT: &str = "•";
 pub struct LineInput {
     text: String,
     cursor: usize,
+    /// The text that the last [`LineInput::replace`] took away, which Ctrl-Z
+    /// puts back.
+    replaced: Option<String>,
+    /// See [`LineInput::is_edited`].
+    is_edited: bool,
 }
 
 impl From<String> for LineInput {
@@ -25,6 +31,8 @@ impl From<String> for LineInput {
         Self {
             cursor: text.len(),
             text,
+            replaced: None,
+            is_edited: false,
         }
     }
 }
@@ -38,8 +46,48 @@ impl From<&str> for LineInput {
 impl LineInput {
     /// Set text and its cursor from a completion produced at a UTF-8 boundary.
     pub fn with_cursor(text: String, cursor: usize) -> Self {
+        let mut input = Self::default();
+        input.set(text, cursor);
+        input
+    }
+
+    /// Edit the text into `text`; what a paste replaced can still come back.
+    pub fn set(&mut self, text: String, cursor: usize) {
         assert!(text.is_char_boundary(cursor));
-        Self { text, cursor }
+        (self.text, self.cursor) = (text, cursor);
+    }
+
+    /// Put `text` in the place of this one, which Ctrl-Z brings back.
+    pub fn replace(&mut self, text: String, cursor: usize) {
+        let before = std::mem::take(&mut self.text);
+        if !before.is_empty() && before != text {
+            self.replaced = Some(before);
+        }
+        self.set(text, cursor);
+        self.is_edited = false;
+    }
+
+    /// Put a paste at the cursor, which Ctrl-Z takes out again.
+    pub fn insert_paste(&mut self, text: &str) {
+        let (before, after) = self.text.split_at(self.cursor);
+        let cursor = self.cursor + text.len();
+        self.replace(format!("{before}{text}{after}"), cursor);
+        self.is_edited = true;
+    }
+
+    /// Whether a person is in the middle of a change to the text: they typed in
+    /// it since it was replaced or [settled](LineInput::settle).
+    pub fn is_edited(&self) -> bool {
+        self.is_edited && !self.is_empty()
+    }
+
+    /// The text is a whole now: it was run, or asked about.
+    pub fn settle(&mut self) {
+        self.is_edited = false;
+    }
+
+    pub fn has_replaced(&self) -> bool {
+        self.replaced.is_some()
     }
 
     pub fn as_str(&self) -> &str {
@@ -80,6 +128,15 @@ impl LineInput {
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         let old_len = self.text.len();
         match (key.code, key.modifiers) {
+            (KeyCode::Char('z'), KeyModifiers::CONTROL) => {
+                // The one that was there comes back with the next Ctrl-Z.
+                if let Some(replaced) = &mut self.replaced {
+                    std::mem::swap(replaced, &mut self.text);
+                    self.cursor = self.text.len();
+                    self.settle();
+                    return true;
+                }
+            }
             (KeyCode::Char('a'), KeyModifiers::CONTROL) => self.cursor = 0,
             (KeyCode::Char('e'), KeyModifiers::CONTROL) => self.cursor = self.text.len(),
             (KeyCode::Char('u'), KeyModifiers::CONTROL) => self.delete_before(0),
@@ -99,13 +156,16 @@ impl LineInput {
                 }
                 KeyCode::Left => self.cursor = self.previous(),
                 KeyCode::Right => self.cursor = self.next(),
+                KeyCode::Up | KeyCode::Down => self.move_line(code == KeyCode::Up),
                 KeyCode::Home => self.cursor = 0,
                 KeyCode::End => self.cursor = self.text.len(),
                 _ => {}
             },
             _ => {}
         }
-        self.text.len() != old_len
+        let is_changed = self.text.len() != old_len;
+        self.is_edited |= is_changed;
+        is_changed
     }
 
     fn previous(&self) -> usize {
@@ -121,6 +181,22 @@ impl LineInput {
                 .chars()
                 .next()
                 .map_or(0, char::len_utf8)
+    }
+
+    /// To the line above or below, where there is one, as far into it.
+    fn move_line(&mut self, up: bool) {
+        let start = self.text[..self.cursor].rfind('\n').map_or(0, |at| at + 1);
+        let to = match up {
+            true if start == 0 => return,
+            true => self.text[..start - 1].rfind('\n').map_or(0, |at| at + 1),
+            false => match self.text[self.cursor..].find('\n') {
+                Some(at) => self.cursor + at + 1,
+                None => return,
+            },
+        };
+        let column = self.text[start..self.cursor].chars().count();
+        let line = self.text[to..].split('\n').next().unwrap_or_default();
+        self.cursor = to + line.chars().take(column).map(char::len_utf8).sum::<usize>();
     }
 
     fn delete_before(&mut self, start: usize) {
@@ -155,6 +231,42 @@ impl LineInput {
             safe_text(&self.text)
         };
         super::fit(&format!("{found}{text}"), width)
+    }
+
+    /// A text of several lines in `height` of them: its first ones, or the ones
+    /// up to the cursor, and how many there are above and below where three fit.
+    /// The cursor is drawn while the text is typed.
+    pub fn lines(&self, width: usize, height: usize, typing: bool) -> Vec<Line<'static>> {
+        let before = &self.text[..self.cursor];
+        let row = before.matches('\n').count();
+        let column = before.rsplit('\n').next().map_or(0, str::len);
+        let count = self.text.split('\n').count();
+        let marks = usize::from(count > height && height > 2);
+        let (first, end) = if row < height - marks {
+            (0, count.min(height - marks))
+        } else if row + 1 == count {
+            (count + marks - height, count)
+        } else {
+            (row + 1 + 2 * marks - height, row + 1)
+        };
+        let mark = |arrow: &str, count: usize, place: &str| {
+            let lines = if count == 1 { "line" } else { "lines" };
+            let text = format!("{arrow} {count} {lines} {place}");
+            (count > 0 && marks > 0).then(|| Line::styled(super::fit(&text, width), theme::hint()))
+        };
+        let lines = self.text.split('\n').enumerate().take(end).skip(first);
+        let lines = lines.map(|(index, line)| {
+            if index == row && typing {
+                Self::with_cursor(line.into(), column).line(width)
+            } else {
+                Line::from(super::fit(&safe_text(line.trim_end()), width))
+            }
+        });
+        mark("↑", first, "above")
+            .into_iter()
+            .chain(lines)
+            .chain(mark("↓", count - end, "below"))
+            .collect()
     }
 
     pub fn line(&self, width: usize) -> Line<'static> {
@@ -279,6 +391,92 @@ mod tests {
             assert!(!input.handle_key(event));
         }
         check(&input, "A", 1);
+    }
+
+    #[test]
+    fn line_input_brings_back_what_was_replaced() {
+        let mut input = LineInput::from("SELECT 1");
+        assert!(!input.handle_key(control('z')) && !input.has_replaced());
+        input.replace("SELECT 2\nFROM b".into(), 15);
+        check(&input, "SELECT 2\nFROM b", 15);
+        input.handle_key(key(KeyCode::Char('x')));
+        // Both ways, and with what was typed since.
+        assert!(input.has_replaced() && input.handle_key(control('z')));
+        check(&input, "SELECT 1", 8);
+        assert!(input.handle_key(control('z')));
+        check(&input, "SELECT 2\nFROM bx", 16);
+        // Neither the same text nor an empty one takes the place of it.
+        input.replace("SELECT 2\nFROM bx".into(), 16);
+        input.handle_key(control('u'));
+        input.replace("SELECT 3".into(), 0);
+        input.set("SELECT 30".into(), 7);
+        assert!(input.handle_key(control('z')));
+        check(&input, "SELECT 1", 8);
+    }
+
+    #[test]
+    fn line_input_says_how_many_lines_are_not_shown() {
+        let text = [
+            "one",
+            "two",
+            "三つ目",
+            "4",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+        ];
+        let mut input = LineInput::with_cursor(text.join("\n"), 0);
+        let drawn = |input: &LineInput| -> Vec<String> {
+            let lines = input.lines(20, 5, true);
+            lines.iter().map(Line::to_string).collect()
+        };
+        let first = format!("{CURSOR}one");
+        assert_eq!(
+            drawn(&input),
+            [&first, "two", "三つ目", "4", "↓ 5 lines below"]
+        );
+        input.handle_key(key(KeyCode::Right));
+        input.handle_key(key(KeyCode::Right));
+        for _ in 0..4 {
+            assert!(!input.handle_key(key(KeyCode::Down)), "it edits nothing");
+        }
+        // On the way the column stops at the end of the shortest line.
+        let fifth = format!("f{CURSOR}ive");
+        assert_eq!(
+            drawn(&input),
+            ["↑ 2 lines above", "三つ目", "4", &fifth, "↓ 4 lines below"]
+        );
+        input.handle_key(key(KeyCode::Up));
+        input.handle_key(key(KeyCode::Up));
+        assert_eq!(&input.as_str()[input.cursor()..][.."つ".len()], "つ");
+        input.handle_key(key(KeyCode::End));
+        let last = format!("nine{CURSOR}");
+        assert_eq!(
+            drawn(&input),
+            ["↑ 5 lines above", "six", "seven", "eight", &last]
+        );
+        // There is no line to go to, and one that is left out is named so.
+        let at = input.cursor();
+        input.handle_key(key(KeyCode::Down));
+        assert_eq!(input.cursor(), at);
+        let six = LineInput::with_cursor("1\n2\n3\n4\n5\n6".into(), 0);
+        assert_eq!(six.lines(20, 5, false)[4].to_string(), "↓ 2 lines below");
+    }
+
+    #[test]
+    fn line_input_shows_the_lines_around_the_cursor() {
+        let mut input = LineInput::from("one\n\ttwo\nthree");
+        let drawn = |input: &LineInput, height, typing| -> Vec<String> {
+            let lines = input.lines(9, height, typing);
+            lines.iter().map(Line::to_string).collect()
+        };
+        assert_eq!(drawn(&input, 9, false), ["one", "\\ttwo", "three"]);
+        let last = format!("three{CURSOR}");
+        assert_eq!(drawn(&input, 2, true), ["\\ttwo", &last]);
+        input.handle_key(key(KeyCode::Home));
+        assert_eq!(drawn(&input, 2, true), [&format!("{CURSOR}one"), "\\ttwo"]);
     }
 
     /// What a paste brought along is seen, and the text has it as it was.

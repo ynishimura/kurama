@@ -918,7 +918,11 @@ fn a_sent_request_is_appended_to_the_history_and_reopens_as_the_same_form() {
     let (Screen::Form(reopened), Screen::Form(sent)) = (&model.screen, &sent_form) else {
         panic!("{:?}", model.screen);
     };
-    assert_eq!(reopened.values, sent.values);
+    let texts = |form: &super::super::model::FormModel| -> Vec<_> {
+        let values = form.values.iter();
+        values.map(|value| value.as_str().to_owned()).collect()
+    };
+    assert_eq!(texts(reopened), texts(sent));
     assert_eq!(reopened.operation, sent.operation);
 }
 

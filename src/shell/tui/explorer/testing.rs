@@ -7,6 +7,7 @@ use super::effects::ExplorerEffect;
 use super::messages::ExplorerMessage;
 use super::model::{ExplorerModal, ExplorerModel, Screen};
 use super::view::{APP_TITLE, hints, render};
+use crate::shell::tui::ask_box::BOX_TITLE;
 use crate::shell::tui::testing::{
     buffer_lines, modal_violations, render_frame, selection_violations,
 };
@@ -49,6 +50,7 @@ pub fn check_contract(model: &ExplorerModel, buffer: &Buffer) -> Vec<String> {
         Some(ExplorerModal::Error(_)) => Some(("Error", Tone::Danger)),
         Some(ExplorerModal::Sending { .. }) => Some(("Sending", Tone::Info)),
         Some(ExplorerModal::JqInput(_)) => Some(("jq filter", Tone::Info)),
+        Some(ExplorerModal::Ask(_)) => Some((BOX_TITLE, Tone::Info)),
         Some(ExplorerModal::History(_)) => Some((super::history_view::TITLE, Tone::Info)),
         None => None,
     };
@@ -610,6 +612,33 @@ pub mod fixtures {
         key(model, KeyCode::Char('h'))
     }
 
+    /// The question to an AI about a response.
+    pub fn asked() -> ExplorerModel {
+        type_text(
+            key(result(), KeyCode::Char('a')),
+            "タグの名前だけを一覧にしたい",
+        )
+    }
+
+    pub fn ask_copied() -> ExplorerModel {
+        let model = key(asked(), KeyCode::Enter);
+        update(model, ExplorerMessage::Copied(Ok(()))).0
+    }
+
+    /// An answer of several lines in the place of the filter that was applied.
+    pub fn jq_pasted() -> ExplorerModel {
+        let answer = "This lists them:\n\n```jq\n# the names of the tags\n.tags[] # each\n  \
+                      | ascii_downcase\n```\n";
+        let model = key(result_jq(), KeyCode::Char('a'));
+        let model = update(model, ExplorerMessage::Pasted(answer.into())).0;
+        update(model, ExplorerMessage::JqPreviewed(Ok(vec!["dog".into()]))).0
+    }
+
+    /// The filter failed, and goes back with its error.
+    pub fn ask_correction() -> ExplorerModel {
+        key(result_jq_error(), KeyCode::Char('a'))
+    }
+
     pub fn all() -> Vec<(&'static str, ExplorerModel)> {
         vec![
             ("loading", loading()),
@@ -658,6 +687,10 @@ pub mod fixtures {
             ("file", file()),
             ("file_without_a_server", file_without_a_server()),
             ("file_history", file_history()),
+            ("asked", asked()),
+            ("ask_copied", ask_copied()),
+            ("jq_pasted", jq_pasted()),
+            ("ask_correction", ask_correction()),
         ]
     }
 }

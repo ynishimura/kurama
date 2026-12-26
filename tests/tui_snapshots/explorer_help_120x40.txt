@@ -17,9 +17,9 @@
 ┃                             ┃  Ctrl-A/E     move to the start/end of input             ┃                             ┃
 ┃                             ┃  e or Ctrl-E  edit the focused body row in $EDITOR       ┃                             ┃
 ┃                             ┃  c or Ctrl-Y  copy the CLI command (Ctrl-Y in the form)  ┃                             ┃
-┃                             ┃  j            jq filter on the result                    ┃                             ┃
-┃                             ┃  h            show the response headers                  ┃                             ┃
-┃                             ┃  t            the response as a tree; y copies a path    ┃                             ┃
+┃                             ┃  a or Ctrl-G  ask an AI for jq, then paste its answer    ┃                             ┃
+┃                             ┃  j            jq filter on the result; Ctrl-Z: last one  ┃                             ┃
+┃                             ┃  h / t        response headers / tree; y copies a path   ┃                             ┃
 ┃                             ┃  o            open the documentation link                ┃                             ┃
 ┃                             ┃  ? or F1      this help (F1 in the form)                 ┃                             ┃
 ┃                             ┃  Esc          back                                       ┃                             ┃

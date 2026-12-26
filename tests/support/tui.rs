@@ -693,10 +693,11 @@ impl Tui {
         self
     }
 
-    /// One check on the screen text; the screen is the detail when it fails.
+    /// One check on the screen text; the screen is the detail when it fails. A
+    /// busy machine draws in more than one step, so it may take a moment to hold.
     fn expect_screen(&mut self, name: String, ok: impl Fn(&str) -> bool) -> &mut Self {
+        let ok = poll_until(deadline_of(SETTLE_TIMEOUT), || ok(&self.screen_text()));
         let screen = self.screen_text();
-        let ok = ok(&screen);
         self.check(&name, ok, if ok { String::new() } else { screen })
     }
 
