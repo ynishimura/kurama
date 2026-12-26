@@ -29,11 +29,12 @@ open the dialog; a build without it reads no variable that answers.
 `save_config` (`src/shell/approval.rs`) is how every command saves config.toml. In an
 agent's run it compares the file before and after (`changed_rules`,
 `src/adapters/config/agent.rs`) and asks before it writes where `[agent]` changed, a
-section of an API that has rules of its own, an `allow_write = true`, or `[audit]`. Where the file
-was one that kurama refuses, every section that changes counts. The question has the lines
-of those sections alone (`changed_lines`), without comments and the rules first, as it
-shows ten. `keep_key` writes
-without it: only a person at a terminal pastes a key. A `--dry-run` has
+section of an API that has rules of its own, an `allow_write = true`, `[audit]` or
+`[mcp]`. Where the file was one that kurama refuses, every section that changes counts.
+The question has a line for each key of those sections that changes, under its whole name
+and with the rules first, as it shows ten (`changed_keys.rs`). A diff of the text would
+not do: a line that moves to another section is no change there, and a value can hold a
+line break. `keep_key` writes without it: only a person at a terminal pastes a key. A `--dry-run` has
 `foresee_question` instead. An edit of the file by hand is not seen, nor another file that
 `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME` names.
 

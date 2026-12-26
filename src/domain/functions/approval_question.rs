@@ -23,8 +23,10 @@ const SHOWN_SPACES: usize = 3;
 /// command line has it.
 #[derive(Debug, Clone, Default)]
 pub struct CallWords {
-    /// The section's name, with whose credential goes with the request.
+    /// The section's name.
     pub api: String,
+    /// Whose credential goes with the request.
+    pub credential: Option<String>,
     /// TARGET, where the API's description has the operation.
     pub operation: Option<String>,
     /// `-P`, each `name=value`, as `headers`: one can be a header.
@@ -46,6 +48,7 @@ pub fn ask_to_send(request: &HttpRequest, words: &CallWords) -> String {
         diagnostic_origin(&request.url)
     ));
     question.add("API", Some(words.api.clone()));
+    question.add("Credential", words.credential.clone());
     for (name, method) in method_headers(request) {
         let named = format!("{method} ({name}), which some servers use instead");
         question.add("Method in a header", Some(named));
@@ -118,8 +121,7 @@ pub fn ask_for_profile(profile: &Profile, wanted: &ProfileUse<'_>) -> String {
 /// A save of config.toml at `path` that changes the rules in `sections`; `lines`
 /// are the lines of those that change.
 pub fn ask_to_change_rules(path: &str, sections: &str, lines: &[String]) -> String {
-    let mut question =
-        Question::new("let an agent change what agents may do without asking you".into());
+    let mut question = Question::new("let an agent change the rules for agents".into());
     question.add("File", Some(path.to_owned()));
     question.add("Changes", Some(sections.to_owned()));
     question.add_each("lines", lines.iter().cloned(), |_| String::new());
@@ -241,7 +243,8 @@ mod tests {
 
     fn words() -> CallWords {
         CallWords {
-            api: "pets (token of github)".into(),
+            api: "pets".into(),
+            credential: Some("token of github".into()),
             operation: Some("pets/update".into()),
             params: vec!["petId=1".into(), "dry=no".into()],
             headers: vec!["X-Reason: spring".into()],
@@ -256,7 +259,8 @@ mod tests {
         assert_eq!(
             ask_to_send(&request, &words()),
             "let an agent send PUT to https://pets.example:8443\n\
-             \nAPI: pets (token of github)\
+             \nAPI: pets\
+             \nCredential: token of github\
              \nPath: /v2/pets/1?dry=no\
              \nOperation: pets/update\
              \nParameters: petId=1, dry=no\
@@ -389,7 +393,7 @@ mod tests {
         let lines = ["-a = 1", "+a = \u{202e}2"].map(str::to_owned);
         assert_eq!(
             ask_to_change_rules("/c.toml", rules, &lines),
-            "let an agent change what agents may do without asking you\n\
+            "let an agent change the rules for agents\n\
              \nFile: /c.toml\
              \nChanges: [agent], [api.pets]\
              \n-a = 1\

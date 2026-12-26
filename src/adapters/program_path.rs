@@ -21,6 +21,7 @@ pub fn find_program(name: &str) -> Result<PathBuf, Error> {
                 return absolute(file);
             }
             Ok(_) => refusal = libc::EACCES,
+            Err(error) if name.contains('/') => return Err(error),
             Err(_) => {}
         }
     }
@@ -47,6 +48,7 @@ mod tests {
             Some(libc::EACCES)
         );
         assert_eq!(refusal(named), Some(libc::ENOENT));
+        assert_eq!(refusal("/bin/sh/op"), Some(libc::ENOTDIR));
         std::fs::write(&program, "").unwrap();
         assert_eq!(refusal(named), Some(libc::EACCES));
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();

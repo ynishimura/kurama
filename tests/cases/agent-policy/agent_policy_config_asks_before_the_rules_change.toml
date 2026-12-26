@@ -54,60 +54,60 @@ person = ["no", "timeout", "no", "locked", "no", "no", "no", "no", "no"]
 [expect]
 json_error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 stderr_json = { "/error/retry" = "never" }
-asked = [["\nChanges: [db.app]\n+allow_write = true"]]
+asked = [["\nChanges: [db.app]\n+db.app.allow_write = true"]]
 files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes what an agent may do without a person ([agent]); the person at this Mac did not agree" }
-asked = [["let an agent change what agents may do without asking you\n\nFile: /", "/kurama-config.toml\nChanges: [agent]\n-allow_methods = [\"GET\"]\n+allow_methods = [\"GET\", \"POST\"]"]]
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes the rules for agents ([agent]); the person at this Mac did not agree" }
+asked = [["let an agent change the rules for agents\n\nFile: /", "/kurama-config.toml\nChanges: [agent]\n-agent.allow_methods = [\"GET\"]\n+agent.allow_methods = [\"GET\",\"POST\"]"]]
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 asked = []
 stdout = { contains = ["+allow_methods = [\"GET\", \"POST\"]"] }
-stderr_contains = ["# warning: in an agent's run the person at this Mac is asked before this is saved: it changes what an agent may do without a person ([agent])", "nothing was written"]
+stderr_contains = ["# warning: in an agent's run the person at this Mac is asked before this is saved: it changes the rules for agents ([agent])", "nothing was written"]
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 asked = []
-stdout_json = { "/applied" = false, "/warnings" = ["in an agent's run the person at this Mac is asked before this is saved: it changes what an agent may do without a person ([agent])"] }
+stdout_json = { "/applied" = false, "/warnings" = ["in an agent's run the person at this Mac is asked before this is saved: it changes the rules for agents ([agent])"] }
 
 [[expect.runs]]
 run = 3
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 hint = "say what the call is for, and run it once more when the person is at this Mac"
-asked = [["\n+exec_readonly = false"]]
+asked = [["\n+agent.exec_readonly = false"]]
 
 [[expect.runs]]
 run = 4
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [api.svc]\n-deny_paths = [\"/admin*\"]"]]
+asked = [["\nChanges: [api.svc]\n-api.svc.agent.deny_paths = [\"/admin*\"]"]]
 
 [[expect.runs]]
 run = 5
 json_error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 stderr_json = { "/error/hint" = "a person runs the same command themselves in a terminal of this machine" }
-asked = [["\nChanges: [api.svc]\n-[api.svc.agent]\n-allow_methods = [\"GET\", \"DELETE\"]\n-deny_paths = [\"/admin*\"]\n-[api.svc]\n-base_url = "]]
+asked = [["\nChanges: [api.svc]\n-api.svc.agent.allow_methods = [\"GET\",\"DELETE\"]\n-api.svc.agent.deny_paths = [\"/admin*\"]\n-api.svc.base_url = "]]
 
 [[expect.runs]]
 run = 6
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [api.svc]\n-base_url = \"https://svc.example.com\"\n+base_url = \"https://other.example.com\""]]
+asked = [["\nChanges: [api.svc]\n-api.svc.base_url = \"https://svc.example.com\"\n+api.svc.base_url = \"https://other.example.com\""]]
 
 [[expect.runs]]
 run = 7
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent]\n-deny_paths = [\"/billing*\"]"]]
+asked = [["\nChanges: [agent]\n-agent.deny_paths = [\"/billing*\"]"]]
 
 [[expect.runs]]
 run = 8
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent]\n-[agent]\n-allow_methods = [\"GET\"]\n-deny_paths = [\"/billing*\"]"]]
+asked = [["\nChanges: [agent]\n-agent.allow_methods = [\"GET\"]\n-agent.deny_paths = [\"/billing*\"]"]]
 
 [[expect.runs]]
 run = 9
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent]\n-allow_methods = [\"GET\"]\n-deny_paths = [\"/billing*\"]\n+allow_methods = [\"GET\", \"DELETE\"]"]]
+asked = [["\nChanges: [agent]\n-agent.allow_methods = [\"GET\"]\n+agent.allow_methods = [\"GET\",\"DELETE\"]\n-agent.deny_paths = [\"/billing*\"]"]]

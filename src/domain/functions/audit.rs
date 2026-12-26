@@ -21,17 +21,25 @@ pub fn path_of(url: &str) -> String {
 /// What an entry calls a target that is no section of the configuration.
 pub const AD_HOC: &str = "ad-hoc";
 
+/// How many characters of a target an entry keeps. An agent chooses the names of
+/// the sections it adds, and a long one would push older entries out of the log.
+const TARGET_CHARS: usize = 200;
+
 /// The `target` of an entry: the section's name. What else an agent, or a
 /// client of `kurama mcp`, wrote there is any text at all and is left out; a
 /// person's is the file they opened, or a URL, which keeps no query.
 pub fn target_text(target: &str, is_section: bool, agent_run: bool) -> &str {
-    match (is_section, agent_run) {
+    let text = match (is_section, agent_run) {
         (true, _) => target,
         (false, true) => AD_HOC,
         (false, false) if target.contains("://") => {
             target.split(['?', '#']).next().unwrap_or_default()
         }
         (false, false) => target,
+    };
+    match text.char_indices().nth(TARGET_CHARS) {
+        Some((end, _)) => &text[..end],
+        None => text,
     }
 }
 

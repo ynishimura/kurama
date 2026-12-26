@@ -291,11 +291,10 @@ pub fn call_words(
     pages: Option<&ApiPages>,
     source: Option<&RequestAuth>,
 ) -> CallWords {
-    let credential = match (&api.aws_profile, source) {
-        (Some(profile), _) => format!(" (AWS profile {})", shell_quote(profile)),
-        (None, Some(source)) => format!(" (token of {})", shell_quote(source.name())),
-        (None, None) => String::new(),
-    };
+    let of_profile = api.aws_profile.as_ref();
+    let credential = of_profile
+        .map(|profile| format!("AWS profile {profile}"))
+        .or_else(|| source.map(|source| format!("token of {}", source.name())));
     let key_header = source.and_then(RequestAuth::header_name);
     let is_operation = matches!(target_kind(api, input.target), TargetKind::Operation);
     let masked = |given: &[String], sign: &str, shown_sign: &str| -> Vec<String> {
@@ -311,8 +310,8 @@ pub fn call_words(
             .collect()
     };
     CallWords {
-        // A name with a space or a bracket in it is quoted, so it is no credential.
-        api: format!("{}{credential}", shell_quote(&api.name)),
+        api: api.name.clone(),
+        credential,
         operation: is_operation.then(|| input.target.to_owned()),
         params: masked(&input.options.params, "=", "="),
         headers: masked(&input.options.headers, ":", ": "),

@@ -89,7 +89,7 @@ stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "config", "/
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["let an agent change what agents may do without asking you\n\nFile: /", "\nChanges: [api.svc]\n+[api.svc.agent]\n+allow_methods = [\"GET\", \"POST\"]\n+[api.svc]\n+base_url = \"https://svc.example.com\""]]
+asked = [["let an agent change the rules for agents\n\nFile: /", "\nChanges: [api.svc]\n+api.svc.agent.allow_methods = [\"GET\",\"POST\"]\n+api.svc.base_url = \"https://svc.example.com\""]]
 
 [[expect.runs]]
 run = 1
@@ -107,7 +107,7 @@ stderr_contains = ["# added [api.plain] to "]
 run = 3
 exit_code = 0
 asked = []
-stderr_contains = ["# warning: in an agent's run the person at this Mac is asked before this is saved: it changes what an agent may do without a person ([api.svc])", "nothing was written"]
+stderr_contains = ["# warning: in an agent's run the person at this Mac is asked before this is saved: it changes the rules for agents ([api.svc])", "nothing was written"]
 
 [[expect.runs]]
 run = 5
@@ -122,7 +122,7 @@ stderr_contains = ["# added [api.svc] to "]
 [[expect.runs]]
 run = 4
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent]\n+[agent]\n+allow_methods = [\"GET\", \"POST\"]"]]
+asked = [["\nChanges: [agent]\n+agent.allow_methods = [\"GET\",\"POST\"]"]]
 
 [[expect.runs]]
 run = 7
@@ -133,4 +133,4 @@ asked = []
 [[expect.runs]]
 run = 8
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent], [audit], [api.long]\n+[agent]\n+allow_methods = [\"GET\", \"DELETE\"]\n+[api.long.agent]\n+allow_methods = [\"POST\"]\n+[audit]\n+enabled = false\n+[api.long]\n+base_url = "]]
+asked = [["\nChanges: [agent], [audit], [api.long]\n+agent.allow_methods = [\"GET\",\"DELETE\"]\n+audit.enabled = false\n+api.long.agent.allow_methods = [\"POST\"]\n+api.long.base_url = "]]

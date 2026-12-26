@@ -100,17 +100,19 @@ impl ApiAgentToml {
     }
 }
 
-/// The sections where `after` says something else than `before` about what an
-/// agent's run may do without a person: `agent`, `api.pets`. Rules that are gone
-/// and rules that only tighten count.
+/// The sections where `after` has other rules for agents than `before`: what a run
+/// may do without a person, what a client of `kurama mcp` reaches and what is
+/// logged of it. Rules that are gone and rules that only tighten count.
 pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
     let mut changed = Vec::new();
-    if before.agent != after.agent {
-        changed.push("agent".to_owned());
-    }
-    // Without the log nobody sees what an agent did.
-    if before.audit != after.audit {
-        changed.push("audit".to_owned());
+    for (name, differs) in [
+        ("agent", before.agent != after.agent),
+        ("audit", before.audit != after.audit),
+        ("mcp", before.mcp != after.mcp),
+    ] {
+        if differs {
+            changed.push(name.to_owned());
+        }
     }
     let apis: BTreeSet<&String> = before.api.keys().chain(after.api.keys()).collect();
     for name in apis {
@@ -173,8 +175,8 @@ mod tests {
             changed("", &format!("[agent]\nexec_readonly = false\n\n{FILE}")),
             ["agent", "api.a", "db.w"]
         );
-        // The log of what an agent did.
         assert_eq!(changed("", "[audit]\nenabled = false\n"), ["audit"]);
+        assert_eq!(changed("", "[mcp]\napis = []\n"), ["mcp"]);
         // The keys as the defaults have them.
         assert!(changed("", "[agent]\nallow_methods = [\"GET\", \"HEAD\"]\n").is_empty());
         assert!(!changed("", "[agent.step_functions]\nuid = 1\nprofile = \"dev\"\nrole_arn = \"arn:aws:iam::123456789012:role/Dev\"\nstate_machine_arn = \"arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders\"\n").is_empty());

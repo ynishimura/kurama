@@ -42,8 +42,8 @@ pub fn ask_person(question: &str) -> Answer {
     answer
 }
 
-/// Save the checked config.toml. An agent's run that changes what an agent may
-/// do without a person asks them first, and is in the audit log.
+/// Save the checked config.toml. An agent's run that changes the rules for agents
+/// asks the person first, and is in the audit log.
 pub fn save_config(file: &ConfigFile, validated: Validated) -> Result<()> {
     if is_agent_run() {
         let sections = file.changed_rules(&validated)?;
@@ -78,7 +78,7 @@ pub fn foresee_question(file: &ConfigFile, validated: &Validated) -> Result<Opti
 }
 
 fn describe_change(names: &str) -> String {
-    format!("it changes what an agent may do without a person ({names})")
+    format!("it changes the rules for agents ({names})")
 }
 
 /// `[agent], [api.pets]`.

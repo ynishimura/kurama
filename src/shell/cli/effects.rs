@@ -55,8 +55,9 @@ pub enum ProfileEffect {
 /// State accumulated while executing profile effects.
 #[derive(Debug, Clone)]
 pub struct ProfileEffectContext {
-    /// The profile as it was when the policy was checked and the person asked:
-    /// the AWS files can say something else by now.
+    /// The profile as it was when the policy was checked and the person asked: the
+    /// AWS files can say something else by now. For a role that the AWS SDK gets
+    /// itself, the SDK reads them again.
     pub profile: Profile,
 
     /// Retrieved credentials (set by AssumeRole effect)

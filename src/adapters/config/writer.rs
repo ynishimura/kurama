@@ -28,11 +28,11 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::agent::changed_rules;
-use super::diff::line_diff;
+use super::changed_keys::changed_keys;
 use super::edit::Edit;
 use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
-use super::saved::{Saved, take_text};
+use super::saved::Saved;
 use super::{Config, describe, line_of, read_error};
 use crate::adapters::edited_file::{EditedFile, LockedFile, WriteError, separator};
 use crate::adapters::error::CoreError;
@@ -250,26 +250,11 @@ impl ConfigFile {
         Ok(units.into_iter().filter(changes).collect())
     }
 
-    /// The lines of `sections` that `validated` changes, with literal secrets
-    /// redacted and without a comment. The rules are first and an array is one
-    /// line, as a person is shown so many lines only.
+    /// What `validated` changes in `sections`, one line a key.
     pub fn changed_lines(&self, validated: &Validated, sections: &[String]) -> Result<Vec<String>> {
-        let rules = sections.iter().filter(|name| name.starts_with("api."));
-        let rules: Vec<String> = rules.map(|name| format!("{name}.agent")).collect();
-        let text_of = |text: &str| -> Result<String> {
-            let mut saved = Saved::parse(text).map_err(CoreError::from)?;
-            saved.redact();
-            let mut document = toml::from_str(&saved.text())?;
-            let agent = sections.iter().filter(|name| *name == "agent");
-            let rest = sections.iter().filter(|name| *name != "agent");
-            let texts = agent.chain(&rules).chain(rest);
-            Ok(texts
-                .filter_map(|name| take_text(&mut document, name))
-                .collect())
-        };
-        let mut lines = line_diff(&text_of(self.content())?, &text_of(&validated.text)?);
-        lines.retain(|line| line.starts_with(['-', '+']) && line.len() > 1);
-        Ok(lines)
+        let parse = |text| Saved::parse(text).map_err(CoreError::from);
+        let (mut before, mut after) = (parse(self.content())?, parse(&validated.text)?);
+        Ok(changed_keys(&mut before, &mut after, sections))
     }
 
     /// The right to write the file, unless it is no longer what was read.

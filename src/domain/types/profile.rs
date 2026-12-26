@@ -212,9 +212,7 @@ impl Profile {
             ProfileAuth::Sso(_) => {
                 "gets its role from IAM Identity Center, which takes no session policy"
             }
-            ProfileAuth::IamUser => {
-                "has no role_arn, and an IAM user's long-term keys take no session policy"
-            }
+            ProfileAuth::IamUser => "has no role_arn, and its own keys take no session policy",
         }
     }
 

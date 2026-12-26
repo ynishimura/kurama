@@ -65,15 +65,16 @@ credential is read. It says what kurama would do, then where, then what the agen
 ```text
 kurama is trying to let an agent send POST to https://api.github.com
 
-API: github (token of github)
+API: github
+Credential: token of github
 Path: /repos/acme/shop/issues/12/comments
 Body: {"body":"Fixed in 1.4."}
 ```
 
 - One yes is for one call, and nothing is stored. A request that changes after it, such
   as an operation that moved or a page on another path, is asked again.
-- `API` is the section and whose credential goes with the request: a token, or
-  `(AWS profile prod)`. Two sections can have one host.
+- `API` is the section and `Credential` whose token or AWS profile (`AWS profile prod`)
+  goes with the request. Two sections can have one host.
 - Read it before you agree: the agent wrote or chose everything after the first line. A line
   break, a character that does not print and the spaces of a long run are shown as `\n`,
   `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's. A text is cut after
@@ -87,18 +88,21 @@ Body: {"body":"Fixed in 1.4."}
   another user has it, the agent runs over SSH, the Mac has no login password, or it is
   Linux. The message says which it was. Nothing was sent.
 - A call through `kurama mcp` asks nobody and is refused.
-- `kurama config` asks too, before it saves, when an agent changes what agents may do
-  without asking you, or what is logged: `[agent]`, an `[api.<name>]` that has rules of
-  its own, `allow_write = true` of a database, and `[audit]`. The dialog has the lines of these sections that
-  change, the rules first.
+- `kurama config` asks too, before it saves, when an agent changes the rules for agents:
+  `[agent]`, an `[api.<name>]` that has rules of its own, `allow_write = true` of a
+  database, what is logged (`[audit]`) and what `kurama mcp` offers (`[mcp]`). The dialog
+  has a line for each key that changes, such as `+agent.allow_methods = ["GET","POST"]`,
+  and the rules are first.
 
 It keeps an agent from answering for you. It does not stop a program that sets out to get
 around kurama: that runs as you, so it can remove the variable that marks its run, edit
 config.toml by hand, name another file with other rules (`KURAMA_CONFIG_PATH`, `HOME`,
 `XDG_CONFIG_HOME`), or read a credential without kurama. The rules of
 `[api.<name>.agent]` hold for that section: an agent can add another one for the same
-service, or give one without rules another `auth`, and nobody is asked. What has to hold
-for every API belongs in `[agent]`. **What makes something impossible
+service, give one without rules another `auth`, or change what an `[auth.*]` reads, and
+nobody is asked. What has to hold for every API belongs in `[agent]`. For a profile whose
+role the AWS SDK gets itself (IAM Identity Center, `web_identity_token_file`,
+`credential_source`), the SDK reads `~/.aws/config` once more after your answer. **What makes something impossible
 is a token or a role without the permission for it.** `kurama exec`, `env` and `token` with
 an `[auth.*]` source hand the agent a token, and nobody is asked.
 

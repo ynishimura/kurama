@@ -212,21 +212,6 @@ impl Saved {
     }
 }
 
-/// Take the item at `path` out of `document`, as TOML under a header of its own.
-pub(super) fn take_text(document: &mut toml::Table, path: &str) -> Option<String> {
-    let keys = Key::parse(path).ok()?;
-    let (last, parents) = keys.split_last()?;
-    let mut table = document;
-    for key in parents {
-        table = table.get_mut(key.get())?.as_table_mut()?;
-    }
-    let item = table.remove(last.get())?;
-    let nested = keys.iter().rev().fold(item, |inner, key| {
-        toml::Table::from_iter([(key.get().to_owned(), inner)]).into()
-    });
-    Some(toml::to_string(&nested).expect("a table read from TOML is TOML"))
-}
-
 /// A string that parses as a reference to a secret store.
 pub(super) fn is_reference(item: &Item) -> bool {
     item.as_str()
@@ -426,17 +411,6 @@ token = "op://Agent/catalog/credential"
         let mut saved = Saved::parse(NO_TOKEN).unwrap();
         saved.redact();
         assert_eq!(saved.text(), NO_TOKEN);
-    }
-
-    #[test]
-    fn a_table_is_taken_once_as_plain_toml() {
-        let text = "[api.'a b']\n# 1\nheaders = [\n  1,\n]\n[api.'a b'.agent]\nrules = 2\n";
-        let mut document = toml::from_str(text).unwrap();
-        let mut take = |path: &str| take_text(&mut document, path);
-        let agent = take("api.'a b'.agent").unwrap();
-        assert_eq!(agent, "[api.\"a b\".agent]\nrules = 2\n");
-        assert_eq!(take("api.'a b'").unwrap(), "[api.\"a b\"]\nheaders = [1]\n");
-        assert_eq!(take("api.'a b'"), None);
     }
 
     #[test]

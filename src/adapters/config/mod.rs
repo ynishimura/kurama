@@ -39,6 +39,7 @@ pub mod api;
 pub mod audit;
 pub mod auth;
 pub mod aws;
+mod changed_keys;
 pub mod check;
 pub mod constants;
 pub mod core;
