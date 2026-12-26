@@ -211,9 +211,12 @@ fn record_pass(tree: &str) -> Result<(), String> {
 }
 
 /// The test targets of step 3: step 2 runs every architecture rule, and step 4
-/// the scenarios, whose names the filters match too.
+/// the scenarios, whose names the filters match too. `--bins` would start the
+/// fuzz targets as well, `test = false` or not, with the filters for inputs.
 fn targets_beside_the_other_steps() -> Result<Vec<String>, String> {
-    let mut targets = vec!["--lib".to_owned(), "--bins".to_owned()];
+    let mut targets = ["--exclude", "kurama-fuzz", "--lib", "--bins"]
+        .map(String::from)
+        .to_vec();
     for dir in ["tests", "xtask/tests"] {
         let dir = root().join(dir);
         let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -660,6 +663,7 @@ mod tests {
     #[test]
     fn the_test_step_leaves_out_what_the_other_steps_run() {
         let targets = targets_beside_the_other_steps().unwrap();
+        assert_eq!(targets[..2], ["--exclude", "kurama-fuzz"]);
         for (target, runs) in [
             ("--lib", true),
             ("--bins", true),
