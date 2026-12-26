@@ -85,6 +85,18 @@ fn deadline_of(limit: Duration) -> Duration {
     pty_timeout(limit, std::env::var(PTY_TIMEOUT_ENV).ok().as_deref())
 }
 
+/// Every process with the one that started it.
+fn running_processes() -> Vec<(String, String)> {
+    let processes = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
+    let processes = processes.expect("ps runs").stdout;
+    let ids = |line: &str| {
+        let (process, parent) = line.trim().split_once(char::is_whitespace)?;
+        Some((process.to_owned(), parent.trim().to_owned()))
+    };
+    let processes = String::from_utf8_lossy(&processes);
+    processes.lines().filter_map(ids).collect()
+}
+
 /// Whether `done` holds before `limit` has passed. It is asked once more
 /// after the deadline: a frame drawn while the deadline passed still counts.
 fn poll_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
@@ -553,21 +565,35 @@ impl Tui {
         self
     }
 
+    /// The process ids of the programs that kurama started.
+    pub fn children(&self) -> Vec<String> {
+        let parent = self.child.0.process_id().expect("kurama runs").to_string();
+        let mut running = running_processes();
+        running.retain(|(_, started_by)| *started_by == parent);
+        running.into_iter().map(|(process, _)| process).collect()
+    }
+
     /// Wait up to `limit` until `count` programs that kurama started run.
     pub fn wait_for_children(&mut self, count: usize, limit: Duration) -> &mut Self {
-        let parent = self.child.0.process_id().expect("kurama runs").to_string();
-        let children = || {
-            let processes = Command::new("ps").args(["-axo", "ppid="]).output();
-            String::from_utf8_lossy(&processes.expect("ps runs").stdout)
-                .lines()
-                .filter(|line| line.trim() == parent)
-                .count()
-        };
-        if !poll_until(limit, || children() == count) {
+        if !poll_until(limit, || self.children().len() == count) {
             self.fail(&format!(
-                "{count} program(s) of kurama: {} after {limit:?}",
-                children()
+                "{count} program(s) of kurama: {:?} after {limit:?}",
+                self.children()
             ));
+        }
+        self
+    }
+
+    /// Wait up to `limit` until none of `processes` runs, also after kurama.
+    pub fn wait_for_the_end_of(&mut self, processes: &[String], limit: Duration) -> &mut Self {
+        let run = || {
+            let running = running_processes();
+            running
+                .iter()
+                .any(|(process, _)| processes.contains(process))
+        };
+        if !poll_until(limit, || !run()) {
+            self.fail(&format!("{processes:?} still run after {limit:?}"));
         }
         self
     }

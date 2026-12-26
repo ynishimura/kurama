@@ -44,14 +44,14 @@ pub fn filter_json(filter: &str, text: &[u8]) -> Result<Vec<String>, JqFailed> {
         seconds: SECONDS,
     };
     let (mut process, pipes) = FilterProcess::start(&task).map_err(JqFailed)?;
-    let output = pipes.exchange(&task, text);
-    process.read_outcome(output).map_err(JqFailed)
+    let answer = pipes.exchange(&task, text);
+    process.outcome(answer).map_err(JqFailed)
 }
 
 /// A filter at work beside the caller. Dropping it ends its process.
 pub struct RunningFilter {
     process: FilterProcess,
-    output: mpsc::Receiver<io::Result<Vec<u8>>>,
+    answer: mpsc::Receiver<Option<Outcome>>,
 }
 
 impl RunningFilter {
@@ -90,19 +90,19 @@ impl RunningFilter {
         done: impl FnOnce() + Send + 'static,
     ) -> Result<Self, String> {
         let (process, pipes) = FilterProcess::start(&task)?;
-        let (sender, output) = mpsc::channel();
+        let (sender, answer) = mpsc::channel();
         std::thread::spawn(move || {
             // Nobody waits for a filter that was dropped.
             let _ = sender.send(pipes.exchange(&task, &text));
             done();
         });
-        Ok(Self { process, output })
+        Ok(Self { process, answer })
     }
 
     /// The outcome once it is there.
     pub fn poll(&mut self) -> Option<Outcome> {
-        let output = self.output.try_recv().ok()?;
-        Some(self.process.read_outcome(output))
+        let answer = self.answer.try_recv().ok()?;
+        Some(self.process.outcome(answer))
     }
 }
 
@@ -117,21 +117,21 @@ struct Pipes {
 }
 
 impl Pipes {
-    /// Give the process its input and read what it answers. It reads all of
-    /// the one before it writes the other.
-    fn exchange(self, task: &Task, text: &[u8]) -> io::Result<Vec<u8>> {
+    /// Give the process its input and read what it answers, `None` where it
+    /// ended without. It reads all of the one before it writes the other.
+    fn exchange(self, task: &Task, text: &[u8]) -> Option<Outcome> {
         let Self {
             mut stdin,
             mut stdout,
         } = self;
-        let mut line = serde_json::to_vec(task)?;
+        let mut line = serde_json::to_vec(task).expect("a task is JSON");
         line.push(b'\n');
         // How the process ended says more than that it took no more input.
         let _ = stdin.write_all(&line).and_then(|()| stdin.write_all(text));
         drop(stdin);
-        let mut output = Vec::new();
-        stdout.read_to_end(&mut output)?;
-        Ok(output)
+        let mut answer = Vec::new();
+        stdout.read_to_end(&mut answer).ok()?;
+        serde_json::from_slice(&answer).ok()
     }
 }
 
@@ -157,9 +157,8 @@ impl FilterProcess {
         Ok((Self { child, seconds }, pipes))
     }
 
-    fn read_outcome(&mut self, output: io::Result<Vec<u8>>) -> Outcome {
-        let output = output.map_err(|error| format!("the filter gave no answer: {error}"))?;
-        serde_json::from_slice(&output).unwrap_or_else(|_| {
+    fn outcome(&mut self, answer: Option<Outcome>) -> Outcome {
+        answer.unwrap_or_else(|| {
             // Its stdout is closed: it has ended or is about to.
             let ended = self.child.wait().map_err(|error| error.to_string())?;
             Err(describe_end(ended, self.seconds))
@@ -179,6 +178,7 @@ fn describe_end(ended: ExitStatus, seconds: u64) -> String {
     match ended.code() {
         Some(libc::SIGSEGV | libc::SIGBUS) => "the filter recurses too deep".to_owned(),
         Some(libc::SIGXCPU) => format!("the filter was stopped after {seconds} s"),
+        Some(libc::SIGABRT) => "the filter needs more memory than there is".to_owned(),
         _ => format!("the process of the filter was stopped ({ended})"),
     }
 }
@@ -201,8 +201,11 @@ pub fn run_filter_process() {
         .stack_size(STACK_BYTES)
         .spawn(work)
         .expect("a thread starts");
-    // Without an answer the caller says how this process ended.
-    let _ = run.join();
+    // A value longer than an address can be makes the thread panic, and one
+    // that is only too long for this computer aborts.
+    if run.join().is_err() {
+        std::process::exit(libc::SIGABRT);
+    }
 }
 
 /// Nobody reads the answer of a kurama that is gone, whatever ended it.
@@ -216,18 +219,18 @@ fn exit_without_a_parent() {
 
 fn limit_computing(seconds: u64) -> io::Result<()> {
     let maximum = getrlimit(Resource::Cpu).maximum;
-    let current = Some(seconds);
+    let current = Some(maximum.map_or(seconds, |maximum| maximum.min(seconds)));
     Ok(setrlimit(Resource::Cpu, Rlimit { current, maximum })?)
 }
 
-/// End with the number of the signal of a stack that is used up, or of the time.
-/// Else a system can write a file of what the process had in its memory.
+/// End with the number of the signal of a stack, a time or a memory that is used
+/// up. Else a system can write a file of what the process had in its memory.
 fn exit_on_fatal_signals() {
     extern "C" fn end(signal: libc::c_int) {
         // SAFETY: `_exit` is allowed in a signal handler.
         unsafe { libc::_exit(signal) }
     }
-    for signal in [libc::SIGSEGV, libc::SIGBUS, libc::SIGXCPU] {
+    for signal in [libc::SIGSEGV, libc::SIGBUS, libc::SIGXCPU, libc::SIGABRT] {
         // SAFETY: a zeroed `sigaction` is a valid one, and the handler runs on
         // the stack that std gives each thread for a signal like this.
         unsafe {

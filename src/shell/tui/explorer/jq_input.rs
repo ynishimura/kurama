@@ -14,6 +14,8 @@ pub const PREVIEW_LIMIT: usize = 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Preview {
     Pending,
+    /// The filter was changed since, and its own output is still to come.
+    OfLastFilter(Vec<String>),
     Output(Result<Vec<String>, String>),
     Unavailable(&'static str),
 }
@@ -219,8 +221,12 @@ impl JqInputModel {
 
     fn changed(&mut self) -> InputAction {
         self.history_index = None;
-        // The last preview stays until the next one is there, so that the
-        // panel does not jump with each key.
+        self.preview = match std::mem::replace(&mut self.preview, Preview::Pending) {
+            // The panel does not jump with each key.
+            Preview::Output(Ok(lines)) => Preview::OfLastFilter(lines),
+            Preview::Output(Err(_)) => Preview::Pending,
+            other => other,
+        };
         InputAction::Changed
     }
 

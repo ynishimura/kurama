@@ -14,6 +14,7 @@ use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::operation_command::{ApiArgument, cli_command, is_json};
 use crate::domain::functions::operation_lookup::search_operation_indices;
 use crate::domain::functions::operation_request::name_values;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::ApiHeaders;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::domain::types::base_url::BaseUrl;
@@ -275,11 +276,13 @@ pub fn result_lines(result: &ResultModel) -> (Vec<String>, &[String]) {
 pub(super) fn text_lines(text: &str) -> impl Iterator<Item = String> {
     text.lines().map(|line| {
         let mut shown = String::new();
-        for (index, part) in line.split('\t').enumerate() {
-            if index > 0 {
-                shown.extend(std::iter::repeat_n(' ', 8 - shown.width() % 8));
+        let mut parts = line.split('\t').map(safe_text).peekable();
+        while let Some(part) = parts.next() {
+            shown.push_str(&part);
+            if parts.peek().is_some() {
+                // What is before the part ends at such a column.
+                shown.extend(std::iter::repeat_n(' ', 8 - part.width() % 8));
             }
-            shown.push_str(part);
         }
         shown
     })

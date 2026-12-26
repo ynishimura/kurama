@@ -100,10 +100,13 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
             fit(&format!("preview: {}", error.replace('\n', " ")), width),
             theme::hint(),
         ))),
-        Preview::Pending => body.push(Line::from(Span::styled(
-            "preview: calculating…",
-            theme::hint(),
-        ))),
+        Preview::Pending => body.push(calculating()),
+        Preview::OfLastFilter(lines) => {
+            body.push(calculating());
+            for line in lines.iter().take(rows.preview) {
+                body.push(Line::from(Span::styled(fit(line, width), theme::hint())));
+            }
+        }
         Preview::Unavailable(message) => {
             body.push(Line::from(Span::styled(fit(message, width), theme::hint())))
         }
@@ -123,4 +126,8 @@ pub fn render(input: &JqInputModel, frame: &mut Frame) -> ListRows {
         area: below(text, first_line),
         rows: shown,
     }
+}
+
+fn calculating() -> Line<'static> {
+    Line::from(Span::styled("preview: calculating…", theme::hint()))
 }

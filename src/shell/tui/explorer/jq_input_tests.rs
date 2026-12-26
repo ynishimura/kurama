@@ -96,7 +96,12 @@ fn jq_input_preview_requires_a_small_json_body_and_only_changes_for_edits() {
         model.handle_key(key(KeyCode::Backspace), &[]),
         InputAction::Changed
     );
-    assert_eq!(model.preview, Preview::Output(Ok(vec!["1".into()])));
+    assert_eq!(model.preview, Preview::OfLastFilter(vec!["1".into()]));
+    model.handle_key(key(KeyCode::Backspace), &[]);
+    assert_eq!(model.preview, Preview::OfLastFilter(vec!["1".into()]));
+    model.preview = Preview::Output(Err("invalid".into()));
+    model.handle_key(key(KeyCode::Backspace), &[]);
+    assert_eq!(model.preview, Preview::Pending);
     let body = json!({"id": 1});
     assert!(
         JqInputModel::new("".into(), Some(&body), PREVIEW_LIMIT)

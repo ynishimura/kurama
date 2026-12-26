@@ -12,7 +12,7 @@ use crate::{
     shell::{
         aws_profile_credentials::AssumeRoleCredentials,
         data_analysis::{FinishedAnalysis, PlannedAnalysis},
-        way_out::catch_interrupts,
+        way_out::{catch_interrupts, stop_catching_interrupts},
     },
 };
 use std::sync::Arc;
@@ -70,6 +70,8 @@ pub async fn run(command: DataCommand, config: Config) -> anyhow::Result<()> {
             }
         })
         .await;
+    // `--jq` can take its time too.
+    stop_catching_interrupts();
     drop(line);
     let FinishedAnalysis {
         output,

@@ -598,16 +598,32 @@ fn an_applied_filter_shows_it_runs_until_its_lines_arrive() {
     assert_eq!(result.jq_output, Some(Ok(vec!["dog".into()])));
 }
 
-/// `kurama api --jq` prints them so.
+/// As a terminal shows what `kurama api --jq` prints.
 #[test]
 fn an_output_with_line_ends_is_as_many_lines_and_a_tab_reaches_the_next_column() {
     let model = super::super::testing::fixtures::result_jq_running();
-    let outputs = ["a\tb\r\n日本\tc", "", "12345678\t9\n"].map(str::to_owned);
+    let many = vec!["1"; 200_000].join("\t");
+    let outputs = [
+        "a\tb\r\n日本\tc",
+        "",
+        "12345678\t9\n",
+        "\u{1b}[31mred",
+        &many,
+    ]
+    .map(str::to_owned);
     let (model, _) = update(model, ExplorerMessage::JqApplied(Ok(outputs.to_vec())));
     let Screen::Result(result) = &model.screen else {
         panic!()
     };
-    let lines = ["a       b", "日本    c", "", "12345678        9"];
+    let many = vec!["1"; 200_000].join("       ");
+    let lines = [
+        "a       b",
+        "日本    c",
+        "",
+        "12345678        9",
+        "\\u001b[31mred",
+        &many,
+    ];
     assert_eq!(
         result.jq_output,
         Some(Ok(lines.map(str::to_owned).to_vec()))

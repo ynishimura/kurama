@@ -473,24 +473,40 @@ fn api_ctrl_c_ends_the_read_of_a_body() {
         .expect_no_files_written();
     v.finish();
 }
+
 /// Ctrl-C while a filter computes ends kurama as it ends any command: the shell
-/// sees the signal, and no error blames the filter.
+/// sees the signal, no error blames the filter, and the filter does not go on.
 #[test]
 fn api_ctrl_c_during_a_filter_is_no_failure_of_it() {
-    let mut t = tui::launch_command(
-        Scenario::tui("api_ctrl_c_during_a_filter_is_no_failure_of_it")
-            .for_feature("api-client")
-            .with_extra_config(PUBLIC_API_CONFIG),
-        tui::STANDARD,
-        &["api", "public", "/user", "--jq", "[repeat(1)]"],
+    let sql = ["--query", "SELECT 1 AS n"];
+    let orders = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/data/orders.csv"
     );
-    t.wait_for_children(1, Duration::from_secs(10))
-        .key(tui::Key::Ctrl('c'))
-        .wait_for_exit()
-        .expect_no_text("JQ_ERROR");
-    let mut v = t.exit();
-    v.expect_exit_code(130)
-        .expect_api_calls(1, None)
-        .expect_no_files_written();
-    v.finish();
+    let database = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/db/app.sqlite3");
+    for (command, api_calls) in [
+        (vec!["api", "public", "/user"], 1),
+        (vec!["data", orders, sql[0], sql[1]], 0),
+        (vec!["db", database, sql[0], sql[1]], 0),
+    ] {
+        let mut t = tui::launch_command(
+            Scenario::tui("api_ctrl_c_during_a_filter_is_no_failure_of_it")
+                .for_feature("api-client")
+                .with_extra_config(PUBLIC_API_CONFIG),
+            tui::STANDARD,
+            &[&command[..], &["--jq", "[repeat(1)]"]].concat(),
+        );
+        t.wait_for_children(1, Duration::from_secs(10));
+        let filter = t.children();
+        // It would compute for 5 s.
+        t.key(tui::Key::Ctrl('c'))
+            .wait_for_exit()
+            .expect_no_text("JQ_ERROR")
+            .wait_for_the_end_of(&filter, Duration::from_secs(3));
+        let mut v = t.exit();
+        v.expect_exit_code(130)
+            .expect_api_calls(api_calls, None)
+            .expect_no_files_written();
+        v.finish();
+    }
 }

@@ -62,7 +62,8 @@ pub fn run_filter(
     text: &[u8],
     max_outputs: Option<usize>,
 ) -> Result<Vec<String>, String> {
-    let input = read::parse_single(text).map_err(|error| format!("input: {error}"))?;
+    let input =
+        read::parse_single(text).map_err(|error| format!("the input is not JSON: {error}"))?;
     let compiled = compile_filter(filter)?;
     let ctx = Ctx::<data::JustLut<Val>>::new(&compiled.lut, Vars::new([]));
     compiled

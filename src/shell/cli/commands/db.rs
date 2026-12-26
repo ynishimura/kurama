@@ -14,7 +14,7 @@ use crate::domain::types::database::{
 };
 use crate::shell::agent_policy::{check_db_commit, is_agent_run};
 use crate::shell::db_connection::{Waited, open_target, resolve, wait_for_statement};
-use crate::shell::way_out::catch_interrupts;
+use crate::shell::way_out::{catch_interrupts, stop_catching_interrupts};
 use std::time::Instant;
 
 pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
@@ -129,6 +129,8 @@ pub async fn run(command: DbCommand, config: Config) -> anyhow::Result<()> {
         session.close().await;
     }
     drop(tunnel);
+    // `--jq` can take its time too.
+    stop_catching_interrupts();
     output.elapsed_ms = Some(start.elapsed().as_millis() as u64);
     output.meta.observed_at = Some(crate::adapters::clock::now().to_rfc3339());
     let run = match outcome {
