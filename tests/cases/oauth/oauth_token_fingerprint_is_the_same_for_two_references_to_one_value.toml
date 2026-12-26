@@ -45,7 +45,7 @@ token_grants = []
 no_files_written = true
 secret_reads = [{ operation = "ssm:GetParameter", id = "/kurama/api-key", region = "ap-northeast-1" }]
 sts_actions = ["AssumeRole"]
-op_calls = 2
+op_calls = 1
 
 # The two items print one fingerprint, the SHA-256 of the value, and not the value.
 [[expect.runs]]

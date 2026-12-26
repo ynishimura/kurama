@@ -32,7 +32,7 @@ exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
 stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel keyring of this user is full" = 1 }
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 1
@@ -40,4 +40,4 @@ error = { code = "SESSION_CACHE_ERROR", exit = 3, message = "MFA login failed: t
 hint = "run `kurama logout <profile>` for a login you do not need, or raise the sysctls kernel.keys.maxbytes and kernel.keys.maxkeys, and retry"
 stderr_excludes = ["Logged in", "Login works"]
 sts_actions = ["GetSessionToken"]
-op_calls = 4
+op_calls = 2

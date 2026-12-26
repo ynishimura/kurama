@@ -32,7 +32,7 @@ stderr_contains = [
 ]
 stderr_excludes = ["Logged in", "keychain", "for this run only"]
 no_files_written = true
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 0
@@ -41,4 +41,4 @@ sts_actions = ["GetSessionToken"]
 sts_calls = [{ action = "GetSessionToken", token_code = "{op_totp}", signing_access_key = "{op_access_key}" }]
 stdout = "empty"
 stderr_contains = ["is not kept"]
-op_calls = 4
+op_calls = 2

@@ -49,4 +49,4 @@ run = 1
 exit_code = 0
 stdout = { equals = "{op_access_key}\n" }
 stderr_excludes = ["# Running in readonly mode"]
-op_calls = 2
+op_calls = 1

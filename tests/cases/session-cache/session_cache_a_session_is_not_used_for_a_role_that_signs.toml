@@ -75,7 +75,7 @@ stdout_json = { "/sources/0/name" = "by-role", "/sources/0/state" = "needs_human
 run = 2
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 3

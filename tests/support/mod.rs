@@ -284,9 +284,6 @@ pub enum OnePassword {
     /// Only the read of a secret an `op://` reference names blocks, for
     /// longer than any scenario waits: AWS keys and codes are served.
     SecretHangs,
-    /// Only `op --version` blocks: the availability probe, which every other
-    /// mode leaves alone.
-    VersionHangs,
     /// Only `op item get --otp` fails, so the TOTP comes from the item's JSON.
     OtpFails,
     /// The item has no one-time password, in either answer.
@@ -1679,9 +1676,6 @@ impl Sandbox {
         }
         if self.onepassword == OnePassword::SecretHangs {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "hang-secret".into()));
-        }
-        if self.onepassword == OnePassword::VersionHangs {
-            env.push(("KURAMA_FAKE_OP_MODE".into(), "hang-version".into()));
         }
         if self.onepassword == OnePassword::NotSignedIn {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "not-signed-in".into()));
@@ -3202,17 +3196,12 @@ impl Verification {
     }
 
     /// The `op read` and `op item get` calls of the run, exactly and in
-    /// order: the calls that read a secret or an item, and not `--version`.
+    /// order.
     pub fn expect_op_reads(&mut self, reads: &[&str]) -> &mut Self {
         let calls = self.focused().op_calls.clone();
-        let observed: Vec<&str> = calls
-            .iter()
-            .map(String::as_str)
-            .filter(|call| call.starts_with("read ") || call.starts_with("item get "))
-            .collect();
         self.check(
             &format!("1Password reads are exactly {reads:?}"),
-            observed == reads,
+            calls == reads,
             format!("observed {calls:?}"),
         )
     }
@@ -3969,10 +3958,7 @@ fn kurama_config_toml(scenario: &Scenario) -> String {
     if scenario.onepassword != OnePassword::NoItem {
         config.push_str("item_name = \"aws-agent\"\n");
     }
-    if matches!(
-        scenario.onepassword,
-        OnePassword::Hangs | OnePassword::VersionHangs
-    ) {
+    if scenario.onepassword == OnePassword::Hangs {
         // Short enough that the scenario is quick, long enough to be reached.
         config.push_str("timeout = 2\n");
     }

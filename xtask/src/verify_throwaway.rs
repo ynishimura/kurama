@@ -27,7 +27,7 @@ use crate::throwaway_stacks::{
     CloudFormationStack, Stack, absence_verdict, cloudformation_stacks, estimate, needed,
     output_variables, script_variables, stack_name,
 };
-use crate::verify_layer::{layer_report_dir, not_run, run_cases};
+use crate::verify_layer::{layer_report_dir, layer_target, not_run, run_cases};
 use crate::{DuckDb, Gate, cargo, root, target_dir, write_report_in};
 
 pub(crate) const USAGE: &str =
@@ -83,6 +83,7 @@ fn approval_command(options: &Options) -> String {
 
 pub(crate) fn verify_throwaway(args: &[String]) -> Result<(), String> {
     let options = parse_args(args)?;
+    layer_target("throwaway", std::slice::from_ref(&options.target))?;
     let root = root();
     let cases: Vec<CaseFile> = read_cases(&root)?
         .into_iter()

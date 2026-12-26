@@ -4,8 +4,8 @@ use crate::adapters::auth::op_cli::OpCli;
 use crate::adapters::config::OnePasswordConfig;
 use crate::adapters::error::CoreError;
 use crate::domain::functions::onepassword::{
-    ItemGetOutput, OpItem, build_error_message, build_item_get_args, classify_error,
-    find_field_value, find_otp_value, is_valid_otp, parse_op_item,
+    ItemGetOutput, OnePasswordErrorKind, OpItem, build_error_message, build_item_get_args,
+    classify_error, find_field_value, find_otp_value, is_valid_otp, parse_op_item,
 };
 use crate::ports::mfa::{MfaError, MfaProvider};
 use anyhow::Result;
@@ -33,10 +33,8 @@ impl std::fmt::Debug for OnePasswordAwsCredentials {
 /// Trait for 1Password CLI operations (allows mocking in tests)
 #[async_trait]
 pub trait OnePasswordCli: Send + Sync {
-    /// Check if CLI is available
-    async fn is_available(&self) -> bool;
-
-    /// Execute CLI command and return output
+    /// The output of the CLI; an error is that it did not start or did not
+    /// end in time (`TimedOut`).
     async fn execute(&self, args: &[&str]) -> std::io::Result<std::process::Output>;
 }
 
@@ -48,10 +46,6 @@ pub struct RealOnePasswordCli {
 
 #[async_trait]
 impl OnePasswordCli for RealOnePasswordCli {
-    async fn is_available(&self) -> bool {
-        self.op.is_available().await
-    }
-
     async fn execute(&self, args: &[&str]) -> std::io::Result<std::process::Output> {
         self.op.run(args).await
     }
@@ -89,14 +83,6 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             cli_path = %self.config.cli_path,
             "Attempting to get AWS credentials from 1Password"
         );
-
-        // Check if 1Password CLI is available
-        if !self.cli.is_available().await {
-            return Err(CoreError::onepassword_error(format!(
-                "the 1Password CLI ({}) is not installed or cannot be run",
-                self.config.cli_path
-            )));
-        }
 
         let item = self.item_json(item_name).await?;
 
@@ -144,6 +130,12 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
                 error = %e,
                 "Failed to execute 1Password CLI"
             );
+            if e.kind() != std::io::ErrorKind::TimedOut {
+                return CoreError::onepassword_error(format!(
+                    "the 1Password CLI ({}) is not installed or cannot be run",
+                    self.config.cli_path
+                ));
+            }
             CoreError::onepassword_error(format!(
                 "Failed to execute 1Password CLI: {}\n\
                     cli_path: {}\n\
@@ -208,26 +200,22 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
             return Ok(None);
         };
 
-        // Check if 1Password CLI is available - return None if not
-        if !self.cli.is_available().await {
-            let cli = &self.config.cli_path;
-            progress_once!("# no MFA code from 1Password: {cli} is not installed or cannot be run");
-            return Ok(None);
-        }
-
         debug!(
             mfa_serial = %mfa_serial,
             item_name = %item_name,
             "Looking up MFA token for 1Password item"
         );
-        let result = self
-            .fetch_totp(item_name)
+        // A failure of a CLI that runs (not signed in, missing item, no OTP
+        // field) is a provider error the user must act on; without an item or
+        // the CLI a person is asked (`Ok(None)`).
+        self.fetch_totp(item_name)
             .await
-            .inspect(|_| {
+            .inspect(|code| {
                 info!(
                     item_name = %item_name,
                     mfa_serial = %mfa_serial,
-                    "Successfully retrieved MFA token from 1Password"
+                    found = code.is_some(),
+                    "Asked 1Password for the MFA token"
                 );
             })
             .inspect_err(|e| {
@@ -237,16 +225,11 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
                     error = %e,
                     "Failed to retrieve MFA token from 1Password"
                 );
-            });
-
-        // The CLI is installed and configured, so a failure here (not signed
-        // in, missing item, no OTP field) is a provider error the user must
-        // act on; without an item or the CLI a person is asked (`Ok(None)`).
-        result.map(Some)
+            })
     }
 
-    async fn fetch_totp(&self, item_name: &str) -> Result<String, CoreError> {
-        // Try to get TOTP directly first (only if CLI execution succeeds)
+    /// The current code of the item; `None` when the CLI cannot be run.
+    async fn fetch_totp(&self, item_name: &str) -> Result<Option<String>, CoreError> {
         let otp_args =
             build_item_get_args(item_name, self.config.vault.as_deref(), ItemGetOutput::Otp);
         let otp_args: Vec<&str> = otp_args.iter().map(String::as_str).collect();
@@ -254,25 +237,35 @@ impl<C: OnePasswordCli> OnePasswordManager<C> {
         // Its message already says what to do; `cli_error` would bury it under
         // advice that needs the terminal this run does not have.
         let direct = match self.cli.execute(&otp_args).await {
+            Ok(output) => output,
             Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
                 return Err(CoreError::onepassword_error(error.to_string()));
             }
-            other => other,
+            Err(_) => {
+                let cli = &self.config.cli_path;
+                progress_once!(
+                    "# no MFA code from 1Password: {cli} is not installed or cannot be run"
+                );
+                return Ok(None);
+            }
         };
-        let direct_otp_result = direct
-            .ok() // I/O error → try fallback (not a fatal error for --otp attempt)
-            .filter(|output| output.status.success())
-            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-            .filter(|token| is_valid_otp(token));
-
-        // Return early if direct OTP fetch succeeded
-        if let Some(token) = direct_otp_result {
-            return Ok(token);
+        if direct.status.success() {
+            let code = String::from_utf8_lossy(&direct.stdout).trim().to_string();
+            if is_valid_otp(&code) {
+                return Ok(Some(code));
+            }
+        } else {
+            // A session that is locked or an item that is not there is so for
+            // the next call as well.
+            let error = String::from_utf8_lossy(&direct.stderr);
+            if classify_error(&error) != OnePasswordErrorKind::Other {
+                return Err(self.create_detailed_error(item_name, &error));
+            }
         }
 
-        // Fallback: get full item and extract TOTP via JSON parsing
+        // An item that gives no code to `--otp` can hold one in its fields.
         let item = self.item_json(item_name).await?;
-        find_otp_value(&item.fields).ok_or_else(|| {
+        find_otp_value(&item.fields).map(Some).ok_or_else(|| {
             CoreError::onepassword_error(format!(
                 "1Password item '{item_name}' has no one-time password of 6 digits"
             ))
@@ -351,11 +344,10 @@ mod tests {
 
     #[async_trait]
     impl OnePasswordCli for MockOnePasswordCli {
-        async fn is_available(&self) -> bool {
-            self.available
-        }
-
         async fn execute(&self, args: &[&str]) -> std::io::Result<std::process::Output> {
+            if !self.available {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
             // Check if this is an error case
             if let Some(ref error_msg) = self.error_message {
                 return Ok(std::process::Output {
@@ -434,12 +426,21 @@ mod tests {
     #[derive(Clone)]
     struct RecordingCli {
         calls: std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>>,
+        error: Option<&'static str>,
     }
 
     impl RecordingCli {
         fn new() -> Self {
             Self {
                 calls: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+                error: None,
+            }
+        }
+
+        fn failing(error: &'static str) -> Self {
+            Self {
+                error: Some(error),
+                ..Self::new()
             }
         }
 
@@ -450,15 +451,18 @@ mod tests {
 
     #[async_trait]
     impl OnePasswordCli for RecordingCli {
-        async fn is_available(&self) -> bool {
-            true
-        }
-
         async fn execute(&self, args: &[&str]) -> std::io::Result<std::process::Output> {
             self.calls
                 .lock()
                 .unwrap()
                 .push(args.iter().map(|s| s.to_string()).collect());
+            if let Some(error) = self.error {
+                return Ok(std::process::Output {
+                    status: ExitStatus::from_raw(256),
+                    stdout: vec![],
+                    stderr: error.as_bytes().to_vec(),
+                });
+            }
             let json = r#"{
                 "fields": [
                     {"label": "access_key_id", "value": "AKIATEST"},
@@ -590,9 +594,6 @@ mod tests {
         struct CustomFieldMock;
         #[async_trait]
         impl OnePasswordCli for CustomFieldMock {
-            async fn is_available(&self) -> bool {
-                true
-            }
             async fn execute(&self, args: &[&str]) -> std::io::Result<std::process::Output> {
                 if args.contains(&"--format") && args.contains(&"json") {
                     let json = r#"{
@@ -629,9 +630,6 @@ mod tests {
         struct CaseInsensitiveMock;
         #[async_trait]
         impl OnePasswordCli for CaseInsensitiveMock {
-            async fn is_available(&self) -> bool {
-                true
-            }
             async fn execute(&self, args: &[&str]) -> std::io::Result<std::process::Output> {
                 if args.contains(&"--format") && args.contains(&"json") {
                     // Use uppercase labels
@@ -688,6 +686,24 @@ mod tests {
             MfaProvider::get_token(&manager, "arn:aws:iam::123456789012:mfa/test", false).await;
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());
+    }
+
+    /// A person who dismissed the prompt is not shown it a second time for the
+    /// fields of the item; an item without a one-time password is read.
+    #[tokio::test]
+    async fn a_refused_code_asks_1password_again_only_where_the_item_can_hold_one() {
+        for (error, starts) in [
+            ("You are not currently signed in.", 1),
+            ("authorization prompt dismissed, please try again", 1),
+            ("\"aws-default\" isn't an item.", 1),
+            ("\"one-time password\" isn't a field in the \"aws\" item", 2),
+        ] {
+            let cli = RecordingCli::failing(error);
+            let manager = OnePasswordManager::with_cli(create_test_config(), cli.clone());
+            let said = manager.get_mfa_token("arn").await.unwrap_err().to_string();
+            assert!(said.contains(error), "{said}");
+            assert_eq!(cli.recorded_calls().len(), starts, "{error}");
+        }
     }
 
     #[tokio::test]
