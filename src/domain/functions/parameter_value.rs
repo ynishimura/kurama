@@ -23,8 +23,8 @@ pub struct UnwritableValue {
 }
 
 /// Why a value is refused, and the property of an object it is about.
-struct Refusal {
-    message: String,
+pub(super) struct Refusal {
+    pub(super) message: String,
     key: Option<String>,
 }
 
@@ -93,7 +93,7 @@ fn takes_only(schema: &Schema, type_name: &str) -> bool {
 }
 
 /// `tags[]`, which a description may have as the name.
-fn list_name(name: &str) -> String {
+pub(super) fn list_name(name: &str) -> String {
     format!("{}[]", name.trim_end_matches("[]"))
 }
 
@@ -168,13 +168,13 @@ fn read_value(parameter: &Parameter, value: &str) -> Result<TypedValue, String> 
     Ok(TypedValue::Text)
 }
 
-fn write_object(
+pub(super) fn write_object(
     name: &str,
     style: ValueStyle,
     properties: &[(String, Box<RawValue>)],
 ) -> Result<Vec<String>, Refusal> {
     if properties.is_empty() {
-        let message = "{} is empty, which a query has no form for";
+        let message = "{} is empty, which name=value pairs have no form for";
         return Err(message.to_string().into());
     }
     let mut texts: Vec<(&String, String)> = Vec::new();
@@ -201,9 +201,9 @@ fn write_object(
     })
 }
 
-fn read_items(list: &[Box<RawValue>]) -> Result<Vec<String>, String> {
+pub(super) fn read_items(list: &[Box<RawValue>]) -> Result<Vec<String>, String> {
     if list.is_empty() {
-        return Err("[] is empty, which a query has no form for".into());
+        return Err("[] is empty, which name=value pairs have no form for".into());
     }
     list.iter()
         .enumerate()
@@ -212,22 +212,29 @@ fn read_items(list: &[Box<RawValue>]) -> Result<Vec<String>, String> {
 }
 
 /// The text of a string, a number or a boolean; `place` is where it stands.
-fn scalar(value: &RawValue, place: &str) -> Result<String, String> {
+pub(super) fn scalar(value: &RawValue, place: &str) -> Result<String, String> {
     let text = value.get();
     if text.starts_with(['[', '{', 'n']) {
         return Err(format!(
-            "{place} is a list, an object or null, which a query has no form for"
+            "{place} is a list, an object or null, which name=value pairs have no form for"
         ));
     }
-    Ok(serde_json::from_str(text).unwrap_or_else(|_| text.to_string()))
+    if text.starts_with('"') {
+        return serde_json::from_str(text).map_err(|error| format!("{place}: {error}"));
+    }
+    Ok(text.to_string())
 }
 
-fn joined<'a>(name: &str, delimiter: &str, parts: impl Iterator<Item = &'a String>) -> String {
+pub(super) fn joined<'a>(
+    name: &str,
+    delimiter: &str,
+    parts: impl Iterator<Item = &'a String>,
+) -> String {
     let parts: Vec<String> = parts.map(|part| encode(part)).collect();
     format!("{}={}", encode(name), parts.join(delimiter))
 }
 
-fn pair(name: &str, value: &str) -> String {
+pub(super) fn pair(name: &str, value: &str) -> String {
     format!("{}={}", encode(name), encode(value))
 }
 

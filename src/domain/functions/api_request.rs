@@ -3,6 +3,7 @@
 //! body for a terminal.
 
 use super::agent_policy::diagnostic_method;
+use super::form_body::is_form;
 use crate::domain::types::http::{HttpRequest, HttpResponse};
 use crate::domain::types::oauth_client::check_no_user_info;
 
@@ -156,10 +157,18 @@ pub fn render_dry_run(request: &HttpRequest, credential_headers: &[&str]) -> Vec
     }
     lines.push(format!("> {} headers", request.headers.len()));
     lines.push(match &request.body {
+        Some(body) if is_form_body(request) => format!("> body ({} bytes, a form)", body.len()),
         Some(body) => format!("> body ({} bytes)", body.len()),
         None => "> (no body)".to_owned(),
     });
     lines
+}
+
+/// Whether the request has a form for its body: that it says so is not enough,
+/// as JSON is none.
+pub fn is_form_body(request: &HttpRequest) -> bool {
+    let body = request.body.as_deref().unwrap_or_default();
+    request.header("content-type").is_some_and(is_form) && json_text(body).is_none()
 }
 
 /// The body as JSON when it is JSON.
@@ -476,6 +485,21 @@ mod tests {
             render_dry_run(&HttpRequest::new("GET", "https://x"), &[])
                 .ends_with(&["> (no body)".to_owned()])
         );
+    }
+
+    /// JSON under the media type of a form is what a server reads nothing of.
+    #[test]
+    fn a_body_is_a_form_where_it_says_so_and_is_no_json() {
+        for (content_type, body, is_form) in [
+            ("application/x-www-form-urlencoded", "a=1&b=2", true),
+            ("application/x-www-form-urlencoded", r#"{"a":1}"#, false),
+            ("text/plain", "a=1&b=2", false),
+        ] {
+            let request = HttpRequest::new("POST", "https://api.example.com/items")
+                .with_header("Content-Type", content_type)
+                .with_body(body.as_bytes().to_vec());
+            assert_eq!(is_form_body(&request), is_form, "{content_type} {body}");
+        }
     }
 
     /// The header a `kind = "token"` source names is masked as well; without

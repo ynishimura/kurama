@@ -115,6 +115,7 @@ pub mod cell_key;
 pub mod column_summary;
 pub mod db_change;
 pub mod declared_type;
+pub mod form_body;
 pub mod result_chart;
 pub mod session_cache;
 pub mod totp_window;

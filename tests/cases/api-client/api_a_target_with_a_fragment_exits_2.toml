@@ -1,6 +1,7 @@
 # A URL keeps what follows a `#` to itself, so `/search?q=C#` would search for
 # `C`. Such a TARGET is refused by that name, in every form a path has. It is
-# no operationId, so a path alone fetches no description to look it up.
+# no operationId, so no description is fetched to look it up. The path of an operation
+# can have one, as in descriptions of AWS.
 id = "api_a_target_with_a_fragment_exits_2"
 feature = "api-client"
 
@@ -14,10 +15,15 @@ then_run = [
   ["api", "described", "/search?q=C#"],
   ["api", "described", "GET /search?q=C#", "--dry-run"],
   ["api", "svc", "/search?q=C%23"],
+  ["api", "ci", "GET /#Action=ListUsers", "-P", "Action=ListUsers"],
 ]
 config = """
 [api.svc]
 base_url = "{server}/api"
+
+[api.ci]
+base_url = "{server}/api"
+openapi = "{fixtures}/parameters.yaml"
 
 [api.described]
 base_url = "{server}/api"
@@ -40,9 +46,14 @@ spec_calls = { count = 0 }
 [[expect.runs]]
 run = 2
 error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value" }
-spec_calls = { count = 1, status = 200 }
+spec_calls = { count = 0 }
 
 [[expect.runs]]
 run = 3
 exit_code = 0
 api_calls = { count = 1, calls = [{ path = "/api/search?q=C%23" }] }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+api_calls = { count = 1, calls = [{ path = "/api/?Action=ListUsers" }] }

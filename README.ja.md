@@ -923,7 +923,7 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 37e7259b4995 -->
+<!-- en: 5fcdd7630089 -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。YAML の値の型は、OpenAPI の決まりどおり JSON と同じです。`NO` や `on` は真偽値ではなく文字列、`0123` や `1_000` は数値ではなく文字列として読みます。
 
@@ -973,7 +973,7 @@ TARGET が `operationId`、または定義のパステンプレートどおり�
 - 同じ名前がパスとクエリの両方にある場合は、`-P` を 2 つ指定します。最初の値がパスに入ります。
 - 必須のパラメーターやボディが足りなければ、何も送らずに止まり（終了コード 2）、足りない名前を一覧表示します。
 - 未知のオペレーションには、候補を最大 3 つ示します。
-- ボディ（`-d`）はオペレーションのメディアタイプで送ります。multipart のボディには境界の指定が必要です（`-H 'Content-Type: multipart/form-data; boundary=x'`）。
+- ボディ（`-d`）はオペレーションのメディアタイプで送ります。フォーム（`application/x-www-form-urlencoded`）のオペレーションでは、JSON のオブジェクトをフォームに書き換えて送ります。`-d '{"amount": 100}'` は `amount=100` になり、`-d 'amount=100'` はそのまま送られます。multipart のボディには境界の指定が必要です（`-H 'Content-Type: multipart/form-data; boundary=x'`）。
 
 定義にない `METHOD /path` も、`-P` を指定しなければ通常のリクエストとして送ります。
 

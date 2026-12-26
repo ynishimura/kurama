@@ -11,7 +11,7 @@ use super::history::{HistoryEntry, HistoryModal};
 use super::jq_input::JqInputModel;
 use super::json_tree::TreeState;
 use crate::domain::functions::api_request::reason_phrase;
-use crate::domain::functions::operation_command::{ApiArgument, cli_command, is_json};
+use crate::domain::functions::operation_command::{ApiArgument, cli_command, example_body};
 use crate::domain::functions::operation_lookup::search_operation_indices;
 use crate::domain::functions::operation_request::name_values;
 use crate::domain::functions::terminal_text::safe_text;
@@ -212,19 +212,17 @@ impl ExplorerModel {
     }
 }
 
-/// The empty form of an operation: no values, and a JSON body starting from
-/// its skeleton (any other body is typed in the editor).
+/// The empty form of an operation: no values, and the body of `example_body`
+/// (any other is typed in the editor).
 pub fn new_form(index: usize, operation: &Operation) -> FormModel {
     FormModel {
         operation: index,
         values: vec![LineInput::default(); operation.parameters.len()],
         focus: 0,
         body: operation.request_body.as_ref().map(|body| {
-            if is_json(&body.content_type) {
-                serde_json::to_string_pretty(&body.schema.skeleton()).unwrap_or_default()
-            } else {
-                String::new()
-            }
+            example_body(body)
+                .and_then(|json| serde_json::to_string_pretty(&json).ok())
+                .unwrap_or_default()
         }),
         error: None,
     }

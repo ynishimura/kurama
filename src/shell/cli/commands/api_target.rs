@@ -14,6 +14,7 @@ use crate::domain::functions::api_request::{
     ApiTarget, TargetLocation, join_base_path, missing_boundary, parse_target, resolve_url,
     with_default_headers, with_headers,
 };
+use crate::domain::functions::form_body::write_form_body;
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_lookup::{
@@ -109,6 +110,27 @@ fn target_kind(api: &ApiProfile, target: &str) -> TargetKind {
     }
 }
 
+/// Refuse a TARGET that no description can make right. One can have a path with
+/// a `#`, as `GET /#Action=ListUsers`, and no value of a query with one.
+pub fn check_target(target: &str) -> Result<(), ApiError> {
+    let refused = match parse_target(target) {
+        Ok(ApiTarget {
+            location: TargetLocation::Path(location) | TargetLocation::Url(location),
+            ..
+        }) if location
+            .split_once('?')
+            .is_some_and(|(_, query)| query.contains('#')) =>
+        {
+            FRAGMENT
+        }
+        Err(_) if matches!(parse_operation_target(target), OperationTarget::Id(id) if id.contains("://")) => {
+            "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
+        }
+        _ => return Ok(()),
+    };
+    Err(ApiError::ArgumentInvalid(refused.to_owned()))
+}
+
 /// The description the target needs: an operation is looked up in it, and a
 /// plain request takes it for `--refresh-spec` or for the server URL of a
 /// description file. Options that do not go with the target are refused
@@ -120,16 +142,6 @@ pub async fn load_target_description(
     load: SpecLoad<'_>,
 ) -> Result<Option<LoadedSpec>> {
     let target = input.target;
-    if let OperationTarget::Id(id) = parse_operation_target(target)
-        && id.contains("://")
-        && parse_target(target).is_err()
-    {
-        return Err(ApiError::ArgumentInvalid(
-            "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
-                .to_owned(),
-        )
-        .into());
-    }
     let (refresh, needed) = match target_kind(api, target) {
         TargetKind::Operation if api.spec.is_none() => {
             return Err(ApiError::ArgumentInvalid(format!(
@@ -325,6 +337,11 @@ pub fn build_target_request(
     };
     let base_url = request_base_url(api, Some(spec))?;
     let body = input.body.clone();
+    let refuse = |error| ApiError::OperationInput {
+        api: api.name.clone(),
+        base_url: api.argument().base_url.map(String::from),
+        error,
+    };
     let request = match (&operation.graphql, select) {
         (Some(field), select) => {
             build_graphql_request(&base_url, operation, field, params, body, select)
@@ -333,13 +350,10 @@ pub fn build_target_request(
         (None, None) => place_values(operation, params)
             .and_then(|values| build_operation_request(&base_url, operation, &values, body)),
     }
-    .map_err(|error| ApiError::OperationInput {
-        api: api.name.clone(),
-        base_url: api.argument().base_url.map(String::from),
-        error,
-    })?;
+    .map_err(refuse)?;
+    let request = apply_options(request, api, input.options)?;
     Ok(TargetRequest {
-        request: apply_options(request, api, input.options)?,
+        request: write_form_body(request, operation).map_err(refuse)?,
         route: operation.graphql.is_none().then(|| operation.path.clone()),
         graphql: operation.graphql.as_ref().map(|field| field.root.clone()),
     })
@@ -358,10 +372,7 @@ fn build_request(
     let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
     let (TargetLocation::Path(location) | TargetLocation::Url(location)) = &target.location;
     if location.contains('#') {
-        return Err(ApiError::ArgumentInvalid(
-            "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value"
-                .to_owned(),
-        ));
+        return Err(ApiError::ArgumentInvalid(FRAGMENT.to_owned()));
     }
     let base_url = request_base_url(api, spec)?;
     let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
@@ -419,6 +430,9 @@ fn apply_options(
         None => Ok(with_default_headers(request)),
     }
 }
+
+const FRAGMENT: &str =
+    "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value";
 
 /// `--select` on a target that is not a GraphQL operation.
 fn select_needs_graphql(target: &str) -> ApiError {

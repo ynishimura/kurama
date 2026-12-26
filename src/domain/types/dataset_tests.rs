@@ -71,7 +71,8 @@ fn data_formats_reject_unsupported_extensions_and_use_explicit_format() {
         assert!(
             matches!(
                 source.inferred_format(),
-                Err(DataError::Invalid(InvalidInput::UnsupportedFormat))
+                Err(DataError::Invalid(InvalidInput::UnsupportedFormat { is_json }))
+                    if is_json == (path == "data.json")
             ),
             "{path}"
         );

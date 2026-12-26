@@ -98,6 +98,7 @@ fn request_body_json(body: &RequestBody) -> Value {
     let RequestBody {
         content_type,
         other_content_types: _,
+        encoding: _,
         required,
         schema,
         description,
@@ -208,6 +209,7 @@ pub fn render_operation_description<'a>(
         let RequestBody {
             content_type,
             other_content_types: _,
+            encoding: _,
             required,
             schema,
             description,
@@ -423,6 +425,7 @@ google-sheets  oauth
             request_body: Some(RequestBody {
                 content_type: "application/json".into(),
                 other_content_types: vec![],
+                encoding: Default::default(),
                 required: true,
                 schema: Schema {
                     type_name: "object".into(),

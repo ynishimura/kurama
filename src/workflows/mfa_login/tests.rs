@@ -7,6 +7,7 @@ const SERIAL: &str = "arn:aws:iam::123456789012:mfa/user";
 
 fn input(force: bool) -> LoginInput {
     LoginInput {
+        profile: "ops".into(),
         mfa_serial: SERIAL.into(),
         duration_seconds: 43200,
         force,

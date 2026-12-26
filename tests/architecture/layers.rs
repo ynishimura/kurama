@@ -376,11 +376,18 @@ fn the_blocking_lock_is_taken_only_behind_an_async_entry_point() {
 /// started programs in order first. A second listener would take a signal from
 /// it for good, as tokio never brings the default action back, and an exit
 /// elsewhere would skip it.
-pub(crate) const FILES_THAT_END_THE_PROCESS: [Allowed; 1] = [(
-    "src/shell/way_out.rs",
-    "the one way out, which also hands SIGINT to a running statement",
-    "db_sigint_ends_the_wait_for_1password",
-)];
+pub(crate) const FILES_THAT_END_THE_PROCESS: [Allowed; 2] = [
+    (
+        "src/shell/way_out.rs",
+        "the one way out, which also hands SIGINT to a running statement",
+        "db_sigint_ends_the_wait_for_1password",
+    ),
+    (
+        "src/adapters/jq_process.rs",
+        "the process of a filter, which holds nothing to put in order",
+        "api_ctrl_c_during_a_filter_is_no_failure_of_it",
+    ),
+];
 
 /// Whether a source listens for a signal or exits.
 pub(crate) fn ends_the_process(source: &str) -> bool {
