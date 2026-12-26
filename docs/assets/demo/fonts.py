@@ -42,7 +42,7 @@ def cut(url: str, characters: set[str], name: str) -> None:
 
 
 pages = "".join(page.read_text() for page in SITE.glob("*.html"))
-headings = "".join(re.findall(r"<h[12][ >].*?</h[12]>|<dd.*?</dd>", pages, re.S))
+headings = "".join(re.findall(r"<h[12][ >].*?</h[12]>", pages, re.S))
 screens = json.dumps(json.loads((SITE / "screens.json").read_text()), ensure_ascii=False)
 printable = set(string.printable.strip()) | {" "}
 cut("jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf", printable | {c for c in screens if c < "　"}, "mono.woff2")

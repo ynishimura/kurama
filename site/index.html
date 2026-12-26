@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kurama: give your agent access, not your keys</title>
-<meta name="description" content="One command for AWS roles, APIs, databases and files, for you and your coding agent. Kurama signs in, so a key never has to be pasted into a chat. For macOS and Linux.">
+<title>Kurama: let your agent call APIs without giving it your keys</title>
+<meta name="description" content="A CLI for switching AWS roles, calling APIs, and querying databases and files. Kurama handles authentication, so a coding agent can use them without your keys in the chat. For macOS and Linux.">
 <meta name="theme-color" content="#090e16">
 <link rel="canonical" href="https://ynishimura.github.io/kurama/">
 <link rel="alternate" hreflang="en" href="https://ynishimura.github.io/kurama/">
 <link rel="alternate" hreflang="ja" href="https://ynishimura.github.io/kurama/?lang=ja">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ynishimura.github.io/kurama/">
-<meta property="og:title" content="Kurama 鞍馬: give your agent access, not your keys">
-<meta property="og:description" content="One command for AWS roles, APIs, databases and files, for you and your coding agent.">
+<meta property="og:title" content="Kurama 鞍馬: let your agent call APIs without giving it your keys">
+<meta property="og:description" content="A CLI for switching AWS roles, calling APIs, and querying databases and files, for you and your coding agent.">
 <meta property="og:image" content="https://ynishimura.github.io/kurama/assets/kurama-social.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -42,9 +42,10 @@
     <nav id="nav" aria-label="Menu">
       <a href="#watch" data-ja="画面">Screens</a>
       <a href="#agents" data-ja="エージェント">Agents</a>
-      <a href="#opens" data-ja="つながる先">Connects to</a>
-      <a href="#quick-start" data-ja="はじめる">Get started</a>
-      <a href="commands.html" data-ja="コマンド">Commands</a>
+      <a href="#uses" data-ja="できること">What it does</a>
+      <a href="#opens" data-ja="対応サービス">Integrations</a>
+      <a href="#quick-start" data-ja="はじめかた">Get started</a>
+      <a href="commands.html" data-ja="コマンド（英語）">Commands</a>
     </nav>
     <a class="language" href="?lang=ja" lang="ja" hreflang="ja">日本語</a>
     <a class="repo" href="https://github.com/ynishimura/kurama" aria-label="GitHub">
@@ -61,143 +62,164 @@
     <div class="landscape" aria-hidden="true"><div class="leaves"></div></div>
     <div class="wrap">
       <p class="seal" lang="ja" aria-hidden="true">鞍馬</p>
-      <h1 data-ja="鍵は渡さず、&#10;使わせる。">Give your agent access, not your keys.</h1>
-      <p class="lead" data-ja="Kurama は、AWS のロール、API、データベース、ファイルをひとつのコマンドで扱える CLI です。サインインは Kurama が引き受けるので、あなたもエージェントも、鍵をチャットに貼らずに済みます。">Kurama is one command for AWS roles, APIs, databases and files. It signs in for you and for your coding agent, so a key never has to be pasted into a chat.</p>
+      <h1 data-ja="鍵は渡さず、&#10;使わせる。">Let your agent call APIs without giving it your keys.</h1>
+      <p class="lead" data-ja="Kurama は、Claude Code や Codex に GitHub などの API、AWS、データベースを使わせるための CLI です。認証は Kurama が行うので、鍵をチャットや設定ファイルに貼る必要はありません。自分でターミナルから使うこともできます。">Kurama is a CLI for calling APIs, using AWS roles, and querying databases and files, from your terminal or from Claude Code and Codex. It handles authentication, so you never paste a key into a chat or a config file.</p>
       <div class="actions">
         <button type="button" class="snippet primary"><code>brew install ynishimura/tap/kurama</code><svg><use href="#copy"/></svg></button>
-        <a class="quiet" href="#watch"><span data-ja="画面を見る">See it run</span><svg><use href="#arrow"/></svg></a>
+        <a class="quiet" href="#watch"><span data-ja="動いている画面を見る">See it run</span><svg><use href="#arrow"/></svg></a>
       </div>
-      <p class="facts" data-ja="macOS / Linux 対応。MIT ライセンスのオープンソースです。">Open source under the MIT License, for macOS and Linux.</p>
+      <p class="facts" data-ja="macOS と Linux に対応。MIT ライセンスのオープンソースです。">Open source under the MIT License, for macOS and Linux.</p>
     </div>
   </section>
 
   <section class="wrap watch" id="watch" aria-label="Recorded screens">
     <div class="console" id="tour">
       <div class="tabs" role="group" aria-label="Tours">
-        <button type="button" data-tour="home" aria-pressed="true" data-ja="ひとつの一覧">One list</button>
-        <button type="button" data-tour="connect" aria-pressed="false" data-ja="接続する">Connect</button>
-        <button type="button" data-tour="api" aria-pressed="false" data-ja="API を試す">Explore an API</button>
-        <button type="button" data-tour="data" aria-pressed="false" data-ja="ファイルに SQL">Query a file</button>
+        <button type="button" data-tour="agent" aria-pressed="true" data-ja="エージェントに頼む">Ask your agent</button>
+        <button type="button" data-tour="connect" aria-pressed="false" data-ja="つなぐ">Connect</button>
+        <button type="button" data-tour="aws" aria-pressed="false" data-ja="AWS のロール">AWS roles</button>
+        <button type="button" data-tour="api" aria-pressed="false" data-ja="API を探す">Explore an API</button>
+        <button type="button" data-tour="db" aria-pressed="false" data-ja="データベース">Databases</button>
+        <button type="button" data-tour="data" aria-pressed="false" data-ja="CSV に SQL">SQL on files</button>
       </div>
-      <div class="screen" role="img" aria-label="A recorded kurama screen"></div>
       <div class="caption">
-        <p aria-live="polite">Everything you can use in one list, and whether it is ready.</p>
+        <p aria-live="polite"></p>
         <div class="steps">
           <button type="button" class="toggle"><svg><use href="#pause"/></svg></button>
           <button type="button" class="previous"><svg><use href="#back"/></svg></button>
           <button type="button" class="next"><span data-ja="次へ">Next</span></button>
         </div>
       </div>
+      <div class="screen" role="img" aria-label="A recorded kurama screen"></div>
     </div>
     <p class="note" data-ja="実際の kurama の画面を記録したものです。アカウントやデータは架空で、ブラウザから外部へは何も送りません。">Recorded from kurama itself with made-up accounts and data. Nothing is sent from your browser.</p>
   </section>
 
-  <section class="gate" id="agents">
-    <div class="wrap">
-      <h2 data-ja="鍵は、門の内側に。">The key stays behind the gate.</h2>
-      <p class="intro" data-ja="エージェントが頼むのはコマンド 1 つ。Kurama が鍵を取り出してリクエストに付け、指定した項目だけを返します。">Your agent runs a command. Kurama takes the key, signs the request, and hands back the fields that were asked for.</p>
-      <div class="crossing">
-        <article class="agent">
-          <h3 data-ja="エージェントに見えるもの">What the agent sees</h3>
-          <pre><b>$</b> kurama api github /user --jq .login
+  <section class="wrap agents" id="agents">
+    <h2 data-ja="エージェントに鍵を見せずに、API を呼び出す">Call an API without showing the agent your key</h2>
+    <p class="intro" data-ja="エージェントは kurama のコマンドを実行します。Kurama は鍵を読み出してリクエストに付け、`--jq` で指定した項目だけを返します。">The agent runs a kurama command. Kurama reads the key, adds it to the request, and returns only the fields selected with <code>--jq</code>.</p>
+    <div class="flow">
+      <article>
+        <h3 data-ja="エージェント">The agent</h3>
+        <pre><b>$</b> kurama api github /user \
+    --jq .login
 <i>akari</i></pre>
-          <p data-ja="頼んだ内容と、その答えだけ。">Its question and the answer.</p>
-        </article>
-        <svg class="torii" viewBox="0 0 640 560" aria-hidden="true">
-          <defs>
-            <radialGradient id="moon" cx=".42" cy=".36" r=".72"><stop stop-color="#ff8a5c"/><stop offset=".55" stop-color="#f4512c"/><stop offset="1" stop-color="#b92c17"/></radialGradient>
-            <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset=".76" stop-color="#fff"/><stop offset=".96" stop-color="#000"/></linearGradient>
-            <mask id="mist" maskUnits="userSpaceOnUse" x="-300" y="0" width="1240" height="560"><path d="M-300 0H940v560H-300Z" fill="url(#fade)"/></mask>
-            <clipPath id="disc"><circle cx="320" cy="280" r="262"/></clipPath>
-          </defs>
-          <g mask="url(#mist)">
-          <circle cx="320" cy="280" r="262" fill="url(#moon)"/>
-          <g clip-path="url(#disc)">
-            <path d="M40 232q90-18 170-4t120-8 130 6 140-8v20q-130 14-260 6T40 254Z" fill="#ffd2b5" opacity=".2"/>
-            <path d="M40 400l40-34 26 20 44-58 40 52 30-24 38 40h110l34-46 30 30 44-62 46 60 34-26 60 60v170H40Z" fill="#7d1f14" opacity=".55"/>
-          </g>
-          <path class="way" d="M-300 352H940"/>
-          <g fill="#0c131d">
-            <path d="M58 78q262 50 524 0l16 36q-278 46-556 0Z"/>
-            <path d="M84 124q236 32 472 0v24q-236 28-472 0Z"/>
-            <path d="M300 146h40v84h-40Z"/>
-            <path d="M112 226h416v32H112Z"/>
-            <path d="M164 140h42l-18 384h-50Z"/><path d="M434 140h42l26 384h-50Z"/>
-            <path d="M122 512h84v26h-84Z"/><path d="M434 512h84v26h-84Z"/>
-          </g>
-          <g fill="none" stroke="#ffb594" stroke-width="2.5" opacity=".7">
-            <path d="M58 78q262 50 524 0"/><path d="M112 226h416"/><path d="M165 148l-26 364M435 148l18 364"/>
-          </g>
-          </g>
-          <image href="assets/kurama-mark.svg" x="258" y="290" width="124" height="124"/>
-        </svg>
-        <article class="service">
-          <h3 data-ja="GitHub に届くもの">What GitHub gets</h3>
-          <pre>GET /user
-Authorization: Bearer <i>github_pat_••••</i></pre>
-          <p data-ja="いつもどおりの、認証済みリクエスト。">An ordinary signed-in request.</p>
-        </article>
-        <article class="keeper">
-          <h3 data-ja="Kurama が預かるもの">What Kurama holds</h3>
-          <p data-ja="キーチェーン、1Password、AWS にある鍵。エージェントに許す操作の決まり。呼び出しの記録。">The key, from your keychain, 1Password or AWS. The rules for agents. A log of its calls.</p>
-        </article>
+        <p data-ja="実行したコマンドと、その出力だけが見えます。">It sees the command it ran and the output.</p>
+      </article>
+      <article class="own">
+        <h3 data-ja="Kurama（手元のマシン）">Kurama, on your machine</h3>
+        <ol>
+          <li data-ja="エージェントの制限を確認">Checks the limits for agents</li>
+          <li data-ja="鍵をキーチェーン、1Password、AWS のどれかから読み出す">Reads the key from your keychain, 1Password or AWS</li>
+          <li data-ja="鍵を付けて送り、応答を絞り込む">Sends the request with it and filters the response</li>
+          <li data-ja="呼び出しをログに残す">Logs the call</li>
+        </ol>
+      </article>
+      <article>
+        <h3>GitHub</h3>
+        <pre>GET /user
+Authorization: Bearer
+    <i>github_pat_••••</i></pre>
+        <p data-ja="Kurama がトークンを付けたリクエストが届きます。">It gets the request, with the token added by Kurama.</p>
+      </article>
+    </div>
+    <div class="notes">
+      <div>
+        <h3 data-ja="aws-vault や op run との違い">How it differs from aws-vault and op run</h3>
+        <p data-ja="`aws-vault exec` や `op run` は、起動したコマンドに認証情報を環境変数で渡します。`kurama api` は自分でリクエストを送り、応答だけを返します。`gh` のような CLI がある API でも、エージェントの書き込みをいったん止め、呼び出しを記録できます。"><code>aws-vault exec</code> and <code>op run</code> pass credentials to the command they start, in its environment. <code>kurama api</code> sends the request itself and returns only the response. Even where a CLI such as <code>gh</code> exists, Kurama holds back an agent’s writes and logs its calls.</p>
       </div>
-      <p class="caveat"><span data-ja="応答そのものに機密が含まれることもあるので、必要な項目だけを取り出してください。kurama exec で起動したコマンドは渡された認証情報を読めます。信頼できるプログラムと、最小限のロールで使ってください。kurama token は、貼り付けたものを除き、トークンをそのまま表示します。">An answer can hold sensitive data itself, so ask only for the fields you need. A command started with kurama exec can read the credentials it was given: use a program you trust and a narrow role. kurama token prints a token, unless you pasted it.</span></p>
+      <div>
+        <h3 data-ja="認証情報を渡すコマンドもあります">Some commands do hand out credentials</h3>
+        <p data-ja="`kurama exec`、`env`、`token` は、AWS CLI などほかのツールに認証情報を渡すためのコマンドです。エージェントが実行すれば、エージェントも認証情報を読めます（貼り付けて登録した鍵は、`env` と `token` での表示を拒否します）。必要な権限だけのトークンやロールを使ってください。"><code>kurama exec</code>, <code>env</code> and <code>token</code> give credentials to other tools, such as the AWS CLI. An agent that runs them can read the credentials too, although <code>env</code> and <code>token</code> refuse to show it a key you pasted in. Use a token or role that has only the permissions you need.</p>
+      </div>
+      <div>
+        <h3 data-ja="Kurama のサーバーはありません">There is no Kurama server</h3>
+        <p data-ja="手元のマシンで動く CLI です。通信する相手は、利用するサービスと、その認証や API の定義の取得先だけです。利用状況も送信しません。">It is a CLI on your machine. It connects only to the services you use, their sign-in pages, and the sites that host their API descriptions. It sends no usage data.</p>
+      </div>
     </div>
   </section>
 
   <section class="wrap rules" id="rules">
     <div class="words">
-      <h2 data-ja="エージェントには、&#10;はじめから慎重に。">Careful with agents,&#10;from the start.</h2>
-      <p class="intro" data-ja="Claude Code や Codex から実行されたことは、設定なしで見分けます。">Kurama knows when Claude Code or Codex runs it. There is nothing to set up.</p>
+      <h2 data-ja="エージェントが実行したときの制限">Limits when an agent runs kurama</h2>
+      <p class="intro" data-ja="Claude Code と Codex からの実行は自動で判別し、次の制限をかけます。設定は要りません。">When Claude Code or Codex runs kurama, these limits apply automatically. There is nothing to configure.</p>
       <dl>
-        <div><dt><code>kurama api</code></dt><dd data-ja="送れるのは GET と HEAD だけ">Sends GET and HEAD only</dd></div>
-        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールは読み取り専用に。絞れないプロファイルは確認するまで拒否">Makes an AWS role read-only, and refuses a profile it cannot narrow until you agree</dd></div>
-        <div><dt><code>kurama db</code></dt><dd data-ja="読み取りだけ。書き込みは、設定での許可と呼び出しごとの確認が必要">Reads only; a write takes your configuration and a confirmation</dd></div>
-        <div><dt data-ja="あなたの出番">Your turn</dt><dd data-ja="そこで終わり、実行してほしいコマンドを示す">Ends and names the command for you to run</dd></div>
+        <div><dt><code>kurama api</code></dt><dd data-ja="GET と HEAD 以外は拒否し、人に確認するようエージェントに返します。チャットで許可すると、エージェントが `--confirm` を付けて実行し直します。GraphQL は読み取りも POST なので、Linear などは設定で許可しておきます。">Refuses anything but GET and HEAD, and tells the agent to ask you. If you say yes in the chat, the agent runs it again with <code>--confirm</code>. A GraphQL query is a POST too, so allow an API such as Linear in the config.</dd></div>
+        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールを読み取り専用にして実行します。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので拒否します。許可すると、本来の権限で動きます。">Runs with the AWS role limited to read-only. SSO (IAM Identity Center) profiles and IAM users can’t be limited, so they are refused; if you allow the call, it runs with their full permissions.</dd></div>
+        <div><dt><code>kurama db</code></dt><dd data-ja="読み取り専用です。書き込むには、設定での許可と、呼び出しごとの `--confirm` が必要です。">Read-only. Writing needs permission in your config, and <code>--confirm</code> on each call.</dd></div>
+        <div><dt data-ja="人の操作が必要なとき">When it needs you</dt><dd data-ja="終了コード 3 で止まり、あなたが実行するコマンドを表示します。">Stops with exit code 3 and shows the command you need to run.</dd></div>
       </dl>
-      <p class="more"><span data-ja="この決まりが防ぐのは、うっかりミスです。確実に止めたい操作は、エージェントに渡すトークンやロールの権限で絞ってください。">These rules catch mistakes, not an agent that means to get around them. For a hard limit, give the agent a token and a role that cannot do more.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="決まりを変える">Change the rules</span><svg><use href="#external"/></svg></a></p>
+      <p class="more"><span data-ja="この制限は、うっかりミスを防ぐためのものです。エージェントが意図して回避することは防げません。絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。">These limits catch mistakes. They can’t stop an agent that sets out to bypass them, so if it must never do something, give it a token or role without that permission.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="制限を変える">Change the limits</span><svg><use href="#external"/></svg></a></p>
     </div>
     <div class="console" id="audit">
-      <div class="screen" role="img" aria-label="The audit log: seven calls of an agent, two of them refused"></div>
-      <div class="caption"><p>What your agent did, newest first.</p>
+      <div class="caption"><p></p>
         <div class="steps"><button type="button" class="next"><span data-ja="次へ">Next</span></button></div>
       </div>
+      <div class="screen" role="img" aria-label="The audit log: seven calls of an agent, two of them refused"></div>
     </div>
+  </section>
+
+  <section class="wrap uses" id="uses">
+    <h2 data-ja="できること">What you can do</h2>
+    <dl>
+      <div><dt data-ja="AWS のロールでコマンドを実行する">Run a command as an AWS role</dt><dd><code>kurama exec dev -- aws s3 ls</code></dd></div>
+      <div><dt data-ja="ロールで AWS コンソールを開く">Open the AWS console as a role</dt><dd><code>kurama console dev</code></dd></div>
+      <div><dt data-ja="API を呼び出し、応答から 1 項目だけ取り出す">Call an API and print one field of the response</dt><dd><code>kurama api github /user --jq .login</code></dd></div>
+      <div><dt data-ja="CSV、JSONL、Parquet を SQL で調べる（S3 上でも）">Query CSV, JSONL or Parquet files with SQL, locally or on S3</dt><dd><code>kurama data orders.csv --query 'SELECT count(*) FROM orders'</code></dd></div>
+      <div><dt data-ja="PostgreSQL、MySQL、Aurora DSQL、SQLite の中を見る">Look into PostgreSQL, MySQL, Aurora DSQL or SQLite</dt><dd><code>kurama db app</code></dd></div>
+      <div><dt data-ja="エージェントが何をしたかを見る">See what your agent did</dt><dd><code>kurama audit --watch</code></dd></div>
+    </dl>
+    <p class="more"><span data-ja="`dev` と `app` は、設定にある名前の例です。"><code>dev</code> and <code>app</code> stand for names from your own configuration.</span> <a href="commands.html" class="guide"><span data-ja="すべてのコマンド（英語）">All commands</span><svg><use href="#arrow"/></svg></a></p>
   </section>
 
   <section class="opens" id="opens">
     <div class="wrap">
-      <h2 data-ja="ひとつ覚えれば、全部に届く。">Learn one command. Reach all of these.</h2>
+      <h2 data-ja="対応しているサービスとデータ">Supported services and data</h2>
       <dl>
-        <div><dt data-ja="クラウド">Cloud</dt><dd>AWS IAM Identity Center, <span data-ja="MFA 付きロール">roles with MFA</span>, <span data-ja="AWS コンソール">the console</span>, S3</dd></div>
-        <div><dt>API</dt><dd>GitHub, Google Sheets, Docs, Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful, OpenAI, ElevenLabs, Fireworks, <span data-ja="そのほか OpenAPI や GraphQL の API">and others with OpenAPI or GraphQL</span></dd></div>
-        <div><dt data-ja="データ">Data</dt><dd>PostgreSQL, MySQL, Aurora DSQL, SQLite, CSV, JSONL, Parquet</dd></div>
-        <div><dt data-ja="鍵の置き場所">Keys kept in</dt><dd><span data-ja="macOS キーチェーン">macOS Keychain</span>, <span data-ja="Linux デスクトップのキーリング">a Linux desktop keyring</span>, 1Password, AWS Secrets Manager, Parameter Store</dd></div>
-        <div><dt data-ja="使い手">Used by</dt><dd><span data-ja="あなた">You</span>, Claude Code, Codex, <span data-ja="MCP クライアント">MCP clients</span>, <span data-ja="スクリプト">your scripts</span></dd></div>
+        <div><dt>AWS</dt><dd data-ja="IAM Identity Center（SSO）、MFA 付きのロール、AWS コンソール、S3">IAM Identity Center (SSO), roles with MFA, the console, S3</dd></div>
+        <div><dt>API</dt><dd data-ja="GitHub、Google Sheets / Docs / Drive、Slack、Linear、Jira、Zendesk、Backlog、Contentful、OpenAI、ElevenLabs、Fireworks。ほかの API も、数行の設定で追加できます">GitHub, Google Sheets, Docs and Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful, OpenAI, ElevenLabs, Fireworks. Other APIs take a few lines of config</dd></div>
+        <div><dt data-ja="データ">Data</dt><dd data-ja="PostgreSQL、MySQL、Aurora DSQL、SQLite、CSV、JSONL、Parquet">PostgreSQL, MySQL, Aurora DSQL, SQLite, CSV, JSONL, Parquet</dd></div>
+        <div><dt data-ja="鍵の保存先">Where keys are kept</dt><dd data-ja="macOS のキーチェーン、Linux デスクトップのキーリング、1Password、AWS Secrets Manager、Parameter Store">macOS Keychain, a Linux desktop keyring, 1Password, AWS Secrets Manager, Parameter Store</dd></div>
+        <div><dt data-ja="エージェント">Agents</dt><dd data-ja="Claude Code、Codex、MCP クライアント">Claude Code, Codex, MCP clients</dd></div>
       </dl>
     </div>
   </section>
 
   <section id="quick-start" class="wrap start">
-    <h2 data-ja="1 分ではじめる。">Start in a minute.</h2>
+    <h2 data-ja="はじめかた">Getting started</h2>
     <ol>
       <li>
-        <h3 data-ja="インストール">Install</h3>
+        <h3 data-ja="1. インストールする">1. Install</h3>
         <button type="button" class="snippet"><code>brew install ynishimura/tap/kurama</code><svg><use href="#copy"/></svg></button>
-        <p><span data-ja="Homebrew を使わない場合は">No Homebrew? See the</span> <a class="guide" href="https://github.com/ynishimura/kurama/blob/main/docs/guide/install.md"><span data-ja="ほかの方法">other ways</span><svg><use href="#external"/></svg></a></p>
+        <p><span data-ja="Homebrew を使わない場合は">Without Homebrew, see the</span> <a class="guide" href="https://github.com/ynishimura/kurama/blob/main/docs/guide/install.md"><span data-ja="ほかの方法">other ways</span><svg><use href="#external"/></svg></a></p>
       </li>
       <li>
-        <h3 data-ja="開いて、つなぐ">Open it and connect</h3>
+        <h3 data-ja="2. サービスをつなぐ">2. Connect a service</h3>
         <button type="button" class="snippet"><code>kurama</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="接続先を選んで Enter。API の鍵は一度だけ尋ね、macOS のキーチェーンに保存します。AWS はブラウザでサインインします。">Choose what to connect and press Enter. Kurama asks once for the key of an API and keeps it in the macOS keychain. AWS signs in through your browser.</p>
+        <p data-ja="接続先を選んで Enter を押します。API の鍵は最初に一度だけ入力し、macOS ではキーチェーンに保存されます。AWS は `~/.aws/config` のプロファイルがそのまま使えます。なければ、ブラウザでサインインして作れます。ロールで Enter を押す前に、下のシェルの設定を済ませてください。">Choose a service and press Enter. You enter an API key once, and on macOS it is saved in your keychain. For AWS, the profiles in <code>~/.aws/config</code> work as they are. If you have none, sign in through your browser to add them. Set up your shell (below) before you press Enter on a role.</p>
       </li>
       <li>
-        <h3 data-ja="エージェントに教える">Tell your agent</h3>
+        <h3 data-ja="3. エージェントに使い方を教える">3. Teach your agent</h3>
         <button type="button" class="snippet"><code>kurama agent install</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="これは Claude Code 用です。Codex には、最初に kurama agent を実行するよう伝えてください。あとは普段の言葉で。「自分に割り当てられた GitHub の issue を一覧にして」">That is for Claude Code; tell Codex to run kurama agent first. Then ask in plain words: “List the GitHub issues assigned to me.”</p>
+        <p data-ja="Claude Code に kurama のスキルを追加します。Codex では、最初に `kurama agent` を実行するよう `AGENTS.md` に書いてください。あとは「自分に割り当てられた GitHub の issue を一覧にして」のように頼めます。">This adds a kurama skill to Claude Code. For Codex, add a line to <code>AGENTS.md</code> telling it to run <code>kurama agent</code> first. Then ask, for example, “List the GitHub issues assigned to me.”</p>
       </li>
     </ol>
+    <div class="notes">
+      <div>
+        <h3 data-ja="シェルで AWS のロールを切り替えるなら">To switch AWS roles in your shell</h3>
+        <button type="button" class="snippet"><code>eval "$(kurama init zsh)"</code><svg><use href="#copy"/></svg></button>
+        <p data-ja="この行を `~/.zshrc` に追加します。追加しないと、ロールで Enter を押したときに認証情報が画面に表示されます。Bash では `kurama init bash` です。">Add this line to <code>~/.zshrc</code>. Without it, pressing Enter on a role prints the credentials on the screen. For Bash, use <code>kurama init bash</code>.</p>
+      </div>
+      <div>
+        <h3 data-ja="アカウントなしで試すなら">To try it without an account</h3>
+        <button type="button" class="snippet"><code>kurama data orders.csv --query 'SELECT * FROM orders LIMIT 5'</code><svg><use href="#copy"/></svg></button>
+        <p data-ja="手元の CSV に SQL で問い合わせます。`orders.csv` と `orders` は、自分のファイル名に置き換えてください。">This queries a CSV file on your machine. Replace <code>orders.csv</code> and <code>orders</code> with the name of your file.</p>
+      </div>
+      <div>
+        <h3 data-ja="Linux で使うなら">On Linux</h3>
+        <p><span data-ja="鍵は 1Password か AWS に置き、設定には `op://Private/GitHub/token` のような参照を書きます。デスクトップのキーリングにも保存できますが、エージェントからは読めません。">Keep the key in 1Password or AWS, and put a reference such as <code>op://Private/GitHub/token</code> in the config. A desktop keyring works for you, but an agent can’t read it.</span> <a class="guide" href="https://github.com/ynishimura/kurama/blob/main/docs/guide/install.md"><span data-ja="インストールのガイド">Install guide</span><svg><use href="#external"/></svg></a></p>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -205,8 +227,8 @@ Authorization: Bearer <i>github_pat_••••</i></pre>
   <div class="wrap">
     <a class="brand" href="#hero"><img src="assets/kurama-mark.svg" alt="">Kurama</a>
     <a class="readme" href="https://github.com/ynishimura/kurama#readme">README</a>
-    <a class="guides" href="https://github.com/ynishimura/kurama/tree/main/docs/guide" data-ja="ガイド">Guides</a>
-    <a href="commands.html" data-ja="コマンド一覧">Commands</a>
+    <a class="guides" href="https://github.com/ynishimura/kurama/blob/main/docs/guide/README.md" data-ja="ガイド">Guide</a>
+    <a href="commands.html" data-ja="コマンド一覧（英語）">Commands</a>
     <a href="https://github.com/ynishimura/kurama/releases" data-ja="リリース">Releases</a>
     <a href="https://github.com/ynishimura/kurama/blob/main/SECURITY.md" data-ja="セキュリティ">Security</a>
   </div>

@@ -102,7 +102,7 @@ No profile yet, or prefer a picker? Run `kurama` in a terminal: Enter on `aws`
 Center. In scripts and agents, start with `kurama exec dev -- <command>`.
 
 <p align="center">
-  <img src="../assets/kurama-first-run.webp" alt="kurama with nothing configured: a list of AWS and the providers to connect, github selected, what it asks for and what it gives on the right" width="100%">
+  <img src="../assets/kurama-first-run.webp" alt="kurama with nothing configured: a list of AWS and the providers to connect, aws selected, what it asks for and what it gives on the right" width="100%">
 </p>
 
 For an API, call it. Nothing has to be configured first:

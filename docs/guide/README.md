@@ -9,7 +9,7 @@ New here? [Install](install.md) it, run `kurama`, and choose what to connect. Th
 | --- | --- |
 | [Install](install.md) | install or update, set up the shell and tab completion, make the first switch, use Kurama on Linux, remove it |
 | [Commands](usage.md) | find a command by example, learn what `env` and `exec` export, read an exit code |
-| [Terminal UI](tui.md) | connect AWS or a provider without editing a file, find a key |
+| [Terminal UI](tui.md) | connect AWS or a provider without editing a file, look up a keyboard shortcut |
 | [Configuration](configuration.md) | write `config.toml`, take a key from 1Password, AWS or the keychain |
 | [AWS sessions](aws.md) | see how MFA codes and sessions work, send STS through a proxy |
 | [APIs and OAuth](api.md) | add an OAuth source, call an API, sign requests for AWS APIs |
