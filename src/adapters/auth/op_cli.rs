@@ -65,10 +65,6 @@ impl OpCli {
         }
     }
 
-    pub async fn is_available(&self) -> bool {
-        self.run(&["--version"]).await.is_ok()
-    }
-
     pub async fn run(&self, args: &[&str]) -> Result<Output> {
         let token = self.service_account_token();
         self.run_with_token(args, token.as_ref().map(|token| token.as_str()))

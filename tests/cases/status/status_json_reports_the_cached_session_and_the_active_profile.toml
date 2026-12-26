@@ -29,4 +29,4 @@ stdout_json = { "/0/name" = "default", "/1/name" = "dev", "/1/kind" = "aws", "/1
 [[expect.runs]]
 run = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
-op_calls = 4
+op_calls = 2

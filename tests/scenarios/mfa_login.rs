@@ -355,8 +355,7 @@ fn mfa_keys_are_read_once_and_before_the_question() {
     let mut v = t.exit();
     v.expect_exit_code(0)
         .expect_sts_actions(&["AssumeRole"])
-        .expect_op_calls_containing("item get default-keys", 1)
-        .expect_op_calls(2);
+        .expect_op_reads(&["item get default-keys --format json"]);
     v.finish();
 }
 

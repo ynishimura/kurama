@@ -36,7 +36,7 @@ linux_store = "works"
 exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 0
@@ -44,7 +44,7 @@ exit_code = 0
 sts_actions = ["GetSessionToken"]
 stderr_contains = ["# Logged in: MFA session for arn:aws:iam::123456789012:mfa/agent is valid for"]
 stderr_excludes = ["not kept", "for this run only"]
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 1

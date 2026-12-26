@@ -32,4 +32,4 @@ sts_calls = [
   { action = "AssumeRole", token_code = "<none>", signing_access_key = "{session_access_key}" },
 ]
 proxy_targets = ["127.0.0.1", "127.0.0.1"]
-op_calls = 4
+op_calls = 2

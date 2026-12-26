@@ -31,6 +31,10 @@ skips it.
 
 ### Fixed
 
+- `op` is started once for each answer it gives: twice for a login with a one-time
+  password and keys from 1Password, where it was four times. Where
+  1Password is locked, or its prompt was dismissed, the prompt is not shown a second
+  time.
 - A small API description whose schemas refer to each other is read within a bound. A
   parameter, a body or a response of more than 5000 schemas is followed one level less
   deep, until it fits; each place where it is cut is a `depth_bound` of `kurama api <API>

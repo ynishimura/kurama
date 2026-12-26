@@ -55,4 +55,4 @@ sts_actions = []
 run = 0
 exit_code = 0
 sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev" }]
-op_calls = 2
+op_calls = 1

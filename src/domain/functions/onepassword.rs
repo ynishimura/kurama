@@ -76,6 +76,8 @@ pub enum OnePasswordErrorKind {
     NotSignedIn,
     /// Session has expired
     SessionExpired,
+    /// The app is locked, or nobody approved its prompt
+    NotUnlocked,
     /// A service account requires an explicit vault
     VaultRequired,
     /// Item was not found
@@ -224,9 +226,21 @@ pub fn classify_error(error_msg: &str) -> OnePasswordErrorKind {
         OnePasswordErrorKind::NotSignedIn
     } else if error_msg.contains("session expired") {
         OnePasswordErrorKind::SessionExpired
+    } else if [
+        "authorization prompt dismissed",
+        "authorization timeout",
+        "is locked",
+    ]
+    .iter()
+    .any(|said| error_msg.contains(said))
+    {
+        OnePasswordErrorKind::NotUnlocked
     } else if error_msg.contains("vault query must be provided") {
         OnePasswordErrorKind::VaultRequired
-    } else if error_msg.contains("could not find item") || error_msg.contains("Item not found") {
+    } else if ["could not find item", "Item not found", "isn't an item"]
+        .iter()
+        .any(|said| error_msg.contains(said))
+    {
         OnePasswordErrorKind::ItemNotFound
     } else {
         OnePasswordErrorKind::Other
@@ -254,6 +268,9 @@ pub fn build_error_message(
         }
         OnePasswordErrorKind::SessionExpired => {
             format!("Your 1Password session has expired: {original_error}")
+        }
+        OnePasswordErrorKind::NotUnlocked => {
+            format!("1Password was not unlocked: {original_error}")
         }
         OnePasswordErrorKind::ItemNotFound => {
             format!("1Password item '{item_name}' not found: {original_error}")
@@ -525,6 +542,23 @@ mod tests {
             );
         }
 
+        /// What `op` 2.41 prints for a prompt that a person dismissed or left,
+        /// and for a locked app.
+        #[test]
+        fn classifies_not_unlocked() {
+            for said in [
+                "error initializing client: authorization prompt dismissed, please try again",
+                "authorization timeout",
+                "1Password app is locked. Please open 1Password, unlock it",
+            ] {
+                assert_eq!(
+                    classify_error(said),
+                    OnePasswordErrorKind::NotUnlocked,
+                    "{said}"
+                );
+            }
+        }
+
         #[test]
         fn classifies_item_not_found() {
             assert_eq!(
@@ -533,6 +567,10 @@ mod tests {
             );
             assert_eq!(
                 classify_error("Item not found"),
+                OnePasswordErrorKind::ItemNotFound
+            );
+            assert_eq!(
+                classify_error("\"aws\" isn't an item in the \"Agent\" vault."),
                 OnePasswordErrorKind::ItemNotFound
             );
         }

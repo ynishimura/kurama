@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fake 1Password CLI for tests/scenarios/.
 #
-# kurama calls `op --version`, `op item get <item> --otp [--vault v]`,
+# kurama calls `op item get <item> --otp [--vault v]`,
 # `op item get <item> --format json [--vault v]` (an AWS access key item, or
 # the item an `op://<vault>/<item>/<field>` reference names) and
 # `op read <op://ref>` (a `?attribute=otp` read answers `otp-of-<item>`).
@@ -12,8 +12,7 @@
 # KURAMA_FAKE_OP_MODE=not-signed-in makes every `item get` and `read` fail the
 # way the real CLI does before `op signin`.
 # KURAMA_FAKE_OP_MODE=hang makes them block the way the real CLI does while it
-# waits for a person to answer the biometric prompt. Both modes cover every
-# call except `--version`.
+# waits for a person to answer the biometric prompt.
 # KURAMA_FAKE_OP_MODE=hang-secret makes only the read of a secret block: the one
 # an `op://<vault>/...` reference names, whose call says `--vault`.
 # KURAMA_FAKE_OP_MODE=otp-fails makes only `item get --otp` fail, the way the
@@ -58,28 +57,13 @@ secret_value() {
   fi
 }
 
-# Every authenticated call answers the mode; only `--version` is exempt.
-case "$*" in
-  --version)
-    # `hang-version` targets the availability probe, which is the one call
-    # `hang` must leave alone or every scenario would stall in it.
-    if [ "${KURAMA_FAKE_OP_MODE:-}" = "hang-version" ]; then
-      wait_for_a_person
-    fi
-    ;;
-  *)
-    case "${KURAMA_FAKE_OP_MODE:-}" in
-      not-signed-in) not_signed_in ;;
-      hang) wait_for_a_person ;;
-      hang-secret) [[ "$*" != *--vault* ]] || wait_for_a_person ;;
-    esac
-    ;;
+case "${KURAMA_FAKE_OP_MODE:-}" in
+  not-signed-in) not_signed_in ;;
+  hang) wait_for_a_person ;;
+  hang-secret) [[ "$*" != *--vault* ]] || wait_for_a_person ;;
 esac
 
 case "$*" in
-  --version)
-    echo "2.30.0-fake"
-    ;;
   "read op://"*"?attribute=otp")
     # The current code of the item's one-time password, named after the
     # item, so a scenario can tell it from every other field.

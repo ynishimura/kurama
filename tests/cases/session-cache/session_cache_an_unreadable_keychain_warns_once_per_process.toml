@@ -53,7 +53,7 @@ stdout = "export-script"
 stderr_lines_containing = { "macOS denied this build access" = 1, "install-signed" = 1 }
 sts_actions = ["GetSessionToken", "AssumeRole"]
 files_written = ["session-cache.json"]
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 0

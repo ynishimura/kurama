@@ -28,7 +28,7 @@ exit_code = 0
 stdout = "export-script"
 sts_actions = ["GetSessionToken", "AssumeRole"]
 proxy_targets = []
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 0

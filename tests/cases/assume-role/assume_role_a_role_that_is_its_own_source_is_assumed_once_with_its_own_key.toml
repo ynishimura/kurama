@@ -39,4 +39,4 @@ op = "no-item"
 exit_code = 0
 sts_calls = [{ action = "AssumeRole", role_arn = "arn:aws:iam::123456789012:role/Dev", serial_number = "arn:aws:iam::123456789012:mfa/agent", signing_access_key = "AKIADEVKEY0000000001", external_id = "partner-1", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
 no_files_written = true
-op_calls = 2
+op_calls = 1

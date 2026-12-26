@@ -27,4 +27,4 @@ op = "slow-item"
 exit_code = 0
 sts_actions = ["AssumeRole"]
 no_files_written = true
-op_calls = 2
+op_calls = 1

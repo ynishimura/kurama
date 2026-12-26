@@ -25,4 +25,4 @@ stderr_contains = ["Network error while get session token", "InvalidContentType"
 stderr_excludes = ["MFA code rejected"]
 sts_actions = []
 stdout_lines = 0
-op_calls = 4
+op_calls = 2

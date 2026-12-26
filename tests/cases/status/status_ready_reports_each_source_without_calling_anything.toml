@@ -82,7 +82,7 @@ stdout_excludes = ["op://", "aws-ssm://", "Agent/machine-item", "{stored_access_
 [[expect.runs]]
 run = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 1

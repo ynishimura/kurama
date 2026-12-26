@@ -25,7 +25,7 @@ hint = "unset KURAMA_SESSION_STORE and run the command you need: in a terminal, 
 stderr_excludes = ["Logged in", "Login works"]
 no_files_written = true
 sts_actions = ["GetSessionToken"]
-op_calls = 4
+op_calls = 2
 
 [[expect.runs]]
 run = 0
@@ -33,4 +33,4 @@ exit_code = 0
 sts_actions = ["GetSessionToken", "AssumeRole"]
 stdout = "export-script"
 stderr_lines_containing = { "sessions and tokens are used for this run only: the kernel refuses its keyring" = 1 }
-op_calls = 4
+op_calls = 2
