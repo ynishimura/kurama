@@ -144,7 +144,8 @@ impl SqliteSnapshot {
 /// `*` has the columns that `columns` asks for, in that order.
 fn rows_sql(table: &str, first: Option<usize>) -> String {
     let limit = first
-        .map(|rows| format!(" LIMIT {rows}"))
+        // A greater one is a real for SQLite, which it refuses.
+        .map(|rows| format!(" LIMIT {}", rows.min(i64::MAX as usize)))
         .unwrap_or_default();
     format!(
         "SELECT * FROM {}{limit}",

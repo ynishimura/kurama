@@ -411,6 +411,7 @@ impl ErrorCode {
                 DataError::Sql(_)
                 | DataError::Engine(_)
                 | DataError::Refused(_)
+                | DataError::BrokenRow
                 | DataError::Timeout(_)
                 | DataError::Interrupted(_)
                 | DataError::Incomplete
@@ -991,6 +992,7 @@ impl ErrorCode {
                     DataError::Sqlite { .. }
                     | DataError::Engine(_)
                     | DataError::Refused(_)
+                    | DataError::BrokenRow
                     | DataError::LeadingLines { .. }
                     | DataError::Timeout(_)
                     | DataError::Interrupted(_)

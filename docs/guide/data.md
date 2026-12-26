@@ -38,7 +38,8 @@ of a SQLite file (`.db`, `.sqlite`, `.sqlite3`) are behind the name of that file
 when it is the only input: `shop.customers` for `shop.db`. kurama copies the rows of the
 tables that a request names into the DuckDB session, in one read transaction, and leaves
 the file as it is. In WAL mode a program can write to the file meanwhile; with a
-rollback journal, the default of SQLite, it waits until the copy ends. PostgreSQL and MySQL databases are for [`kurama db`](databases.md).
+rollback journal, the default of SQLite, it waits until the copy ends, or fails with
+`database is locked` when its own timeout is shorter. PostgreSQL and MySQL databases are for [`kurama db`](databases.md).
 
 SQLite gives a type to each value and not to a column. A column of whole numbers is a
 BIGINT, one of numbers a DOUBLE, one of texts a VARCHAR. A column that

@@ -32,7 +32,8 @@ beside it is `"shop.customers"`. The rows of the tables that the
 request names are copied into the session, in one read transaction. Nothing else of the
 file is read, but its whole size counts for `--max-source-bytes`, also with `--explain`.
 It is not changed. A writer can go on while a file in WAL mode is read. With
-a rollback journal, the default of SQLite, it waits until the copy ends. A locked file is
+a rollback journal, the default of SQLite, it waits until the copy ends, or fails with
+`database is locked` when its own timeout is shorter. A locked file is
 `DATA_FAILED` after a second: try again. SQLite types values and not columns, so the
 values of the table decide, for `--preview` those of the rows that it shows: whole numbers
 are a BIGINT, numbers a DOUBLE, texts a VARCHAR and bytes a BLOB. A column that holds
@@ -152,10 +153,11 @@ be used here` is a column missing behind an alias, ambiguous or not grouped, and
 lists the columns too. At most ten names are listed. `next_actions` names the column or
 table to use when one is close. The place is left out when the engine does not
 know it, and any other reason keeps the general `SQL must be one read-only
-SELECT`. A statement that fails over a type or a value of a SQLite table, also while rows
-are read, is `DATA_INVALID` and lists the columns with values of several types. Any other
-failure while rows are read is `DATA_FAILED` and names neither the
-value nor its column. Errors repeat only names made of letters, digits, `_`, `-`,
+SELECT`. A statement that fails over a type or a value, also while rows are read, and reads
+SQLite columns with values of several types is `DATA_INVALID` and lists these columns. Any
+other failure while rows are read is `DATA_FAILED` and names neither the
+value nor its column: `a row of a CSV or JSONL input cannot be read` is the file's fault,
+and the SQL needs no change. Errors repeat only names made of letters, digits, `_`, `-`,
 `.` and spaces, and no engine diagnostics or cells; the column names of a CSV without
 a header are its first row, here as in `--describe`.
 

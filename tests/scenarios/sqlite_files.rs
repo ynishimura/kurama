@@ -169,6 +169,10 @@ fn data_a_sqlite_table_of_loose_types_is_read_and_explained() {
          CREATE TABLE late (id INTEGER); INSERT INTO late VALUES (1), (2), (3), ('text')",
     ));
     let shop = shop.as_str();
+    let events = files.directory.join("events.csv");
+    let broken_after_the_sample = format!("id,n\n{}1,none\n", "1,1\n".repeat(60_000));
+    std::fs::write(&events, broken_after_the_sample).unwrap();
+    let events = events.to_str().unwrap();
     let runs = [
         &[
             "data",
@@ -203,6 +207,23 @@ fn data_a_sqlite_table_of_loose_types_is_read_and_explained() {
             "--json",
         ],
         &["data", shop, "--preview", "shop.late", "--json"],
+        // DuckDB reports a broken row of a CSV as it does a failed cast.
+        &[
+            "data",
+            shop,
+            events,
+            "--query",
+            "SELECT sum(n), sum(TRY_CAST(amount AS DOUBLE)) FROM events JOIN shop.orders USING (id)",
+        ],
+        &["data", shop, "--query", "SELECT cout(*) FROM shop.orders"],
+        &[
+            "data",
+            shop,
+            "--preview",
+            "shop.unnamed",
+            "--max-rows",
+            "9223372036854775807",
+        ],
     ]
     .map(|args| sandbox.run_cli(args))
     .to_vec();
@@ -237,6 +258,20 @@ fn data_a_sqlite_table_of_loose_types_is_read_and_explained() {
         v.expect_exit_code(0)
             .expect_json_at("stdout", "/truncated", &equals(false.into()))
             .expect_json_at("stdout", "/columns/0/data_type", &equals("Utf8".into()))
+    });
+    v.keyed_run(7, "a broken row of the CSV", |v| {
+        v.expect_error("DATA_FAILED", 1)
+            .expect_stderr_contains("check the input format")
+            .expect_stderr_excludes("of several types")
+    });
+    v.keyed_run(8, "a misspelled function", |v| {
+        v.expect_error("DATA_INVALID", 2)
+            .expect_stderr_contains("check syntax and column names")
+            .expect_stderr_excludes("of several types")
+    });
+    v.keyed_run(9, "the greatest limit", |v| {
+        v.expect_exit_code(0)
+            .expect_stdout_equals("id\tcolumn1\n1\tx\n")
     });
     v.expect_sts_actions(&[])
         .expect_op_calls(0)

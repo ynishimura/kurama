@@ -30,6 +30,8 @@ pub enum DataError {
     /// the format, or a reader option cannot be used.
     #[error("data operation failed during {0}; check the input format")]
     Refused(&'static str),
+    #[error("a row of a CSV or JSONL input cannot be read; check the input format")]
+    BrokenRow,
     #[error("the SQLite file {source_name} was not read")]
     Sqlite {
         source_name: String,

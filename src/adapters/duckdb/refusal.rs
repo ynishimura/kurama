@@ -48,12 +48,14 @@ pub(super) fn explain_reference(sql: &str, reference: &Value, tables: &[TableNam
     SqlFault::unknown_table(table, written, at, tables)
 }
 
-/// A statement that parsed and reads the known `tables`, but did not bind.
+/// A statement that parsed and reads the known `tables`, but did not bind. The columns
+/// `mixed` hold values of several types, which are text here.
 pub(super) fn explain_binding(
     connection: &Connection,
     sql: &str,
     tree: &Value,
     tables: &[TableName],
+    mixed: &[Option<PlainName>],
     error: &Value,
 ) -> SqlFault {
     // Another type can come from reading a source again: its place is one in
@@ -81,6 +83,16 @@ pub(super) fn explain_binding(
     } else {
         column_at(tree, error).map_or(SqlFaultKind::Unexplained, SqlFaultKind::RefusedColumn)
     };
+    let at = error_position(sql, error);
+    // A name that is unknown or in a place where it cannot be is no matter of types.
+    let is_of_types = kind == SqlFaultKind::Unexplained
+        && !matches!(
+            error["error_subtype"].as_str(),
+            Some("MISSING_ENTRY" | "UNSUPPORTED")
+        );
+    if is_of_types && let Some(fault) = mixed_types(at, mixed) {
+        return fault;
+    }
     let names = columns.iter().map(|(table, column)| match tables {
         [_] => PlainName::of(&[column]),
         _ => PlainName::of(&[table.parts(), vec![column]].concat()),
@@ -89,29 +101,24 @@ pub(super) fn explain_binding(
         SqlFaultKind::Unexplained => None,
         _ => NameList::of(names),
     };
-    SqlFault {
-        kind,
-        at: error_position(sql, error),
-        known,
+    SqlFault { kind, at, known }
+}
+
+/// `error` of a statement that was bound and failed over a value, where it reads the
+/// columns `mixed`.
+pub(super) fn explain_types(error: DataError, mixed: &[Option<PlainName>]) -> DataError {
+    match (&error, mixed_types(None, mixed)) {
+        (DataError::Refused(_), Some(fault)) => fault.into(),
+        _ => error,
     }
 }
 
-/// `error` of a statement that reads tables with the columns `mixed`, whose values are
-/// of several types and text here, where one can be its cause.
-pub(super) fn explain_types(error: DataError, mixed: &[Option<PlainName>]) -> DataError {
-    let at = match &error {
-        DataError::Sql(fault) if fault.kind == SqlFaultKind::Unexplained => fault.at,
-        DataError::Refused(_) => None,
-        _ => return error,
-    };
-    match NameList::of(mixed.iter().cloned()) {
-        Some(names) => DataError::Sql(SqlFault {
-            kind: SqlFaultKind::MixedTypes,
-            at,
-            known: Some(names),
-        }),
-        None => error,
-    }
+fn mixed_types(at: Option<SqlPosition>, mixed: &[Option<PlainName>]) -> Option<SqlFault> {
+    Some(SqlFault {
+        kind: SqlFaultKind::MixedTypes,
+        at,
+        known: Some(NameList::of(mixed.iter().cloned())?),
+    })
 }
 
 /// The first of the columns `wanted` in a preview that `table` does not have.

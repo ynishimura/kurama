@@ -173,9 +173,7 @@ pub fn execute(
         }
     }
     if let Some((sql, tree)) = &statement {
-        connection
-            .bind_select(sql, tree, &read)
-            .map_err(|error| refusal::explain_types(error, &mixed))?;
+        connection.bind_select(sql, tree, &read, &mixed)?;
     }
     let query = sql::query_sql(&analysis.request, selected.as_ref(), &known);
     let (result, export) = if let (Some(file), Some(destination)) = (&temporary, destination) {
@@ -447,7 +445,10 @@ fn load_s3(
 /// in one is not the person's SQL. Where a CSV was given options, they are named
 /// with what each of them takes.
 fn name_csv_options(error: DataError, source: &DataSource) -> DataError {
-    if !matches!(error, DataError::Sql(_) | DataError::Refused(_)) {
+    if !matches!(
+        error,
+        DataError::Sql(_) | DataError::Refused(_) | DataError::BrokenRow
+    ) {
         return error;
     }
     let types: Vec<_> = source

@@ -37,11 +37,11 @@ skips it.
   `{"from": ["orders.csv"]}`. The `next_actions` of `kurama s3` have it as one too.
 - A statement of `kurama data` that fails because a value does not fit a type says
   `check the input format`, and no longer that memory or disk can be the reason.
+  One that fails over a broken row says that the row of the CSV or JSONL input is at fault.
 - A SQLite file whose writer crashed in the middle of a change is `DB_FAILED` with
   what to do about it. It was `DB_REJECTED` with `attempt to write a readonly database`.
 - A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is
   `CONFIG_INVALID`: `kurama data` reads the word as a file.
-
 - **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
   where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>
   --schema`. Both are flags that say what to do with it, so a call with one of them

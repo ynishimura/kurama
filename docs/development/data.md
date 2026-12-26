@@ -260,7 +260,7 @@ it in another way either. kurama reads it with the SQLite of `kurama db`
 - **One state.** A file is open read-only in one transaction from the first name to the
   last row, so a table and another one of the same file fit each other. In WAL mode a
   writer goes on meanwhile. With a rollback journal, the default of SQLite, its commit
-  waits until the copy ends.
+  waits until the copy ends, or fails when the writer's own busy timeout is shorter.
 - **Locks.** A file that a writer holds is tried again for 1 second, or half of a
   shorter timeout, and then it is `DATA_FAILED` with the reason. kurama waits
   itself: SQLite's own wait does not end on Ctrl-C.

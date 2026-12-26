@@ -24,7 +24,7 @@ then_run = [
 ]
 
 [expect]
-error = { code = "DATA_FAILED", exit = 1, message = "data operation failed during result fetch; check the input format" }
+error = { code = "DATA_FAILED", exit = 1, message = "a row of a CSV or JSONL input cannot be read; check the input format" }
 stderr_excludes = ["日本語", "first", "note"]
 sts_actions = []
 op_calls = 0

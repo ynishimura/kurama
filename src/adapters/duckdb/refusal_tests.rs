@@ -28,7 +28,7 @@ fn select(shop: &Connection, sql: &str, sources: &[&str]) -> Result<(), DataErro
     let mut tables: Vec<_> = sources.iter().map(|&name| TableName::from(name)).collect();
     let tree = shop.parse_select(sql, &tables)?;
     tables.retain(|table| sql::reads_table(&tree, table));
-    shop.bind_select(sql, &tree, &tables)
+    shop.bind_select(sql, &tree, &tables, &[])
 }
 
 /// The message without its place, which is where `^` is in `marked`, and

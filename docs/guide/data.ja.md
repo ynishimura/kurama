@@ -4,7 +4,7 @@
 [ガイド](README.ja.md) · [English](data.md)
 
 ## ファイルの分析
-<!-- en: ba5eb1eebc7a -->
+<!-- en: 3f9bf03e4898 -->
 
 <p align="center">
   <img src="../assets/kurama-chart.webp" alt="orders.csv を開いたデータエクスプローラー。SQL の結果である 5 人の顧客と金額を棒グラフで表示" width="100%">
@@ -27,7 +27,7 @@ kurama agent data --json
 
 1 つのファイルはテーブル `data` であり、ファイル自身の名前でも同じテーブルとして読めます。`events.jsonl` なら `FROM events`、`order.2026-08.csv` なら `FROM "order.2026-08"` です。`--tables` は両方の名前を一覧にします。`./orders/*.parquet` のような複数のファイルは、テーブル `data` だけになります。
 
-入力を複数書くと、JOIN できます。このときの各ファイルは、ファイル自身の名前のテーブルだけになります。SQLite ファイル（`.db`、`.sqlite`、`.sqlite3`）のテーブルは、ファイル名を前に付けて指定します。`shop.db` なら `shop.customers` で、入力が 1 つだけのときも同じです。kurama は、リクエストが指定したテーブルの行だけを 1 つの読み取りトランザクションで DuckDB のセッションにコピーし、元のファイルは変更しません。WAL モードのファイルには、その間もほかのプログラムが書き込めます。SQLite の既定であるロールバックジャーナルのファイルでは、コピーが終わるまで書き込みが待たされます。PostgreSQL と MySQL のデータベースには [`kurama db`](databases.ja.md) を使います。
+入力を複数書くと、JOIN できます。このときの各ファイルは、ファイル自身の名前のテーブルだけになります。SQLite ファイル（`.db`、`.sqlite`、`.sqlite3`）のテーブルは、ファイル名を前に付けて指定します。`shop.db` なら `shop.customers` で、入力が 1 つだけのときも同じです。kurama は、リクエストが指定したテーブルの行だけを 1 つの読み取りトランザクションで DuckDB のセッションにコピーし、元のファイルは変更しません。WAL モードのファイルには、その間もほかのプログラムが書き込めます。SQLite の既定であるロールバックジャーナルのファイルでは、書き込みはコピーが終わるまで待たされ、書き込む側の待ち時間の設定がそれより短いと `database is locked` で失敗します。PostgreSQL と MySQL のデータベースには [`kurama db`](databases.ja.md) を使います。
 
 SQLite の型は、列ではなく値ごとに決まります。整数だけの列は BIGINT、数値だけの列は DOUBLE、文字列だけの列は VARCHAR になります。複数の型の値が入っている列は文字列として読み、結果にその旨を示します（`meta.sources` の各ソースの `mixed_columns`）。日付は、ファイルに入っている文字列のままです。
 

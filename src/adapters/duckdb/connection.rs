@@ -1,7 +1,7 @@
 //! Owned DuckDB C handles: single statements, true chunk streaming, checked fetch errors and interrupt.
 use super::{cell::Rows, handles::*, refusal, sql};
-use crate::domain::types::TableName;
 use crate::domain::types::dataset::{DataError, InvalidInput, ScanContext, SqlFault, sql_string};
+use crate::domain::types::{PlainName, TableName};
 use libduckdb_sys as ffi;
 use serde_json::Value;
 use std::{
@@ -208,14 +208,17 @@ impl Connection {
         Ok(tree)
     }
 
-    /// Bind the statement `tree` was parsed from to the views of the sources.
+    /// Bind the statement `tree` was parsed from to the views of the sources, whose
+    /// columns `mixed` hold values of several types.
     pub fn bind_select(
         &self,
         sql: &str,
         tree: &Value,
         tables: &[TableName],
+        mixed: &[Option<PlainName>],
     ) -> Result<(), DataError> {
-        let explain = |error: &Value| refusal::explain_binding(self, sql, tree, tables, error);
+        let explain =
+            |error: &Value| refusal::explain_binding(self, sql, tree, tables, mixed, error);
         let statement = self.prepare(sql, explain)?;
         if unsafe { ffi::duckdb_prepared_statement_type(statement.0) }
             != ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT
@@ -290,7 +293,16 @@ fn result_error(result: &mut ResultSet, stage: &'static str) -> DataError {
         }
         ffi::duckdb_error_type_DUCKDB_ERROR_CATALOG
         | ffi::duckdb_error_type_DUCKDB_ERROR_CONVERSION
-        | ffi::duckdb_error_type_DUCKDB_ERROR_INVALID_INPUT => DataError::Refused(stage),
+        | ffi::duckdb_error_type_DUCKDB_ERROR_INVALID_INPUT => {
+            // SAFETY: as above.
+            let error = unsafe { engine_error(ffi::duckdb_result_error(&mut result.0)) };
+            // The engine has no type of its own for a file that is at fault.
+            let message = error["exception_message"].as_str().unwrap_or_default();
+            match message.starts_with("CSV Error") || message.starts_with("Malformed JSON") {
+                true => DataError::BrokenRow,
+                false => DataError::Refused(stage),
+            }
+        }
         _ => DataError::Engine(stage),
     }
 }
