@@ -142,6 +142,7 @@ impl ApiProfile {
                 format: SpecFormat::ByContent,
                 source: SpecSource::File(path.to_owned()),
                 account: None,
+                headers: ApiHeaders::default(),
             }),
             headers: ApiHeaders::default(),
             max_response_bytes: None,
@@ -183,6 +184,22 @@ pub struct ApiDescription {
     /// that, whatever account is behind it now.
     /// `None` for a file and for a URL fetched without a credential.
     pub account: Option<String>,
+    /// The `headers` of the API where it is fetched from the API's own origin:
+    /// one of them can name the version that is described. None go elsewhere.
+    pub headers: ApiHeaders,
+}
+
+impl ApiDescription {
+    /// What its cached copy belongs to: the account and the headers it is
+    /// fetched with; `None` for a copy that is the same for everyone.
+    pub fn cache_owner(&self) -> Option<String> {
+        let headers = self
+            .headers
+            .iter()
+            .map(|(name, value)| format!("\n{}: {value}", name.to_ascii_lowercase()));
+        let owner = Vec::from_iter(self.account.clone().into_iter().chain(headers));
+        (!owner.is_empty()).then(|| owner.concat())
+    }
 }
 
 /// Where an API description comes from.
@@ -282,6 +299,7 @@ impl ApiToml {
                 format: SpecFormat::GraphQl(GraphQlEndpoint { path: path.clone() }),
                 source,
                 account: None,
+                headers: ApiHeaders::default(),
             }));
         }
         let (key, format, text) = match (&self.openapi, &self.discovery) {
@@ -294,6 +312,7 @@ impl ApiToml {
             format,
             source,
             account: None,
+            headers: ApiHeaders::default(),
         }))
     }
 
@@ -363,13 +382,14 @@ impl ApiToml {
                     .to_string(),
             );
         }
+        // The credential and the headers go to the origin of base_url only, as
+        // for a TARGET URL.
+        let origin = |value: &str| url::Url::parse(value).ok().map(|url| url.origin());
+        let is_own_origin = |spec_url: &str| origin(spec_url) == origin(&self.base_url);
         if self.openapi_auth {
             match spec.as_ref().map(|spec| &spec.source) {
                 Some(SpecSource::Url(spec_url)) => {
-                    // The credential goes to the origin of base_url only, as
-                    // for a TARGET URL.
-                    let origin = |value: &str| url::Url::parse(value).ok().map(|u| u.origin());
-                    if origin(spec_url) != origin(&self.base_url) {
+                    if !is_own_origin(spec_url) {
                         return Err(format!(
                             "openapi_auth sends the credential with the description request, so the URL must be on the origin of base_url, {}; got {}",
                             diagnostic_origin(&self.base_url),
@@ -392,6 +412,7 @@ impl ApiToml {
             format,
             source: SpecSource::Url(_),
             account,
+            ..
         }) = &mut spec
             && (self.openapi_auth || matches!(format, SpecFormat::GraphQl(_)))
         {
@@ -400,6 +421,15 @@ impl ApiToml {
                 (None, Some(profile)) => Some(format!("aws_profile = {profile}")),
                 (None, None) => None,
             };
+        }
+        if let Some(ApiDescription {
+            source: SpecSource::Url(spec_url),
+            headers,
+            ..
+        }) = &mut spec
+            && is_own_origin(spec_url)
+        {
+            *headers = self.headers.clone();
         }
         Ok(ApiProfile {
             name: name.to_string(),
@@ -702,6 +732,31 @@ mod tests {
         }
     }
 
+    /// The headers go to the origin of the API alone, and what comes back is
+    /// kept for them: a header can name the version that is described.
+    #[test]
+    fn a_description_on_the_origin_of_the_api_is_fetched_with_its_headers() {
+        let description = |toml: &str, version: &str| {
+            let section: ApiToml = toml::from_str(&format!(
+                "base_url = \"https://x/v1\"\n{toml}\nheaders = {{ X-Version = \"{version}\" }}\n"
+            ))
+            .unwrap();
+            section.typed("x", &BTreeMap::new()).unwrap().spec.unwrap()
+        };
+        for (toml, is_sent) in [
+            ("graphql = \"/graphql\"", true),
+            ("openapi = \"https://x/openapi.json\"", true),
+            ("discovery = \"https://x:443/discovery\"", true),
+            ("openapi = \"https://y/openapi.json\"", false),
+            ("openapi = \"http://x/openapi.json\"", false),
+            ("openapi = \"/openapi.json\"", false),
+        ] {
+            let (one, two) = (description(toml, "1"), description(toml, "2"));
+            assert_eq!(one.headers.contains("x-version"), is_sent, "{toml}");
+            assert_eq!(one.cache_owner() != two.cache_owner(), is_sent, "{toml}");
+        }
+    }
+
     #[test]
     fn graphql_names_the_endpoint_and_graphql_schema_a_file_in_its_place() {
         let sources = BTreeMap::new();
@@ -721,6 +776,7 @@ mod tests {
                 format: SpecFormat::GraphQl(endpoint.clone()),
                 source: SpecSource::Url("https://api.linear.app/graphql".into()),
                 account: None,
+                headers: ApiHeaders::default(),
             }),
             "introspected at the endpoint under base_url"
         );
@@ -734,6 +790,7 @@ mod tests {
                 format: SpecFormat::GraphQl(endpoint),
                 source: SpecSource::File("~/linear.json".into()),
                 account: None,
+                headers: ApiHeaders::default(),
             })
         );
         assert_eq!(profile.spec_key(), Some("graphql_schema"));
@@ -779,6 +836,7 @@ mod tests {
                 format: SpecFormat::Discovery,
                 source: SpecSource::Url(url.into()),
                 account: None,
+                headers: ApiHeaders::default(),
             })
         );
         let file: ApiToml =

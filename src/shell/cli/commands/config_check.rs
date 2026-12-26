@@ -326,7 +326,7 @@ fn check_openapi(
                 }
             },
             SpecSource::Url(url) => {
-                let cache = SpecCache::new(&cache_root, spec.account.as_deref());
+                let cache = SpecCache::new(&cache_root, spec.cache_owner().as_deref());
                 let (metadata_path, body_path) = cache.paths(url);
                 let cached_path = Some(metadata_path.display().to_string());
                 let body_file = body_path.display().to_string();

@@ -820,7 +820,8 @@ base_url = "https://api.github.com"
 auth = "github"                # default: the [auth.*] with the same name, else no authentication
 openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 headers = { Accept = "application/vnd.github+json", "X-GitHub-Api-Version" = "2022-11-28" }
-                               # sent with every request, the explorer's too; -H replaces one of the same name.
+                               # sent with every request, the explorer's too, and for a description or GraphQL
+                               # introspection on the origin of base_url; -H replaces one of the same name.
                                # Authorization and other credential headers are CONFIG_INVALID, and so is a
                                # value that is not printable ASCII on one line
 
@@ -1547,7 +1548,10 @@ reference, fetches its own. kurama does not see a change behind those
 settings, such as a new `role_arn` under the same profile name, another login,
 or another 1Password account behind the same `op://` reference:
 `--refresh-spec` fetches the copy again. A description fetched
-without a credential has one copy for every section. The cache holds the
+without a credential has one copy for every section. The `headers` of the
+section go to a description on the origin of `base_url` as well, since one of
+them can name the version that is described, and each set of them has its own
+copy. The cache holds the
 document only, never a credential, and its files have mode 600.
 
 <p align="center">

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use base64::Engine as _;
-use rustls::pki_types::PrivateKeyDer;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
@@ -33,18 +33,8 @@ impl TlsDatabase {
     /// Starts the server on the current runtime and adds its self-signed
     /// certificate for `host` to `ca_file`, which a `[db.*]` section trusts.
     pub async fn start(protocol: Protocol, host: &str, ca_file: &Path) -> Self {
-        let certified = rcgen::generate_simple_self_signed(vec![host.to_owned()]).unwrap();
-        trust(ca_file, certified.cert.der());
-        let key = PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into());
-        let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::aws_lc_rs::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![certified.cert.der().clone()], key)
-        .unwrap();
-        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let (certificate, acceptor) = self_signed(host);
+        trust(ca_file, &certificate);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let logins = Arc::<AtomicUsize>::default();
@@ -65,6 +55,22 @@ impl TlsDatabase {
     pub fn logins(&self) -> usize {
         self.logins.load(Ordering::SeqCst)
     }
+}
+
+/// A certificate for `host` that no authority signed, and what takes
+/// connections with it.
+pub fn self_signed(host: &str) -> (CertificateDer<'static>, TlsAcceptor) {
+    let certified = rcgen::generate_simple_self_signed(vec![host.to_owned()]).unwrap();
+    let certificate = certified.cert.der().clone();
+    let key = PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.clone()], key)
+        .unwrap();
+    (certificate, TlsAcceptor::from(Arc::new(config)))
 }
 
 /// One more certificate in the PEM file.

@@ -178,6 +178,31 @@ pub fn is_header_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// `url` with the query parameter `name` set to `value`, in place of any
+/// value it had. The rest of the query keeps the bytes it was written with
+/// (`?a` stays `a`, `%20` stays `%20`), as every reader of a URL may tell
+/// one spelling from another.
+pub fn with_query_param(url: &str, name: &str, value: &str) -> Result<String, url::ParseError> {
+    let mut url = url::Url::parse(url)?;
+    let encode =
+        |text: &str| url::form_urlencoded::byte_serialize(text.as_bytes()).collect::<String>();
+    let mut pieces: Vec<String> = url
+        .query()
+        .filter(|query| !query.is_empty())
+        .into_iter()
+        .flat_map(|query| query.split('&'))
+        .filter(|piece| {
+            url::form_urlencoded::parse(piece.as_bytes())
+                .next()
+                .is_none_or(|(key, _)| key != name)
+        })
+        .map(str::to_string)
+        .collect();
+    pieces.push(format!("{}={}", encode(name), encode(value)));
+    url.set_query(Some(&pieces.join("&")));
+    Ok(url.into())
+}
+
 /// `[api.*] headers`: what an API is sent with every request, checked when
 /// the configuration is read, so a mistake is `CONFIG_INVALID` with its
 /// line. A header whose value is a credential is refused: `Authorization`
@@ -245,6 +270,26 @@ fn mask_signature(parameters: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_named_parameter_of_a_query_is_rewritten() {
+        for (url, expected) in [
+            (
+                "https://x/items?a&b=%20c&cursor=old&d=%FF&e=1+2",
+                "https://x/items?a&b=%20c&d=%FF&e=1+2&cursor=n%2F1+%26",
+            ),
+            ("https://x/items", "https://x/items?cursor=n%2F1+%26"),
+            ("https://x/items?", "https://x/items?cursor=n%2F1+%26"),
+            ("https://x/?a&&b", "https://x/?a&&b&cursor=n%2F1+%26"),
+            (
+                "https://x/?%63ursor=1&cursor=2#top",
+                "https://x/?cursor=n%2F1+%26#top",
+            ),
+        ] {
+            assert_eq!(with_query_param(url, "cursor", "n/1 &").unwrap(), expected);
+        }
+        assert!(with_query_param("/items", "cursor", "1").is_err());
+    }
 
     #[test]
     fn common_token_headers_are_masked_too() {

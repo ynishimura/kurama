@@ -1,6 +1,6 @@
-# What --dry-run and -v print is what is sent: the configured headers are on
-# both, and the credential is masked as before.
-id = "api_config_headers_appear_in_the_dry_run_and_verbose"
+# Nobody knows which header of the configuration has a secret for a value, so
+# neither --dry-run nor -v repeats one; what they say of the credential is masked.
+id = "api_config_headers_are_in_no_output_of_a_run"
 feature = "api-client"
 
 [combination]
@@ -46,4 +46,4 @@ stdout = "empty"
 run = 1
 stderr_contains = ["> Authorization: Bearer ****"]
 stderr_excludes = ["stored-access-token", "application/vnd.github+json", "2022-11-28"]
-api_calls = { count = 1, authorization = "Bearer stored-access-token" }
+api_calls = { count = 1, authorization = "Bearer stored-access-token", headers = { "accept" = "application/vnd.github+json", "x-github-api-version" = "2022-11-28" } }

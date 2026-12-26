@@ -5,8 +5,9 @@ How an API description is loaded, cached, revalidated and normalized into an `Ap
 OpenAPI flow: `[api.*] openapi` (a URL or an absolute file) is loaded by
 `src/shell/spec_loader.rs`: a file is read as is; a URL is fetched through
 `ApiRuntime` (with the API's credential when `openapi_auth`, which the
-config restricts to the origin of `base_url`), cached in its account's part of
-`~/.cache/kurama/openapi/` (below), reused for `[openapi] revalidate_after` seconds
+config restricts to the origin of `base_url`, and with the `headers` of the API
+on that origin), cached in the part of `~/.cache/kurama/openapi/` that
+`ApiDescription::cache_owner` names (below), reused for `[openapi] revalidate_after` seconds
 (default 3600; 0 checks every time), then revalidated with `ETag` /
 `Last-Modified`. A 304 restarts the interval by updating only the matching
 generation's metadata. Short per-entry write locks prevent an older 304

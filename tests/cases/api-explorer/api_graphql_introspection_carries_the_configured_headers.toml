@@ -1,0 +1,46 @@
+# A header can name the version of the schema, so the introspection carries the
+# `headers` of its API, and what comes back is the copy of these headers alone:
+# another API at the same endpoint asks for its own.
+id = "api_graphql_introspection_carries_the_configured_headers"
+feature = "api-explorer"
+
+[combination]
+command = "api"
+spec = "graphql"
+openapi = "url"
+headers = "configured"
+output = "ops"
+
+[input]
+args = ["api", "stable", "--ops"]
+then_run = [
+  ["api", "beta", "--ops"],
+  ["api", "beta", "--ops"],
+]
+config = """
+[api.stable]
+base_url = "{server}"
+graphql = "/spec/graphql-linear.json"
+headers = { X-Schema-Version = "2026-01" }
+
+[api.beta]
+base_url = "{server}"
+graphql = "/spec/graphql-linear.json"
+headers = { X-Schema-Version = "beta" }
+"""
+
+[expect]
+exit_code = 0
+api_calls = { count = 0 }
+
+[[expect.runs]]
+run = 0
+spec_calls = { count = 1, status = 200, headers = { "x-schema-version" = "2026-01" } }
+
+[[expect.runs]]
+run = 1
+spec_calls = { count = 1, status = 200, headers = { "x-schema-version" = "beta" } }
+
+[[expect.runs]]
+run = 2
+spec_calls = { count = 0 }

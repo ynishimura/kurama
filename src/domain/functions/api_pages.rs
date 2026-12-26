@@ -4,7 +4,7 @@
 //! come to.
 
 use crate::domain::functions::api_request::{TargetLocation, body_as_json, resolve_url};
-use crate::domain::types::http::HttpResponse;
+use crate::domain::types::http::{HttpResponse, with_query_param};
 
 /// How the next page is found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,7 +162,9 @@ pub fn next_page(
             };
             match with_query_param(first_url, &cursor.param, &value) {
                 Ok(url) => url,
-                Err(error) => return NextPage::Refused(error),
+                Err(error) => {
+                    return NextPage::Refused(format!("{first_url:?} is invalid: {error}"));
+                }
             }
         }
     };
@@ -290,30 +292,6 @@ fn value_at<'a>(body: &'a serde_json::Value, keys: &[String]) -> Option<&'a serd
         serde_json::Value::Array(items) => items.get(key.parse::<usize>().ok()?),
         _ => None,
     })
-}
-
-/// `url` with the query parameter `name` set to `value`, in place of any
-/// value it had. The other parameters keep the bytes they were written
-/// with (`?a` stays `a`, `%20` stays `%20`).
-fn with_query_param(url: &str, name: &str, value: &str) -> Result<String, String> {
-    let mut url = url::Url::parse(url).map_err(|error| format!("{url:?} is invalid: {error}"))?;
-    let encode =
-        |text: &str| url::form_urlencoded::byte_serialize(text.as_bytes()).collect::<String>();
-    let mut pieces: Vec<String> = url
-        .query()
-        .unwrap_or_default()
-        .split('&')
-        .filter(|piece| {
-            !piece.is_empty()
-                && url::form_urlencoded::parse(piece.as_bytes())
-                    .next()
-                    .is_none_or(|(key, _)| key != name)
-        })
-        .map(str::to_string)
-        .collect();
-    pieces.push(format!("{}={}", encode(name), encode(value)));
-    url.set_query(Some(&pieces.join("&")));
-    Ok(url.to_string())
 }
 
 #[cfg(test)]
@@ -461,18 +439,6 @@ mod tests {
                 true,
             ),
             NextPage::Url("https://api.example.com/v1?t=b".into())
-        );
-    }
-
-    #[test]
-    fn only_the_cursor_parameter_of_the_query_is_rewritten() {
-        assert_eq!(
-            with_query_param("https://x/items?a&b=%20c&cursor=old", "cursor", "n/1").unwrap(),
-            "https://x/items?a&b=%20c&cursor=n%2F1"
-        );
-        assert_eq!(
-            with_query_param("https://x/items", "after", "f 1").unwrap(),
-            "https://x/items?after=f+1"
         );
     }
 

@@ -302,6 +302,21 @@ impl Verification {
         )
     }
 
+    /// Every description request of the run carries these headers.
+    pub fn expect_spec_headers(&mut self, headers: &BTreeMap<String, String>) -> &mut Self {
+        let calls = self.focused().spec_calls.clone();
+        let carries = |(name, value): (&String, &String)| {
+            calls
+                .iter()
+                .all(|call| call.headers.get(name) == Some(value))
+        };
+        self.check(
+            &format!("the description is requested with the headers {headers:?}"),
+            headers.iter().all(carries),
+            format!("observed {calls:?}"),
+        )
+    }
+
     /// Across all runs, a file matching each `include` pattern was written
     /// and none matching an `exclude` pattern was (`*` stands for any text).
     pub fn expect_files_written_matching(
