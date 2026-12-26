@@ -3,7 +3,8 @@
 ┃ ▸ orders (parquet)           ┃┃ ▏                                                                ┃
 ┃   events (jsonl)             ┃┃                                                                  ┃
 ┃                              ┃┃ Enter or F5 runs one read-only SELECT over the tables.           ┃
-┃                              ┃┃ ^E (or e from the list) opens it in $EDITOR for several lines.   ┃
+┃                              ┃┃ ^G (or a from the list) asks an AI for it: paste the answer      ┃
+┃                              ┃┃ here.                                                            ┃
 ┃                              ┃┃ For example: SELECT * FROM "orders" LIMIT 10                     ┃
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
@@ -25,6 +26,5 @@
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
 ┃                              ┃┃                                                                  ┃
-┃                              ┃┃                                                                  ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter run  ^E $EDITOR  Tab result  Esc tables  F1 help
+ Enter run  ^G ask AI  ^E $EDITOR  Tab result  Esc tables  F1 help

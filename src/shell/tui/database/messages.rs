@@ -5,6 +5,8 @@
 use crossterm::event::KeyEvent;
 
 use super::effects::DbAsk;
+use crate::domain::functions::ask_prompt::AskedColumn;
+use crate::domain::types::Secret;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
 use crate::shell::tui::clicks::ClickTarget;
@@ -19,6 +21,8 @@ pub enum DbMessage {
     /// The answer to the running request.
     Answered(Answer),
     Copied(Result<(), String>),
+    /// A paste, where no input takes its characters.
+    Pasted(Secret),
     /// The SQL after `$EDITOR`.
     SqlEdited(Result<String, String>),
 }
@@ -37,6 +41,8 @@ pub enum Answered {
     },
     /// And what is missing from them, when something is.
     Rows(DbResult, Option<String>),
+    /// Of each table of a `DbAsk::Columns`; none of one that cannot be read.
+    Columns(Vec<Vec<AskedColumn>>),
 }
 
 /// Why a request failed, as the screen shows it.
@@ -48,4 +54,7 @@ pub struct Failure {
     pub stopped: bool,
     /// What is wrong with the statement and where, when files were read.
     pub sql_fault: Option<SqlFault>,
+    /// What is wrong with the statement, for an AI to correct it: without a
+    /// value that the database repeats. `None` where something else failed.
+    pub statement_error: Option<String>,
 }

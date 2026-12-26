@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use unicode_width::UnicodeWidthStr;
 
+use super::ask::{AskModal, reason};
 use super::history::{HistoryEntry, HistoryModal};
 use super::jq_input::JqInputModel;
 use super::json_tree::TreeState;
@@ -18,6 +19,7 @@ use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::ApiHeaders;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::domain::types::base_url::BaseUrl;
+use crate::shell::tui::ask_box::AskBox;
 use crate::shell::tui::components::LineInput;
 
 /// What the explorer knows about the `[api.*]` profile or the description
@@ -58,6 +60,8 @@ pub struct ExplorerModel {
     pub searching: bool,
     pub screen: Screen,
     pub modal: Option<ExplorerModal>,
+    /// The question to an AI, also while its box is closed.
+    pub ask: AskBox,
     /// One line in the header until the next key.
     pub notice: Option<String>,
     pub should_exit: bool,
@@ -93,6 +97,8 @@ pub enum ExplorerModal {
     },
     /// The filter being typed.
     JqInput(JqInputModel),
+    /// `ExplorerModel::ask`, with what goes with it.
+    Ask(AskModal),
     /// Sent requests and favorites.
     History(HistoryModal),
 }
@@ -136,6 +142,13 @@ pub struct ResultModel {
     pub tree: Option<TreeState>,
 }
 
+impl ResultModel {
+    /// The box to type `filter` in.
+    pub fn filter_box(&self, filter: String) -> JqInputModel {
+        JqInputModel::new(filter, self.parsed_body.as_deref(), self.raw_body.len())
+    }
+}
+
 impl ExplorerModel {
     pub fn new(api: ApiSummary) -> Self {
         Self {
@@ -149,6 +162,7 @@ impl ExplorerModel {
             searching: false,
             screen: Screen::List,
             modal: None,
+            ask: AskBox::default(),
             notice: None,
             should_exit: false,
             jq_history: Vec::new(),
@@ -185,6 +199,7 @@ impl ExplorerModel {
         match (&self.modal, &self.screen) {
             (Some(modal), _) => match modal {
                 ExplorerModal::JqInput(_) => true,
+                ExplorerModal::Ask(_) => self.ask.takes_text(),
                 ExplorerModal::History(history) => history.naming.is_some(),
                 ExplorerModal::Help | ExplorerModal::Error(_) | ExplorerModal::Sending { .. } => {
                     false
@@ -256,12 +271,13 @@ pub fn result_lines(result: &ResultModel) -> (Vec<String>, &[String]) {
     let lines: &[String] = match (&result.jq_output, &result.jq) {
         (Some(Ok(output)), _) => output,
         (Some(Err(error)), _) => {
-            head.push(format!("jq: {error}"));
+            let filter = result.jq.as_deref().unwrap_or_default();
+            head.push(format!("jq: {}", reason(filter, error)));
             &[]
         }
         // A filter with no output yet is still running.
         (None, Some(filter)) => {
-            head.push(format!("jq: running {filter}…"));
+            head.push(format!("jq: running {}…", one_line(filter)));
             &[]
         }
         (None, None) => &result.body,
@@ -284,6 +300,11 @@ pub(super) fn text_lines(text: &str) -> impl Iterator<Item = String> {
         }
         shown
     })
+}
+
+/// A filter of several lines, where there is one for it.
+pub(super) fn one_line(filter: &str) -> String {
+    filter.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The lines of the outputs of a filter: one that is empty is a line too.

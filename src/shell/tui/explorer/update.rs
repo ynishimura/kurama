@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::ask;
 use super::effects::ExplorerEffect;
 use super::history::{HistoryAction, HistoryEntry, HistoryModal, entry_for, form_from};
 use super::jq_input::{InputAction, JqInputModel, PREVIEW_LIMIT, Preview};
@@ -26,6 +27,7 @@ use crate::domain::functions::operation_command::{example_body, example_command}
 use crate::domain::functions::operation_request::{OperationRequestError, build_operation_request};
 use crate::domain::types::api_spec::Operation;
 use crate::domain::types::http::HttpRequest;
+use crate::shell::tui::ask_box::{AskBox, AskStep, asks_ai};
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
@@ -121,12 +123,17 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
             Vec::new()
         }
         ExplorerMessage::Copied(result) => {
-            model.notice = Some(match result {
-                Ok(()) => "command copied to the clipboard".into(),
-                Err(message) => format!("copy failed: {message}"),
-            });
+            model.notice = match result {
+                Ok(()) if matches!(model.modal, Some(ExplorerModal::Ask(_))) => {
+                    model.ask.step = AskStep::Copied;
+                    None
+                }
+                Ok(()) => Some("command copied to the clipboard".into()),
+                Err(message) => Some(format!("copy failed: {message}")),
+            };
             Vec::new()
         }
+        ExplorerMessage::Pasted(text) => ask::on_paste(model, text.expose()),
         ExplorerMessage::PathCopied(result) => {
             model.notice = Some(match result {
                 Ok(path) => format!("{path} copied to the clipboard"),
@@ -146,6 +153,10 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
             if model.waits_for_a_filter()
                 && let Screen::Result(current) = &mut model.screen
             {
+                if result.is_ok() && !matches!(model.modal, Some(ExplorerModal::Ask(_))) {
+                    // It is answered; the next one is another.
+                    model.ask.question.clear();
+                }
                 current.jq_output = Some(result.map(|outputs| output_lines(&outputs)));
                 current.scroll = 0;
             }
@@ -191,6 +202,7 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
     let body =
         indent_json(&info.body).unwrap_or_else(|| String::from_utf8_lossy(&info.body).into_owned());
     let body = text_lines(&body).collect();
+    model.ask = AskBox::default();
     model.screen = Screen::Result(Box::new(ResultModel {
         values: form_values(form),
         body_sent: form_body(form).map(str::to_string),
@@ -469,6 +481,10 @@ fn build_request(
 }
 
 fn on_result_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> {
+    if asks_ai(key, false) {
+        ask::open(model, None);
+        return Vec::new();
+    }
     let Screen::Result(result) = &mut model.screen else {
         return Vec::new();
     };
@@ -482,8 +498,7 @@ fn on_result_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect
             }
             KeyCode::Char('j') => {
                 let path = selected_path(tree, body).unwrap_or_else(|| ".".into());
-                let input =
-                    JqInputModel::new(path, result.parsed_body.as_deref(), result.raw_body.len());
+                let input = result.filter_box(path);
                 let effects = preview_effect(&input, result);
                 model.modal = Some(ExplorerModal::JqInput(input));
                 return effects;
@@ -526,17 +541,13 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
             if result.raw_body.len() > PREVIEW_LIMIT {
                 model.notice = Some("the tree is off for a response over 1 MiB".into());
             } else if result.parsed_body.is_none() {
-                model.notice = Some("the response is not JSON".into());
+                model.notice = Some(ask::NO_JSON.into());
             } else {
                 result.tree = Some(TreeState::default());
             }
         }
         KeyCode::Char('j') => {
-            let input = JqInputModel::new(
-                result.jq.clone().unwrap_or_default(),
-                result.parsed_body.as_deref(),
-                result.raw_body.len(),
-            );
+            let input = result.filter_box(result.jq.clone().unwrap_or_default());
             let effects = preview_effect(&input, result);
             model.modal = Some(ExplorerModal::JqInput(input));
             return effects;
@@ -590,6 +601,8 @@ fn on_modal_key(
                 return effect.into_iter().collect();
             }
         },
+        ExplorerModal::Ask(asked) => return ask::on_key(model, asked, key),
+        ExplorerModal::JqInput(input) if asks_ai(key, true) => ask::open(model, Some(input)),
         ExplorerModal::JqInput(mut input) => match input.handle_key(key, &model.jq_history) {
             InputAction::Close => model.modal = None,
             InputAction::Apply(filter) => {
@@ -639,7 +652,7 @@ fn open_entry(model: &mut ExplorerModel, entry: &HistoryEntry) {
     }
 }
 
-fn preview_effect(input: &JqInputModel, result: &ResultModel) -> Vec<ExplorerEffect> {
+pub(super) fn preview_effect(input: &JqInputModel, result: &ResultModel) -> Vec<ExplorerEffect> {
     let preview = input
         .preview_filter()
         .map(|filter| ExplorerEffect::PreviewJq {

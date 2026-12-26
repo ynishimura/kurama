@@ -141,12 +141,15 @@ pub fn execute(
         _ => None,
     };
     let operation = analysis.request.operation();
+    let is_of_every_table = matches!(analysis.request, DataRequest::Columns(_));
     let (mut read, mut mixed) = (vec![], vec![]);
     for source in &mut analysis.sources {
         cancel.check()?;
         let mut tables = source.table_names();
         tables.retain(|table| match &statement {
             Some((_, tree)) => sql::reads_table(tree, table),
+            // Its second name is the same table.
+            None if is_of_every_table => source.alias.as_ref() != Some(&table.name),
             None => selected.as_ref() == Some(table),
         });
         read.extend(tables.clone());
@@ -157,7 +160,7 @@ pub fn execute(
         }
         let of_source = |file: &&InputFile| file.source == source.name;
         let files: Vec<_> = analysis.files.iter().filter(of_source).collect();
-        if !tables.is_empty() && operation != DataOperation::Explain {
+        if !tables.is_empty() && operation != DataOperation::Explain && !is_of_every_table {
             unread_text::note_unread(&connection, source, &files)
                 .map_err(|error| name_csv_options(error, source))?;
         }

@@ -197,6 +197,23 @@ pub const MCP_HTTP: McpHttpLimits = McpHttpLimits {
     body_secs: 30,
 };
 
+/// How much of a schema goes with a question to an AI.
+///
+/// A person pastes it into a chat, which reads all of it before it answers, and
+/// a list of tables has no size of its own. What does not fit is named, or
+/// counted.
+pub struct AskLimits {
+    /// Tables whose columns are read and written out.
+    pub tables: usize,
+    /// Characters of the tables, or of the paths of a response.
+    pub schema_chars: usize,
+}
+
+pub const ASK: AskLimits = AskLimits {
+    tables: 40,
+    schema_chars: 20_000,
+};
+
 impl InputListLimits {
     /// The prefix reported one by one, and how many were left out.
     ///
@@ -292,6 +309,15 @@ mod tests {
         assert_eq!(description_chars, 800, "the description's paragraph");
         assert_eq!(enum_values, 5, "the values one parameter line names");
         assert!(detailed_operations < listed_operations);
+
+        let AskLimits {
+            tables,
+            schema_chars,
+        } = ASK;
+        // `ask_prompt::tests` fills the characters and goes one past them;
+        // `database::ask` asks for the columns of 40 tables of 41.
+        assert_eq!(tables, 40, "the guide names this number of tables");
+        assert_eq!(schema_chars, 20_000, "changing this changes what is copied");
 
         let McpHttpLimits {
             body_bytes,

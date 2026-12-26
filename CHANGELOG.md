@@ -31,6 +31,17 @@ skips it.
   - The error of `kurama db FILE --query` for a table that the file does not have names
     this form.
 
+- In the explorers of `kurama db`, `kurama data` and `kurama api`, `a` (`Ctrl-G` where
+  letters are typed) asks an AI for the SQL or the jq. Type the question and press Enter:
+  it is on the clipboard with the engine, the tables, their columns and types, or with
+  the paths of the response. No value, host, user or path of a file is in it, and kurama
+  sends nothing. A statement or filter that failed goes back with its error, by `a` and
+  Enter.
+- A paste into these explorers is the answer, wherever it comes: the first code block
+  takes the place of the statement or filter, `Ctrl-Z` brings the last one back, and
+  nothing runs before Enter. On a list it did nothing before.
+- The jq box shows a filter of several lines.
+
 ### Changed
 
 - **Breaking:** `args.from` of a `kurama data` request is a list, also for one input:

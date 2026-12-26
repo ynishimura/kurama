@@ -98,6 +98,33 @@ them returns to the row, search and modes you left. So does `Ctrl-C` while a log
 waits for the browser or a command asks for a key or an MFA code: it gives that up,
 not kurama.
 
+An AI can write the SQL or the jq for you, and kurama copies what it has to know. In
+the explorers of a database, of data files and of an API response:
+
+1. Press `a` and type what you want to know, in your own words and language. Where
+   letters are typed, on the SQL tab and in the jq box, the key is `Ctrl-G`. Enter
+   copies the question to the clipboard, with the engine and its version, the tables
+   with their columns and types, and the limits a statement has here. For a response
+   that is the paths and their types. The box says how much it is:
+   `5 tables, 17 columns, no rows`.
+2. Paste it into the AI, and copy its answer: all of it, with the sentences around the
+   code, or only the code.
+3. Paste it into kurama, over the list of tables, a result or the response. The
+   statement or filter is taken out of it. Look at it, and Enter runs it.
+
+A statement or a filter that failed goes back with its error: `a` on the error (or
+`Ctrl-G`) and Enter, without a word. A paste never runs anything, and `Ctrl-Z` brings
+back what it replaced, and with another press the pasted one. While you type a
+statement or a filter, a paste without a code block goes where the cursor is.
+
+kurama sends nothing to an AI: the question is on the clipboard, and only after Enter.
+It has names and types. No value of a row or of a response is in it, and no host, user,
+path of a file or credential. The statement or the filter that failed goes as it is,
+with what its error says; a value that the database repeats there is left out. Names are
+in it: those of a CSV without a header are the values of its first row, and the field
+names of a response can be IDs. With more than 40 tables, the selected one and the ones
+that a filter (`/`) shows have their columns, up to 40, and the others are named.
+
 The mouse works in every screen. The wheel moves the list, the result or the
 text under the pointer, and a click selects a row, a cell or a tab. A click
 never starts anything: Enter does. To select text with the mouse, hold Shift while you drag (Option in

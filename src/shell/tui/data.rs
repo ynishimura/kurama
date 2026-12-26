@@ -12,11 +12,13 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use crate::adapters::config::Config;
-use crate::domain::types::TableName;
+use crate::domain::functions::ask_prompt::{AskedColumn, Dialect, SqlEngine};
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
 use crate::domain::types::dataset::{
     DataArgs, DataError, DataFormat, DataRequest, DataResult, DataSource,
 };
+use crate::domain::types::limits::ASK;
+use crate::domain::types::{CellValue, TableName};
 use crate::shell::aws_profile_credentials::AssumedRoles;
 use crate::shell::cli::commands::data_command::{DataCommand, input_words};
 use crate::shell::data_analysis::{FinishedAnalysis, PlannedAnalysis};
@@ -32,6 +34,9 @@ pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Resul
     let files = Files::of(command.workspace.clone(), &request, url_region, config);
     let opened = files.run(request, std::future::pending()).await?;
     let engine = opened.output.payload.map(|payload| payload.engine);
+    let version = engine.as_ref().map(|engine| engine.version.as_str());
+    let dialect = Dialect::new(SqlEngine::DuckDb, version, None);
+    let max_rows = opened.output.meta.limits.max_rows;
     let sources = opened.output.meta.sources;
     let signed = sources
         .iter()
@@ -54,6 +59,8 @@ pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Resul
             .filter(|_| signed)
             .map(|profile| format!("as {profile}")),
         command: files.command(),
+        dialect,
+        max_rows,
     };
     let screen = files.config.tui.clone();
     browse(summary, Files { sources, ..files }, &screen).await
@@ -121,6 +128,11 @@ impl Files {
                 args.sql = Some(sql.clone());
                 DataRequest::Query(args)
             }
+            DbAsk::Columns { .. } => {
+                // A row is a column, and more than the question can hold.
+                args.max_rows = Some(ASK.schema_chars);
+                DataRequest::Columns(args)
+            }
         }
     }
 
@@ -155,6 +167,12 @@ impl Tables for Files {
         };
         let finished = self.run(self.request(ask), stop).await?;
         let meta = &finished.output.meta;
+        if let DbAsk::Columns { tables } = ask {
+            let result = finished.output.payload.and_then(|payload| payload.result);
+            let rows = result.map(|result| result.rows).unwrap_or_default();
+            let of_table = |table| asked_columns(table, &rows, &meta.sources);
+            return Ok(Answered::Columns(tables.iter().map(of_table).collect()));
+        }
         let lines = meta.lines_not_read();
         let comments = meta.guessed_comments();
         let dates = meta.guessed_dates();
@@ -213,6 +231,37 @@ fn listing(sources: &[DataSource]) -> DbResult {
     )
 }
 
+/// The columns of the table `(schema, name)` in the `rows` of all of them.
+fn asked_columns(
+    (schema, name): &(String, String),
+    rows: &[Vec<CellValue>],
+    sources: &[DataSource],
+) -> Vec<AskedColumn> {
+    // What is no table of a SQLite file is in the engine's own schema.
+    let of_schema = if schema.is_empty() { "main" } else { schema };
+    let mixed: Vec<String> = sources
+        .iter()
+        .filter(|source| source.name == *schema)
+        .flat_map(|source| source.mixed_columns.clone())
+        .collect();
+    let columns = rows.iter().filter_map(|row| {
+        let row: Vec<&str> = row.iter().filter_map(CellValue::as_str).collect();
+        let [in_schema, of_table, column, data_type] = row[..] else {
+            return None;
+        };
+        let is_mixed = mixed.contains(&format!("{of_table}.{column}"));
+        (in_schema == of_schema && of_table == name).then(|| match is_mixed {
+            true => AskedColumn::mixed(column.into(), Some(data_type.into())),
+            false => AskedColumn {
+                name: column.into(),
+                data_type: Some(data_type.into()),
+                note: None,
+            },
+        })
+    });
+    columns.collect()
+}
+
 /// The engine's answer as the table explorer takes it.
 fn into_table(result: DataResult) -> DbResult {
     let columns = result.columns.into_iter().map(|column| DbColumn {
@@ -235,7 +284,6 @@ fn into_table(result: DataResult) -> DbResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::types::CellValue;
 
     fn files(args: DataArgs) -> Files {
         let config = Config::parse(
@@ -266,11 +314,14 @@ mod tests {
             DbAsk::Query {
                 sql: "SELECT 1".into(),
             },
+            DbAsk::Columns { tables: vec![] },
         ] {
             let request = files.request(&ask);
             let args = request.args();
             assert_eq!(args.from, ["./orders.csv"]);
-            assert_eq!(args.max_rows, Some(7));
+            // A row is a column of a table there, and the question bounds them.
+            let of_columns = matches!(ask, DbAsk::Columns { .. });
+            assert_eq!(args.max_rows != Some(7), of_columns);
             let on_a_table = matches!(ask, DbAsk::Describe { .. } | DbAsk::Preview { .. });
             assert_eq!(args.table.is_some(), on_a_table);
             assert_eq!(args.sql.is_some(), matches!(ask, DbAsk::Query { .. }));

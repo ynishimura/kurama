@@ -117,6 +117,10 @@ pub(super) fn query_sql(
             format!("SELECT name FROM ({names}) t(name) ORDER BY name")
         }
         DataRequest::Describe(_) => format!("DESCRIBE {}", table()),
+        // From the catalog: DESCRIBE opens the files again.
+        DataRequest::Columns(_) => "SELECT schema_name, table_name, column_name, data_type \
+             FROM duckdb_columns() WHERE NOT internal ORDER BY schema_name, table_name, column_index"
+            .into(),
         DataRequest::Preview(args) => {
             let columns: Vec<_> = args.columns.iter().map(|c| sql_identifier(c)).collect();
             let columns = if columns.is_empty() {

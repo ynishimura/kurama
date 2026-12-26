@@ -20,14 +20,16 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::effects::{DbAsk, DbEffect};
 use super::messages::{Answer, Answered, DbMessage, Failure};
-use super::model::DbModel;
+use super::model::{DbModel, KeyReader};
 use super::update::update;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::database::{DbSession, DbTarget, Page};
 use crate::adapters::editor::edit_text;
 use crate::adapters::error::CoreError;
-use crate::domain::types::database::{DbError, DbFailure, DbLimits};
+use crate::domain::functions::ask_prompt::{AskedColumn, describe_rejection};
+use crate::domain::types::CellValue;
+use crate::domain::types::database::{DbError, DbFailure, DbLimits, DbResult};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::limits;
 use crate::shell::db_connection::{Waited, wait_for_statement};
@@ -149,8 +151,10 @@ impl TuiApplication for DbRuntime {
         self.model.should_exit
     }
 
-    fn takes_text(&self) -> bool {
-        self.model.key_reader().takes_text()
+    fn types_pastes(&self) -> bool {
+        // The statement takes the whole of an answer.
+        let reader = self.model.key_reader();
+        reader.takes_text() && reader != KeyReader::Sql
     }
 
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
@@ -187,7 +191,8 @@ impl TuiApplication for DbRuntime {
                 None => Ok(()),
             },
             Event::Resize => self.handle(DbMessage::Resize, terminal).await,
-            Event::Tick | Event::Answered | Event::Paste(_) => Ok(()),
+            Event::Paste(text) => self.handle(DbMessage::Pasted(text), terminal).await,
+            Event::Tick | Event::Answered => Ok(()),
         }
     }
 }
@@ -209,13 +214,18 @@ pub async fn serve(mut tables: impl Tables, mut channels: WorkerChannels) {
     while let Some((ask, stop)) = channels.asks.recv().await {
         let started = Instant::now();
         let outcome = tables.answer(&ask, stop).await;
+        let outcome = outcome.map_err(|error| Failure {
+            stopped: tables.was_stopped(&error),
+            message: describe(&error),
+            sql_fault: error.downcast_ref().and_then(DataError::sql_fault).cloned(),
+            statement_error: match &ask {
+                DbAsk::Query { sql } => statement_error(&error, sql),
+                _ => None,
+            },
+        });
         let answer = Answer {
             ask,
-            outcome: outcome.map_err(|error| Failure {
-                stopped: tables.was_stopped(&error),
-                message: describe(&error),
-                sql_fault: error.downcast_ref().and_then(DataError::sql_fault).cloned(),
-            }),
+            outcome,
             elapsed_ms: started.elapsed().as_millis() as u64,
         };
         if channels.answers.send(answer).is_err() {
@@ -317,5 +327,98 @@ async fn perform(
             .query(sql, &[], limits)
             .await
             .map(|rows| Answered::Rows(rows, None)),
+        DbAsk::Columns { tables } => {
+            let mut columns = Vec::new();
+            for (schema, table) in tables {
+                columns.push(match session.describe(Some(schema), table).await {
+                    Ok(described) => asked_columns(&described),
+                    // Of a table that this user may not read: the others are.
+                    Err(DbError::Rejected(_)) => Vec::new(),
+                    Err(error) => return Err(error),
+                });
+            }
+            Ok(Answered::Columns(columns))
+        }
+    }
+}
+
+/// The columns of a `describe`, with the keys that say how the tables join.
+fn asked_columns(described: &DbResult) -> Vec<AskedColumn> {
+    let column = |row: &Vec<CellValue>| {
+        let text = |name: &str| {
+            let at = described.columns.iter().position(|c| c.name == name)?;
+            row.get(at)?.as_str().map(str::to_owned)
+        };
+        let is_key = text("primary_key").as_deref() == Some("true");
+        let key = is_key.then(|| "primary key".to_owned());
+        let reference = text("references").map(|to| format!("references {to}"));
+        let notes: Vec<_> = key.into_iter().chain(reference).collect();
+        AskedColumn {
+            name: text("column").unwrap_or_default(),
+            data_type: text("declared_type"),
+            note: (!notes.is_empty()).then(|| notes.join(" ")),
+        }
+    };
+    described.rows.iter().map(column).collect()
+}
+
+/// What an AI is told of a statement that failed. Nothing of a failure that is
+/// not the statement's: it can name a host or a file.
+fn statement_error(error: &anyhow::Error, sql: &str) -> Option<String> {
+    match (error.downcast_ref(), error.downcast_ref()) {
+        (Some(DbError::Rejected(server)), _) => {
+            Some(describe_rejection(&server.code, &server.message, sql))
+        }
+        (Some(DbError::Invalid(invalid)), _) => Some(invalid.to_string()),
+        (Some(DbError::Failed(failure)), _) => match failure {
+            DbFailure::Timeout { .. }
+            | DbFailure::UnsupportedType { .. }
+            | DbFailure::UnreadableValue { .. } => Some(failure.to_string()),
+            _ => None,
+        },
+        (_, Some(DataError::Sql(fault))) => Some(fault.to_string()),
+        (
+            _,
+            Some(error @ (DataError::Engine(_) | DataError::Refused(_) | DataError::Timeout(_))),
+        ) => Some(error.to_string()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::types::database::ServerError;
+
+    /// What an AI is told is of the statement: not a value of a row, and not
+    /// where the database is.
+    #[test]
+    fn db_tui_a_question_repeats_no_value_and_no_place_of_an_error() {
+        let refused = |code: &str, message: &str| {
+            DbError::Rejected(ServerError {
+                code: code.into(),
+                message: message.into(),
+                joinable: None,
+            })
+        };
+        let sql = "SELECT note::int FROM orders";
+        for (error, told) in [
+            (
+                refused("22P02", "invalid input syntax for type integer: \"secret\""),
+                Some("SQLSTATE 22P02: invalid input syntax for type integer: …"),
+            ),
+            (
+                refused("42703", "column \"note\" does not exist"),
+                Some("SQLSTATE 42703: column \"note\" does not exist"),
+            ),
+            (DbFailure::Disconnected.into(), None),
+            (DbError::unreachable("db.example.com refused reader"), None),
+        ] {
+            assert_eq!(statement_error(&error.into(), sql).as_deref(), told);
+        }
+        let of_files = statement_error(&DataError::Refused("query").into(), sql);
+        assert!(of_files.is_some_and(|told| told.contains("query")));
+        let gone = DataError::S3Rejected("AccessDenied".into());
+        assert_eq!(statement_error(&gone.into(), sql), None);
     }
 }

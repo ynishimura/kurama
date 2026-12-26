@@ -302,6 +302,10 @@ pub enum DataRequest {
     Preview(DataArgs),
     Summary(DataArgs),
     Query(DataArgs),
+    /// The columns of every table at once, which a screen asks for: each request
+    /// opens all the files, so one for each table would open them that often.
+    #[serde(skip)]
+    Columns(DataArgs),
 }
 
 #[derive(Clone, Default, PartialEq, Deserialize, JsonSchema)]
@@ -364,13 +368,14 @@ impl DataRequest {
             | Self::Describe(a)
             | Self::Preview(a)
             | Self::Summary(a)
-            | Self::Query(a) => a,
+            | Self::Query(a)
+            | Self::Columns(a) => a,
         }
     }
     pub fn operation(&self) -> DataOperation {
         match self {
             Self::Tables(_) => DataOperation::Tables,
-            Self::Describe(_) => DataOperation::Describe,
+            Self::Describe(_) | Self::Columns(_) => DataOperation::Describe,
             Self::Preview(_) => DataOperation::Preview,
             Self::Summary(_) => DataOperation::Summary,
             Self::Query(a) if a.export.is_some() => DataOperation::Export,
@@ -388,7 +393,7 @@ impl DataRequest {
         match self {
             Self::Summary(_) => true,
             Self::Preview(args) => args.columns.is_empty(),
-            Self::Tables(_) | Self::Describe(_) | Self::Query(_) => false,
+            Self::Tables(_) | Self::Describe(_) | Self::Query(_) | Self::Columns(_) => false,
         }
     }
 

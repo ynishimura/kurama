@@ -1,0 +1,40 @@
+ 鞍馬 kurama api  pets  Petstore 1.2.0                                                                  bearer   sigv4
+┏ pets/get  HTTP 200 OK  42 ms ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ {                                                                                                                    ┃
+┃   "id": "p-1",                                                                                                       ┃
+┃   "name": "Rex",                                                                                                     ┃
+┃   "tags": [                                                                                                          ┃
+┃     "dog",                                                                                                           ┃
+┃     "friendly"                                                                                                       ┃
+┃   ],                                                                                                                 ┃
+┃   "owner": {                                                                                                         ┃
+┃     "login": "octocat"                                                                                               ┃
+┃   }                                                                                                                  ┃
+┃ }                                                                                                                    ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                             ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Copied with 7 paths and types, no values.               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  1. Paste it into your AI.                               ┃                             ┃
+┃                             ┃  2. Copy the answer: all of it, or only the code.        ┃                             ┃
+┃                             ┃  3. Paste it here. Look at it, and Enter runs it.        ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┃                                                                                                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ paste the answer  Enter copy again  Esc close

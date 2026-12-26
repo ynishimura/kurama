@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Tab complete  Enter apply  F1 examples  Esc cancel  ↑↓ history
+ Tab complete  Enter apply  ^G ask AI  F1 examples  Esc cancel  ↑↓ history

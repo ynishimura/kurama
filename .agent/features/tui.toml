@@ -9,12 +9,16 @@ files = [
   "src/domain/functions/found_file.rs",
   "src/adapters/working_directory.rs",
   "src/domain/functions/start_url.rs",
+  "src/domain/functions/ask_prompt.rs",
+  "src/domain/functions/ask_prompt_tests.rs",
+  "src/domain/functions/pasted_answer.rs",
   "tests/scenarios/tui_add_provider.rs",
   "tests/scenarios/tui_connect_aws.rs",
   "tests/scenarios/tui_home.rs",
+  "tests/scenarios/ask_ai.rs",
   "tests/tui_snapshots/",
 ]
-tests = ["tui"]
+tests = ["tui", "ask_"]
 scenarios = [
   "tui_home_lists_profiles_with_session_state_and_quits",
   "tui_terminal_initialization_failure_restores_terminal",

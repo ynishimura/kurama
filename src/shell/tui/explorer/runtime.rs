@@ -239,8 +239,9 @@ impl TuiApplication for ExplorerRuntime {
         self.model.should_exit
     }
 
-    fn takes_text(&self) -> bool {
-        self.model.takes_text()
+    fn types_pastes(&self) -> bool {
+        // The filter takes the whole of an answer.
+        self.model.takes_text() && !matches!(self.model.modal, Some(ExplorerModal::JqInput(_)))
     }
 
     fn draw(&self, terminal: &mut Terminal) -> Result<(), CoreError> {
@@ -278,7 +279,7 @@ impl TuiApplication for ExplorerRuntime {
                 Some(target) => ExplorerMessage::Clicked(target),
                 None => return Ok(()),
             },
-            Event::Paste(_) => return Ok(()),
+            Event::Paste(text) => ExplorerMessage::Pasted(text),
             Event::Resize => ExplorerMessage::Resize,
             // Only its own event leads to the answer: what was queued before
             // it, an `Esc` too, comes first.

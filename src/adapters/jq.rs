@@ -230,6 +230,33 @@ mod tests {
         assert_eq!(apply("length", &input).unwrap(), ["3"]);
     }
 
+    /// What the prompt for an AI says of this engine.
+    #[test]
+    fn the_engine_is_the_jq_that_a_prompt_names() {
+        use crate::domain::functions::ask_prompt::{JQ_VERSION, JQ_WITHOUT};
+        let input = serde_json::json!({"a": -1});
+        for name in JQ_WITHOUT {
+            let filter = match name {
+                "?//" => ". as [$a] ?// $a | $a".to_owned(),
+                "fromstream" | "truncate_stream" | "format" => format!("{name}(\"json\")"),
+                "JOIN" => "JOIN({}; .a)".to_owned(),
+                _ => name.to_owned(),
+            };
+            let error = apply(&filter, &input).unwrap_err();
+            assert!(error.contains("jq filter"), "{name}: {error}");
+        }
+        assert_eq!(JQ_VERSION, "jq 1.7");
+        for (new_in_it, answer) in [
+            ("pick(.a)", r#"{"a":-1}"#),
+            (".a | abs", "1"),
+            ("[splits(\",\")?]", "[]"),
+            ("if .a then 1 end", "1"),
+            ("[limit(0; 1, 2)]", "[]"),
+        ] {
+            assert_eq!(apply(new_in_it, &input).unwrap(), [answer]);
+        }
+    }
+
     #[test]
     fn a_row_is_written_as_csv_or_tsv() {
         let input = serde_json::json!([1.5, "a\"b", null, true, "c\\d\te\nf"]);

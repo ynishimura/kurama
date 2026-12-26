@@ -85,6 +85,7 @@ fonts to the letters it uses.
 | `src/shell/tui/testing.rs` | Test support: render to a buffer, fixtures for every home state, snapshot files, the UI contract check (text and styles). |
 | `src/shell/tui/explorer/testing.rs` | The explorer's fixtures and contract, on the same helpers. |
 | `src/shell/tui/database/update.rs`, `view.rs` | The same for `kurama db <DB>`: the table list with its filter, the columns / preview / SQL / result tabs, the running request, the help / cell / error modals. Pure. |
+| `src/shell/tui/ask_box.rs`, `database/ask.rs`, `explorer/ask.rs` | The question to an AI: its box, and for each explorer what goes with it, when that is read, and what a paste does. Pure. |
 | `src/shell/tui/database/runtime.rs` | The database explorer's effects, and the task that holds the connection: one request at a time, each under the database's deadline and stopped by `Esc`, while keys keep arriving. |
 | `src/shell/tui/s3/update.rs`, `view.rs` | The same for `kurama s3 <S3>`: the bucket list, a level a page at a time, the local filter, the key and content search forms, the preview, the `kurama data` request modal. Pure. |
 | `src/shell/tui/s3/runtime.rs` | The S3 explorer's effects, and the task that holds the role's clients: one request at a time, a search's rows sent as they are found, every S3 request awaited against `Esc`, which drops it and starts no other. |
@@ -144,8 +145,9 @@ items cut at 500, selected past the page),
 than rows), `history_naming`, `history_empty`,
 `result_scrolled` (a 404 with a long body), `jq_input`, `jq_input_scrolled` (more keys
 than rows), `result_jq`,
-`result_jq_error`, `help`, `long_text`, `long_text_form`, `unicode` and
-`notice`.
+`result_jq_error`, `help`, `long_text`, `long_text_form`, `unicode`,
+`notice`, `asked` and `ask_copied` (the question to an AI), `jq_pasted` (a filter of
+several lines in the place of another) and `ask_correction` (after one that failed).
 
 The database explorer (`src/shell/tui/database/view_snapshot_tests.rs`,
 `tests/tui_snapshots/db_<state>_<size>.txt`) renders `loading`, `unlisted`
@@ -157,8 +159,10 @@ base64 column, JSON, cut at `max_rows`), `sql`, `running`, `result`,
 `long_cell` (longer than its box), `binary_cell`, `error`, `help`, `searching`, `no_match`, `chart` (bars on both
 sides of zero, NULL, an infinity, a full-width name, a control character),
 `chart_counts` (rows per value, cut at `max_rows`), `chart_line` (a point
-selected, a row without a number), `chart_nothing` and `summary` (the columns
-of `preview`). Its contract adds the `READ ONLY` badge in its on style.
+selected, a row without a number), `chart_nothing`, `summary` (the columns
+of `preview`), `asking` (the columns are read), `ask_waiting` (Enter came first), `asked`
+(a long question, a table that cannot be read), `ask_copied`, `sql_pasted`,
+`statement_refused` and `ask_correction` (it goes back with its error). Its contract adds the `READ ONLY` badge in its on style.
 
 The S3 explorer (`src/shell/tui/s3/view_snapshot_tests.rs`,
 `tests/tui_snapshots/s3_<state>_<size>.txt`) renders `loading`, `loaded`,

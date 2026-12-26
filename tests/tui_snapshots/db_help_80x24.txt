@@ -1,15 +1,15 @@
  鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
 ┏ Tables (┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━━━━━━━━━┓
 ┃ ▸ aws_ac┃                                                          ┃         ┃
-┃   aws_ac┃  ↑↓ or j/k    move through the tables or the rows        ┃         ┃
-┃   projec┃  /            filter the tables fetched so far           ┃         ┃
+┃   aws_ac┃  arrows, j/k  move through the tables, rows or columns   ┃         ┃
+┃   projec┃  / then n     filter the tables; find a column, next     ┃         ┃
 ┃   open_p┃  Enter        list the tables; columns of one; a cell    ┃         ┃
 ┃         ┃  p            first rows of the table                    ┃         ┃
+┃         ┃  a or Ctrl-G  ask an AI for SQL, then paste its answer   ┃         ┃
+┃         ┃  Ctrl-Z       the statement that a paste replaced        ┃         ┃
 ┃         ┃  s            type one statement; Enter or F5 runs it    ┃         ┃
 ┃         ┃  e or Ctrl-E  edit the statement in $EDITOR              ┃         ┃
-┃         ┃  / then n     find a column of a result, then the next   ┃         ┃
 ┃         ┃  Tab          the result side, then the next tab         ┃         ┃
-┃         ┃  ←→           move through the columns of a result       ┃         ┃
 ┃         ┃  v            chart the rows, then a summary, then back  ┃         ┃
 ┃         ┃  y / Y        copy the cell (box too) / the row as TSV   ┃         ┃
 ┃         ┃  c            copy the kurama command of what is shown   ┃         ┃

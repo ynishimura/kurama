@@ -5,6 +5,7 @@
 //! a call from the explorer is the call `kurama api <API> <OP> -P ...`
 //! makes, and `c` copies exactly that command.
 
+pub mod ask;
 pub mod effects;
 pub mod history;
 pub mod history_view;

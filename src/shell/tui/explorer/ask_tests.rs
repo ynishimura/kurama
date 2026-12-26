@@ -1,0 +1,183 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use super::super::messages::ExplorerMessage;
+use super::super::testing::fixtures;
+use super::super::update::update;
+use super::*;
+
+const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
+
+fn key(model: &mut ExplorerModel, key: impl Into<KeyEvent>) -> Vec<ExplorerEffect> {
+    update(model, ExplorerMessage::Key(key.into()))
+}
+
+/// The filter whose preview a paste asks for: it never applies one.
+fn paste(model: &mut ExplorerModel, text: &str) -> Option<String> {
+    match update(model, ExplorerMessage::Pasted(text.into())).as_slice() {
+        [] => None,
+        [ExplorerEffect::PreviewJq { filter, .. }] => Some(filter.clone()),
+        effects => panic!("a paste only shows a preview: {effects:?}"),
+    }
+}
+
+fn copied(effects: &[ExplorerEffect]) -> &str {
+    match effects {
+        [ExplorerEffect::CopyToClipboard { text }] => text,
+        _ => panic!("nothing is copied"),
+    }
+}
+
+fn filter(model: &ExplorerModel) -> &str {
+    match &model.modal {
+        Some(ExplorerModal::JqInput(input)) => input.as_str(),
+        _ => panic!("the filter box is open"),
+    }
+}
+
+/// Neither a value of the response, nor its headers, nor where it came from.
+#[test]
+fn explorer_a_question_is_copied_with_the_paths_of_the_response() {
+    for mut model in [fixtures::result(), fixtures::result_tree()] {
+        key(&mut model, KeyCode::Char('a'));
+        "names?".chars().for_each(|ch| {
+            key(&mut model, KeyCode::Char(ch));
+        });
+        let effects = key(&mut model, KeyCode::Enter);
+        let text = copied(&effects);
+        for part in ["The question: names?\n", "\n.tags[]  string\n", "jq 1.7"] {
+            assert!(text.contains(part), "{part:?} is not in {text}");
+        }
+        for absent in [
+            "Pochi",
+            "friendly",
+            "petstore",
+            "example.com",
+            "application/json",
+        ] {
+            assert!(!text.contains(absent), "{absent:?} is in {text}");
+        }
+        update(&mut model, ExplorerMessage::Copied(Ok(())));
+        assert_eq!(model.ask.step, AskStep::Copied);
+        assert_eq!(paste(&mut model, ".tags[]").as_deref(), Some(".tags[]"));
+    }
+}
+
+/// An applied filter and one in its box go back with what is wrong with them,
+/// which is said without the filter once more.
+#[test]
+fn explorer_a_failed_filter_is_asked_again_by_two_keys() {
+    let error = "invalid jq filter \"# a\\n.tags[\": expected a closing bracket";
+    let mut applied = fixtures::result();
+    paste(&mut applied, "# a\n.tags[");
+    let mut typed = applied.clone();
+    key(&mut applied, KeyCode::Enter);
+    update(&mut applied, ExplorerMessage::JqApplied(Err(error.into())));
+    update(&mut typed, ExplorerMessage::JqPreviewed(Err(error.into())));
+    for (mut model, opens) in [(applied, KeyCode::Char('a').into()), (typed, CTRL_G)] {
+        key(&mut model, opens);
+        let effects = key(&mut model, KeyCode::Enter);
+        let text = copied(&effects);
+        let failed = "```jq\n# a\n.tags[\n```\n\nThe error: expected a closing bracket\n";
+        assert!(text.contains(failed), "{text}");
+    }
+    // With nothing that failed it needs the words.
+    let mut model = fixtures::result_jq();
+    key(&mut model, KeyCode::Char('a'));
+    assert!(key(&mut model, KeyCode::Enter).is_empty());
+    assert_eq!(model.notice.as_deref(), Some(NO_QUESTION));
+}
+
+#[test]
+fn explorer_a_paste_replaces_the_filter_and_it_comes_back() {
+    let answer = "Like this:\r\n```\r\n# each\r\n.tags[] # name\r\n| length\r\n```\r\n";
+    let asked = |mut model: ExplorerModel| {
+        key(&mut model, CTRL_G);
+        model
+    };
+    let mut typed = fixtures::result_jq();
+    key(&mut typed, KeyCode::Char('j'));
+    for mut model in [
+        fixtures::result_jq(),
+        asked(fixtures::result_jq()),
+        typed.clone(),
+        asked(typed),
+    ] {
+        let before = match &model.screen {
+            Screen::Result(result) => result.jq.clone().unwrap(),
+            _ => unreachable!(),
+        };
+        let pasted = "# each\n.tags[] # name\n| length";
+        assert_eq!(paste(&mut model, answer).as_deref(), Some(pasted));
+        assert_eq!(filter(&model), pasted);
+        key(&mut model, CTRL_Z);
+        assert_eq!(filter(&model), before);
+        key(&mut model, CTRL_Z);
+        let effects = key(&mut model, KeyCode::Enter);
+        assert!(matches!(
+            effects.as_slice(),
+            [ExplorerEffect::ApplyJq { filter, .. }] if filter == pasted
+        ));
+    }
+}
+
+#[test]
+fn explorer_a_paste_into_a_filter_goes_where_the_cursor_is() {
+    let mut model = fixtures::result();
+    key(&mut model, KeyCode::Char('j'));
+    ".tags".chars().for_each(|ch| {
+        key(&mut model, KeyCode::Char(ch));
+    });
+    assert_eq!(paste(&mut model, "[]\n").as_deref(), Some(".tags[]"));
+    // The box of the question goes back to it, and to its preview.
+    key(&mut model, CTRL_G);
+    let effects = key(&mut model, KeyCode::Esc);
+    assert!(matches!(
+        effects.as_slice(),
+        [ExplorerEffect::PreviewJq { .. }]
+    ));
+    assert_eq!(filter(&model), ".tags[]");
+}
+
+/// Where there is no response, or none that jq reads, nothing is replaced.
+#[test]
+fn explorer_a_paste_that_is_no_answer_changes_nothing() {
+    for mut model in [fixtures::loaded(), fixtures::form(), fixtures::form_body()] {
+        assert_eq!(paste(&mut model, ".tags[]"), None);
+        assert!(model.modal.is_none() && model.notice.is_none());
+    }
+    let mut model = fixtures::ask_copied();
+    let Some(ExplorerModal::Ask(asked)) = &model.modal else {
+        panic!("the box is open");
+    };
+    let question = prompt(&model, asked).text;
+    assert_eq!(paste(&mut model, &question), None);
+    assert_eq!(model.notice.as_deref(), Some(PASTED_PROMPT));
+    let mut model = fixtures::result();
+    if let Screen::Result(result) = &mut model.screen {
+        result.parsed_body = None;
+    }
+    assert_eq!(paste(&mut model, ".tags[]"), None);
+    assert_eq!(model.notice.as_deref(), Some(NO_JSON));
+    model.notice = None;
+    key(&mut model, KeyCode::Char('a'));
+    assert_eq!(
+        (&model.modal, model.notice.as_deref()),
+        (&None, Some(NO_JSON))
+    );
+}
+
+/// It is asked again until it is answered.
+#[test]
+fn explorer_the_question_is_kept_until_a_filter_works() {
+    let mut model = fixtures::ask_copied();
+    let asked = model.ask.question.clone();
+    for outcome in [Err("undefined".into()), Ok(vec!["dog".into()])] {
+        let is_answered = outcome.is_ok();
+        paste(&mut model, "```jq\n.tags[]\n```");
+        key(&mut model, KeyCode::Enter);
+        update(&mut model, ExplorerMessage::JqApplied(outcome));
+        assert_eq!(model.ask.is_empty(), is_answered);
+        assert!(is_answered || model.ask.question == asked);
+    }
+}

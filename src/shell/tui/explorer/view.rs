@@ -10,9 +10,11 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
+use super::ask::asked_with;
 use super::json_tree::{RowKind, tree_rows};
 use super::model::{
-    ExplorerModal, ExplorerModel, FormModel, ResultModel, Screen, result_lines, status_text,
+    ExplorerModal, ExplorerModel, FormModel, ResultModel, Screen, one_line, result_lines,
+    status_text,
 };
 use crate::domain::functions::spec_output::first_paragraph;
 use crate::domain::types::api_spec::{Operation, Parameter, RequestBody, Response};
@@ -68,8 +70,9 @@ const FORM_HINTS_WITHOUT_BODY: [(&str, &str); 6] = [
     ("Esc", "back"),
     ("F1", "help"),
 ];
-const RESULT_HINTS: [(&str, &str); 8] = [
+const RESULT_HINTS: [(&str, &str); 9] = [
     ("↑↓", "scroll"),
+    ("a", "ask AI"),
     ("j", "jq"),
     ("t", "tree"),
     ("h", "headers"),
@@ -78,9 +81,10 @@ const RESULT_HINTS: [(&str, &str); 8] = [
     ("q", "quit"),
     ("?", "help"),
 ];
-const TREE_HINTS: [(&str, &str); 8] = [
+const TREE_HINTS: [(&str, &str); 9] = [
     ("↑↓", "move"),
     ("←→", "fold"),
+    ("a", "ask AI"),
     ("y", "copy path"),
     ("j", "jq path"),
     ("t", "text"),
@@ -98,9 +102,19 @@ const HISTORY_HINTS: [(&str, &str); 4] = [
 const NAMING_HINTS: [(&str, &str); 2] = [("Enter", "save"), ("Esc", "cancel")];
 const ERROR_HINTS: [(&str, &str); 1] = [("Enter", "back")];
 const SENDING_HINTS: [(&str, &str); 2] = [("Esc", "stop"), ("q", "quit")];
-const JQ_HINTS: [(&str, &str); 5] = [
+const JQ_HINTS: [(&str, &str); 6] = [
     ("Tab", "complete"),
     ("Enter", "apply"),
+    ("^G", "ask AI"),
+    ("F1", "examples"),
+    ("Esc", "cancel"),
+    ("↑↓", "history"),
+];
+const REPLACED_JQ_HINTS: [(&str, &str); 7] = [
+    ("Enter", "apply"),
+    ("^Z", "last one"),
+    ("^G", "ask AI"),
+    ("Tab", "complete"),
     ("F1", "examples"),
     ("Esc", "cancel"),
     ("↑↓", "history"),
@@ -199,10 +213,13 @@ pub fn hints(model: &ExplorerModel) -> &'static [(&'static str, &'static str)] {
         Some(ExplorerModal::JqInput(input)) => {
             return if input.panel.is_open() {
                 &JQ_CHOICE_HINTS
+            } else if input.input.has_replaced() {
+                &REPLACED_JQ_HINTS
             } else {
                 &JQ_HINTS
             };
         }
+        Some(ExplorerModal::Ask(_)) => return model.ask.hints(),
         None => {}
     }
     match &model.screen {
@@ -492,7 +509,7 @@ fn render_result(
         result.elapsed_ms
     );
     if let Some(filter) = &result.jq {
-        title.push_str(&format!("  jq: {filter}"));
+        title.push_str(&format!("  jq: {}", one_line(filter)));
     }
     if let (Some(tree), Some(body)) = (&result.tree, &result.parsed_body) {
         title.push_str("  tree");
@@ -544,9 +561,9 @@ fn render_modal(frame: &mut Frame, model: &ExplorerModel, modal: &ExplorerModal)
             ("Ctrl-A/E", "move to the start/end of input"),
             ("e or Ctrl-E", "edit the focused body row in $EDITOR"),
             ("c or Ctrl-Y", "copy the CLI command (Ctrl-Y in the form)"),
-            ("j", "jq filter on the result"),
-            ("h", "show the response headers"),
-            ("t", "the response as a tree; y copies a path"),
+            ("a or Ctrl-G", "ask an AI for jq, then paste its answer"),
+            ("j", "jq filter on the result; Ctrl-Z: last one"),
+            ("h / t", "response headers / tree; y copies a path"),
             ("o", "open the documentation link"),
             ("? or F1", "this help (F1 in the form)"),
             ("Esc", "back"),
@@ -565,6 +582,10 @@ fn render_modal(frame: &mut Frame, model: &ExplorerModel, modal: &ExplorerModal)
             ))],
         },
         ExplorerModal::JqInput(input) => return super::jq_view::render(input, frame),
+        ExplorerModal::Ask(asked) => {
+            let width = Modal::content_width(frame.area());
+            model.ask.modal(&asked_with(model, asked), width)
+        }
         ExplorerModal::History(history) => {
             let kept = model.api.base_url.is_configured();
             return super::history_view::render(history, kept, frame);

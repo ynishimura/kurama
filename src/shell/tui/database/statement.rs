@@ -4,8 +4,7 @@
 use ratatui::text::Line;
 
 use super::model::DbModel;
-use crate::domain::functions::terminal_text::safe_text;
-use crate::shell::tui::components::{LineInput, fit, wrap};
+use crate::shell::tui::components::wrap;
 use crate::shell::tui::theme::{self, Tone};
 
 /// The statement, then the message between blank lines, in `height` lines
@@ -17,38 +16,20 @@ pub fn statement_lines(model: &DbModel, width: usize, height: usize) -> Vec<Line
         below.extend(pieces.map(|piece| Line::styled(piece, Tone::Danger.style())));
         below.push(Line::default());
     }
-    let mut lines = window(model, width, height.saturating_sub(below.len()).max(1));
+    let mut lines = if model.sql.is_empty() && !model.types_sql() {
+        vec![Line::styled("s, then type one statement", theme::hint())]
+    } else {
+        let height = height.saturating_sub(below.len()).max(1);
+        model.sql.lines(width, height, model.types_sql())
+    };
     lines.extend(below);
     lines
-}
-
-/// The `height` lines of the statement that end at the cursor, or its first
-/// ones.
-fn window(model: &DbModel, width: usize, height: usize) -> Vec<Line<'static>> {
-    let sql = model.sql.as_str();
-    if sql.is_empty() && !model.types_sql() {
-        return vec![Line::styled("s, then type one statement", theme::hint())];
-    }
-    let before = &sql[..model.sql.cursor()];
-    let row = before.matches('\n').count();
-    let column = before.rsplit('\n').next().map_or(0, str::len);
-    sql.split('\n')
-        .enumerate()
-        .skip((row + 1).saturating_sub(height))
-        .take(height)
-        .map(|(index, line)| {
-            if index == row && model.types_sql() {
-                LineInput::with_cursor(line.into(), column).line(width)
-            } else {
-                Line::from(fit(&safe_text(line.trim_end()), width))
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shell::tui::components::LineInput;
     use crate::shell::tui::components::line_input::CURSOR;
     use crate::shell::tui::database::testing::fixtures;
 

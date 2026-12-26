@@ -3,7 +3,7 @@
 ┃ SELECT status, count(*) FROM orders GROUP BY status▏                         ┃
 ┃                                                                              ┃
 ┃ Enter or F5 runs it in a read-only transaction; one statement a run.         ┃
-┃ ^E (or e from the list) opens it in $EDITOR for several lines.               ┃
+┃ ^G (or a from the list) asks an AI for it: paste the answer here.            ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Enter run  ^E $EDITOR  Tab result  Esc tables  F1 help
+ Enter run  ^G ask AI  ^E $EDITOR  Tab result  Esc tables  F1 help

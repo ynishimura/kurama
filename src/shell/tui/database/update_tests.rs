@@ -3,6 +3,7 @@ use serde_json::json;
 
 use super::*;
 use crate::domain::types::dataset::{SqlFault, SqlPosition};
+use crate::shell::tui::database::messages::{Answer, Answered, Failure};
 use crate::shell::tui::database::model::DbModel;
 use crate::shell::tui::database::testing::fixtures;
 
@@ -161,6 +162,7 @@ fn db_tui_esc_stops_the_running_statement_and_keeps_the_sql_and_the_last_result(
             message: "DB_FAILED: the statement was interrupted".into(),
             stopped: true,
             sql_fault: None,
+            statement_error: None,
         }),
     );
     assert!(model.running.is_none());
@@ -186,6 +188,7 @@ fn data_tui_a_wrong_statement_is_marked_under_a_search() {
         message: "DATA_FAILED: no column amout".into(),
         stopped: false,
         sql_fault: Some(SqlFault::unexplained()),
+        statement_error: None,
     };
     answer(&mut model, query, Err(failure));
     assert!(model.sql_fault.is_some());
@@ -216,6 +219,7 @@ fn data_tui_a_wrong_statement_gets_the_cursor_where_it_is_wrong() {
             message: "DATA_INVALID: the message".into(),
             stopped: false,
             sql_fault: Some(fault.clone()),
+            statement_error: None,
         };
         answer(&mut model, query, Err(failure));
         assert!(model.modal.is_none());
@@ -248,6 +252,7 @@ fn db_tui_a_failed_request_shows_the_error_and_the_next_one_still_goes() {
             message: "DB_UNREACHABLE: the connection to the database was lost".into(),
             stopped: false,
             sql_fault: None,
+            statement_error: None,
         }),
     );
     assert!(matches!(model.modal, Some(DbModal::Error(_))));
@@ -368,6 +373,7 @@ fn db_tui_a_statement_is_typed_while_a_preview_runs() {
         message: "DATA_TIMEOUT: the read took over 1 s\nhint: raise --timeout".into(),
         stopped: false,
         sql_fault: None,
+        statement_error: None,
     };
     answer(&mut failed, preview, Err(failure));
     assert!(failed.modal.is_none());
@@ -417,6 +423,7 @@ fn db_tui_an_answer_leaves_the_filter_that_is_typed_alone() {
             message: "DB_TIMEOUT: the read took over 1 s".into(),
             stopped: false,
             sql_fault: None,
+            statement_error: None,
         };
         answer(&mut model, ask, Err(failure));
         assert!(matches!(model.modal, Some(DbModal::Error(_))));
