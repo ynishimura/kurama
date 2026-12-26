@@ -85,7 +85,8 @@ fonts to the letters it uses.
 | `src/shell/tui/testing.rs` | Test support: render to a buffer, fixtures for every home state, snapshot files, the UI contract check (text and styles). |
 | `src/shell/tui/explorer/testing.rs` | The explorer's fixtures and contract, on the same helpers. |
 | `src/shell/tui/database/update.rs`, `view.rs` | The same for `kurama db <DB>`: the table list with its filter, the columns / preview / SQL / result tabs, the running request, the help / cell / error modals. Pure. |
-| `src/shell/tui/ask_box.rs`, `database/ask.rs`, `explorer/ask.rs` | The question to an AI: its box, and for each explorer what goes with it, when that is read, and what a paste does. Pure. |
+| `src/shell/tui/ask_box.rs`, `database/ask.rs`, `explorer/ask.rs` | The question to an AI: its box, and for each explorer what goes with it, when that is read, and what an answer or a paste does. Pure. |
+| `src/shell/tui/ask_runtime.rs` | Looks for the AIs and asks one beside the event loop of either explorer (`src/adapters/ask_ai/`). Stopping drops the thread, and with it the program. |
 | `src/shell/tui/database/runtime.rs` | The database explorer's effects, and the task that holds the connection: one request at a time, each under the database's deadline and stopped by `Esc`, while keys keep arriving. |
 | `src/shell/tui/s3/update.rs`, `view.rs` | The same for `kurama s3 <S3>`: the bucket list, a level a page at a time, the local filter, the key and content search forms, the preview, the `kurama data` request modal. Pure. |
 | `src/shell/tui/s3/runtime.rs` | The S3 explorer's effects, and the task that holds the role's clients: one request at a time, a search's rows sent as they are found, every S3 request awaited against `Esc`, which drops it and starts no other. |
@@ -330,7 +331,12 @@ v.finish();
   `tests/fakes/editor`, which logs the file it was handed
   (`Run::editor_calls`), replaces the body and exits. `exit_then_run` runs
   the command the explorer copied through the CLI in the same sandbox, so
-  the two recorded requests can be compared. The `tui_explorer_*` scenarios
+  the two recorded requests can be compared. `with_ai("claude", SCRIPT)` puts a
+  program of that name on PATH which writes down its arguments, variables,
+  directory and prompt (`Run::asked_programs`) and answers with the shell script;
+  `with_ollama` puts an Ollama on the fake server (`Run::ollama_calls`), and without
+  it `OLLAMA_HOST` names a port where nothing listens. `KURAMA_TEST_ASK_SECONDS` is
+  a shorter limit for the answer. The `tui_explorer_*` scenarios
   belong to `[api-explorer]`.
 - `launch_command_for_a_person` is `launch_command` for a screen a person
   keeps open beside an agent (`audit --watch`): the scenario's

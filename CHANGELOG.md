@@ -33,10 +33,17 @@ skips it.
 
 - In the explorers of `kurama db`, `kurama data` and `kurama api`, `a` (`Ctrl-G` where
   letters are typed) asks an AI for the SQL or the jq. Type the question and press Enter:
-  it is on the clipboard with the engine, the tables, their columns and types, or with
-  the paths of the response. It has names and types, and no host, user or path of a file,
-  and kurama sends nothing. A statement or filter that failed goes back with its error, by
-  `a` and Enter.
+  it goes with the engine, the tables, their columns and types, or with the paths of the
+  response. It has names and types, and no host, user or path of a file. A statement or
+  filter that failed goes back with its error, by `a` and Enter.
+  - Enter asks the AI that the box names: a model in Ollama, which stays on this computer,
+    then Claude Code or Codex, where they are there. `Tab` names the next one, `Esc` stops
+    it, and so do 60 seconds. The box says before Enter who gets the question. The answer
+    waits for Enter like a pasted one.
+  - `Ctrl-Y` copies the question for any other AI, and Enter does where none is found.
+  - `[tui] ask` in config.toml is `"ollama"`, `"claude"` or `"codex"` for the one to ask
+    first, a list of words for a command of your own, or `"copy"` to ask none. An agent
+    that changes it asks the person first.
 - A paste over the tables, a result or a response of these explorers is the answer: the
   statement or filter in it takes the place of the one there, and `Ctrl-Z` brings the last
   one back. A statement runs with Enter and not before; a filter shows its preview at
@@ -59,7 +66,8 @@ skips it.
     `--readonly`, which asked nobody.
   - `kurama config add`, `set`, `unset` and `remove` ask before they save where an agent
     changes the rules for agents: `[agent]`, an `[api.<name>]` that has rules of its
-    own, `allow_write = true` of a database, `[audit]`, `[mcp]` or `[obsidian]`.
+    own, `allow_write = true` of a database, `[audit]`, `[mcp]`, `[obsidian]` or
+    `[tui] ask`.
     `--dry-run` says so.
   - `kurama exec` and `kurama env` of a role stay read-only for an agent. The new
     `--full-access` asks you for all its permissions; in your own run it changes nothing.

@@ -98,38 +98,53 @@ them returns to the row, search and modes you left. So does `Ctrl-C` while a log
 waits for the browser or a command asks for a key or an MFA code: it gives that up,
 not kurama.
 
-An AI can write the SQL or the jq for you, and kurama copies what it has to know. In
-the explorers of a database, of data files and of an API response:
+An AI can write the SQL or the jq for you. In the explorers of a database, of data files
+and of an API response:
 
 1. Press `a` and type what you want to know, in your own words and language. Where
-   letters are typed, on the SQL tab and in the jq box, the key is `Ctrl-G`. Enter
-   copies the question to the clipboard, with the engine and its version, the tables
-   with their columns and types, and the limits a statement has here. For a response
-   that is the paths and their types. The box says how much it is
-   (`5 tables, 17 columns, no rows`), and which columns could not be read and why.
-2. Paste it into the AI, and copy its answer: all of it, with the sentences around the
-   code, or only the code.
-3. Paste it into kurama, over the list of tables, a result or the response. The
-   statement or filter is taken out of it and shown from its first line. Look at it, and
-   Enter runs it. Up and Down go through a long one, which says how many lines are above
-   and below. A paste without a statement or filter in it changes nothing, and kurama
-   says so.
+   letters are typed, on the SQL tab and in the jq box, the key is `Ctrl-G`.
+2. The box names the AI that Enter asks, says whether the question leaves this computer,
+   and how much goes with it (`5 tables, 17 columns, no rows`). It says too which columns
+   could not be read and why. `Tab` names the next AI. Enter asks, and `Esc` stops it;
+   after 60 seconds kurama does.
+3. The statement or filter is taken out of the answer and shown from its first line. Look
+   at it, and Enter runs it. Up and Down go through a long one, which says how many lines
+   are above and below.
+
+kurama looks for the AIs when the box opens:
+
+| AI | Where the question goes |
+| --- | --- |
+| Each model in [Ollama](https://ollama.com) that writes text | It stays on this computer, but where `OLLAMA_HOST` names another one, or Ollama runs the model in its cloud. The box names that place |
+| Claude Code (`claude` on `PATH`), with its model Sonnet | To Anthropic, with the login of Claude Code |
+| Codex (`codex` on `PATH`) | To OpenAI, with the login of Codex |
+
+For any other AI, `Ctrl-Y` copies the question, and so does Enter where kurama finds none.
+Paste it into the AI and copy its answer: all of it, with the sentences around the code,
+or only the code. Then paste that into kurama, over the box, the list of tables, a result
+or the response. A paste without a statement or filter in it changes nothing, and kurama
+says so.
+
+An answer without a statement or filter, such as a question of the AI, is shown in the box,
+and so is the reason why a tool failed. Your question stays there for the next try.
 
 A statement or a filter that failed goes back with its error: `a` on the error (or
-`Ctrl-G`) and Enter, without a word. A pasted statement never runs before Enter. The jq
-box shows the first outputs of a pasted filter at once, as it does while you type: a
-filter only reads the response that is on the screen. `Ctrl-Z` brings back what a paste
-replaced, and with another press the pasted one.
+`Ctrl-G`) and Enter, without a word. No statement of an AI runs before Enter, answered or
+pasted. The jq box shows the first outputs of its filter at once, as it does while you
+type: a filter only reads the response that is on the screen. `Ctrl-Z` brings back what
+the answer replaced, and with another press the answer.
 
 A piece of a statement or a filter, such as `LIMIT 5`, goes where the cursor is, and
 `Ctrl-Z` takes it out. So does a whole one without a code block while you are changing the
 text; once that has run or you have asked about it, the next one is the answer again.
 
-kurama sends nothing to an AI: the question is on the clipboard, and only after Enter.
-It has names and types, and no host, user, path of a file or credential. No value of a
-row or of a response is in it, but where a value is a name: the columns of a CSV without a
-header are named by its first row, and the field names of a response or of a JSONL file can
-be IDs. So an object of a response with more than 50 keys, of which nine in ten have the
+No question goes to an AI or to the clipboard before you press Enter or `Ctrl-Y`. When the
+box opens, kurama asks Ollama for the list of its models, and starts no program.
+
+The question has names and types, and no host, user, path of a file or credential. No
+value of a row or of a response is in it, but where a value is a name: the columns of a
+CSV without a header are named by its first row, and the field names of a response or of a
+JSONL file can be IDs. So an object of a response with more than 50 keys, of which nine in ten have the
 same type of value, goes as one path (`.users[]`) with the number of its keys, and none of
 them is named. Nor are the fields of a column with more than 50. The columns themselves
 are always named, and a JSONL file has one for each key of its objects.
@@ -140,7 +155,31 @@ begin with 42 only the code goes, and of the other ones only the words that an e
 anyway or that are in your statement.
 
 With more than 40 tables, the selected one and the ones that a filter (`/`) shows have
-their columns, up to 40, and the others are named.
+their columns, up to 40, and the others are named. A model of Ollama can have room for
+less: kurama then leaves out more columns, and the box says so.
+
+Claude Code and Codex are started for one answer, without tools that run a command or read
+a file, without MCP servers and without your settings of them, and they keep no session.
+Codex alone still reads its own `~/.codex/AGENTS.md`. Each runs in an empty directory that
+is removed afterwards. Of your environment it gets `PATH`, `HOME`, `USER`, `LANG`, `TERM`,
+`TMPDIR`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and the proxy variables, and nothing else: an
+API key in a variable does not reach it, so log in with the tool itself.
+
+`[tui] ask` in config.toml says who is asked first:
+
+```toml
+[tui]
+ask = "claude"
+```
+
+- `"ollama"`, `"claude"` or `"codex"`: this one, where it is there. `Tab` still names the
+  others.
+- a list of words, such as `["llm", "-m", "gpt-5"]`: a command of your own, and no other AI.
+  It reads the question on stdin and prints the answer, in the same empty directory and
+  with the same variables.
+- `"copy"`: nobody. kurama looks for no AI, and Enter copies.
+
+An agent that changes this key with `kurama config` [asks you first](agents.md#what-you-are-asked).
 
 The mouse works in every screen. The wheel moves the list, the result or the
 text under the pointer, and a click selects a row, a cell or a tab. A click

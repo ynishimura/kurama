@@ -1,5 +1,5 @@
 # 設定
-<!-- en: 32c6902369c7 -->
+<!-- en: c3cd7ce20e18 -->
 
 [ガイド](README.ja.md) · [English](configuration.md)
 
@@ -10,7 +10,7 @@ kurama は `~/.config/kurama/config.toml` を読みます。別のファイル�
 - `[onepassword]`: 1Password CLI
 - `[auth.<name>]`: AWS プロファイル以外の認証情報のソース（OAuth クライアントや、ほかで発行された API キーなど）
 - `[api.<name>]`: それらのソースを使う API
-- `[tui]`: 画面で[マウスを使う](tui.ja.md)かどうか
+- `[tui]`: 画面でマウスを使うかどうかと、SQL や jq をどの AI に尋ねるか（[ターミナル画面](tui.ja.md)）
 
 `[openapi]` は [OpenAPI エクスプローラー](openapi.ja.md)、`[agent]` と `[audit]` は[コーディングエージェント](agents.ja.md)、`[mcp]` と `[obsidian]` は [MCP サーバー](mcp.ja.md)、`[data.*]` と `[s3.*]` は[ファイルと S3](data.ja.md)、`[db.*]` は[データベース](databases.ja.md)にあります。
 
