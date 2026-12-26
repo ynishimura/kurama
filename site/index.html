@@ -107,7 +107,7 @@
         <p data-ja="実行したコマンドと、その出力だけが見えます。">It sees the command it ran and the output.</p>
       </article>
       <article class="own">
-        <h3 data-ja="Kurama（あなたのマシン）">Kurama, on your machine</h3>
+        <h3 data-ja="Kurama（手元のマシン）">Kurama, on your machine</h3>
         <ol>
           <li data-ja="エージェントの制限を確認">Checks the limits for agents</li>
           <li data-ja="鍵をキーチェーン、1Password、AWS のどれかから読み出す">Reads the key from your keychain, 1Password or AWS</li>
@@ -126,15 +126,15 @@ Authorization: Bearer
     <div class="notes">
       <div>
         <h3 data-ja="aws-vault や op run との違い">How it differs from aws-vault and op run</h3>
-        <p data-ja="`aws-vault exec` や `op run` は、起動したコマンドに認証情報を環境変数で渡します。`kurama api` は自分でリクエストを送り、応答だけを返します。専用の CLI がない API も、同じ書き方で呼び出せます。"><code>aws-vault exec</code> and <code>op run</code> pass credentials to the command they start, in its environment. <code>kurama api</code> sends the request itself and returns only the response. It works the same way for APIs that have no CLI of their own.</p>
+        <p data-ja="`aws-vault exec` や `op run` は、起動したコマンドに認証情報を環境変数で渡します。`kurama api` は自分でリクエストを送り、応答だけを返します。`gh` のような CLI がある API でも、エージェントの書き込みをいったん止め、呼び出しを記録できます。"><code>aws-vault exec</code> and <code>op run</code> pass credentials to the command they start, in its environment. <code>kurama api</code> sends the request itself and returns only the response. Even where a CLI such as <code>gh</code> exists, Kurama holds back an agent’s writes and logs its calls.</p>
       </div>
       <div>
         <h3 data-ja="認証情報を渡すコマンドもあります">Some commands do hand out credentials</h3>
-        <p data-ja="`kurama exec`、`env`、`token` は、AWS CLI などほかのツールに認証情報を渡すためのコマンドです。信頼できるプログラムと、必要な権限だけのロールで使ってください。"><code>kurama exec</code>, <code>env</code> and <code>token</code> exist to give credentials to other tools, such as the AWS CLI. Use them with programs you trust and a role that has only the permissions you need.</p>
+        <p data-ja="`kurama exec`、`env`、`token` は、AWS CLI などほかのツールに認証情報を渡すためのコマンドです。エージェントが実行すれば、エージェントも認証情報を読めます（貼り付けて登録した鍵は、`env` と `token` での表示を拒否します）。必要な権限だけのトークンやロールを使ってください。"><code>kurama exec</code>, <code>env</code> and <code>token</code> give credentials to other tools, such as the AWS CLI. An agent that runs them can read the credentials too, although <code>env</code> and <code>token</code> refuse to show it a key you pasted in. Use a token or role that has only the permissions you need.</p>
       </div>
       <div>
         <h3 data-ja="Kurama のサーバーはありません">There is no Kurama server</h3>
-        <p data-ja="あなたのマシンで動く CLI です。通信する相手は、あなたが使うサービスと、その認証や API の定義の取得先だけです。利用状況も送信しません。">It is a CLI on your machine. It talks only to the services you use, and to where they sign you in and publish their API descriptions. It sends no usage data.</p>
+        <p data-ja="手元のマシンで動く CLI です。通信する相手は、利用するサービスと、その認証や API の定義の取得先だけです。利用状況も送信しません。">It is a CLI on your machine. It connects only to the services you use, their sign-in pages, and the sites that host their API descriptions. It sends no usage data.</p>
       </div>
     </div>
   </section>
@@ -144,9 +144,9 @@ Authorization: Bearer
       <h2 data-ja="エージェントが実行したときの制限">Limits when an agent runs kurama</h2>
       <p class="intro" data-ja="Claude Code と Codex からの実行は自動で判別し、次の制限をかけます。設定は要りません。">When Claude Code or Codex runs kurama, these limits apply automatically. There is nothing to configure.</p>
       <dl>
-        <div><dt><code>kurama api</code></dt><dd data-ja="GET と HEAD 以外は、あなたが了承するまで送りません。GraphQL は読み取りも POST なので、Linear などは設定で許可しておきます。">Sends only GET and HEAD unless you approve the call. A GraphQL query is a POST too, so allow an API such as Linear in the config.</dd></div>
-        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールを読み取り専用にして実行します。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので、了承するまで拒否し、了承後は本来の権限で動きます。">Runs with the AWS role limited to read-only. SSO (IAM Identity Center) profiles and IAM users can’t be limited, so they are refused until you approve, and then run with their full permissions.</dd></div>
-        <div><dt><code>kurama db</code></dt><dd data-ja="読み取り専用です。書き込むには、設定での許可と毎回の了承が必要です。">Read-only. Writing needs permission in your config and your approval each time.</dd></div>
+        <div><dt><code>kurama api</code></dt><dd data-ja="GET と HEAD 以外は拒否し、人に確認するようエージェントに返します。チャットで許可すると、エージェントが `--confirm` を付けて実行し直します。GraphQL は読み取りも POST なので、Linear などは設定で許可しておきます。">Refuses anything but GET and HEAD, and tells the agent to ask you. If you say yes in the chat, the agent runs it again with <code>--confirm</code>. A GraphQL query is a POST too, so allow an API such as Linear in the config.</dd></div>
+        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールを読み取り専用にして実行します。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので拒否します。許可すると、本来の権限で動きます。">Runs with the AWS role limited to read-only. SSO (IAM Identity Center) profiles and IAM users can’t be limited, so they are refused; if you allow the call, it runs with their full permissions.</dd></div>
+        <div><dt><code>kurama db</code></dt><dd data-ja="読み取り専用です。書き込むには、設定での許可と、呼び出しごとの `--confirm` が必要です。">Read-only. Writing needs permission in your config, and <code>--confirm</code> on each call.</dd></div>
         <div><dt data-ja="人の操作が必要なとき">When it needs you</dt><dd data-ja="終了コード 3 で止まり、あなたが実行するコマンドを表示します。">Stops with exit code 3 and shows the command you need to run.</dd></div>
       </dl>
       <p class="more"><span data-ja="この制限は、うっかりミスを防ぐためのものです。エージェントが意図して回避することは防げません。絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。">These limits catch mistakes. They can’t stop an agent that sets out to bypass them, so if it must never do something, give it a token or role without that permission.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="制限を変える">Change the limits</span><svg><use href="#external"/></svg></a></p>
@@ -196,7 +196,7 @@ Authorization: Bearer
       <li>
         <h3 data-ja="2. サービスをつなぐ">2. Connect a service</h3>
         <button type="button" class="snippet"><code>kurama</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="接続先を選んで Enter を押します。API の鍵は最初に一度だけ入力し、macOS ではキーチェーンに保存されます。AWS は `~/.aws/config` のプロファイルがそのまま使えます。なければ、ブラウザでサインインして作れます。">Choose a service and press Enter. You enter an API key once, and on macOS it is saved in your keychain. For AWS, the profiles in <code>~/.aws/config</code> work as they are. If you have none, sign in through your browser to add them.</p>
+        <p data-ja="接続先を選んで Enter を押します。API の鍵は最初に一度だけ入力し、macOS ではキーチェーンに保存されます。AWS は `~/.aws/config` のプロファイルがそのまま使えます。なければ、ブラウザでサインインして作れます。ロールで Enter を押す前に、下のシェルの設定を済ませてください。">Choose a service and press Enter. You enter an API key once, and on macOS it is saved in your keychain. For AWS, the profiles in <code>~/.aws/config</code> work as they are. If you have none, sign in through your browser to add them. Set up your shell (below) before you press Enter on a role.</p>
       </li>
       <li>
         <h3 data-ja="3. エージェントに使い方を教える">3. Teach your agent</h3>
@@ -206,9 +206,9 @@ Authorization: Bearer
     </ol>
     <div class="notes">
       <div>
-        <h3 data-ja="シェルのロールも切り替えるなら">To switch roles in your shell</h3>
+        <h3 data-ja="シェルで AWS のロールを切り替えるなら">To switch AWS roles in your shell</h3>
         <button type="button" class="snippet"><code>eval "$(kurama init zsh)"</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="先に `~/.zshrc` へ追加します。追加しないと、ロールで Enter を押したときに認証情報が画面に表示されます。Bash では `kurama init bash` です。">Add this to <code>~/.zshrc</code> first. Without it, pressing Enter on a role prints the credentials on the screen. For Bash, use <code>kurama init bash</code>.</p>
+        <p data-ja="この行を `~/.zshrc` に追加します。追加しないと、ロールで Enter を押したときに認証情報が画面に表示されます。Bash では `kurama init bash` です。">Add this line to <code>~/.zshrc</code>. Without it, pressing Enter on a role prints the credentials on the screen. For Bash, use <code>kurama init bash</code>.</p>
       </div>
       <div>
         <h3 data-ja="アカウントなしで試すなら">To try it without an account</h3>

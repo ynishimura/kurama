@@ -32,14 +32,14 @@ kurama
 <a href="https://ynishimura.github.io/kurama/?lang=ja#watch">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/kurama-still.ja.webp">
-    <img src="docs/assets/kurama-tour.ja.webp" width="100%" alt="kurama の画面の記録。エージェントが GitHub の issue を一覧にして CSV を集計し、issue を閉じようとして拒否され、了承後に閉じる。続いて GitHub API を検索して呼び出し、CSV に SQL で問い合わせて結果を棒グラフにする。">
+    <img src="docs/assets/kurama-tour.ja.webp" width="100%" alt="kurama の画面の記録。エージェントが GitHub の issue を一覧にして CSV を集計し、issue を閉じようとして拒否され、許可を得て閉じる。続いて GitHub API を検索して呼び出し、CSV に SQL で問い合わせて結果を棒グラフにする。">
   </picture>
 </a>
 
 *実際の kurama の画面を、架空のアカウントとデータで記録したものです。[サイトでは 1 手ずつ動かせます](https://ynishimura.github.io/kurama/?lang=ja#watch)。*
 
 ## できること
-<!-- en: a2cc62cd1fc7 -->
+<!-- en: de6eb396e543 -->
 
 | やりたいこと | コマンド | 詳しく |
 | --- | --- | --- |
@@ -53,21 +53,21 @@ kurama
 | PostgreSQL、MySQL、Aurora DSQL、SQLite の中を見る | `kurama db app` | [データベース](docs/guide/databases.ja.md) |
 | エージェントが何をしたかを見る | `kurama audit --watch` | [監査ログ](docs/guide/agents.ja.md#監査ログkurama-audit) |
 
-`dev` と `app` は、設定にある名前の例です。`~/.aws/config` のプロファイルは、そのまま一覧に出ます。使える名前は `kurama status` で確かめられます（データベースは `--kind db`）。
+`dev` と `app` は、設定にある名前の例です。`~/.aws/config` のプロファイルは、そのまま一覧に出ます。使える名前は `kurama status`、データベースは `kurama status --kind db` で一覧できます。
 
 GitHub、Google Sheets / Docs / Drive、Slack、Linear、Jira、Zendesk、Backlog、Contentful、OpenAI、ElevenLabs、Fireworks は設定が付属しています。ほかの API も、鍵、OAuth 2.0、AWS 署名のどれかで呼び出せるものなら、数行の設定で追加できます。OpenAPI の定義か GraphQL があれば、操作を一覧から選んで呼び出せます。
 
 ## aws-vault や op run との違い
-<!-- en: d7690188ec49 -->
+<!-- en: 73e4d1c3b884 -->
 
-`aws-vault exec` や `op run` は、起動したコマンドに認証情報を環境変数で渡します。`kurama exec` も同じです。`kurama api` と `kurama db` は、Kurama が自分でリクエストを送り、応答だけを返します。そのため、実行したエージェントに鍵は渡りません。専用の CLI がない API も、同じ書き方で呼び出せます。
+`aws-vault exec` や `op run` は、起動したコマンドに認証情報を環境変数で渡します。`kurama exec` も同じです。`kurama api` と `kurama db` は、Kurama が自分でリクエストを送り、応答だけを返します。そのため、実行したエージェントに鍵は渡りません。`gh` のような CLI がある API でも、エージェントの書き込みをいったん止め、呼び出しを記録できます。
 
-Kurama はあなたのマシンで動く CLI で、Kurama 自身のサーバーはありません。通信する相手は、あなたが使うサービスと、その認証や API の定義の取得先だけです。利用状況も送信しません。
+Kurama は手元のマシンで動く CLI で、Kurama 自身のサーバーはありません。通信する相手は、利用するサービスと、その認証や API の定義の取得先だけです。利用状況も送信しません。
 
 ## はじめかた
-<!-- en: 684a2fe85862 -->
+<!-- en: 09950ed4a848 -->
 
-**1. サービスをつなぐ。** `kurama` を実行し、AWS などの接続先を選んで Enter を押します。設定ファイルに書き込む内容は、書き込む前に表示します。いきなり API を呼び出しても、先にトークンを尋ねます。
+**1. サービスをつなぐ。** `kurama` を実行し、AWS などの接続先を選んで Enter を押します。設定ファイルに書き込む内容は、書き込む前に表示します。AWS のロールで Enter を押す前に、手順 2 を済ませてください。先に API を呼び出してもかまいません。その場でトークンを尋ねます。
 
 ```sh
 kurama api github /user
@@ -96,21 +96,25 @@ Codex などでは、最初に `kurama agent` を実行するよう `AGENTS.md` 
 アカウントなしで試すなら、手元の CSV に問い合わせてみてください: `kurama data orders.csv --query 'SELECT * FROM orders LIMIT 5'`
 
 ## エージェントが実行したときの制限
-<!-- en: 7d4f4ecf6500 -->
+<!-- en: fd0f3cbe69f4 -->
 
 <p align="center">
-  <img src="docs/assets/kurama-request.ja.webp" alt="エージェントは kurama api github /user --jq .login を実行し、akari を受け取る。あなたのマシンで動く Kurama は、エージェントの制限を確認し、鍵を読み出し、鍵を付けて送り、応答を絞り込み、呼び出しをログに残す。GitHub にはトークンの付いたリクエストが届く。" width="100%">
+  <img src="docs/assets/kurama-request.ja.webp" alt="エージェントは kurama api github /user --jq .login を実行し、akari を受け取る。手元のマシンで動く Kurama は、エージェントの制限を確認し、鍵を読み出し、鍵を付けて送り、応答を絞り込み、呼び出しをログに残す。GitHub にはトークンの付いたリクエストが届く。" width="100%">
 </p>
 
 Claude Code と Codex からの実行は自動で判別し、次の制限をかけます。ほかのエージェントでは、そのエージェントの設定で `KURAMA_AGENT=1` を指定してください。指定しないと、人の操作として扱います。
 
-- **`kurama api` は、GET と HEAD 以外を、あなたが了承するまで送りません。** GraphQL は読み取りも POST なので、Linear などは[設定で許可](docs/guide/agents.ja.md#エージェント向けのガードレールagent)しておきます。
-- **`kurama exec` は、AWS のロールを読み取り専用にして実行します。** `ReadOnlyAccess` ポリシーを付けます。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので、了承するまで拒否し、了承後は本来の権限で動きます。
-- **`kurama db` は読み取り専用です。** 書き込むには、設定の `allow_write = true` と、毎回の了承が必要です。
+- **`kurama api` は、GET と HEAD 以外を拒否し、** 人に確認するようエージェントに返します。チャットで許可すると、エージェントが `--confirm` を付けて実行し直します。GraphQL は読み取りも POST なので、Linear などは[設定で許可](docs/guide/agents.ja.md#エージェント向けのガードレールagent)しておきます。
+- **`kurama exec` は、AWS のロールを読み取り専用にして実行します。** `ReadOnlyAccess` ポリシーを付けます。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので拒否します。許可すると、本来の権限で動きます。
+- **`kurama db` は読み取り専用です。** 書き込むには、設定の `allow_write = true` と、呼び出しごとの `--confirm` が必要です。
 - **人の操作が必要なときは、終了コード 3 で止まり、** 実行してほしいコマンドを表示します。
 - **呼び出しを監査ログに記録します。** 対象は `api`、`exec`、`env`、`token`、`db`、`data`、`s3` で、秘密の値、ヘッダー、本文は記録しません。`kurama audit --watch` で見られます。
 
-この制限は、うっかりミスを防ぐためのものです。エージェントが意図して回避することは防げません。了承のあとに `--confirm` を付けるのも、エージェント自身です。また、`kurama exec`、`env`、`token` は認証情報を渡すコマンドです。ただし `kurama token` は、あなたが貼り付けて登録した鍵をエージェントには表示しません。絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。応答に機密が含まれることもあるので、`--jq` で必要な項目だけを取り出してください。
+この制限は、うっかりミスを防ぐためのものです。エージェントが意図して回避することは防げません。**絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。**
+
+- `--confirm` を付けるのは、エージェント自身です。
+- `kurama exec`、`env`、`token` は認証情報を渡すコマンドで、実行したエージェントも読めます。貼り付けて登録した鍵だけは、`env` と `token` でエージェントに表示しません。
+- 応答に機密が含まれることもあります。`--jq` で必要な項目だけを取り出してください。
 
 ターミナルで動かないアシスタントも、[MCP サーバー](docs/guide/mcp.ja.md)を通して同じ API とデータを使えます。
 

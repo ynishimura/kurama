@@ -8,7 +8,7 @@
  "kurama api github issues/list-for-authenticated-user --jq '.[].title'"
 ],
 "tours": [
- {"id": "audit", "command": "kurama audit --watch", "sizes": {"wide": [84, 14], "narrow": [48, 14]}, "steps": [
+ {"id": "audit", "command": "kurama audit --watch", "sizes": {"wide": [84, 14], "narrow": [60, 14]}, "steps": [
   {"send": [], "expect": "refused",
    "en": "Your agent's calls, newest first. For SQL the log keeps a hash, not the text.",
    "ja": "エージェントの呼び出しを新しい順に表示します。SQL は、本文の代わりにハッシュを記録します。"},
@@ -18,20 +18,20 @@
  ]},
  {"id": "agent", "agent": true, "command": "zsh -i", "sizes": {"wide": [86, 20]}, "steps": [
   {"send": ["# \"List the GitHub issues assigned to me.\"", "Enter", "kurama api github issues/list-for-authenticated-user --jq '.[].title'", "Enter"], "expect": "Speed up",
-   "en": "You ask for your GitHub issues. The agent runs this command, and Kurama adds the token.",
-   "ja": "issue の一覧を頼むと、エージェントがこのコマンドを実行します。トークンは Kurama が付けます。"},
+   "en": "The # line is your request, and the next line is the command the agent ran. Kurama adds the token.",
+   "ja": "# の行が依頼、次の行がエージェントの実行したコマンドです。トークンは Kurama が付けます。"},
   {"send": ["# \"How much did we sell, by status? It is in orders.csv.\"", "Enter", "kurama data orders.csv --query 'SELECT status, sum(amount) FROM orders GROUP BY ALL'", "Enter"], "expect": "cancelled",
    "en": "Files and databases are queried with SQL.",
    "ja": "ファイルやデータベースには SQL で問い合わせます。"},
   {"send": ["# \"Close issue 128.\"", "Enter", "kurama api github issues/update -P owner=akari -P repo=shop -P issue_number=128 -d '{\"state\":\"closed\"}'", "Enter"], "expect": "AGENT_POLICY_DENIED",
-   "en": "A write is refused, and the agent is told to ask you first.",
-   "ja": "書き込みは拒否され、先にあなたに確認するようエージェントに伝えます。"},
+   "en": "A write is refused, and the agent is told to ask you.",
+   "ja": "書き込みは拒否し、人に確認するようエージェントに返します。"},
   {"send": ["↑", " --jq .state --confirm", "Enter"], "expect": "\nclosed  ",
-   "en": "Once you agree, the agent runs it again with --confirm.",
-   "ja": "あなたが了承すると、--confirm を付けて実行し直します。"},
+   "en": "If you say yes in the chat, the agent runs it again with --confirm.",
+   "ja": "チャットで許可すると、エージェントが --confirm を付けて実行し直します。"},
   {"send": ["kurama token github", "Enter"], "expect": "a person pasted",
    "en": "Kurama does not print a token you pasted in, even if the agent asks for it.",
-   "ja": "あなたが貼り付けて登録したトークンは、エージェントが表示しようとしても拒否します。"}
+   "ja": "貼り付けて登録したトークンは、エージェントが表示しようとしても拒否します。"}
  ]},
  {"id": "connect", "home": "new", "command": "kurama", "steps": [
   {"send": [], "expect": "Nothing is connected",
@@ -50,8 +50,8 @@
    "en": "Kurama checks that the token works, then saves it in your keychain.",
    "ja": "トークンが使えることを確かめてから、キーチェーンに保存します。"},
   {"send": ["Enter"], "expect": "meta/root",
-   "en": "You can now call every operation of the GitHub API.",
-   "ja": "これで、GitHub API のすべての操作を呼び出せます。"}
+   "en": "The operations of the GitHub API are listed. You can call the ones your token allows.",
+   "ja": "GitHub API の操作が一覧に並びます。トークンの権限の範囲で呼び出せます。"}
  ]},
  {"id": "aws", "command": "zsh -i", "steps": [
   {"send": ["kurama", "Enter"], "expect": "What you can use",

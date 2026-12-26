@@ -52,8 +52,8 @@ kurama
 | See what your agent did | `kurama audit --watch` | [Audit log](docs/guide/agents.md#audit-log-kurama-audit) |
 
 `dev` and `app` stand for names from your own configuration. The profiles in
-`~/.aws/config` are listed as they are, and `kurama status` prints every name (databases:
-`--kind db`).
+`~/.aws/config` are listed as they are. `kurama status` lists the names you can use, and
+`kurama status --kind db` the databases.
 
 GitHub, Google Sheets, Docs and Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful,
 OpenAI, ElevenLabs and Fireworks are preconfigured. Any other API that accepts a key,
@@ -63,20 +63,20 @@ or GraphQL, you can also browse its operations.
 ## How it differs from aws-vault and op run
 
 `aws-vault exec` and `op run` pass credentials to the command they start, in its
-environment. `kurama exec` does that too. `kurama api` and `kurama db` go one step
-further: they send the request themselves and return only the response, so the agent that
-runs them does not get the key. This works the same way for APIs that have no CLI of
-their own.
+environment. `kurama exec` does that too. `kurama api` and `kurama db` send the request
+themselves and return only the response, so the agent that runs them does not get the
+key. Even where a CLI such as `gh` exists, Kurama holds back an agent's writes and logs
+its calls.
 
-Kurama is a CLI on your machine, without a server of its own. It talks only to the
-services you use, and to where they sign you in and publish their API descriptions. It
+Kurama is a CLI on your machine, without a server of its own. It connects only to the
+services you use, their sign-in pages, and the sites that host their API descriptions. It
 sends no usage data.
 
 ## Getting started
 
 **1. Connect a service.** Run `kurama`, choose AWS or another service and press Enter. It
-shows what it will write to the config file before it writes it. Or call an API right
-away, and Kurama asks for the token first:
+shows what it will write to the config file before it writes it. Do step 2 before you
+press Enter on an AWS role. You can also start with a call; Kurama asks for the token:
 
 ```sh
 kurama api github /user
@@ -124,23 +124,26 @@ When Claude Code or Codex runs `kurama`, these limits apply automatically. For a
 agent, set `KURAMA_AGENT=1` in its settings; without it, Kurama treats the agent as a
 person.
 
-- **`kurama api` sends only GET and HEAD** unless you approve the call. A GraphQL query is
-  a POST too, so an API such as Linear has to be
+- **`kurama api` refuses anything but GET and HEAD**, and tells the agent to ask you. If
+  you say yes in the chat, the agent runs it again with `--confirm`. A GraphQL query is a
+  POST too, so an API such as Linear has to be
   [allowed in the config](docs/guide/agents.md#guardrails-for-agents-agent).
 - **`kurama exec` limits an AWS role to read-only** with the `ReadOnlyAccess` policy. SSO
-  (IAM Identity Center) profiles and IAM users can't be limited, so they are refused until
-  you approve, and then run with their full permissions.
-- **`kurama db` is read-only.** A write needs `allow_write = true` in the config and your
-  approval each time.
+  (IAM Identity Center) profiles and IAM users can't be limited, so they are refused; if
+  you allow the call, it runs with their full permissions.
+- **`kurama db` is read-only.** A write needs `allow_write = true` in the config, and
+  `--confirm` on each call.
 - **If it needs you, it stops** with exit code 3 and shows the command to run.
 - **Every call is logged** for `api`, `exec`, `env`, `token`, `db`, `data` and `s3`,
   without secrets, headers or bodies. See it with `kurama audit --watch`.
 
-These limits catch mistakes. They can't stop an agent that sets out to bypass them: after
-you approve, it is the agent that adds `--confirm`. `kurama exec`, `env` and `token` also
-hand out credentials, although `kurama token` refuses to show an agent a key you pasted
-in. If an agent must never do something, give it a token or role without that permission.
-A response can contain sensitive data too, so select the fields you need with `--jq`.
+These limits catch mistakes. They can't stop an agent that sets out to bypass them.
+**If an agent must never do something, give it a token or role without that permission.**
+
+- It is the agent itself that adds `--confirm`.
+- `kurama exec`, `env` and `token` hand out credentials, and an agent that runs them can
+  read them. Only a key you pasted in is never shown to it by `env` and `token`.
+- A response can contain sensitive data. Select the fields you need with `--jq`.
 
 An assistant that does not run in a terminal can use the same APIs and data through the
 [MCP server](docs/guide/mcp.md).
