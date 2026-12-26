@@ -1,5 +1,6 @@
-//! Embed the signed, version-matched httpfs extension and compile the
-//! exception boundary. The case tests are not generated here: a build script
+//! Compile the dialog that asks the person at this Mac, embed the signed,
+//! version-matched httpfs extension and compile the exception boundary. The
+//! case tests are not generated here: a build script
 //! that listed them would rerun, and rebuild the whole package, whenever a
 //! case changed. `tests/cases.rs` finds them when it runs instead.
 #[cfg(feature = "analytics")]
@@ -16,8 +17,29 @@ const HTTPFS_VERSION: &str = "2.0.1";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    build_device_owner_dialog();
     #[cfg(feature = "analytics")]
     build_analytics();
+}
+
+fn build_device_owner_dialog() {
+    const SOURCE: &str = "src/adapters/device_owner.m";
+    println!("cargo:rerun-if-changed={SOURCE}");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+        return;
+    }
+    cc::Build::new()
+        .file(SOURCE)
+        .flag("-fobjc-arc")
+        .compile("kurama_device_owner");
+    for framework in [
+        "CoreGraphics",
+        "Foundation",
+        "LocalAuthentication",
+        "Security",
+    ] {
+        println!("cargo:rustc-link-lib=framework={framework}");
+    }
 }
 
 #[cfg(feature = "analytics")]

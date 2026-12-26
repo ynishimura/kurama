@@ -5,15 +5,15 @@
 
 use anyhow::Result;
 
-use super::api_command::ApiRequestOptions;
+use super::api_command::{ApiPages, ApiRequestOptions};
 use super::api_source::request_base_url;
 use super::api_spec::refresh_spec;
 use crate::adapters::config::{ApiDescription, ApiProfile};
-use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_request::{
     ApiTarget, TargetLocation, join_base_path, missing_boundary, parse_target, resolve_url,
     with_default_headers, with_headers,
 };
+use crate::domain::functions::approval_question::CallWords;
 use crate::domain::functions::form_body::write_form_body;
 use crate::domain::functions::graphql_call::build_graphql_request;
 use crate::domain::functions::operation_command::shell_quote;
@@ -25,9 +25,10 @@ use crate::domain::functions::operation_request::{
 };
 use crate::domain::types::api_spec::{ApiSpec, Operation, SpecFormat};
 use crate::ports::HttpRequest;
-use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
+use crate::shell::agent_policy::AgentPolicyDenied;
 use crate::shell::api_error::{ApiError, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
+use crate::shell::approval::ApiGate;
 use crate::shell::spec_loader::{LoadedSpec, SpecAccess, load_spec_verbose};
 
 /// Candidates named when an operation is not found.
@@ -222,7 +223,7 @@ fn not_found(api: &ApiProfile, spec: &ApiSpec, target: &str) -> ApiError {
 pub fn check_before_fetch(
     api: &ApiProfile,
     input: &TargetInput<'_>,
-    policy: Option<&AgentPolicy>,
+    gate: &ApiGate,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
     let says_itself = foresee_request(api, input, None)?.is_some();
@@ -236,7 +237,7 @@ pub fn check_before_fetch(
         }
         .into());
     };
-    match check_request(&request, route, policy) {
+    match check_request(&request, route, gate) {
         Err(denied) if !says_itself => Err(ApiError::CachedOperationDenied {
             api: api.name.clone(),
             denied,
@@ -250,10 +251,27 @@ pub fn check_before_fetch(
 pub fn check_request(
     request: &HttpRequest,
     route: Option<&str>,
-    policy: Option<&AgentPolicy>,
+    gate: &ApiGate,
 ) -> Result<(), AgentPolicyDenied> {
     crate::shell::audit::note_request(&request.method, route);
-    check_api_request(policy, request)
+    gate.check(request)
+}
+
+/// The words of the command that a person is shown beside the request.
+pub fn call_words(
+    api: &ApiProfile,
+    input: &TargetInput<'_>,
+    pages: Option<&ApiPages>,
+) -> CallWords {
+    let is_operation = matches!(target_kind(api, input.target), TargetKind::Operation);
+    CallWords {
+        operation: is_operation.then(|| input.target.to_owned()),
+        params: input.options.params.clone(),
+        headers: input.options.headers.clone(),
+        select: input.options.select.clone(),
+        body: input.body.clone(),
+        pages: pages.map(|pages| pages.limit),
+    }
 }
 
 /// The method, the URL and the headers the target comes to, with the path

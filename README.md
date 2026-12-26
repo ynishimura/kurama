@@ -109,16 +109,21 @@ OAuth 2.0 or an AWS signature needs [a few lines of config](docs/guide/configura
 Kurama recognizes Claude Code and Codex and limits what they run. You do not have to set
 anything up.
 
-| Command | Without asking you | After you say yes in the chat |
+| Command | Without asking you | After you agree with Touch ID |
 | --- | --- | --- |
 | `kurama api` | GET and HEAD | Other methods |
 | `kurama db` | Reads | Writes, if the config allows them for this database |
 | `kurama exec`, `kurama env` with a role you assume (AssumeRole) | Read-only access | The full permissions of the role |
 | `kurama exec`, `kurama env` with an SSO profile or an IAM user | Nothing, because they can't be made read-only | Their full permissions |
 
-If you say yes, the agent runs the command again with `--confirm`. The agent adds that
-flag itself, so these limits catch mistakes but can't stop an agent that ignores them.
-**If an agent must never do something, give it a token or role without that permission.**
+For the right-hand column, macOS shows what the agent wants to do and asks for Touch ID or
+your login password. The agent can't answer for you, and one yes is for one call. If you
+say no, don't answer within 60 seconds, or aren't at the Mac (a locked screen, SSH), the
+call is refused. On Linux and through the MCP server it is always refused.
+
+The question can't stop a program that sets out to get around Kurama: it runs as you, so it
+can change Kurama's configuration or hide that it is an agent. **If an agent must never do
+something, give it a token or role without that permission.**
 
 Three commands hand over credentials, so an agent that runs them can read them:
 `kurama exec` (to a command), `kurama env` (to the shell) and `kurama token` (prints a
@@ -126,8 +131,8 @@ token). They work with API tokens too, as in `kurama exec github -- <command>`, 
 token keeps all its permissions. `env` and `token` don't show an agent a key you pasted
 into Kurama.
 
-GraphQL APIs such as Linear use POST for reads and writes alike, so the agent has to ask
-you each time. You can
+GraphQL APIs such as Linear use POST for reads and writes alike, so you are asked each
+time. You can
 [allow POST in the config](docs/guide/agents.md#guardrails-for-agents-agent), but then
 writes run without a question too.
 

@@ -103,7 +103,7 @@ pub struct Config {
     pub db: BTreeMap<String, db::DbSection>,
     #[serde(default)]
     pub s3: BTreeMap<String, data::S3Connection>,
-    /// What a run under `KURAMA_AGENT` may do without `--confirm`.
+    /// What an agent's run may do without a person.
     #[serde(default)]
     pub agent: agent::AgentConfig,
     /// Which calls the audit log records.

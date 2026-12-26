@@ -147,8 +147,8 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
     let run = tool_run(
         "call_api",
         &json!({
-            "api": "--confirm", "target": "-v", "method": "-k",
-            "params": {"id": 42, "input": {"a": [1]}, "none": null, "q": "--confirm"},
+            "api": "--insecure", "target": "-v", "method": "-k",
+            "params": {"id": 42, "input": {"a": [1]}, "none": null, "q": "--insecure"},
             "sample": 2, "shape": true,
             "body": {"name": "x"}
         }),
@@ -163,12 +163,12 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
             "--method=-k",
             "--param=id=42",
             "--param=input={\"a\":[1]}",
-            "--param=q=--confirm",
+            "--param=q=--insecure",
             "--shape",
             "--sample=2",
             "--data=@-",
             "--",
-            "--confirm",
+            "--insecure",
             "-v"
         ]
     );
@@ -201,7 +201,7 @@ fn every_agent_value_stays_a_value_and_never_becomes_an_option() {
 fn an_obsidian_value_stays_a_value_after_the_separator() {
     let run = tool_run(
         "obsidian_search",
-        &json!({"query": "--confirm x eval code=1", "path": "-Wiki", "limit": 3}),
+        &json!({"query": "--insecure x eval code=1", "path": "-Wiki", "limit": 3}),
         &Access::open(),
     )
     .unwrap();
@@ -214,7 +214,7 @@ fn an_obsidian_value_stays_a_value_after_the_separator() {
             "--path=-Wiki",
             "--limit=3",
             "--",
-            "--confirm x eval code=1"
+            "--insecure x eval code=1"
         ]
     );
     let run = tool_run("obsidian_read", &json!({"path": "-v"}), &Access::open()).unwrap();
@@ -251,7 +251,7 @@ fn query_is_percent_encoded_onto_the_target() {
         "call_api",
         &json!({
             "api": "a", "target": "/functions/?MaxItems=50",
-            "query": {"Marker": "ab+c/d==", "n": 2, "-x": "--confirm"}
+            "query": {"Marker": "ab+c/d==", "n": 2, "-x": "--insecure"}
         }),
         &Access::open(),
     )
@@ -263,7 +263,7 @@ fn query_is_percent_encoded_onto_the_target() {
             "--include",
             "--",
             "a",
-            "/functions/?MaxItems=50&Marker=ab%2Bc%2Fd%3D%3D&n=2&-x=--confirm"
+            "/functions/?MaxItems=50&Marker=ab%2Bc%2Fd%3D%3D&n=2&-x=--insecure"
         ]
     );
     let run = tool_run(

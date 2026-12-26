@@ -2,14 +2,33 @@
 
 How `KURAMA_AGENT` and the `[agent]` policy gate a run, and what the audit log records.
 
-Agent runs: `KURAMA_AGENT` (anything but empty or `0`) marks a run as an agent's.
-Where it is unset, so does what Claude Code and Codex set on each command they
-run (`find_agent_mark`, `src/domain/functions/agent_policy.rs`). The `[agent]` policy
+Agent runs: `KURAMA_AGENT` marks a run as an agent's, and so does what Claude Code
+and Codex set on each command they run (`find_agent_mark`,
+`src/domain/functions/agent_policy.rs`). Any value but an empty one counts, and none
+undoes another. The `[agent]` policy
 (`src/domain/functions/agent_policy.rs`, `[api.<name>.agent]` replacing
 its keys) refuses an `api` request, a `db --commit` and the full
-permissions of an AWS profile (`exec`, `env`) as `AGENT_POLICY_DENIED` before any credential is read, unless
-`--confirm`; `console --no-browser`, whose URL signs its holder in to the
-console, is refused whatever the policy says.
+permissions of an AWS profile (`exec`, `env`) as `AGENT_POLICY_DENIED` before any
+credential is read, unless the person at this Mac agrees; `console --no-browser`, whose
+URL signs its holder in to the console, is refused whatever the policy says, and nobody
+is asked.
+
+A question (`src/domain/functions/approval_question.rs`) is the action in kurama's
+words, then one line per thing the agent wrote, with what does not print written out and
+the length bounded. `ask_person` (`src/shell/approval.rs`) puts it to the `Approver`
+port and notes the `Answer` for the audit log; a call `kurama mcp` started
+(`KURAMA_MCP_CALL_ID`) gets `Answer::Mcp` without a question. `DeviceOwner`
+(`src/adapters/device_owner.rs`, and `device_owner.m`, which `build.rs` compiles) shows
+the dialog of LocalAuthentication with the policy that takes Touch ID or the login
+password. It looks first whether this process has a graphical session, whether its
+screen is locked and whether the Mac has a password, and ends the dialog after 60
+seconds. A build with `test-fakes` has `PersonStandIn` instead and cannot open the
+dialog; a build without it reads no variable that answers.
+
+`ApiGate` holds the requests of one `kurama api` to the policy. It keeps the method,
+the methods that headers name, the origin and the path the person last agreed to, and
+asks again where a later request has another of them: an operation that moved, or a page
+on another path.
 
 An operation target is held to the policy twice
 (`src/shell/cli/commands/api_target.rs`). `spec_loader` asks

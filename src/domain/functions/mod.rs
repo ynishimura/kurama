@@ -19,6 +19,7 @@
 //! - `auth_status` - Token state of an `[auth.*]` source for `kurama status`
 //! - `close_names` - the known name a misspelled one is close to
 //! - `agent_policy` - the `[agent]` rules a request of a run under an agent is held to
+//! - `approval_question` - what a person is asked before an agent's call goes through
 //! - `audit` - the audit log: a URL cut to its path, the SQL fingerprint, `--since` and the listing
 //! - `api_body_fit` - the `--shape` / `--sample` cut of a printed `kurama api` body
 //! - `api_pages` - the next page of `kurama api --pages` (Link header or cursor)
@@ -57,6 +58,7 @@ pub mod api_pages;
 pub mod api_request;
 pub mod api_schema;
 pub mod api_skill;
+pub mod approval_question;
 pub mod assume_role;
 pub mod audit;
 pub mod auth_status;

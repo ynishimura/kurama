@@ -22,6 +22,7 @@ use crate::adapters::config::audit::AuditConfig;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::diagnostic_method;
 use crate::domain::functions::audit::{sql_fingerprint, target_text};
+use crate::domain::types::approval::Answer;
 use crate::domain::types::audit::{AuditEntry, Decision};
 
 /// What `begin` knows, completed by the `note_*` calls.
@@ -103,6 +104,7 @@ fn new_entry(call: Call<'_>, agent_run: bool) -> AuditEntry {
         caller_uid: None,
         client: None,
         call_id: None,
+        approval: None,
     }
 }
 
@@ -210,6 +212,11 @@ pub fn note_request(method: &str, route: Option<&str>) {
             .filter(|route| route.starts_with('/') && !route.contains(['?', '#']))
             .map(str::to_owned);
     });
+}
+
+/// What came of asking the person about the call.
+pub fn note_approval(answer: Answer) {
+    with_pending(|entry| entry.approval = Some(answer));
 }
 
 /// The SQL `db` or `data` runs, kept as its fingerprint only.

@@ -1,9 +1,9 @@
-# An agent's `db --execute --commit` is refused before the database is
-# opened, whatever allow_write says: AGENT_POLICY_DENIED (exit 3) in the JSON
-# error document, with the hint that asks for a person. `--rollback` keeps
-# nothing and needs nothing more, and `--commit --confirm` keeps the change.
+# An agent's `db --execute --commit` asks a person before the database is
+# opened, whatever allow_write says, and keeps the change after a yes. Where
+# nobody can be asked it is AGENT_POLICY_DENIED (exit 3) in the JSON error
+# document. `--rollback` keeps nothing and asks nobody, nor does a dry run.
 # The writes run against a copy of the fixture.
-id = "agent_policy_db_commit_needs_a_persons_confirmation"
+id = "agent_policy_db_commit_asks_a_person"
 feature = "agent-policy"
 
 [combination]
@@ -17,7 +17,8 @@ agent = "db-commit"
 args = ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--json"]
 then_run = [
   ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--rollback", "--json"],
-  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--confirm", "--json"],
+  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--json"],
+  ["db", "writable", "--execute", "UPDATE orders SET status = 'open'", "--commit", "--dry-run", "--json"],
 ]
 env = { KURAMA_AGENT = "1" }
 copy_files = [{ from = "{repo}/tests/fixtures/db/app.sqlite3", to = "{repo}/target/agent/fixtures/agent_policy_db.sqlite3" }]
@@ -28,8 +29,12 @@ allow_write = true
 path = "{repo}/target/agent/fixtures/agent_policy_db.sqlite3"
 """
 
+[fakes]
+person = ["not_shown", "yes"]
+
 [expect]
 exit_code = 0
+asked = []
 sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }
@@ -39,14 +44,17 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 exit_code = 3
-stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = { contains = "--confirm" } }
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = { contains = "a person runs it" } }
+asked = [["let an agent keep a change in the database writable\n"]]
 
 [[expect.runs]]
 run = 1
 exit_code = 0
 stdout_json = { "/meta/transaction/outcome" = "rolled_back" }
+asked = []
 
 [[expect.runs]]
 run = 2
 exit_code = 0
 stdout_json = { "/meta/transaction/outcome" = "committed" }
+asked = [["\nStatement: UPDATE orders SET status = 'open'"]]

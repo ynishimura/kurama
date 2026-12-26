@@ -30,7 +30,7 @@ exit_code = 0
 stdout = "empty"
 stderr_contains = [
   "# dry run: nothing is sent",
-  "# an agent's run needs --confirm: POST is not in allow_methods\n",
+  "# in an agent's run the person at this Mac is asked: POST is not in allow_methods\n",
   "> POST http://",
   "\n> Authorization: Bearer ****\n",
   "\n> body (7 bytes)\n",

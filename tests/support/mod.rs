@@ -421,6 +421,10 @@ pub struct Scenario {
     /// Put `tests/fakes` on PATH so `open` / `xdg-open` are fakes, and wait
     /// for the fake browser's log after each run.
     pub browser: bool,
+    /// What the person at the Mac answers, in order and over all runs: `yes`,
+    /// `no`, `timeout` or what keeps them from being asked (`Answer`). Nobody
+    /// is there for a question after the last answer.
+    pub person: &'static str,
     /// Put `tests/fakes` on PATH for `pbcopy` / `xclip` and `editor`.
     pub tools: bool,
     /// The fake federation endpoint answers 500 instead of a sign-in token.
@@ -515,6 +519,7 @@ impl Scenario {
             onepassword: OnePassword::Disabled,
             session_cache: false,
             browser: false,
+            person: "",
             tools: false,
             federation_fails: false,
             company: Default::default(),
@@ -633,6 +638,12 @@ impl Scenario {
 
     pub fn with_session_cache(mut self) -> Self {
         self.session_cache = true;
+        self
+    }
+
+    /// `answers` as in [`Scenario::person`], with a comma between them.
+    pub fn with_person(mut self, answers: &'static str) -> Self {
+        self.person = answers;
         self
     }
 
@@ -1165,6 +1176,8 @@ pub struct Run {
     pub spec_calls: Vec<SpecCall>,
     pub op_calls: Vec<String>,
     pub open_calls: Vec<String>,
+    /// The questions put to the person at the Mac, as the dialog shows them.
+    pub asked: Vec<String>,
     /// The Obsidian CLI argv of each call, its arguments joined by a tab.
     pub obsidian_calls: Vec<String>,
     /// Texts handed to the fake clipboard.
@@ -1294,11 +1307,12 @@ pub struct Verification {
 
 /// Files the harness itself owns: their writes are the record, not a leak.
 /// `completion-stderr.log` has its own check, which prints what landed in it.
-const FAKE_LOGS: [&str; 8] = [
+const FAKE_LOGS: [&str; 9] = [
     "op.log",
     "pids.log",
     "lookup.log",
     "open.log",
+    "asked.log",
     "obsidian.log",
     "pbcopy.log",
     "editor.log",
@@ -1326,6 +1340,8 @@ pub struct Sandbox {
     pid_log: PathBuf,
     lookup_log: PathBuf,
     open_log: PathBuf,
+    asked_log: PathBuf,
+    person: &'static str,
     obsidian_log: PathBuf,
     pbcopy_log: PathBuf,
     editor_log: PathBuf,
@@ -1359,6 +1375,7 @@ pub struct Sandbox {
     seen_op: usize,
     seen_pids: usize,
     seen_open: usize,
+    seen_asked: usize,
     seen_obsidian: usize,
     seen_pbcopy: usize,
     seen_editor: usize,
@@ -1540,6 +1557,8 @@ impl Sandbox {
             pid_log: dir.path().join("pids.log"),
             lookup_log: dir.path().join("lookup.log"),
             open_log: dir.path().join("open.log"),
+            asked_log: dir.path().join("asked.log"),
+            person: scenario.person,
             obsidian_log: dir.path().join("obsidian.log"),
             pbcopy_log: dir.path().join("pbcopy.log"),
             editor_log: dir.path().join("editor.log"),
@@ -1574,6 +1593,7 @@ impl Sandbox {
             seen_op: 0,
             seen_pids: 0,
             seen_open: 0,
+            seen_asked: 0,
             seen_obsidian: 0,
             seen_pbcopy: 0,
             seen_editor: 0,
@@ -1664,6 +1684,11 @@ impl Sandbox {
                 self.lookup_log.clone().into(),
             ),
             ("KURAMA_FAKE_OPEN_LOG".into(), self.open_log.clone().into()),
+            ("KURAMA_TEST_PERSON".into(), self.person.into()),
+            (
+                "KURAMA_TEST_PERSON_LOG".into(),
+                self.asked_log.clone().into(),
+            ),
             (
                 "KURAMA_FAKE_OBSIDIAN_LOG".into(),
                 self.obsidian_log.clone().into(),
@@ -1681,6 +1706,11 @@ impl Sandbox {
         // rather than writing default .profraw files into the isolated HOME.
         if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
             env.push(("LLVM_PROFILE_FILE".into(), profile_file));
+        }
+        // A build without the stand-in would open the dialog on the screen of
+        // whoever runs the tests; for a call of `kurama mcp` no build does.
+        if !cfg!(feature = "test-fakes") {
+            env.push(("KURAMA_MCP_CALL_ID".into(), "a-test".into()));
         }
         if self.onepassword == OnePassword::Hangs {
             env.push(("KURAMA_FAKE_OP_MODE".into(), "hang".into()));
@@ -1769,6 +1799,11 @@ impl Sandbox {
                 self.kurama_config.clone().into(),
             ),
             ("AWS_EC2_METADATA_DISABLED".into(), "true".into()),
+            ("KURAMA_TEST_PERSON".into(), self.person.into()),
+            (
+                "KURAMA_TEST_PERSON_LOG".into(),
+                self.asked_log.clone().into(),
+            ),
             (
                 "KURAMA_TEST_SESSION_CACHE_FILE".into(),
                 std::env::var_os("KURAMA_THROWAWAY_SESSION_CACHE")
@@ -2188,6 +2223,10 @@ impl Sandbox {
             }
         }
         let open_calls = new_lines(&self.open_log, &mut self.seen_open);
+        let asked = new_lines(&self.asked_log, &mut self.seen_asked)
+            .iter()
+            .map(|line| serde_json::from_str(line).expect("the stand-in logs JSON strings"))
+            .collect();
         let obsidian_calls = new_lines(&self.obsidian_log, &mut self.seen_obsidian);
         let exported_variables = exported_variables(&stdout);
         Run {
@@ -2209,6 +2248,7 @@ impl Sandbox {
             spec_calls,
             op_calls,
             open_calls,
+            asked,
             obsidian_calls,
             clipboard_calls,
             editor_calls,
@@ -2385,6 +2425,7 @@ impl Sandbox {
                 .filter(|(_, run)| {
                     !run.op_calls.is_empty()
                         || !run.open_calls.is_empty()
+                        || !run.asked.is_empty()
                         || !run.obsidian_calls.is_empty()
                         || !run.clipboard_calls.is_empty()
                         || !run.editor_calls.is_empty()
@@ -2579,9 +2620,14 @@ impl Sandbox {
                 let document = serde_json::from_str::<serde_json::Value>(&run.stderr);
                 let valid = document.as_ref().is_ok_and(|document| {
                     let error = &document["error"];
+                    // A person who was asked and refused is not asked again.
+                    let is_refusal = error["message"]
+                        .as_str()
+                        .is_some_and(|message| message.ends_with("did not agree"));
                     let (category, retry) = match run.exit_code {
                         Some(1) => ("tool", None),
                         Some(2) => ("usage", Some("never")),
+                        Some(3) if is_refusal => ("human", Some("never")),
                         Some(3) => ("human", Some("after_human")),
                         Some(4) => ("remote", None),
                         _ => return false,
@@ -3228,6 +3274,24 @@ impl Verification {
             &format!("the browser is opened on exactly {urls:?}"),
             calls == urls,
             format!("observed {calls:?}"),
+        )
+    }
+
+    /// The person was asked exactly `questions.len()` times in the run, and
+    /// question N has every part of `questions[N]`.
+    pub fn expect_asked(&mut self, questions: &[&[&str]]) -> &mut Self {
+        let observed = self.focused().asked.clone();
+        self.check(
+            &format!(
+                "the person is asked {} time(s), each question with {questions:?}",
+                questions.len()
+            ),
+            observed.len() == questions.len()
+                && observed
+                    .iter()
+                    .zip(questions)
+                    .all(|(text, parts)| parts.iter().all(|part| text.contains(part))),
+            format!("observed {observed:?}"),
         )
     }
 
@@ -4895,7 +4959,8 @@ pub(crate) fn scan_for_secrets<'a, 'b>(
 
 /// The fields an audit line may hold: `AuditEntry`'s, and nothing a request
 /// carried beyond its method and the schema route.
-const AUDIT_FIELDS: [&str; 17] = [
+const AUDIT_FIELDS: [&str; 18] = [
+    "approval",
     "call_id",
     "client",
     "request_id",

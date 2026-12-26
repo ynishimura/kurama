@@ -1,8 +1,8 @@
 # A run whose environment sets KURAMA_AGENT is held to the default [agent]
 # policy: a POST stops as AGENT_POLICY_DENIED (exit 3) before the credential
 # is read -- 1Password is not asked and the API gets nothing -- while a GET
-# goes through as before. `--confirm` says a person agreed, and the same POST
-# is then sent. A dry run sends nothing, so it is never refused.
+# goes through as before. `--confirm`, which once let it through on the agent's
+# word, is no option. A dry run sends nothing, so it is never refused.
 id = "agent_policy_refuses_a_write_before_any_call"
 feature = "agent-policy"
 
@@ -39,8 +39,9 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
-error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: POST is not in allow_methods" }
-hint = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml"
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this call: POST is not in allow_methods; nobody could be asked, because this session has no screen, as over SSH" }
+asked = [["send POST"]]
+hint = "a person runs it themselves in a terminal of this machine: `kurama api example /items -d '{\"name\":\"x\"}'`; to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml"
 op_calls = 0
 api_calls = { count = 0 }
 
@@ -52,9 +53,10 @@ api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = 
 
 [[expect.runs]]
 run = 2
-exit_code = 0
-api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "POST", path = "/api/items" }] }
-op_calls = 1
+exit_code = 2
+stderr_contains = ["unexpected argument '--confirm' found"]
+api_calls = { count = 0 }
+op_calls = 0
 
 [[expect.runs]]
 run = 3

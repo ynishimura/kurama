@@ -51,14 +51,41 @@ Every command that Claude Code or Codex runs is an agent run, without any setup:
 kurama knows it by the variable each of them sets on its commands
 (`CLAUDE_CODE_CHILD_SESSION`, since Claude Code 2.1.172, and `CODEX_THREAD_ID`).
 For another agent, set `KURAMA_AGENT=1` in its own settings; so too for an MCP
-server that runs kurama, unless it is `kurama mcp`. `KURAMA_AGENT=0` before a
-command makes that run a person's. Do not export it: an agent you start from that
-shell would have it too. An agent can change these variables and config.toml itself,
-so they are no boundary against one that means to.
+server that runs kurama, unless it is `kurama mcp`. Any value that is not empty marks
+the run, `0` too, and none makes the command of an agent a person's.
 
-An agent run is held to the `[agent]` policy; a person's run never is. A refused
-call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
-read. The person can let it through with `--confirm`.
+An agent run is held to the `[agent]` policy; a person's run never is. For a call that
+the policy does not allow, macOS asks the person at this Mac.
+
+### What you are asked
+
+The dialog of macOS takes Touch ID or your login password, and comes before any
+credential is read. It says what kurama would do, then where, then what the agent wrote:
+
+```text
+kurama is trying to let an agent send POST to https://api.github.com
+
+Path: /repos/acme/shop/issues/12/comments
+Body: {"body":"Fixed in 1.4."}
+```
+
+- One yes is for one call, and nothing is stored. A request that changes after it, such
+  as an operation that moved or a page on another path, is asked again.
+- Read it before you agree: the agent wrote everything after the first line. A line
+  break or a character that does not print is shown as `\n` or `\u{202e}`, so it cannot
+  pass for a line of kurama's. A text is cut after 300 characters, with the number that
+  are missing.
+- `error[AGENT_POLICY_DENIED]` (exit code 3) is the end of the call when you say no, when
+  60 seconds pass without an answer, and when nobody can be asked: the screen is locked,
+  the agent runs over SSH, the Mac has no login password, or it is Linux. The message says
+  which it was. Nothing was sent.
+- A call through `kurama mcp` asks nobody and is refused.
+
+It keeps an agent from answering for you. It does not stop a program that sets out to get
+around kurama: that runs as you, so it can remove the variable that marks its run, change
+config.toml, or read a credential without kurama. **What makes something impossible is a
+token or a role without the permission for it.** `kurama exec`, `env` and `token` with an
+`[auth.*]` source hand the agent a token, and nobody is asked.
 
 An `operationId` says neither its method nor its path, so kurama looks it up in
 the API description. Where fetching that takes the API's credential
@@ -102,19 +129,22 @@ what you deny. The method a header names in place of the request's
 (`X-HTTP-Method-Override` and its like) is held to `allow_methods` too; one that a
 query or a body names (`_method=DELETE`) is not seen.
 
-In an agent run, `db --execute --commit` needs `--confirm` whatever
-`allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
+In an agent run, `db --execute --commit` asks you, and only where the section has
+`allow_write = true`. `--rollback` and every `--dry-run` ask nothing. To try your
 rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
-agent's run may send the request, needs `--confirm` or is refused, and which rule
+agent's run may send the request, asks you or is refused, and which rule
 decides. With
 `exec_readonly`, `exec` and `env` of an AWS profile get the role with
-ReadOnlyAccess, and `--confirm` keeps its own permissions. An IAM user, a
+ReadOnlyAccess. `--full-access` asks you for the role's own permissions; in a person's
+run it changes nothing. An IAM user, a
 profile of IAM Identity Center, as the home screen makes them, and a profile with a
-source of its own have no role session kurama could attach it to, so there both are
-refused, and `--confirm` gives all their permissions. A
+source of its own have no role session kurama could attach ReadOnlyAccess to, so there
+both ask you for all their permissions. A yes to `exec` is for the command that was
+shown and whatever it starts, and `env` gives the agent the credentials until they
+expire. A
 `credential_process = kurama env <profile> --json` in `~/.aws/config` is held to
-this when an agent runs the tool; what the tool may then do with the role's own
-permissions needs the `--confirm` in that line.
+this when an agent runs the tool: with `--full-access` in that line you are asked each
+time the tool needs credentials.
 
 ## Audit log (`kurama audit`)
 
@@ -151,7 +181,8 @@ changes that, as shown below. An entry records:
   the configuration);
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
-- whether an agent ran it;
+- whether an agent ran it, and what the person who was asked answered: `yes`, `no`,
+  `timeout`, or why nobody could be asked (never the question);
 - `exec`'s program (never its arguments);
 - the SHA-256 of the SQL for `db` and `data`.
 
@@ -238,8 +269,8 @@ tools = ["diagnose_execution"]
 The profile's role, account, region and machine must match before credentials
 are resolved. Without a terminal, and in an agent's run, missing configuration denies
 access. A refusal names the key that
-does not fit, and `kurama config check` finds it without a run. `--confirm`
-cannot override this policy. The local UID identifies the OS user. Clients
+does not fit, and `kurama config check` finds it without a run. Nobody is
+asked with Touch ID here. The local UID identifies the OS user. Clients
 sharing the user share access. Use a trusted launcher and configuration. A
 client with shell access as that user can run other commands, including `exec`,
 which gives credentials to its child.

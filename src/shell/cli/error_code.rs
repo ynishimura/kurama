@@ -23,12 +23,14 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
+use crate::domain::types::approval::Answer;
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, Remedy, SecretFailure};
 use crate::ports::{
     HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
 };
+use crate::shell::agent_policy::AgentPolicyDenied;
 use crate::shell::api_error::{ApiError, RefusedKey};
 use crate::shell::cli::commands::connect_first::NotConnected;
 use crate::shell::cli::executor::CliExecutorError;
@@ -801,8 +803,8 @@ impl ErrorCode {
                         Denied::Execution => "check the ARN; one state machine is allowed, and `kurama config show agent` says which",
                     }.into());
                 }
-                // `console --no-browser` has no --confirm and no key that
-                // allows it: what it prints is for the person themselves.
+                // Nobody is asked for `console --no-browser`, and no key allows
+                // it: what it prints is for the person themselves.
                 let console_url = error.chain().any(|cause| {
                     cause
                         .downcast_ref::<crate::shell::agent_policy::ConsoleUrlDenied>()
@@ -818,14 +820,17 @@ impl ErrorCode {
                 }) {
                     return Hint::derived(denied.hint());
                 }
-                let ask = "ask a person whether this call may be made, then rerun it with --confirm; to allow it for every agent run, widen [agent] or [api.<name>.agent] in config.toml";
-                if let Some(ApiError::CachedOperationDenied { api, .. }) = error.downcast_ref() {
-                    let api = shell_quote(api);
-                    return Hint::derived(format!(
-                        "{ask}; an operation that has moved since its description was cached needs `kurama api {api} --ops --refresh-spec` first, which an agent may run"
-                    ));
-                }
-                ask
+                let Some((denied, moved)) = find_policy_refusal(error) else {
+                    return Hint::Derived(None);
+                };
+                return Hint::derived(match moved.filter(|_| denied.answer != Some(Answer::No)) {
+                    Some(api) => format!(
+                        "{}; an operation that has moved since its description was cached needs `kurama api {} --ops --refresh-spec` first, which an agent may run",
+                        denied.hint(),
+                        shell_quote(api)
+                    ),
+                    None => denied.hint(),
+                });
             }
             Self::AwsCredentialsMissing => match find_lacking_keys(error) {
                 Some(Some(remedy)) => {
@@ -1186,7 +1191,7 @@ impl ErrorCode {
     /// A JSON client keeps stderr to one error document, including usage
     /// errors; `hint` is the subcommand's own, when it has one.
     pub fn json_error(self, message: &str, hint: Option<String>) -> serde_json::Value {
-        super::client_error::document(self, message, hint, None, None, None)
+        super::client_error::document(self, message, hint, None, None, None, None)
     }
 
     /// Include the same typed cause chain and actionable hint as text errors,
@@ -1206,6 +1211,7 @@ impl ErrorCode {
             data,
             database,
             find_oauth_error(error),
+            find_policy_refusal(error).and_then(|(denied, _)| denied.answer),
         )
     }
 
@@ -1219,6 +1225,16 @@ impl std::fmt::Display for ErrorCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
+}
+
+/// The refusal of a call that a person can let through, and the API whose
+/// operation may have moved since the copy of the description it was read from.
+fn find_policy_refusal(error: &anyhow::Error) -> Option<(&AgentPolicyDenied, Option<&str>)> {
+    if let Some(ApiError::CachedOperationDenied { api, denied }) = error.downcast_ref() {
+        return Some((denied, Some(api)));
+    }
+    let denied = error.chain().find_map(|cause| cause.downcast_ref())?;
+    Some((denied, None))
 }
 
 /// The `[api.*]` section or the description file a failure of `kurama api`

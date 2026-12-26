@@ -38,8 +38,7 @@ pub fn request_base_url(api: &ApiProfile, spec: Option<&ApiSpec>) -> Result<Stri
 }
 
 /// An agent's run reads a description file but sends nothing to it: the
-/// rules a person set are a section's, and `--confirm` answers those rules,
-/// not a missing section.
+/// rules a person set are a section's, and nobody is asked without them.
 pub fn check_sender(api: &ApiProfile, agent_run: bool) -> Result<(), ApiError> {
     if agent_run && !api.base_url.is_configured() {
         return Err(ApiError::SectionRequired);
@@ -59,7 +58,7 @@ pub fn decide_for_agent(
     }
     match check_api_request(rules, request) {
         Ok(()) => AgentDecision::Allowed,
-        Err(AgentPolicyDenied { why, .. }) => AgentDecision::NeedsConfirm(why),
+        Err(AgentPolicyDenied { why, .. }) => AgentDecision::NeedsApproval(why),
     }
 }
 

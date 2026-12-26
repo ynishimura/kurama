@@ -19,9 +19,9 @@ What it needs:
   a terminal and pastes the token, or you run it with `--set
   secret=op://<vault>/<item>/credential` when 1Password has one.
 - Run as an agent (`KURAMA_AGENT=1`): every `kurama exec` and `kurama env` of
-  the AWS profile then attaches ReadOnlyAccess, and `kurama api` sends GET and HEAD only, so
-  no step below can write -- a write is `AccessDenied` from AWS or
-  `AGENT_POLICY_DENIED` from kurama. Never add `--confirm` for this recipe.
+  the AWS profile then attaches ReadOnlyAccess, and `kurama api` sends only GET and HEAD on
+  its own, so no step below can write -- a write is `AccessDenied` from AWS, and
+  kurama asks the person about it. Never use `--full-access` for this recipe.
 
 Steps (one `kurama exec` per step, or one `bash -c` for several: each exec
 assumes the role once):

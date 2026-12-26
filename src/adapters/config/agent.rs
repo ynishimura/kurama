@@ -1,4 +1,4 @@
-//! `[agent]` and `[api.<name>.agent]`: what a run under `KURAMA_AGENT` may do without `--confirm`.
+//! `[agent]` and `[api.<name>.agent]`: what an agent's run may do without a person.
 //!
 //! ```toml
 //! [agent]

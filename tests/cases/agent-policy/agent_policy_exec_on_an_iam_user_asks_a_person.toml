@@ -1,0 +1,55 @@
+# An agent's `exec` gets ReadOnlyAccess on a role session ([agent]
+# exec_readonly), which a profile without role_arn cannot give: the IAM
+# user's keys would carry its full permissions, so a person is asked before
+# 1Password or STS is. Where nobody can be, the run is refused as
+# AGENT_POLICY_DENIED (exit 3); after a yes the command runs with the keys. The
+# audit log records both runs like any other profile's.
+id = "agent_policy_exec_on_an_iam_user_asks_a_person"
+feature = "agent-policy"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "iam-user"
+agent = "exec-readonly"
+
+[input]
+args = ["exec", "uploader", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""]
+then_run = [
+  ["exec", "uploader", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""],
+  ["audit", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+aws_config = """
+[default]
+region = us-east-1
+
+[profile uploader]
+region = ap-northeast-1
+"""
+
+[fakes]
+op = "enabled"
+person = ["locked", "yes"]
+
+[expect]
+exit_code = 0
+sts_actions = []
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries" = { length = 2 }, "/entries/0/command" = "exec", "/entries/0/target" = "uploader", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/1/command" = "exec", "/entries/1/target" = "uploader", "/entries/1/program" = "/bin/sh", "/entries/1/exit_code" = "<null>", "/entries/1/approval" = "yes" }
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+op_calls = 0
+stdout = "empty"
+stderr_contains = ["exec on 'uploader': the profile has no role_arn", "hint: a person runs it"]
+asked = [["AWS profile uploader"]]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "{op_access_key}\n" }
+stderr_excludes = ["# Running in readonly mode"]
+asked = [["AWS profile uploader\n\nCommand: /bin/sh -c 'printf"]]
+op_calls = 1

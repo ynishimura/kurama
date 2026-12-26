@@ -107,17 +107,18 @@ fn build_env_command() -> Command {
         )
         .arg(profile_arg(SOURCE_HELP, ProfileScope::All))
         .arg(readonly_arg())
-        .arg(confirm_arg())
+        .arg(full_access_arg())
         .arg(verbose_arg())
         .args(json_args(
             "Print JSON on stdout instead of the export script (credential_process for AWS)",
         ))
 }
 
-fn confirm_arg() -> Arg {
-    Arg::new("confirm")
-        .long("confirm")
-        .help("A person agreed: in an agent's run, keep the role's own permissions instead of the ReadOnlyAccess [agent] exec_readonly attaches")
+fn full_access_arg() -> Arg {
+    Arg::new("full-access")
+        .long("full-access")
+        .help("In an agent's run, ask the person at this Mac for all permissions of the role, instead of the ReadOnlyAccess [agent] exec_readonly attaches")
+        .conflicts_with("readonly")
         .action(ArgAction::SetTrue)
 }
 
@@ -139,7 +140,7 @@ fn build_exec_command() -> Command {
                 .help("The variable the command reads the token from, instead of the source's env_var"),
         )
         .arg(readonly_arg())
-        .arg(confirm_arg())
+        .arg(full_access_arg())
         .arg(verbose_arg())
         .arg(
             Arg::new("command")

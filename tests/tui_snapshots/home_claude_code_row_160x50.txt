@@ -6,11 +6,11 @@
 ┃ ▸ + app  claude-code   let it read with kurama                                               ┃┃             each API whose description kurama has            ┃
 ┃   + api  github        GitHub REST API with a personal access token                          ┃┃ Allows      reads with what is listed here, as before:       ┃
 ┃   + api  github-oauth  GitHub REST API through an OAuth app (device flow)                    ┃┃             kurama api sends GET and HEAD, and AWS roles are ┃
-┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃             read-only, unless you agree (--confirm) or       ┃
-┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃             [agent] in config.toml allows more               ┃
-┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃                                                              ┃
-┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃ Next        Enter adds the Skill                             ┃
-┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃                                                              ┃
+┃   + api  google-sheets Google Sheets API v4 (read-only scope)                                ┃┃             read-only. For more, macOS asks you with Touch   ┃
+┃   + api  google-docs   Google Docs API v1 (read-only scope)                                  ┃┃             ID or your password, unless [agent] in           ┃
+┃   + api  google-drive  Google Drive API v3 (read-only scope)                                 ┃┃             config.toml allows it                            ┃
+┃   + api  linear        Linear GraphQL API with a personal API key                            ┃┃                                                              ┃
+┃   + api  linear-oauth  Linear GraphQL API through an OAuth application                       ┃┃ Next        Enter adds the Skill                             ┃
 ┃   + api  elevenlabs    ElevenLabs API with an API key                                        ┃┃                                                              ┃
 ┃   + api  openai        OpenAI API with an API key                                            ┃┃                                                              ┃
 ┃   + api  slack         Slack Web API with a bot token                                        ┃┃                                                              ┃

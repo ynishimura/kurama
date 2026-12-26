@@ -88,7 +88,7 @@ kurama agent install
 **すぐにつなげるサービス:** GitHub、Google Sheets / Docs / Drive、Slack、Linear、Jira、Zendesk、Backlog、Contentful、OpenAI、ElevenLabs、Fireworks。ほかの API も、鍵、OAuth 2.0、AWS 署名のどれかで呼び出せるものなら、[数行の設定](docs/guide/configuration.ja.md)で追加できます。
 
 ## エージェントにできること
-<!-- en: 1eb3ff88778d -->
+<!-- en: 3f6d0b8dfa4e -->
 
 <p align="center">
   <img src="docs/assets/kurama-request.ja.webp" alt="エージェントは kurama api github /user --jq .login を実行し、akari を受け取る。手元のマシンで動く Kurama は、エージェントの制限を確認し、鍵を読み出し、鍵を付けて送り、応答を絞り込み、呼び出しをログに残す。GitHub にはトークンの付いたリクエストが届く。" width="100%">
@@ -96,14 +96,16 @@ kurama agent install
 
 Kurama は、Claude Code と Codex からの実行を自動で判別し、できることを制限します。設定は要りません。
 
-| コマンド | 確認なしでできること | チャットで許可するとできること |
+| コマンド | 確認なしでできること | Touch ID で許可するとできること |
 | --- | --- | --- |
 | `kurama api` | GET と HEAD | ほかのメソッド |
 | `kurama db` | 読み取り | 書き込み（設定で許可したデータベースだけ） |
 | `kurama exec`、`kurama env`（AssumeRole で使うロール） | 読み取り | ロール本来の権限で実行 |
 | `kurama exec`、`kurama env`（SSO のプロファイル、IAM ユーザー） | なし（読み取り専用に絞れないため） | 本来の権限で実行 |
 
-許可すると、エージェントが `--confirm` を付けて実行し直します。`--confirm` はエージェント自身が付けるので、この制限でうっかりミスは防げても、制限を無視するエージェントは止められません。**絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。**
+右の列の操作では、エージェントが何をしようとしているかを macOS が表示し、Touch ID かログインパスワードを求めます。エージェントが代わりに答えることはできません。1 回の許可で通るのは 1 回の呼び出しだけです。断ったとき、60 秒以内に答えなかったとき、Mac の前にいないとき（画面のロック中、SSH）は拒否します。Linux と MCP サーバー経由では、常に拒否します。
+
+Kurama を避けようとするプログラムは、この確認では止められません。あなたのユーザーで動いているので、Kurama の設定を書き換えたり、エージェントであることを隠したりできるからです。**絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。**
 
 `kurama exec`（コマンドに渡す）、`kurama env`（シェルに設定する）、`kurama token`（トークンを表示する）は認証情報を渡すコマンドなので、エージェントが実行すれば、エージェントもその値を読めます。`kurama exec github -- <コマンド>` のように API のトークンも渡せますが、トークンの権限は絞られません。なお、Kurama に貼り付けて登録した鍵は、`env` と `token` ではエージェントに表示しません。
 

@@ -16,6 +16,25 @@ skips it.
 
 ### Changed
 
+- **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
+  ID or the login password, where the agent's `--confirm` said that you had. macOS shows
+  what kurama would do, where, and what the agent wrote; a yes is for one call, and a
+  request that changes after it is asked again.
+  - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
+    --commit` where the section has `allow_write = true`, and `kurama exec` and `kurama
+    env` with an IAM user or a profile of IAM Identity Center.
+  - `kurama exec` and `kurama env` of a role stay read-only for an agent. The new
+    `--full-access` asks you for all its permissions; in your own run it changes nothing.
+  - `--confirm` is gone. After a no, 60 seconds without an answer, or where nobody can be
+    asked (a locked screen, SSH, Linux, a Mac without a password, `kurama mcp`), the call
+    is `AGENT_POLICY_DENIED`, exit code 3, and the message says which it was. `retry` of
+    the JSON error is `never` after a no.
+  - `KURAMA_AGENT=0` no longer makes a run a person's: any value that is not empty marks
+    an agent's run, and none undoes the variables of Claude Code and Codex.
+  - A `credential_process` with `kurama env <profile> --confirm --json` needs
+    `--full-access` in its place, and asks each time an agent's tool runs it.
+  - `kurama api --dry-run --json` says `needs_approval` where it said `needs_confirm`. The
+    audit log has the answer as `approval`, and `kurama audit` lists it under `ASKED`.
 - **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
   where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>
   --schema`. Both are flags that say what to do with it, so a call with one of them

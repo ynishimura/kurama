@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::adapters::config::{ApiToml, Config};
+use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::types::ApiHeaders;
+use crate::domain::types::approval::Answer;
 use crate::shell::spec_loader::parse_spec;
 
 fn options() -> ApiRequestOptions {
@@ -11,7 +13,6 @@ fn options() -> ApiRequestOptions {
         headers: vec![],
         data: None,
         params: vec![],
-        confirm: false,
         select: None,
     }
 }
@@ -272,10 +273,17 @@ fn a_target_that_is_read_about_names_the_operation_the_call_does() {
     );
 }
 
-const POST: &str = "the [agent] policy refuses this call: POST is not in allow_methods";
-const PATH: &str = "the [agent] policy refuses this call: GET matches deny_paths";
+const POST: &str = "the [agent] policy refuses this call: POST is not in allow_methods; the \
+                    person at this Mac did not agree";
+const PATH: &str = "the [agent] policy refuses this call: GET matches deny_paths; the person at \
+                    this Mac did not agree";
 const UNDECIDED: &str = "the [agent] policy cannot decide on an operation that no cached API \
                          description has, and fetching one takes the API's credential";
+
+/// `policy` where the person says no to what it refuses.
+fn gate_of(policy: AgentPolicy) -> ApiGate {
+    ApiGate::new(Some(policy), CallWords::default(), |_| Answer::No)
+}
 
 /// What the check before the fetch says of `target`, with `id` as its
 /// `petId`: `allowed`, or the error's message. No operation takes the rest of
@@ -292,8 +300,8 @@ fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec
         params: &params,
         body: None,
     };
-    let policy = config.agent.policy_for(None);
-    match check_before_fetch(api, &input, Some(&policy), copy) {
+    let gate = gate_of(config.agent.policy_for(None));
+    match check_before_fetch(api, &input, &gate, copy) {
         Ok(()) => "allowed".to_owned(),
         Err(error) => error.to_string(),
     }
@@ -345,7 +353,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
     let private = api_with(
         "aws_profile = \"dev\"\nopenapi = \"https://api.example.com/spec.json\"\nopenapi_auth = true",
     );
-    let policy = Config::parse("").unwrap().agent.policy_for(None);
+    let gate = gate_of(Config::parse("").unwrap().agent.policy_for(None));
     for (method, allowed) in [("GET", true), ("DELETE", false)] {
         let mut by_option = options();
         by_option.headers = vec![format!("X-HTTP-Method-Override: {method}")];
@@ -357,7 +365,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
                 params,
                 body: None,
             };
-            let checked = check_before_fetch(&private, &input, Some(&policy), None);
+            let checked = check_before_fetch(&private, &input, &gate, None);
             assert_eq!(checked.is_ok(), allowed, "{method}");
         }
         // Beside an option that no request can be built from, nothing is read.
@@ -368,7 +376,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
             params: &[],
             body: None,
         };
-        let refused = check_before_fetch(&private, &input, Some(&policy), None);
+        let refused = check_before_fetch(&private, &input, &gate, None);
         let refused = refused.unwrap_err();
         assert!(refused.is::<ApiError>(), "{method}: {refused}");
     }

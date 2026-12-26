@@ -131,7 +131,8 @@ permission, the database refuses the login, not AWS.
 
 Writing uses `--execute`, and two checks refuse it before a connection is
 opened: the section needs `allow_write = true`, and the call needs
-`--rollback` or `--commit`. Nothing prompts. `--rollback` runs every
+`--rollback` or `--commit`. Nothing prompts, except that in an agent's run `--commit`
+[asks you with Touch ID](agents.md#what-you-are-asked). `--rollback` runs every
 statement and keeps nothing, so you can measure a change before you make it.
 A statement that would end the transaction itself, such as `COMMIT`, is
 refused, and with `--rollback` so is one that MySQL commits by itself, such as
