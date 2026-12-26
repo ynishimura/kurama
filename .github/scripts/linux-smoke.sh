@@ -21,7 +21,7 @@ grep -q '^error\[TERMINAL_REQUIRED\]' err
 
 printf 'amount\n2\n3\n' >sample.csv
 run data sample.csv --query 'SELECT count(*) AS n FROM data' --json |
-    jq -e '.rows == [["2"]] and .truncated == false' >/dev/null
+    jq -e '.rows == [[2]] and .truncated == false' >/dev/null
 
 run init zsh >init.zsh
 timeout 15s env -i HOME="$work" PATH=/usr/bin:/bin zsh -fc '
