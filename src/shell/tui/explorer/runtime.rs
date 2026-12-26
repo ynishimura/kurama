@@ -5,25 +5,19 @@
 //! beside the loop, so keys still act meanwhile.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::effects::ExplorerEffect;
-use super::jq_input::{
-    APPLY_TIMEOUT, APPLY_TIMEOUT_MESSAGE, PREVIEW_TIMEOUT, PREVIEW_TIMEOUT_MESSAGE,
-};
 use super::messages::{ExplorerMessage, ResponseInfo};
-use super::model::{ApiSummary, ExplorerModel};
+use super::model::{ApiSummary, ExplorerModal, ExplorerModel};
 use super::update::update;
 use crate::adapters::browser::open_url;
 use crate::adapters::clipboard::copy_to_clipboard;
 use crate::adapters::config::ApiProfile;
 use crate::adapters::editor::edit_text;
 use crate::adapters::error::CoreError;
-use crate::adapters::jq::{ParsedInput, apply_filter_parsed, apply_filter_until, parse_input};
+use crate::adapters::jq_process::RunningFilter;
 use crate::adapters::request_history::{append_history, history_file, read_history};
-use crate::domain::functions::api_request::body_as_json;
 use crate::domain::types::RequestAuth;
 use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::api_runtime::ApiRuntime;
@@ -31,6 +25,7 @@ use crate::shell::cli::commands::api_spec::print_warnings;
 use crate::shell::spec_loader::load_spec_verbose;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
+use crate::shell::tui::layout::MAX_JQ_PREVIEW_ROWS;
 use crate::shell::tui::request_thread::RequestThread;
 use crate::shell::tui::session::TuiApplication;
 use crate::shell::tui::terminal::Terminal;
@@ -42,57 +37,9 @@ pub struct ExplorerRuntime {
     verbose: bool,
     /// The description or the answer the model waits for.
     request: Option<RequestThread<ExplorerMessage>>,
-    preview_input: Option<(Arc<serde_json::Value>, Arc<ParsedInput>)>,
-    pending_jq: Option<PendingJq>,
-}
-
-/// An applied jq filter running on its own thread. The thread is never
-/// joined, so quitting does not wait for it; dropping this raises the flag
-/// that ends an endless filter.
-struct PendingJq {
-    result: mpsc::Receiver<Result<Vec<String>, String>>,
-    stop: Arc<AtomicBool>,
-    deadline: Instant,
-}
-
-impl PendingJq {
-    /// Run `filter` on `body`; `wake` gets a `Tick` once the lines are
-    /// there, so they are shown without waiting for the next tick.
-    fn start(filter: String, body: Vec<u8>, timeout: Duration, wake: mpsc::Sender<Event>) -> Self {
-        let (sender, result) = mpsc::channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&stop);
-        std::thread::spawn(move || {
-            let lines = match body_as_json(&body) {
-                Some(value) => apply_filter_until(&filter, &value, &flag),
-                None => Err("the response body is not JSON".into()),
-            };
-            // The receiver is gone once the deadline passed.
-            let _ = sender.send(lines);
-            let _ = wake.send(Event::Answered);
-        });
-        Self {
-            result,
-            stop,
-            deadline: Instant::now() + timeout,
-        }
-    }
-
-    /// The filter's lines once they are there, that it stopped once the
-    /// deadline has passed, `None` while it runs.
-    fn poll(&self, now: Instant) -> Option<Result<Vec<String>, String>> {
-        match self.result.try_recv() {
-            Ok(lines) => Some(lines),
-            Err(_) if now >= self.deadline => Some(Err(APPLY_TIMEOUT_MESSAGE.into())),
-            Err(_) => None,
-        }
-    }
-}
-
-impl Drop for PendingJq {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-    }
+    /// Each runs beside the loop and ends when the next one takes its place.
+    applied: Option<RunningFilter>,
+    preview: Option<RunningFilter>,
 }
 
 impl ExplorerRuntime {
@@ -112,8 +59,8 @@ impl ExplorerRuntime {
             runtime,
             verbose,
             request: None,
-            preview_input: None,
-            pending_jq: None,
+            applied: None,
+            preview: None,
         }
     }
 
@@ -141,6 +88,12 @@ impl ExplorerRuntime {
                     queue.push_back(next);
                 }
             }
+        }
+        if !matches!(self.model.modal, Some(ExplorerModal::JqInput(_))) {
+            self.preview = None;
+        }
+        if !self.model.waits_for_a_filter() {
+            self.applied = None;
         }
         Ok(())
     }
@@ -243,51 +196,22 @@ impl ExplorerRuntime {
                 Err(error) => format!("browser: {error}"),
             }),
             ExplorerEffect::ApplyJq { filter, body } => {
-                // Replacing a running filter drops it, which stops it.
-                self.pending_jq = Some(PendingJq::start(
-                    filter,
-                    body,
-                    APPLY_TIMEOUT,
-                    events.waker(),
-                ));
+                let waker = events.waker();
+                let done = move || drop(waker.send(Event::Answered));
+                match RunningFilter::start(filter, body, done) {
+                    Ok(running) => self.applied = Some(running),
+                    Err(error) => return Ok(Some(ExplorerMessage::JqApplied(Err(error)))),
+                }
                 return Ok(None);
             }
             ExplorerEffect::PreviewJq { filter, body } => {
-                let cached = self
-                    .preview_input
-                    .as_ref()
-                    .and_then(|(cached_body, input)| {
-                        Arc::ptr_eq(cached_body, &body).then(|| Arc::clone(input))
-                    });
-                let input = match cached {
-                    Some(input) => input,
-                    None => {
-                        let input = match parse_input(&body) {
-                            Ok(input) => Arc::new(input),
-                            Err(error) => {
-                                return Ok(Some(ExplorerMessage::JqPreviewed(Err(error))));
-                            }
-                        };
-                        self.preview_input = Some((Arc::clone(&body), Arc::clone(&input)));
-                        input
-                    }
-                };
-                match tokio::time::timeout(
-                    PREVIEW_TIMEOUT,
-                    tokio::task::spawn_blocking(move || {
-                        apply_filter_parsed(
-                            &filter,
-                            &input,
-                            Some(crate::shell::tui::layout::MAX_JQ_PREVIEW_ROWS + 1),
-                        )
-                    }),
-                )
-                .await
-                {
-                    Err(_) => ExplorerMessage::JqPreviewUnavailable(PREVIEW_TIMEOUT_MESSAGE),
-                    Ok(Ok(result)) => ExplorerMessage::JqPreviewed(result),
-                    Ok(Err(error)) => ExplorerMessage::JqPreviewed(Err(error.to_string())),
+                let waker = events.waker();
+                let done = move || drop(waker.send(Event::Answered));
+                match RunningFilter::start_preview(filter, body, MAX_JQ_PREVIEW_ROWS + 1, done) {
+                    Ok(running) => self.preview = Some(running),
+                    Err(error) => return Ok(Some(ExplorerMessage::JqPreviewed(Err(error)))),
                 }
+                return Ok(None);
             }
             ExplorerEffect::LoadHistory => {
                 match history_file(&self.api.name).and_then(|path| Ok(read_history(&path)?)) {
@@ -338,13 +262,14 @@ impl TuiApplication for ExplorerRuntime {
         terminal: &mut Terminal,
         events: &mut EventHandler,
     ) -> Result<(), CoreError> {
-        if let Some(lines) = self
-            .pending_jq
-            .as_ref()
-            .and_then(|jq| jq.poll(Instant::now()))
-        {
-            self.pending_jq = None;
-            self.handle(ExplorerMessage::JqApplied(lines), terminal, events)
+        if let Some(outcome) = self.applied.as_mut().and_then(RunningFilter::poll) {
+            self.applied = None;
+            self.handle(ExplorerMessage::JqApplied(outcome), terminal, events)
+                .await?;
+        }
+        if let Some(outcome) = self.preview.as_mut().and_then(RunningFilter::poll) {
+            self.preview = None;
+            self.handle(ExplorerMessage::JqPreviewed(outcome), terminal, events)
                 .await?;
         }
         let message = match event {
@@ -395,47 +320,4 @@ async fn token_expiry(
         .flatten()
         .filter(|token| token.is_issued_under(&client.binding()))?
         .expires_at
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_applied_filter_answers_with_its_lines() {
-        let (wake, woken) = mpsc::channel();
-        let jq = PendingJq::start(
-            ".a".into(),
-            br#"{"a": 1}"#.to_vec(),
-            Duration::from_secs(60),
-            wake,
-        );
-        // The loop is woken once the lines are there.
-        assert!(matches!(
-            woken.recv_timeout(Duration::from_secs(10)),
-            Ok(Event::Answered)
-        ));
-        assert_eq!(jq.poll(Instant::now()), Some(Ok(vec!["1".to_string()])));
-    }
-
-    #[test]
-    fn a_filter_past_its_deadline_answers_that_it_stopped() {
-        let started = Instant::now();
-        let (wake, _woken) = mpsc::channel();
-        let jq = PendingJq::start(
-            "repeat(.)".into(),
-            b"1".to_vec(),
-            Duration::from_millis(50),
-            wake,
-        );
-        assert_eq!(jq.poll(started), None, "still running");
-        assert_eq!(
-            jq.poll(started + Duration::from_secs(1)),
-            Some(Err(APPLY_TIMEOUT_MESSAGE.to_string()))
-        );
-        // Dropping it raises the stop flag the endless filter reads.
-        let stop = Arc::clone(&jq.stop);
-        drop(jq);
-        assert!(stop.load(Ordering::SeqCst));
-    }
 }

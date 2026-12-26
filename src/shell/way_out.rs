@@ -60,12 +60,17 @@ pub fn run_to_the_end(work: impl Future<Output = ExitCode>) -> ExitCode {
     ended.unwrap_or_else(|signal| die_of(signal))
 }
 
-/// From now on SIGINT does not end the process: each completes this future,
-/// also one that came before it is polled.
+/// Until `stop_catching_interrupts` SIGINT does not end the process: each
+/// completes this future, also one that came before it is polled.
 pub fn catch_interrupts() -> impl Future<Output = ()> {
     let interrupted = INTERRUPTED.notified();
     CAUGHT.store(true, Ordering::SeqCst);
     interrupted
+}
+
+/// SIGINT ends the process again.
+pub fn stop_catching_interrupts() {
+    CAUGHT.store(false, Ordering::SeqCst);
 }
 
 /// Ends what is running and leaves nothing for what runs next.
@@ -82,7 +87,7 @@ pub async fn until_interrupted<T>(work: impl Future<Output = T>) -> Option<T> {
         () = interrupted => None,
         done = work => Some(done),
     };
-    CAUGHT.store(false, Ordering::SeqCst);
+    stop_catching_interrupts();
     ended
 }
 

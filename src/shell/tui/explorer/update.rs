@@ -17,7 +17,7 @@ use super::json_tree::{TreeState, handle_tree_key, selected_path};
 use super::messages::{ExplorerMessage, ResponseInfo};
 use super::model::{
     ApiSummary, ExplorerModal, ExplorerModel, ResultModel, Screen, command_of, form_body,
-    form_values, new_form, result_command, result_lines,
+    form_values, new_form, output_lines, result_command, result_lines, text_lines,
 };
 use crate::domain::functions::api_request::{
     body_as_json, indent_json, missing_boundary, with_default_headers, with_headers,
@@ -137,24 +137,17 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
         }
         ExplorerMessage::JqPreviewed(result) => {
             if let Some(ExplorerModal::JqInput(input)) = &mut model.modal {
-                input.preview = Preview::Output(result);
-            }
-            Vec::new()
-        }
-        ExplorerMessage::JqPreviewUnavailable(message) => {
-            if let Some(ExplorerModal::JqInput(input)) = &mut model.modal {
-                input.preview = Preview::Unavailable(message);
+                input.preview = Preview::Output(result.map(|outputs| output_lines(&outputs)));
             }
             Vec::new()
         }
         ExplorerMessage::JqApplied(result) => {
             // Lines for a filter that was cleared meanwhile, or for an
             // earlier result, belong to no filter on screen.
-            if let Screen::Result(current) = &mut model.screen
-                && current.jq.is_some()
-                && current.jq_output.is_none()
+            if model.waits_for_a_filter()
+                && let Screen::Result(current) = &mut model.screen
             {
-                current.jq_output = Some(result);
+                current.jq_output = Some(result.map(|outputs| output_lines(&outputs)));
                 current.scroll = 0;
             }
             Vec::new()
@@ -198,7 +191,7 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
     // and neither shows a number the server did not send.
     let body =
         indent_json(&info.body).unwrap_or_else(|| String::from_utf8_lossy(&info.body).into_owned());
-    let body = body.lines().map(str::to_owned).collect();
+    let body = text_lines(&body).collect();
     model.screen = Screen::Result(Box::new(ResultModel {
         values: form_values(form),
         body_sent: form_body(form).map(str::to_string),
@@ -207,7 +200,7 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
         hint: info.hint,
         elapsed_ms: info.elapsed_ms,
         headers: info.headers,
-        raw_body: info.body,
+        raw_body: info.body.into(),
         parsed_body,
         body,
         show_headers: false,
@@ -491,8 +484,8 @@ fn on_result_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect
             KeyCode::Char('j') => {
                 let path = selected_path(tree, body).unwrap_or_else(|| ".".into());
                 let input =
-                    JqInputModel::new(path, result.parsed_body.clone(), result.raw_body.len());
-                let effects = preview_effect(&input);
+                    JqInputModel::new(path, result.parsed_body.as_deref(), result.raw_body.len());
+                let effects = preview_effect(&input, result);
                 model.modal = Some(ExplorerModal::JqInput(input));
                 return effects;
             }
@@ -542,10 +535,10 @@ fn on_result_text_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerE
         KeyCode::Char('j') => {
             let input = JqInputModel::new(
                 result.jq.clone().unwrap_or_default(),
-                result.parsed_body.clone(),
+                result.parsed_body.as_deref(),
                 result.raw_body.len(),
             );
-            let effects = preview_effect(&input);
+            let effects = preview_effect(&input, result);
             model.modal = Some(ExplorerModal::JqInput(input));
             return effects;
         }
@@ -621,7 +614,9 @@ fn on_modal_key(
             }
             action => {
                 let effects = match (&action, &model.screen) {
-                    (InputAction::Changed, Screen::Result(_)) => preview_effect(&input),
+                    (InputAction::Changed, Screen::Result(result)) => {
+                        preview_effect(&input, result)
+                    }
                     _ => Vec::new(),
                 };
                 model.modal = Some(ExplorerModal::JqInput(input));
@@ -645,11 +640,14 @@ fn open_entry(model: &mut ExplorerModel, entry: &HistoryEntry) {
     }
 }
 
-fn preview_effect(input: &JqInputModel) -> Vec<ExplorerEffect> {
-    match (input.preview_filter(), input.preview_body()) {
-        (Some(filter), Some(body)) => vec![ExplorerEffect::PreviewJq { filter, body }],
-        _ => Vec::new(),
-    }
+fn preview_effect(input: &JqInputModel, result: &ResultModel) -> Vec<ExplorerEffect> {
+    let preview = input
+        .preview_filter()
+        .map(|filter| ExplorerEffect::PreviewJq {
+            filter,
+            body: result.raw_body.clone(),
+        });
+    Vec::from_iter(preview)
 }
 
 #[cfg(test)]

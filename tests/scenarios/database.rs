@@ -748,3 +748,28 @@ fn tui_db_a_summary_orders_a_sqlite_column_by_what_it_stores() {
     v.expect_exit_code(0).expect_no_files_written();
     v.finish();
 }
+
+/// Ctrl-C while the filter of a committed change computes: the run waits for the
+/// filter, 5 s at most, and says that the command had run.
+#[test]
+fn db_ctrl_c_beside_a_filter_lets_a_change_say_that_it_ran() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("l.db");
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/db/app.sqlite3");
+    std::fs::copy(fixture, &database).unwrap();
+    let config = format!("[db.l]\nengine = \"sqlite\"\npath = {database:?}\nallow_write = true\n");
+    let id = "db_ctrl_c_beside_a_filter_lets_a_change_say_that_it_ran";
+    let scenario = Scenario::new(id, "database", &[]).with_extra_config(&config);
+    let mut sandbox = Sandbox::create(&scenario);
+    let change = "UPDATE orders SET id = id";
+    let filter = ["--jq", "[repeat(1)]"];
+    let run = sandbox.run_cli_interrupted_beside_a_program(
+        &[&["db", "l", "--execute", change, "--commit"][..], &filter].concat(),
+    );
+    let mut v = sandbox.finish(scenario.id, scenario.feature, vec![run], vec![]);
+    v.expect_json_error("JQ_ERROR", 1)
+        .expect_stderr_contains("The command had run when its filter failed")
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}

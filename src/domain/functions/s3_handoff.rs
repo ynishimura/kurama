@@ -1,4 +1,5 @@
 //! The `kurama data` operation an S3 object can be opened with: the exact `from` URI, the `[s3.*]` or AWS profile that signs it, and what was observed of the object as provenance; derived once for `kurama s3 --json` and the S3 explorer.
+use super::found_file::is_pattern;
 use super::operation_command::shell_quote;
 use crate::domain::types::dataset::DataFormat;
 use crate::domain::types::s3_browse::S3Source;
@@ -25,13 +26,14 @@ pub fn region_to_name<'a>(
 }
 
 /// The `kurama data --describe` of an object whose name is a format `data`
-/// reads (CSV, JSONL, Parquet, gzip included); `None` for any other.
+/// reads (CSV, JSONL, Parquet, gzip included); `None` for any other, and for
+/// one that `data` would take for a pattern.
 pub fn data_handoff(
     source: &S3Source,
     region: Option<&str>,
     object: &Observed<'_>,
 ) -> Option<S3NextAction> {
-    DataFormat::from_path(object.key)?;
+    DataFormat::from_path(object.key).filter(|_| !is_pattern(object.key))?;
     let args = DataHandoffArgs {
         from: format!("s3://{}/{}", object.bucket, object.key),
         source: source.clone(),
@@ -175,7 +177,14 @@ mod tests {
                 "{key}"
             );
         }
-        for key in ["r.json", "notes.txt", "image.png", "dir/", "parquet"] {
+        for key in [
+            "r.json",
+            "notes.txt",
+            "image.png",
+            "dir/",
+            "parquet",
+            "r[1].csv",
+        ] {
             assert!(
                 data_handoff(&source, None, &observed(key)).is_none(),
                 "{key}"

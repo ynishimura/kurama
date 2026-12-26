@@ -53,6 +53,7 @@ mod console;
 mod shell;
 pub use adapters::completion_protocol::ZshCompletion;
 pub use adapters::database::libpq_variables::forget_libpq_variables;
+pub use adapters::jq_process::{FILTER_PROCESS, run_filter_process};
 pub use shell::agent_policy::explain_inherited_mark;
 pub use shell::cli::{
     ClientInvocation, ClientKind, ErrorCode, JsonErrorKind, add_usage_tip, asks_json,

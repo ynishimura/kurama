@@ -21,6 +21,12 @@ pub(super) fn print_text_result(output: &DataOutput) {
             safe_text(&note)
         );
     }
+    if let Some(note) = output.meta.guessed_dates() {
+        crate::console::progress!(
+            "# {}. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).",
+            safe_text(&note)
+        );
+    }
     if let Some(result) = output.payload.as_ref().and_then(|p| p.result.as_ref())
         && result.truncated
         && output.operation != DataOperation::Preview

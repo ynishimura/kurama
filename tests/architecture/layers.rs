@@ -53,7 +53,12 @@ fn domain_and_workflows_do_no_io_and_read_no_clock() {
 /// owns one child and names the test that exercises it; another must be a
 /// deliberate decision, not a stray `Command::new`. `allowlists.rs` holds
 /// each entry to an existing file that still spawns, a reason and that test.
-pub(crate) const FILES_THAT_SPAWN: [Allowed; 8] = [
+pub(crate) const FILES_THAT_SPAWN: [Allowed; 9] = [
+    (
+        "src/adapters/jq_process.rs",
+        "kurama itself for a jq filter, which reads its limit of CPU time and the JSON on stdin, with stdout captured, killed and reaped when nobody waits for it",
+        "tui_explorer_jq_output_keeps_its_lines",
+    ),
     (
         "src/adapters/own_command.rs",
         "kurama itself for `kurama mcp` and the Obsidian CLI, with stdin fed or null, both streams captured, told to end when its caller stops waiting",
@@ -371,11 +376,18 @@ fn the_blocking_lock_is_taken_only_behind_an_async_entry_point() {
 /// started programs in order first. A second listener would take a signal from
 /// it for good, as tokio never brings the default action back, and an exit
 /// elsewhere would skip it.
-pub(crate) const FILES_THAT_END_THE_PROCESS: [Allowed; 1] = [(
-    "src/shell/way_out.rs",
-    "the one way out, which also hands SIGINT to a running statement",
-    "db_sigint_ends_the_wait_for_1password",
-)];
+pub(crate) const FILES_THAT_END_THE_PROCESS: [Allowed; 2] = [
+    (
+        "src/shell/way_out.rs",
+        "the one way out, which also hands SIGINT to a running statement",
+        "db_sigint_ends_the_wait_for_1password",
+    ),
+    (
+        "src/adapters/jq_process.rs",
+        "the process of a filter, which holds nothing to put in order",
+        "api_ctrl_c_during_a_filter_is_no_failure_of_it",
+    ),
+];
 
 /// Whether a source listens for a signal or exits.
 pub(crate) fn ends_the_process(source: &str) -> bool {

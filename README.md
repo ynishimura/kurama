@@ -1389,11 +1389,13 @@ In a pipe or a file you get the exact bytes, with nothing added (`--json` ends t
 errors as JSON.
 `--include` (`-i`) prints `{"status", "headers", "body"}` instead of the body, and
 implies `--json`. `--jq` runs a jq filter on the body, or on all three with
-`--include`; the filter runs in process, through [jaq](https://github.com/01mf02/jaq). Every command with
+`--include`; the filter runs through [jaq](https://github.com/01mf02/jaq). Every command with
 `--json` takes `--jq`, which implies it: each result is a line, a string raw,
 and `@tsv` and `@csv` work. A body that is not JSON does not fit a filter, and an empty one has no result. A string with line breaks keeps them; `tojson` writes it on one line. A filter that does not parse is refused before
 anything is sent, and a result that is no JSON, such as an object with a number as its
-key, is an error, as in jq.
+key, is an error, as in jq. So is a filter that recurses too deep or takes more
+than 5 seconds: it runs in a process of its own, and the call it is for is reported and
+recorded all the same.
 
 A 401 on a bearer token fetches a new token and retries once. A status
 outside 2xx is `error[API_HTTP_ERROR]` with exit code 4. With
@@ -1803,6 +1805,20 @@ the source in `meta.sources`):
 
 `--comment '#'` says that these are comments, and `--comment ''` that the file has
 none. A line that is no row then fails the query.
+
+`01/02/2024` is February 1st or January 2nd. DuckDB settles on one order by the
+beginning of the file, mostly with the day first. When the dates there fit another
+order too, the result says which one was taken (`guessed_date_format` or
+`guessed_timestamp_format` of the source in `meta.sources`):
+
+```text
+# the dates of data are read as %d/%m/%Y, and could be in another order. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*]).
+```
+
+A path that is there is that file, also with `*`, `?` or `[` in it: `kurama data
+'report[1].csv'`, which is the table `data` only. One that has a `\` as well is refused:
+rename it. Any other path with `*`, `?` or `[` is a pattern, and so is an S3 URL: a key
+with one of these characters is not read.
 
 A SELECT that does not run says why, and where, before a row is read:
 

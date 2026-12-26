@@ -5,6 +5,8 @@
 use crate::domain::types::Timestamp;
 use std::sync::Arc;
 
+use unicode_width::UnicodeWidthStr;
+
 use super::history::{HistoryEntry, HistoryModal};
 use super::jq_input::JqInputModel;
 use super::json_tree::TreeState;
@@ -12,6 +14,7 @@ use crate::domain::functions::api_request::reason_phrase;
 use crate::domain::functions::operation_command::{ApiArgument, cli_command, example_body};
 use crate::domain::functions::operation_lookup::search_operation_indices;
 use crate::domain::functions::operation_request::name_values;
+use crate::domain::functions::terminal_text::safe_text;
 use crate::domain::types::ApiHeaders;
 use crate::domain::types::api_spec::{ApiSpec, Operation};
 use crate::domain::types::base_url::BaseUrl;
@@ -120,7 +123,7 @@ pub struct ResultModel {
     pub hint: Option<String>,
     pub elapsed_ms: u128,
     pub headers: Vec<(String, String)>,
-    pub raw_body: Vec<u8>,
+    pub raw_body: Arc<[u8]>,
     pub parsed_body: Option<Arc<serde_json::Value>>,
     /// The lines of the body, pretty-printed when it is JSON, as received
     /// otherwise.
@@ -158,6 +161,12 @@ impl ExplorerModel {
 
     pub fn operation(&self, index: usize) -> Option<&Operation> {
         self.spec.as_ref()?.operations.get(index)
+    }
+
+    /// Whether a filter was applied and its lines are not there yet.
+    pub fn waits_for_a_filter(&self) -> bool {
+        matches!(&self.screen, Screen::Result(result)
+            if result.jq.is_some() && result.jq_output.is_none())
     }
 
     /// Where the requests go; `None` for a description file that names no
@@ -258,6 +267,32 @@ pub fn result_lines(result: &ResultModel) -> (Vec<String>, &[String]) {
         (None, None) => &result.body,
     };
     (head, lines)
+}
+
+/// The lines of a text as the screen shows them, a tab as the blanks up to the
+/// next column that 8 divides.
+pub(super) fn text_lines(text: &str) -> impl Iterator<Item = String> {
+    text.lines().map(|line| {
+        let mut shown = String::new();
+        let mut parts = line.split('\t').map(safe_text).peekable();
+        while let Some(part) = parts.next() {
+            shown.push_str(&part);
+            if parts.peek().is_some() {
+                // What is before the part ends at such a column.
+                shown.extend(std::iter::repeat_n(' ', 8 - part.width() % 8));
+            }
+        }
+        shown
+    })
+}
+
+/// The lines of the outputs of a filter: one that is empty is a line too.
+pub(super) fn output_lines(outputs: &[String]) -> Vec<String> {
+    let shown = |output: &String| match output.is_empty() {
+        true => vec![String::new()],
+        false => text_lines(output).collect(),
+    };
+    outputs.iter().flat_map(shown).collect()
 }
 
 /// The body text a form sends and copies: `None` when there is none or it

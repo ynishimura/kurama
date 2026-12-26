@@ -130,7 +130,10 @@ JSON on stdout: `json_args` defines `--json` and `--jq` together, and
 it, so a new command has both by using them. A test finds a command that has one
 option without the other; add the command to
 `cli_jq_filters_the_json_of_every_command`, which runs them.
-The filter compiles while the arguments are parsed. `api` alone filters
+The filter compiles while the arguments are parsed, and runs in a process of
+its own (`filter_json` in `adapters/jq_process.rs`), which is kurama with the
+hidden argument `__jq`: what goes wrong in a filter is `JQ_ERROR` of a kurama that
+still has its last steps to take. `api` alone filters
 something else, the body, in `result_lines`. Once a reader closes the pipe
 (`| head`), `src/stdout.rs` drops the rest and the command goes on to its end. So it
 does after a write that failed, which `run` then returns as the error. A command that

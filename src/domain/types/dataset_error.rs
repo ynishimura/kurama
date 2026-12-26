@@ -167,8 +167,10 @@ pub enum InvalidInput {
     },
     #[error("input is not a regular file: {path}")]
     InputNotRegularFile { path: String },
-    #[error("input filename contains glob characters unsupported by DuckDB: {path}")]
-    InputContainsGlob { path: String },
+    #[error("a path with `\\` and one of `*`, `?` and `[` cannot be read: {path}")]
+    BackslashInPattern { path: String },
+    #[error("a key with `*`, `?` or `[` cannot be read: {uri}")]
+    KeyIsPattern { uri: String },
     #[error("input pattern matched no files for {source_name}: {pattern}")]
     NoMatchingInputs {
         source_name: String,

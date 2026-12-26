@@ -22,6 +22,7 @@
 //! - `profile_lock` - per-profile lock across processes
 //! - `browser` - open a URL
 //! - `jq` - jq filters through jaq
+//! - `jq_process` - each filter in a process of its own
 //! - `sigv4` - SigV4 request signing on aws-sigv4
 //! - `secret_resolver` - op://, aws-*:// and keychain:// references resolved to their values
 //! - `openapi` - OpenAPI documents (JSON / YAML) and their cache
@@ -54,6 +55,7 @@ pub mod env_script;
 pub mod error;
 pub mod http;
 pub mod jq;
+pub mod jq_process;
 pub mod kernel_keyring;
 pub mod keychain;
 pub mod mcp_http;
