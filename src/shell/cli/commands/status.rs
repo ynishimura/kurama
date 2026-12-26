@@ -322,7 +322,7 @@ pub async fn gather_profile_statuses(
         // Without the CLI a run asks a person.
         has_code_item: &|serial| {
             config.onepassword.code_item(serial).is_some()
-                && find_program(&config.onepassword.cli_path).is_some()
+                && find_program(&config.onepassword.cli_path).is_ok()
         },
         find_keys: &find_keys,
         now,

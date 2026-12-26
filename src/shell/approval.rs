@@ -20,7 +20,7 @@ use crate::domain::functions::audit::path_of;
 use crate::domain::types::HttpRequest;
 use crate::domain::types::approval::{ANSWER_SECONDS, Answer};
 use crate::shell::agent_policy::{AgentPolicyDenied, AskPerson, check_api_request, is_agent_run};
-use crate::shell::audit::{MCP_CALL_ENV, note_approval};
+use crate::shell::audit::{self, Call, MCP_CALL_ENV, note_approval};
 
 /// Whether `kurama mcp` made this call: a remote client opens no dialog here.
 pub fn is_mcp_call() -> bool {
@@ -43,14 +43,22 @@ pub fn ask_person(question: &str) -> Answer {
 }
 
 /// Save the checked config.toml. An agent's run that changes what an agent may
-/// do without a person asks them first.
+/// do without a person asks them first, and is in the audit log.
 pub fn save_config(file: &ConfigFile, validated: Validated) -> Result<()> {
     if is_agent_run() {
-        let rules = file.changed_rules(&validated)?;
-        if !rules.is_empty() {
+        let sections = file.changed_rules(&validated)?;
+        if !sections.is_empty() {
+            let names = name_sections(&sections);
+            let call = Call {
+                command: "config",
+                target: &names,
+                program: None,
+            };
+            audit::begin(call, &file.config().unwrap_or_default(), true);
             let path = file.path().display().to_string();
-            let question = ask_to_change_rules(&path, &rules, &file.changed_lines(&validated)?);
-            AgentPolicyDenied::new("this change of config.toml", describe_change(&rules))
+            let lines = file.changed_lines(&validated, &sections)?;
+            let question = ask_to_change_rules(&path, &names, &lines);
+            AgentPolicyDenied::new("this change of config.toml", describe_change(&names))
                 .unless_approved(ask_person, &question)?;
         }
     }
@@ -59,21 +67,24 @@ pub fn save_config(file: &ConfigFile, validated: Validated) -> Result<()> {
 
 /// What a `--dry-run` says about the question [`save_config`] asks.
 pub fn foresee_question(file: &ConfigFile, validated: &Validated) -> Result<Option<String>> {
-    let rules = file.changed_rules(validated)?;
+    let sections = file.changed_rules(validated)?;
     let warning = || {
         format!(
             "in an agent's run the person at this Mac is asked before this is saved: {}",
-            describe_change(&rules)
+            describe_change(&name_sections(&sections))
         )
     };
-    Ok((!rules.is_empty()).then(warning))
+    Ok((!sections.is_empty()).then(warning))
 }
 
-fn describe_change(rules: &[String]) -> String {
-    format!(
-        "it changes what an agent may do without a person ({})",
-        rules.join(", ")
-    )
+fn describe_change(names: &str) -> String {
+    format!("it changes what an agent may do without a person ({names})")
+}
+
+/// `[agent], [api.pets]`.
+fn name_sections(sections: &[String]) -> String {
+    let headers: Vec<String> = sections.iter().map(|name| format!("[{name}]")).collect();
+    headers.join(", ")
 }
 
 /// What the requests of one `kurama api` are held to.

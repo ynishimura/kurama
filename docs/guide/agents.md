@@ -65,13 +65,16 @@ credential is read. It says what kurama would do, then where, then what the agen
 ```text
 kurama is trying to let an agent send POST to https://api.github.com
 
+API: github (token of github)
 Path: /repos/acme/shop/issues/12/comments
 Body: {"body":"Fixed in 1.4."}
 ```
 
 - One yes is for one call, and nothing is stored. A request that changes after it, such
   as an operation that moved or a page on another path, is asked again.
-- Read it before you agree: the agent wrote everything after the first line. A line
+- `API` is the section and whose credential goes with the request: a token, or
+  `(AWS profile prod)`. Two sections can have one host.
+- Read it before you agree: the agent wrote or chose everything after the first line. A line
   break, a character that does not print and the spaces of a long run are shown as `\n`,
   `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's. A text is cut after
   300 characters, with the number that are missing, and of more than ten statements or
@@ -86,12 +89,16 @@ Body: {"body":"Fixed in 1.4."}
 - A call through `kurama mcp` asks nobody and is refused.
 - `kurama config` asks too, before it saves, when an agent changes what agents may do
   without asking you: `[agent]`, an `[api.<name>]` that has rules of its own, and
-  `allow_write = true` of a database. The dialog has the lines that change.
+  `allow_write = true` of a database. The dialog has the lines of these sections that
+  change, the rules first.
 
 It keeps an agent from answering for you. It does not stop a program that sets out to get
 around kurama: that runs as you, so it can remove the variable that marks its run, edit
 config.toml by hand, name another file with other rules (`KURAMA_CONFIG_PATH`, `HOME`,
-`XDG_CONFIG_HOME`), or read a credential without kurama. **What makes something impossible
+`XDG_CONFIG_HOME`), or read a credential without kurama. The rules of
+`[api.<name>.agent]` hold for that section: an agent can add another one for the same
+service, or give one without rules another `auth`, and nobody is asked. What has to hold
+for every API belongs in `[agent]`. **What makes something impossible
 is a token or a role without the permission for it.** `kurama exec`, `env` and `token` with
 an `[auth.*]` source hand the agent a token, and nobody is asked.
 
@@ -99,10 +106,12 @@ An `operationId` says neither its method nor its path, so kurama looks it up in
 the API description. Where fetching that takes the API's credential
 (`openapi_auth`), the cached copy decides before the fetch, however old it is.
 An operation the copy does not have ends with `error[API_SPEC_UNAVAILABLE]`
-(exit code 1), and one that has moved since may be refused at its old path. For
-both, run `kurama api <API> --ops --refresh-spec`, which fetches the description
-with that credential, lists the operations and is open to an agent, then try
-again. A target given as `METHOD /path/{param}` needs no lookup. For an operation
+(exit code 1), and one that has changed since may be refused at its old path, or for a
+parameter that is new. For these, run `kurama api <API> --ops --refresh-spec`, which
+fetches the description with that credential, lists the operations and is open to an
+agent, then try again. Where only the parameters have changed, `--refresh-spec` on the
+call itself is enough: you are asked, and the new description checks them. A target given
+as `METHOD /path/{param}` needs no lookup. For an operation
 that has moved to a denied method or path you are asked after the description was
 fetched again, and nothing is sent before your answer.
 
@@ -181,13 +190,14 @@ stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
 The server makes the `call_id`; one that a client sends is ignored. An `mcp`
 entry has no exit code.
 
-By default, each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call
-of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
+By default, each `api`, `exec`, `env`, `console`, `token`, `db`, `data`, `s3` and `obsidian`
+call of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600), and
+each `kurama config` command that asks you about its rules. `[audit] enabled`
 changes that, as shown below. An entry records:
 
 - the time, the command, and the API, source, database, workspace or S3 connection
   (`ad-hoc` for `s3 --aws-profile`, and for what an agent named that is no section of
-  the configuration);
+  the configuration), or for `config` the sections you were asked about;
 - the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
 - the status, the exit code and the duration;
 - whether an agent ran it, and what the person who was asked answered: `yes`, `no`,

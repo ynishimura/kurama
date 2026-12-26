@@ -6,9 +6,8 @@
 //!
 //! ```text
 //! plan_profile_command(config) -> Vec<ProfileEffect>          (pure)
-//!   [LoadProfiles, SelectProfile, AssumeRole,
-//!    OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole]
-//! execute_profile_effects(effects, runtime)                   (I/O)
+//!   [AssumeRole, OutputCredentials + PrintSuccess | ExecCommand | OpenAwsConsole]
+//! execute_profile_effects(effects, profile, runtime)          (I/O)
 //! ```
 //!
 //! ## `[auth.*]` sources
@@ -132,13 +131,7 @@ pub fn plan_profile_command(config: &ProfileCommandConfig) -> Vec<ProfileEffect>
         effects.push(ProfileEffect::print_stderr("# Running in readonly mode"));
     }
 
-    effects.extend([
-        ProfileEffect::LoadProfiles,
-        ProfileEffect::SelectProfile {
-            profile_name: config.profile_name.clone(),
-        },
-        ProfileEffect::AssumeRole { readonly },
-    ]);
+    effects.push(ProfileEffect::AssumeRole { readonly });
 
     match &config.action {
         ProfileAction::Export(output_format) => effects.extend([
@@ -204,9 +197,9 @@ pub fn apply_agent_policy(
         ProfileAction::Exec { command, .. } => {
             // An agent's `PATH` decides what a name is: the file is shown, and runs.
             let program =
-                find_program(&command[0]).ok_or_else(|| CliExecutorError::ExecFailed {
+                find_program(&command[0]).map_err(|source| CliExecutorError::ExecFailed {
                     program: command[0].clone(),
-                    source: std::io::ErrorKind::NotFound.into(),
+                    source,
                 })?;
             command[0] = program.display().to_string();
             ProfileUse::Command(command)
@@ -250,10 +243,11 @@ pub fn check_aws_profile(
 /// Plan and execute `env` / `exec` / `console` on an AWS profile.
 pub async fn handle_aws_profile_command(
     config: ProfileCommandConfig,
+    profile: Profile,
     runtime: &Runtime,
 ) -> Result<()> {
     let effects = plan_profile_command(&config);
-    execute_profile_effects(effects, runtime).await?;
+    execute_profile_effects(effects, profile, runtime).await?;
     Ok(())
 }
 
@@ -492,11 +486,6 @@ mod tests {
             Access::Configured,
         ));
 
-        let load = position(&effects, |e| matches!(e, ProfileEffect::LoadProfiles));
-        let select = position(
-            &effects,
-            |e| matches!(e, ProfileEffect::SelectProfile { profile_name } if profile_name == "dev"),
-        );
         let assume = position(&effects, |e| {
             matches!(e, ProfileEffect::AssumeRole { readonly: false })
         });
@@ -511,7 +500,7 @@ mod tests {
         let success = position(&effects, |e| {
             matches!(e, ProfileEffect::PrintSuccess { .. })
         });
-        assert!(load < select && select < assume && assume < output);
+        assert!(assume < output);
         assert!(output < success);
         assert!(
             !effects

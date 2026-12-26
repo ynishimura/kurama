@@ -14,6 +14,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use toml_edit::Key;
 
 use super::{Config, default_true};
 use crate::domain::functions::agent_policy::{AgentPolicy, DEFAULT_ALLOW_METHODS, check_rules};
@@ -99,12 +100,13 @@ impl ApiAgentToml {
     }
 }
 
-/// Where `after` says something else than `before` about what an agent's run may
-/// do without a person. Rules that are gone and rules that only tighten count.
+/// The sections where `after` says something else than `before` about what an
+/// agent's run may do without a person: `agent`, `api.pets`. Rules that are gone
+/// and rules that only tighten count.
 pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
     let mut changed = Vec::new();
     if before.agent != after.agent {
-        changed.push("[agent]".to_owned());
+        changed.push("agent".to_owned());
     }
     let apis: BTreeSet<&String> = before.api.keys().chain(after.api.keys()).collect();
     for name in apis {
@@ -115,12 +117,12 @@ pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
             .flatten()
             .any(|api| api.agent.is_some());
         if has_rules && was != is {
-            changed.push(format!("[api.{name}]"));
+            changed.push(format!("api.{}", Key::new(name).display_repr()));
         }
     }
     for (name, database) in &after.db {
         if database.allow_write && !before.db.get(name).is_some_and(|db| db.allow_write) {
-            changed.push(format!("allow_write of [db.{name}]"));
+            changed.push(format!("db.{}", Key::new(name).display_repr()));
         }
     }
     changed
@@ -153,19 +155,19 @@ mod tests {
         ] {
             assert!(replaced(from, to).is_empty(), "{from}");
         }
-        assert_eq!(replaced("/admin", "/root"), ["[api.a]"]);
-        assert_eq!(replaced("https://a.", "https://c."), ["[api.a]"]);
+        assert_eq!(replaced("/admin", "/root"), ["api.a"]);
+        assert_eq!(replaced("https://a.", "https://c."), ["api.a"]);
         assert_eq!(
             replaced("[api.a.agent]\ndeny_paths = [\"/admin\"]", ""),
-            ["[api.a]"]
+            ["api.a"]
         );
         assert_eq!(
             replaced("\"/r.db\"", "\"/r.db\"\nallow_write = true"),
-            ["allow_write of [db.r]"]
+            ["db.r"]
         );
         assert_eq!(
             changed("", &format!("[agent]\nexec_readonly = false\n\n{FILE}")),
-            ["[agent]", "[api.a]", "allow_write of [db.w]"]
+            ["agent", "api.a", "db.w"]
         );
         // The keys as the defaults have them.
         assert!(changed("", "[agent]\nallow_methods = [\"GET\", \"HEAD\"]\n").is_empty());

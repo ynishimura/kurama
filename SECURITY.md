@@ -82,6 +82,9 @@ Use the private reporting channel above if you suspect disclosure.
   user, so it can remove the variable that marks its run, edit config.toml by hand (the
   `kurama config` commands ask before an agent changes its rules), name another file with
   `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME`, or use a credential without kurama.
+  The rules of an `[api.<name>.agent]` hold for that section: an agent can add another
+  one for the same service, or give one without rules another `auth`, and nobody is
+  asked. Rules in `[agent]` hold for every API.
   A token or a role without a permission is the boundary.
 - The terminal does not show a key while you paste it, nor what you type until it
   was tried. Before it is kept it is sent to one host at most, the one the

@@ -1,6 +1,6 @@
 # `console` signs a browser in with all permissions of the role, and an agent can
 # reach that browser: its run asks the person before STS is, as `--full-access`
-# does. With `--readonly` there is nothing to ask.
+# does. With `--readonly` there is nothing to ask. The audit log records each.
 id = "agent_policy_console_asks_a_person"
 feature = "agent-policy"
 
@@ -12,7 +12,7 @@ agent = "approval"
 
 [input]
 args = ["console", "dev"]
-then_run = [["console", "dev"], ["console", "dev", "--readonly"]]
+then_run = [["console", "dev"], ["console", "dev", "--readonly"], ["audit", "--json"]]
 env = { KURAMA_AGENT = "1" }
 
 [fakes]
@@ -22,10 +22,16 @@ person = ["no", "yes"]
 [expect]
 exit_code = 0
 asked = []
+files_written = ["home/.local/state/kurama/audit.jsonl"]
+stdout_json = { "/entries" = { length = 3 }, "/entries/0/command" = "console", "/entries/0/target" = "dev", "/entries/0/approval" = "no", "/entries/0/exit_code" = 3, "/entries/1/command" = "console", "/entries/1/target" = "dev", "/entries/1/agent" = true, "/entries/1/approval" = "yes", "/entries/1/exit_code" = 0, "/entries/2/approval" = "<null>" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+asked = []
 sts_calls = [{ action = "AssumeRole", policy_arns = ["arn:aws:iam::aws:policy/ReadOnlyAccess"] }]
 federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
 open_calls_containing = [["Action=login"]]
-no_files_written = true
 
 [[expect.runs]]
 run = 0

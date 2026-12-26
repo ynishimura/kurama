@@ -286,7 +286,7 @@ fn gate_of(policy: AgentPolicy) -> ApiGate {
 }
 
 /// What the check before the fetch says of `target`, with `id` as its
-/// `petId`: `allowed`, or the error's message.
+/// `petId`: `allowed`, or the error's messages.
 fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec>) -> String {
     let config = Config::parse("[agent]\ndeny_paths = [\"/v1/pets/secret*\"]\n").unwrap();
     let is_write = target.contains("create") || target.starts_with("post");
@@ -301,9 +301,9 @@ fn check(api: &ApiProfile, target: &str, id: Option<&str>, copy: Option<&ApiSpec
         body: is_write.then(|| b"{\"name\":\"x\"}".to_vec()),
     };
     let gate = gate_of(config.agent.policy_for(None));
-    match check_before_fetch(api, &input, None, &gate, copy) {
+    match check_before_fetch(api, &input, None, false, &gate, copy) {
         Ok(()) => "allowed".to_owned(),
-        Err(error) => error.to_string(),
+        Err(error) => format!("{error:#}"),
     }
 }
 
@@ -346,7 +346,11 @@ fn a_target_is_decided_by_what_it_says_itself_or_by_a_private_copy() {
     // The copy says that these are no calls, and nobody is asked about them; an
     // allowed one is for the fetched description to refuse.
     let refused = check(&private, "DELETE /pets/{petId}", None, Some(&spec));
-    assert!(refused.contains("petId"), "{refused}");
+    assert!(
+        refused.starts_with("the cached API description refuses this call: ")
+            && refused.contains("petId"),
+        "{refused}"
+    );
     assert_eq!(check(&private, "pets/get", None, Some(&spec)), "allowed");
 }
 
@@ -369,7 +373,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
                 params,
                 body: None,
             };
-            let checked = check_before_fetch(&private, &input, None, &gate, None);
+            let checked = check_before_fetch(&private, &input, None, false, &gate, None);
             assert_eq!(checked.is_ok(), allowed, "{method}");
         }
         // Beside an option that no request can be built from, nothing is read.
@@ -380,7 +384,7 @@ fn a_method_in_a_header_is_decided_before_the_fetch() {
             params: &[],
             body: None,
         };
-        let refused = check_before_fetch(&private, &input, None, &gate, None);
+        let refused = check_before_fetch(&private, &input, None, false, &gate, None);
         let refused = refused.unwrap_err();
         assert!(refused.is::<ApiError>(), "{method}: {refused}");
     }

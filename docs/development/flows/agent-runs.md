@@ -14,7 +14,8 @@ URL signs its holder in to the console, is refused whatever the policy says, and
 is asked.
 
 A question (`src/domain/functions/approval_question.rs`) is the action in kurama's
-words, then one line per thing the agent wrote, with what does not print written out and
+words, then one line per thing the agent wrote or chose (for `api` first the section and
+whose credential it uses, `call_words`), with what does not print written out and
 the length bounded. What kurama refuses by itself it refuses before a question.
 `ask_person` (`src/shell/approval.rs`) asks and notes the `Answer` for the audit log,
 where a yes stays; a call `kurama mcp` started (`KURAMA_MCP_CALL_ID`) gets `Answer::Mcp`
@@ -28,7 +29,10 @@ open the dialog; a build without it reads no variable that answers.
 `save_config` (`src/shell/approval.rs`) is how every command saves config.toml. In an
 agent's run it compares the file before and after (`changed_rules`,
 `src/adapters/config/agent.rs`) and asks before it writes where `[agent]` changed, a
-section of an API that has rules of its own, or an `allow_write = true`. `keep_key` writes
+section of an API that has rules of its own, or an `allow_write = true`. Where the file
+was one that kurama refuses, every section that changes counts. The question has the lines
+of those sections alone (`changed_lines`), without comments and the rules first, as it
+shows ten. `keep_key` writes
 without it: only a person at a terminal pastes a key. A `--dry-run` has
 `foresee_question` instead. An edit of the file by hand is not seen, nor another file that
 `KURAMA_CONFIG_PATH`, `HOME` or `XDG_CONFIG_HOME` names.
@@ -45,7 +49,8 @@ where fetching it takes the credential (`src/shell/cli/commands/api_target.rs`).
 `--refresh-spec`. A target that says its method and path (`METHOD /path/{param}`
 with the `-P` values, or a POST of the endpoint on GraphQL) is decided by them.
 An `operationId` says neither, and the copy decides. Where the person would be asked,
-input that the copy refuses is refused first. A
+input that the copy refuses is refused first (`RefusedByCopy`), unless `--refresh-spec`
+says that the copy is old. A
 refusal by it is `ApiError::CachedOperationDenied`, whose hint adds the command
 that fetches the description, and an id it does not have is
 `ApiError::OperationUndecided`. Whether the input of an
@@ -63,7 +68,8 @@ a description with a credential: a dry run goes by the cached copy.
 connection (`contract` in `command.rs`, `src/shell/audit.rs`), the commands note the
 method and optional unexpanded OpenAPI route, the status and the SQL fingerprint, and
 the entry is appended to `~/.local/state/kurama/audit.jsonl` when the run
-ends -- or before `exec` replaces kurama. A write failure is a warning.
+ends -- or before `exec` replaces kurama. `save_config` opens the one of a `config`
+command that asks, under the rules of the file as it was. A write failure is a warning.
 The harness holds every audit line to the fields `AuditEntry` names.
 
 `diagnose --sample` takes no ARN. It runs the production policy and event

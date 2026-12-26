@@ -1,5 +1,5 @@
 [audit]
-summary = "`kurama audit [--since] [--json]`: the calls that use a connection (api, exec, env, token, db, data, s3, obsidian) recorded in ~/.local/state/kurama/audit.jsonl, without a secret, a query string, a header or a body; `--watch` opens the activity monitor (src/shell/tui/activity/, feature tui) on them"
+summary = "`kurama audit [--since] [--json]`: the calls that use a connection (api, exec, env, console, token, db, data, s3, obsidian) and the config commands that ask about the [agent] rules, recorded in ~/.local/state/kurama/audit.jsonl, without a secret, a query string, a header or a body; `--watch` opens the activity monitor (src/shell/tui/activity/, feature tui) on them"
 entry = "src/shell/audit.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [

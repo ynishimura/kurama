@@ -35,8 +35,8 @@ skips it.
 
 - **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
   ID or the login password, where the agent's `--confirm` said that you had. macOS shows
-  what kurama would do, where, and what the agent wrote; a yes is for one call, and a
-  request that changes after it is asked again.
+  what kurama would do, where, with whose credential, and what the agent wrote; a yes is
+  for one call, and a request that changes after it is asked again.
   - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
     --commit` where the section has `allow_write = true`, `kurama exec` and `kurama
     env` with an IAM user or a profile of IAM Identity Center, and `kurama console` without
@@ -55,7 +55,8 @@ skips it.
   - A `credential_process` with `kurama env <profile> --confirm --json` needs
     `--full-access` in its place, and asks each time an agent's tool runs it.
   - `kurama api --dry-run --json` says `needs_approval` where it said `needs_confirm`. The
-    audit log has the answer as `approval`, and `kurama audit` lists it under `ASKED`.
+    audit log has the answer as `approval`, and `kurama audit` lists it under `ASKED`. The
+    log has `kurama console` too, and each `kurama config` command that asks you.
 - **Breaking:** `args.from` of a `kurama data` request is a list, also for one input:
   `{"from": ["orders.csv"]}`. The `next_actions` of `kurama s3` have it as one too.
 - A statement of `kurama data` that fails because a value does not fit a type says

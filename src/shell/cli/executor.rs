@@ -21,15 +21,14 @@
 //!                           ▼
 //! ┌─────────────────────────────────────────────────────────────┐
 //! │                    Effect Executor                           │
-//! │  execute_profile_effects(effects, runtime) -> Result<Ctx>    │
+//! │  execute_profile_effects(effects, profile, runtime)          │
 //! │                                                              │
-//! │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐          │
-//! │  │ LoadProfiles│→ │SelectProfile│→ │ AssumeRole  │→ ...     │
-//! │  └─────────────┘  └─────────────┘  └─────────────┘          │
-//! │         │               │                │                   │
-//! │         ▼               ▼                ▼                   │
-//! │  Pure Functions    ProfileContext   Workflow Executor        │
-//! │   (manager.rs)        (Pure)          (Runtime)              │
+//! │  ┌─────────────┐  ┌─────────────────────────────────┐        │
+//! │  │ AssumeRole  │→ │OutputCredentials│ExecCommand│...│        │
+//! │  └─────────────┘  └─────────────────────────────────┘        │
+//! │         │                                                    │
+//! │         ▼                                                    │
+//! │  Workflow Executor (Runtime)                                 │
 //! └─────────────────────────────────────────────────────────────┘
 //! ```
 
@@ -37,7 +36,6 @@ use super::effects::{ConsoleHandoff, ProfileEffect, ProfileEffectContext};
 use crate::adapters::aws::federation::FederationService;
 use crate::adapters::browser::open_url;
 use crate::adapters::env_script::output_shell_script;
-use crate::adapters::profile::{find_profile, load_profiles};
 use crate::console::progress;
 use crate::domain::functions::export::{
     credential_env_vars, generate_credential_json, generate_export_script,
@@ -56,9 +54,6 @@ use tracing::{debug, info};
 pub enum CliExecutorError {
     #[error("Profile not found: {0}")]
     ProfileNotFound(String),
-
-    #[error("Profile not selected")]
-    ProfileNotSelected,
 
     #[error("Credentials not available: {0}")]
     CredentialsNotAvailable(String),
@@ -95,6 +90,7 @@ pub enum CliExecutorError {
 ///
 /// # Arguments
 /// * `effects` - Sequence of effects to execute
+/// * `profile` - The profile the policy was checked for
 /// * `runtime` - Runtime with injected dependencies
 ///
 /// # Returns
@@ -102,9 +98,10 @@ pub enum CliExecutorError {
 /// * `Err(error)` - Execution failed
 pub async fn execute_profile_effects(
     effects: Vec<ProfileEffect>,
+    profile: Profile,
     runtime: &Runtime,
 ) -> Result<ProfileEffectContext> {
-    let mut ctx = ProfileEffectContext::new();
+    let mut ctx = ProfileEffectContext::new(profile);
 
     for effect in effects {
         execute_single_profile_effect(effect, &mut ctx, runtime).await?;
@@ -126,28 +123,10 @@ async fn execute_single_profile_effect(
             progress!("{message}");
         }
 
-        ProfileEffect::LoadProfiles => {
-            ctx.profiles = load_profiles()?;
-            debug!("Loaded {} profiles", ctx.profiles.len());
-        }
-
-        ProfileEffect::SelectProfile { profile_name } => {
-            let profile = find_profile(&ctx.profiles, &profile_name)
-                .ok_or_else(|| CliExecutorError::ProfileNotFound(profile_name.clone()))?;
-
-            ctx.selected_profile = Some(profile);
-            debug!("Selected profile: {}", profile_name);
-        }
-
         ProfileEffect::AssumeRole { readonly } => {
-            let profile = ctx
-                .selected_profile
-                .as_ref()
-                .ok_or(CliExecutorError::ProfileNotSelected)?;
-
             let output = crate::shell::executor::assume_role_for_profile(
                 runtime,
-                profile.clone(),
+                ctx.profile.clone(),
                 readonly,
                 None,
             )
@@ -160,13 +139,14 @@ async fn execute_single_profile_effect(
         }
 
         ProfileEffect::OutputCredentials { output_format } => {
-            let profile = ctx.profile().ok_or(CliExecutorError::ProfileNotSelected)?;
             let credentials = ctx.credentials.as_ref().ok_or_else(|| {
                 CliExecutorError::CredentialsNotAvailable("No credentials".into())
             })?;
 
             match output_format {
-                OutputFormat::Shell => output_export_script(credentials, profile, ctx.readonly)?,
+                OutputFormat::Shell => {
+                    output_export_script(credentials, &ctx.profile, ctx.readonly)?
+                }
                 OutputFormat::Json => {
                     print_json(&generate_credential_json(credentials))?;
                 }
@@ -174,13 +154,12 @@ async fn execute_single_profile_effect(
         }
 
         ProfileEffect::ExecCommand { command } => {
-            let profile = ctx.profile().ok_or(CliExecutorError::ProfileNotSelected)?;
             let credentials = ctx
                 .credentials
                 .as_ref()
                 .ok_or_else(|| CliExecutorError::CredentialsNotAvailable("exec".into()))?;
             let vars: Vec<(String, String)> =
-                credential_env_vars(credentials, profile, ctx.readonly)
+                credential_env_vars(credentials, &ctx.profile, ctx.readonly)
                     .into_iter()
                     .map(|(name, value)| (name.to_string(), value))
                     .collect();
@@ -285,14 +264,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_profile_effect_context_default() {
-        let ctx = ProfileEffectContext::default();
-        assert!(ctx.profiles.is_empty());
-        assert!(ctx.selected_profile.is_none());
-        assert!(ctx.credentials.is_none());
-    }
-
-    #[test]
     fn exec_child_gets_the_credentials_but_not_the_wrapper_script() {
         let command = vec!["aws".to_string(), "s3".to_string(), "ls".to_string()];
         let vars = vec![
@@ -351,7 +322,10 @@ mod session_cache_integration_tests {
             });
         sts.expect_assume_role()
             .times(1)
-            .withf(|r| r.source_credentials.is_some())
+            .withf(|r| {
+                r.source_credentials.is_some()
+                    && r.role_arn == "arn:aws:iam::123456789012:role/TestRole"
+            })
             .returning(|_| {
                 Ok(StsCredentials {
                     access_key_id: "role-key".into(),
@@ -370,13 +344,12 @@ mod session_cache_integration_tests {
         let mut rt = Runtime::test(sts, mfa);
         Arc::make_mut(&mut rt.config).aws.session_cache.duration = 900;
         rt.session_cache = Arc::new(cache);
-        let mut ctx = ProfileEffectContext::new();
-        ctx.selected_profile = Some(
-            Profile::new("test")
-                .with_role_arn_raw("arn:aws:iam::123456789012:role/TestRole")
-                .with_mfa_serial_raw("arn:aws:iam::123456789012:mfa/user"),
-        );
-        execute_single_profile_effect(ProfileEffect::AssumeRole { readonly: false }, &mut ctx, &rt)
+        // No AWS file has a profile of this name: the one given is the one used.
+        let profile = Profile::new("test")
+            .with_role_arn_raw("arn:aws:iam::123456789012:role/TestRole")
+            .with_mfa_serial_raw("arn:aws:iam::123456789012:mfa/user");
+        let assume_role = vec![ProfileEffect::AssumeRole { readonly: false }];
+        let ctx = execute_profile_effects(assume_role, profile, &rt)
             .await
             .unwrap();
         assert_eq!(ctx.credentials.unwrap().access_key_id(), "role-key");

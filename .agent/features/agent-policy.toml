@@ -37,6 +37,8 @@ scenarios = [
   "agent_policy_env_on_an_iam_user_asks_a_person",
   "agent_policy_db_commit_asks_a_person",
   "agent_policy_a_person_approves_one_request",
+  "agent_policy_a_question_names_the_api_and_its_credential",
+  "agent_policy_an_old_copy_refuses_with_the_fetch_that_settles_it",
   "agent_policy_a_no_sends_nothing",
   "agent_policy_nobody_to_ask_refuses",
   "agent_policy_a_moved_operation_is_asked_again",

@@ -41,7 +41,7 @@ stdout_excludes = ["spring", "core", "force"]
 [[expect.runs]]
 run = 0
 exit_code = 0
-asked = [["let an agent send DELETE to http://127.0.0.1:", "\n\nPath: /api/items/1?force=yes\nHeaders: X-Team: core\nBody: {\"reason\":\"spring\"}"]]
+asked = [["let an agent send DELETE to http://127.0.0.1:", "\n\nAPI: example (token of example)\nPath: /api/items/1?force=yes\nHeaders: X-Team: core\nBody: {\"reason\":\"spring\"}"]]
 stderr_contains = ["# Asking the person at this Mac with Touch ID, for at most 60 seconds"]
 op_calls = 1
 api_calls = { count = 1, authorization = "Bearer {fake_client_secret}", calls = [{ method = "DELETE", path = "/api/items/1?force=yes" }] }

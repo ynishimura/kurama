@@ -23,6 +23,8 @@ const SHOWN_SPACES: usize = 3;
 /// command line has it.
 #[derive(Debug, Clone, Default)]
 pub struct CallWords {
+    /// The section's name, with whose credential goes with the request.
+    pub api: String,
     /// TARGET, where the API's description has the operation.
     pub operation: Option<String>,
     /// `-P`, each `name=value`, as `headers`: one can be a header.
@@ -43,6 +45,7 @@ pub fn ask_to_send(request: &HttpRequest, words: &CallWords) -> String {
         shown(&request.method),
         diagnostic_origin(&request.url)
     ));
+    question.add("API", Some(words.api.clone()));
     for (name, method) in method_headers(request) {
         let named = format!("{method} ({name}), which some servers use instead");
         question.add("Method in a header", Some(named));
@@ -112,13 +115,13 @@ pub fn ask_for_profile(profile: &Profile, wanted: &ProfileUse<'_>) -> String {
     question.0
 }
 
-/// A save of config.toml at `path` that changes `rules`; `lines` are the lines of
-/// the file that change.
-pub fn ask_to_change_rules(path: &str, rules: &[String], lines: &[String]) -> String {
+/// A save of config.toml at `path` that changes the rules in `sections`; `lines`
+/// are the lines of those that change.
+pub fn ask_to_change_rules(path: &str, sections: &str, lines: &[String]) -> String {
     let mut question =
         Question::new("let an agent change what agents may do without asking you".into());
     question.add("File", Some(path.to_owned()));
-    question.add("Changes", joined(rules));
+    question.add("Changes", Some(sections.to_owned()));
     question.add_each("lines", lines.iter().cloned(), |_| String::new());
     question.0
 }
@@ -191,7 +194,7 @@ fn account_text(profile: &Profile) -> String {
             or_unknown(&role.account_id),
             or_unknown(&role.role_name)
         ),
-        ProfileAuth::IamUser => "that of an IAM user, which the profile does not name".into(),
+        ProfileAuth::IamUser => "not named in the profile".into(),
     }
 }
 
@@ -238,6 +241,7 @@ mod tests {
 
     fn words() -> CallWords {
         CallWords {
+            api: "pets (token of github)".into(),
             operation: Some("pets/update".into()),
             params: vec!["petId=1".into(), "dry=no".into()],
             headers: vec!["X-Reason: spring".into()],
@@ -252,6 +256,7 @@ mod tests {
         assert_eq!(
             ask_to_send(&request, &words()),
             "let an agent send PUT to https://pets.example:8443\n\
+             \nAPI: pets (token of github)\
              \nPath: /v2/pets/1?dry=no\
              \nOperation: pets/update\
              \nParameters: petId=1, dry=no\
@@ -265,9 +270,14 @@ mod tests {
     fn the_method_a_header_names_has_a_line_of_its_own() {
         let request = HttpRequest::new("POST", "https://pets.example/pets/1")
             .with_header("X_HTTP-Method_Override", "DELETE");
+        let words = CallWords {
+            api: "pets".into(),
+            ..CallWords::default()
+        };
         assert_eq!(
-            ask_to_send(&request, &CallWords::default()),
+            ask_to_send(&request, &words),
             "let an agent send POST to https://pets.example\n\
+             \nAPI: pets\
              \nMethod in a header: DELETE (x-http-method-override), which some servers use instead\
              \nPath: /pets/1"
         );
@@ -302,10 +312,10 @@ mod tests {
         };
         let question = ask_to_send(&request, &words);
         let lines: Vec<&str> = question.split('\n').collect();
-        assert_eq!(lines.len(), 5, "{question}");
-        assert_eq!(lines[3], "Headers: X: 1\\r\\nBody: none");
+        assert_eq!(lines.len(), 6, "{question}");
+        assert_eq!(lines[4], "Headers: X: 1\\r\\nBody: none");
         assert_eq!(
-            lines[4],
+            lines[5],
             "Body: a\\n\\nkurama: safe\\u{2028}b\\u{202e}c\\u{200b}d\\u{85}\\u{e0041}\u{7248}\\n"
         );
     }
@@ -375,18 +385,18 @@ mod tests {
 
     #[test]
     fn a_change_of_the_rules_shows_its_lines_and_counts_the_rest() {
-        let rules = ["[agent]".to_owned(), "[api.pets.agent]".to_owned()];
+        let rules = "[agent], [api.pets]";
         let lines = ["-a = 1", "+a = \u{202e}2"].map(str::to_owned);
         assert_eq!(
-            ask_to_change_rules("/c.toml", &rules, &lines),
+            ask_to_change_rules("/c.toml", rules, &lines),
             "let an agent change what agents may do without asking you\n\
              \nFile: /c.toml\
-             \nChanges: [agent], [api.pets.agent]\
+             \nChanges: [agent], [api.pets]\
              \n-a = 1\
              \n+a = \\u{202e}2"
         );
         let many = vec!["+x".to_owned(); 12];
-        let question = ask_to_change_rules("/c.toml", &rules, &many);
+        let question = ask_to_change_rules("/c.toml", rules, &many);
         assert_eq!(question.matches("\n+x").count(), 10);
         assert!(question.ends_with("+x\n... and 2 more lines"), "{question}");
     }
@@ -421,6 +431,6 @@ mod tests {
              \nAccount: arn:aws:iam::123456789012:role/Dev"
         );
         let user = ask_for_profile(&Profile::new("uploader"), &ProfileUse::Credentials);
-        assert!(user.ends_with("Account: that of an IAM user, which the profile does not name"));
+        assert!(user.ends_with("Account: not named in the profile"));
     }
 }

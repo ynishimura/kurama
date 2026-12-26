@@ -4,7 +4,8 @@
 # 1Password or STS is. Where nobody can be, the run is refused as
 # AGENT_POLICY_DENIED (exit 3); after a yes the command runs with the keys. PATH,
 # which the agent sets, decides which program a name is, so the question has the
-# file, and that file runs. A program that is not there asks nobody. The audit log
+# file, and that file runs. A program that cannot start asks nobody, and fails as in
+# a person's run. The audit log
 # records both runs like any other profile's.
 id = "agent_policy_exec_on_an_iam_user_asks_a_person"
 feature = "agent-policy"
@@ -21,6 +22,7 @@ then_run = [
   ["exec", "uploader", "--", "/bin/sh", "-c", "printf '%s\\n' \"$AWS_ACCESS_KEY_ID\""],
   ["exec", "uploader", "--", "sh", "-c", "printf '%s' \"$0\""],
   ["exec", "uploader", "--", "kurama-names-no-program"],
+  ["exec", "uploader", "--", "{home}/script.sh"],
   ["audit", "--json"],
 ]
 env = { KURAMA_AGENT = "1" }
@@ -32,6 +34,9 @@ region = us-east-1
 region = ap-northeast-1
 """
 
+[input.home_files]
+"script.sh" = "#!/bin/sh\n"
+
 [fakes]
 op = "enabled"
 person = ["locked", "yes", "yes"]
@@ -40,7 +45,7 @@ person = ["locked", "yes", "yes"]
 exit_code = 0
 sts_actions = []
 files_written = ["home/.local/state/kurama/audit.jsonl"]
-stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "exec", "/entries/0/target" = "uploader", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/1/command" = "exec", "/entries/1/target" = "uploader", "/entries/1/program" = "/bin/sh", "/entries/1/exit_code" = "<null>", "/entries/1/approval" = "yes" }
+stdout_json = { "/entries" = { length = 5 }, "/entries/0/command" = "exec", "/entries/0/target" = "uploader", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/1/command" = "exec", "/entries/1/target" = "uploader", "/entries/1/program" = "/bin/sh", "/entries/1/exit_code" = "<null>", "/entries/1/approval" = "yes" }
 
 [[expect.runs]]
 run = 0
@@ -55,7 +60,7 @@ run = 1
 exit_code = 0
 stdout = { equals = "{op_access_key}\n" }
 stderr_excludes = ["# Running in readonly mode"]
-asked = [["AWS profile uploader\n\nAccount: that of an IAM user, which the profile does not name\nCommand: /bin/sh -c 'printf"]]
+asked = [["AWS profile uploader\n\nAccount: not named in the profile\nCommand: /bin/sh -c 'printf"]]
 op_calls = 1
 
 [[expect.runs]]
@@ -67,6 +72,13 @@ op_calls = 1
 
 [[expect.runs]]
 run = 3
+error = { code = "EXEC_FAILED", exit = 2, message = "failed to run `kurama-names-no-program`: No such file or directory (os error 2)" }
+asked = []
+op_calls = 0
+
+[[expect.runs]]
+run = 4
 error = { code = "EXEC_FAILED", exit = 2 }
+stderr_contains = ["/script.sh`: Permission denied (os error 13)\n"]
 asked = []
 op_calls = 0

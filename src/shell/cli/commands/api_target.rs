@@ -3,7 +3,7 @@
 //! with `-X`, `-H`, `-P`, `-d` and `--select`. With `--describe` or `--schema`
 //! it is looked up only.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use super::api_command::{ApiPages, ApiRequestOptions};
 use super::api_source::request_base_url;
@@ -24,11 +24,12 @@ use crate::domain::functions::operation_lookup::{
 use crate::domain::functions::operation_request::{
     build_operation_request, fill_path_parameter, place_values,
 };
+use crate::domain::types::RequestAuth;
 use crate::domain::types::api_spec::{ApiSpec, Operation, SpecFormat};
 use crate::domain::types::http::{is_method, mask_secret_headers_with};
 use crate::ports::HttpRequest;
 use crate::shell::agent_policy::{AgentPolicyDenied, check_api_request};
-use crate::shell::api_error::{ApiError, Unprinted};
+use crate::shell::api_error::{ApiError, RefusedByCopy, Unprinted};
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::approval::ApiGate;
 use crate::shell::spec_loader::{LoadedSpec, SpecAccess, load_spec_verbose};
@@ -221,11 +222,13 @@ fn not_found(api: &ApiProfile, spec: &ApiSpec, target: &str) -> ApiError {
 /// fetched first. A target that says its method and its path is decided by them,
 /// and an operationId, which says neither, by the `copy`. Whether the input fits
 /// is for the fetched description to say, and the request built from that is
-/// checked again; but nobody is asked about one the copy has and refuses.
+/// checked again; but nobody is asked about one the copy has and refuses, unless
+/// `refresh` says that the copy is old.
 pub fn check_before_fetch(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     pages: Option<&ApiPages>,
+    refresh: bool,
     gate: &ApiGate,
     copy: Option<&ApiSpec>,
 ) -> Result<()> {
@@ -240,9 +243,13 @@ pub fn check_before_fetch(
         .into());
     };
     if check_api_request(gate.policy(), &request).is_err() {
-        check_paged_method(pages, &request)?;
-        if copy.is_some_and(|spec| find_operation(spec, input.target).is_some()) {
-            build_target_request(api, input, copy)?;
+        if says_itself {
+            check_paged_method(pages, &request)?;
+        }
+        if !refresh && copy.is_some_and(|spec| find_operation(spec, input.target).is_some()) {
+            check_paged_method(pages, &request)
+                .and_then(|()| build_target_request(api, input, copy).map(drop))
+                .with_context(|| RefusedByCopy(api.name.clone()))?;
         }
     }
     match check_request(&request, route, gate) {
@@ -277,13 +284,19 @@ pub fn check_request(
 }
 
 /// The words of the command that a person is shown beside the request, without
-/// the value of a header that carries a credential, as the API's `key_header`.
+/// the value of a header that carries a credential, as the one of the API's `source`.
 pub fn call_words(
     api: &ApiProfile,
     input: &TargetInput<'_>,
     pages: Option<&ApiPages>,
-    key_header: Option<&str>,
+    source: Option<&RequestAuth>,
 ) -> CallWords {
+    let credential = match (&api.aws_profile, source) {
+        (Some(profile), _) => format!(" (AWS profile {})", shell_quote(profile)),
+        (None, Some(source)) => format!(" (token of {})", shell_quote(source.name())),
+        (None, None) => String::new(),
+    };
+    let key_header = source.and_then(RequestAuth::header_name);
     let is_operation = matches!(target_kind(api, input.target), TargetKind::Operation);
     let masked = |given: &[String], sign: &str, shown_sign: &str| -> Vec<String> {
         let pairs: Vec<(String, String)> = given
@@ -298,6 +311,8 @@ pub fn call_words(
             .collect()
     };
     CallWords {
+        // A name with a space or a bracket in it is quoted, so it is no credential.
+        api: format!("{}{credential}", shell_quote(&api.name)),
         operation: is_operation.then(|| input.target.to_owned()),
         params: masked(&input.options.params, "=", "="),
         headers: masked(&input.options.headers, ":", ": "),

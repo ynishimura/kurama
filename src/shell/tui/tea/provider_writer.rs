@@ -150,7 +150,7 @@ async fn plan(
         texts.push(checked.changes.join("\n"));
     }
     let fragment = plan.fragment?;
-    let has_op = find_program(&machine.config.onepassword.cli_path).is_some();
+    let has_op = find_program(&machine.config.onepassword.cli_path).is_ok();
     let needs_op = fragment.contains("\"op://") && !has_op;
     texts.push(fragment);
     let previews = PlannedProvider::Previews {
@@ -181,7 +181,7 @@ fn secret_help(plan: &PresetPlan, secret: &ReferenceInput, machine: &Machine<'_>
     let can_paste = machine.keeps_keys_in.is_some();
     let mut texts = Vec::new();
     let mut examples = Vec::new();
-    if find_program(&onepassword.cli_path).is_some() {
+    if find_program(&onepassword.cli_path).is_ok() {
         texts.extend(plan.store.clone().filter(|_| !can_paste));
         let vault = onepassword.vault.as_deref().unwrap_or(ANY_VAULT);
         examples.push(format!("op://{vault}/{item}/{field}"));

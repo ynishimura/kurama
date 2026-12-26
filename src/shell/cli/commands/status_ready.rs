@@ -71,7 +71,7 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let has_account = std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())
         || config.onepassword.service_account_keychain.is_some();
     let one_password = &match &config.onepassword.cli_path {
-        path if find_program(path).is_none() => OnePassword::NoCli(path.clone()),
+        path if find_program(path).is_err() => OnePassword::NoCli(path.clone()),
         _ if has_account => OnePassword::Headless,
         _ => OnePassword::Prompts,
     };

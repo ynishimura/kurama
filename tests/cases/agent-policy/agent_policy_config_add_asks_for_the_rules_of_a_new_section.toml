@@ -1,7 +1,9 @@
 # A section an agent adds asks the person where it brings rules of its own: the
 # new API would let agents POST. A yes saves what was shown. What says nothing
 # about agents, here `core.log_level` and a section without rules, asks nobody,
-# and neither does a dry run.
+# and neither does a dry run. The question has the lines of the sections that count,
+# their rules first and no comment, whatever else the agent puts before them. The
+# audit log records it by the settings of the file as it was.
 id = "agent_policy_config_add_asks_for_the_rules_of_a_new_section"
 feature = "agent-policy"
 
@@ -19,6 +21,8 @@ then_run = [
   ["config", "show", "api.svc"],
   ["config", "add", "--file", "-"],
   ["config", "show", "api.svc.agent"],
+  ["config", "add", "--file", "{home}/buried.toml"],
+  ["audit", "--json"],
 ]
 env = { KURAMA_AGENT = "1" }
 config = """
@@ -44,18 +48,48 @@ base_url = "https://plain.example.com"
 allow_methods = ["GET", "POST"]
 """
 
+"buried.toml" = """
+# 1
+[audit]
+enabled = false
+[api.a]
+base_url = "https://a.example.com"
+[api.b]
+base_url = "https://b.example.com"
+[api.c]
+base_url = "https://c.example.com"
+[api.d]
+base_url = "https://d.example.com"
+[agent]
+# 1
+# 2
+# 3
+allow_methods = [
+  "GET",
+  # 4
+  "DELETE",
+]
+[api.long]
+description = "long"
+base_url = "https://long.example.com"
+max_response_bytes = 1000
+[api.long.agent]
+# 5
+allow_methods = ["POST"]
+"""
+
 [fakes]
-person = ["no", "no", "yes"]
+person = ["no", "no", "yes", "no"]
 
 [expect]
 exit_code = 0
-stdout = { contains = ["POST"] }
-files_written = ["kurama-config.toml"]
+files_written = ["home/.local/state/kurama/audit.jsonl", "kurama-config.toml"]
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "config", "/entries/0/target" = "[api.svc]", "/entries/0/agent" = true, "/entries/0/approval" = "no", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/2/target" = "[api.svc]", "/entries/2/approval" = "yes", "/entries/2/exit_code" = 0, "/entries/3/target" = "[agent], [api.long]" }
 
 [[expect.runs]]
 run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["let an agent change what agents may do without asking you\n\nFile: /", "\nChanges: [api.svc]\n+[api.svc]\n+base_url = \"https://svc.example.com\"\n+[api.svc.agent]\n+allow_methods = [\"GET\", \"POST\"]"]]
+asked = [["let an agent change what agents may do without asking you\n\nFile: /", "\nChanges: [api.svc]\n+[api.svc.agent]\n+allow_methods = [\"GET\", \"POST\"]\n+[api.svc]\n+base_url = \"https://svc.example.com\""]]
 
 [[expect.runs]]
 run = 1
@@ -89,3 +123,14 @@ stderr_contains = ["# added [api.svc] to "]
 run = 4
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 asked = [["\nChanges: [agent]\n+[agent]\n+allow_methods = [\"GET\", \"POST\"]"]]
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stdout = { contains = ["POST"] }
+asked = []
+
+[[expect.runs]]
+run = 8
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [agent], [api.long]\n+[agent]\n+allow_methods = [\"GET\", \"DELETE\"]\n+[api.long.agent]\n+allow_methods = [\"POST\"]\n+[api.long]\n+base_url = "]]

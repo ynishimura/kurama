@@ -2,6 +2,16 @@
   "openapi": "3.0.3",
   "info": {"title": "Shop", "version": "2"},
   "paths": {
+    "/orders/{orderId}": {
+      "delete": {
+        "operationId": "cancel",
+        "parameters": [
+          {"name": "orderId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "soft", "in": "query", "schema": {"type": "boolean"}}
+        ],
+        "responses": {}
+      }
+    },
     "/pets": {
       "get": {
         "operationId": "list",

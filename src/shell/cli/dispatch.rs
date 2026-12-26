@@ -103,7 +103,7 @@ pub async fn execute_command(command: CliCommand, config: Config) -> Result<()> 
                     let mut runtime = Runtime::from_config(config, &aws_profile).await;
                     runtime.no_browser =
                         profile.action == ProfileAction::OpenConsole(ConsoleHandoff::Stdout);
-                    handle_aws_profile_command(profile, &runtime).await
+                    handle_aws_profile_command(profile, aws_profile, &runtime).await
                 }
                 CredentialSource::Auth(source) => {
                     handle_auth_profile_command(profile, source, config).await

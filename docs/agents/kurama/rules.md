@@ -154,15 +154,16 @@
   One it does not have is `API_SPEC_UNAVAILABLE` (exit code 1): run the
   `kurama api <API> --ops --refresh-spec` of the hint yourself, which lists the
   right names, then your command again, or give the target as
-  `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` names that
-  command, the copy decided about the call: run it once, in case the operation has
-  moved. A `--dry-run` sends nothing and asks nobody; that
+  `METHOD /path/{param}`. When the hint of an `AGENT_POLICY_DENIED` or of an error in
+  your input names that command, the copy decided about the call: run it once, in case the
+  operation has changed. A `--dry-run` sends nothing and asks nobody; that
   of `api` says whether the person would be asked about the call.
   `api` with a description file (`./openapi.yaml`) in place of a section has no
   policy to be held to: you can read the file, and sending is
   `API_ARGUMENT_INVALID` (exit 2), and nobody is asked.
-- Each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call of an
-  agent's run is recorded in the audit log without a secret, a query string, a header
+- Each `api`, `exec`, `env`, `console`, `token`, `db`, `data`, `s3` and `obsidian` call of
+  an agent's run, and each `config` command that asks the person, is recorded in the audit
+  log without a secret, a query string, a header
   or a body; `kurama audit --json` lists what the person will see, and
   `kurama audit --watch` is the screen where they watch it live (a
   terminal screen: never open it yourself).

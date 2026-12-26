@@ -34,7 +34,7 @@ use crate::ports::{
     HttpError, PastedKeyError, SecretError, SessionCacheError, StoreError, TokenStoreError,
 };
 use crate::shell::agent_policy::AgentPolicyDenied;
-use crate::shell::api_error::{ApiError, RefusedKey};
+use crate::shell::api_error::{ApiError, RefusedByCopy, RefusedKey};
 use crate::shell::cli::commands::connect_first::NotConnected;
 use crate::shell::cli::executor::CliExecutorError;
 use crate::shell::executor::ExecutorError;
@@ -323,11 +323,16 @@ impl ErrorCode {
     /// What a person has to do before retrying, for exit code 3 and usage
     /// errors. `error` supplies the profile name where the hint names one.
     pub fn hint(self, error: &anyhow::Error) -> Option<String> {
-        match self.hint_of(error) {
+        let hint = match self.hint_of(error) {
             Hint::None => None,
             Hint::Fixed(text) => Some(text.to_owned()),
             Hint::Derived(text) => text,
-        }
+        };
+        let old_copy = error
+            .downcast_ref()
+            .map(|RefusedByCopy(api)| refetch_hint(api));
+        let hints: Vec<String> = hint.into_iter().chain(old_copy).collect();
+        (!hints.is_empty()).then(|| hints.join("; "))
     }
 
     /// The hint and what kind it is. A `Fixed` hint is the same text every
@@ -866,11 +871,7 @@ impl ErrorCode {
                     return Hint::Derived(None);
                 };
                 return Hint::derived(match moved.filter(|_| denied.answer != Some(Answer::No)) {
-                    Some(api) => format!(
-                        "{}; an operation that has moved since its description was cached needs `kurama api {} --ops --refresh-spec` first, which an agent may run",
-                        denied.hint(),
-                        shell_quote(api)
-                    ),
+                    Some(api) => format!("{}; {}", denied.hint(), refetch_hint(api)),
                     None => denied.hint(),
                 });
             }
@@ -1014,11 +1015,9 @@ impl ErrorCode {
                     CliExecutorError::TerminalRequired => Self::TerminalRequired,
                     CliExecutorError::ExecFailed { .. } => Self::ExecFailed,
                     CliExecutorError::KindUnsupported { .. } => Self::KindUnsupported,
-                    // An effect that needs a selected profile or its
-                    // credentials ran before the workflow produced them: the
-                    // workflow's own invariant, so a bug.
-                    CliExecutorError::ProfileNotSelected
-                    | CliExecutorError::CredentialsNotAvailable(_) => Self::Internal,
+                    // An effect that needs the credentials ran before the
+                    // workflow produced them: its own invariant, so a bug.
+                    CliExecutorError::CredentialsNotAvailable(_) => Self::Internal,
                 };
             }
             if let Some(error) = cause.downcast_ref::<OAuthError>() {
@@ -1281,6 +1280,14 @@ fn find_policy_refusal(error: &anyhow::Error) -> Option<(&AgentPolicyDenied, Opt
     }
     let denied = error.chain().find_map(|cause| cause.downcast_ref())?;
     Some((denied, None))
+}
+
+/// For what an old copy of the description of `api` decided.
+fn refetch_hint(api: &str) -> String {
+    format!(
+        "an operation that has changed since its description was cached needs `kurama api {} --ops --refresh-spec` first, which an agent may run",
+        shell_quote(api)
+    )
 }
 
 /// The `[api.*]` section or the description file a failure of `kurama api`

@@ -136,6 +136,12 @@ pub enum ApiError {
     GraphQl { unprinted: Option<Unprinted> },
 }
 
+/// Around the refusal of input by a cached description, which can be older than
+/// the API is; the API's name is for the command that fetches a new one.
+#[derive(Debug, thiserror::Error)]
+#[error("the cached API description refuses this call")]
+pub struct RefusedByCopy(pub String);
+
 /// The `[auth.*]` whose key a person pasted, for a remote side that refused it
 /// (HTTP 401): only another one helps, and `kurama login` keeps the one it has.
 #[derive(Debug, Clone, PartialEq, Eq)]

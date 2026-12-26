@@ -42,9 +42,9 @@ use crate::domain::functions::api_request::{parse_target, render_dry_run, respon
 use crate::domain::functions::graphql_call::has_graphql_errors;
 use crate::domain::functions::json_body::{indent_json, json_text};
 use crate::domain::functions::signing_target::SigningHint;
+use crate::domain::types::SecretRef;
 use crate::domain::types::api_spec::ApiSpec;
 use crate::domain::types::request_history::HistoryEntry;
-use crate::domain::types::{RequestAuth, SecretRef};
 use crate::ports::sts::StsError;
 use crate::ports::{HttpRequest, HttpResponse};
 use crate::shell::agent_policy::{AgentDecision, api_policy, is_agent_run};
@@ -200,10 +200,11 @@ async fn execute_target(
         body: read_body(request_options.data.as_deref())?,
     };
     let source = runtime.auth_source(api)?;
-    let key_header = source.as_ref().and_then(RequestAuth::header_name);
-    let words = call_words(api, &input, pages, key_header);
+    let words = call_words(api, &input, pages, source.as_ref());
     let gate = ApiGate::new(policy, words, ask_person);
-    let check = |copy: Option<&ApiSpec>| check_before_fetch(api, &input, pages, &gate, copy);
+    let check = |copy: Option<&ApiSpec>| {
+        check_before_fetch(api, &input, pages, spec_options.refresh, &gate, copy)
+    };
     let access = match gate.policy() {
         // A dry run sends nothing with the API's credential, the description
         // fetch included.

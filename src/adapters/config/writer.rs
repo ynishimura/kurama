@@ -22,6 +22,7 @@
 //! Nothing here resolves a secret or reaches the network; the AWS config is
 //! only read.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -31,7 +32,7 @@ use super::diff::line_diff;
 use super::edit::Edit;
 use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
-use super::saved::Saved;
+use super::saved::{Saved, take_text};
 use super::{Config, describe, line_of, read_error};
 use crate::adapters::edited_file::{EditedFile, LockedFile, WriteError, separator};
 use crate::adapters::error::CoreError;
@@ -227,24 +228,46 @@ impl ConfigFile {
         Ok(Validated { text, warnings })
     }
 
-    /// Where `validated` changes what an agent's run may do without a person.
-    pub fn changed_rules(&self, validated: &Validated) -> Result<Vec<String>> {
-        let Ok(before) = toml::from_str(self.content()) else {
-            // What it allowed is not known.
-            return Ok(vec!["[agent]".to_owned()]);
-        };
-        Ok(changed_rules(&before, &validated.config()?))
+    /// The configuration in the file, unless it is one that kurama refuses.
+    pub fn config(&self) -> Option<Config> {
+        toml::from_str(self.content()).ok()
     }
 
-    /// The lines `validated` changes, blank ones left out and literal secrets
-    /// redacted.
-    pub fn changed_lines(&self, validated: &Validated) -> Result<Vec<String>> {
-        let redacted = |text: &str| -> Result<String> {
+    /// The sections where `validated` changes what an agent's run may do without
+    /// a person.
+    pub fn changed_rules(&self, validated: &Validated) -> Result<Vec<String>> {
+        if let Some(before) = self.config() {
+            return Ok(changed_rules(&before, &validated.config()?));
+        }
+        // What it allowed is not known, so any change counts.
+        let parse = |text| Saved::parse(text).map_err(CoreError::from);
+        let (before, after) = (parse(self.content())?, parse(&validated.text)?);
+        let units: BTreeSet<String> = [before.units(), after.units()]
+            .concat()
+            .into_iter()
+            .collect();
+        let changes = |unit: &String| before.text_of(unit) != after.text_of(unit);
+        Ok(units.into_iter().filter(changes).collect())
+    }
+
+    /// The lines of `sections` that `validated` changes, with literal secrets
+    /// redacted and without a comment. The rules are first and an array is one
+    /// line, as a person is shown so many lines only.
+    pub fn changed_lines(&self, validated: &Validated, sections: &[String]) -> Result<Vec<String>> {
+        let rules = sections.iter().filter(|name| name.starts_with("api."));
+        let rules: Vec<String> = rules.map(|name| format!("{name}.agent")).collect();
+        let text_of = |text: &str| -> Result<String> {
             let mut saved = Saved::parse(text).map_err(CoreError::from)?;
             saved.redact();
-            Ok(saved.text())
+            let mut document = toml::from_str(&saved.text())?;
+            let agent = sections.iter().filter(|name| *name == "agent");
+            let rest = sections.iter().filter(|name| *name != "agent");
+            let texts = agent.chain(&rules).chain(rest);
+            Ok(texts
+                .filter_map(|name| take_text(&mut document, name))
+                .collect())
         };
-        let mut lines = line_diff(&redacted(self.content())?, &redacted(&validated.text)?);
+        let mut lines = line_diff(&text_of(self.content())?, &text_of(&validated.text)?);
         lines.retain(|line| line.starts_with(['-', '+']) && line.len() > 1);
         Ok(lines)
     }

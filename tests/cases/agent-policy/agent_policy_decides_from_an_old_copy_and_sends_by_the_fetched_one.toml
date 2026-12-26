@@ -71,7 +71,7 @@ op_calls = 1
 [[expect.runs]]
 run = 0
 exit_code = 0
-stderr_contains = ["# listed: Shop 1 with 2 operations"]
+stderr_contains = ["# listed: Shop 1 with 3 operations"]
 spec_calls = { count = 1, status = 200, authorization = "Bearer {fake_client_secret}" }
 api_calls = { count = 0 }
 op_calls = 1

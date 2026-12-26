@@ -54,8 +54,8 @@ person = ["no", "timeout", "no", "locked", "no", "no", "no", "no", "no"]
 [expect]
 json_error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 stderr_json = { "/error/retry" = "never" }
-asked = [["\nChanges: allow_write of [db.app]\n+allow_write = true"]]
-no_files_written = true
+asked = [["\nChanges: [db.app]\n+allow_write = true"]]
+files_written = ["home/.local/state/kurama/audit.jsonl"]
 
 [[expect.runs]]
 run = 0
@@ -90,7 +90,7 @@ asked = [["\nChanges: [api.svc]\n-deny_paths = [\"/admin*\"]"]]
 run = 5
 json_error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 stderr_json = { "/error/hint" = "a person runs the same command themselves in a terminal of this machine" }
-asked = [["\nChanges: [api.svc]\n-[api.svc]"]]
+asked = [["\nChanges: [api.svc]\n-[api.svc.agent]\n-allow_methods = [\"GET\", \"DELETE\"]\n-deny_paths = [\"/admin*\"]\n-[api.svc]\n-base_url = "]]
 
 [[expect.runs]]
 run = 6

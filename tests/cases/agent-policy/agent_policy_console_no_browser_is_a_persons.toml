@@ -26,4 +26,4 @@ open_calls = []
 stdout = "empty"
 stderr_contains = ["console --no-browser on 'dev': the sign-in URL is a person's to open", "hint: ask a person to run it themselves in a terminal"]
 asked = []
-no_files_written = true
+files_written = ["home/.local/state/kurama/audit.jsonl"]
