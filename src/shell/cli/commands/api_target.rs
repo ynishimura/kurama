@@ -110,14 +110,18 @@ fn target_kind(api: &ApiProfile, target: &str) -> TargetKind {
     }
 }
 
-/// Refuse a TARGET that no description can make right.
+/// Refuse a TARGET that no description can make right. One can have a path with
+/// a `#`, as `GET /#Action=ListUsers`, and no value of a query with one.
 pub fn check_target(target: &str) -> Result<(), ApiError> {
     let refused = match parse_target(target) {
         Ok(ApiTarget {
             location: TargetLocation::Path(location) | TargetLocation::Url(location),
             ..
-        }) if location.contains('#') => {
-            "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value"
+        }) if location
+            .split_once('?')
+            .is_some_and(|(_, query)| query.contains('#')) =>
+        {
+            FRAGMENT
         }
         Err(_) if matches!(parse_operation_target(target), OperationTarget::Id(id) if id.contains("://")) => {
             "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
@@ -366,6 +370,10 @@ fn build_request(
     body: Option<Vec<u8>>,
 ) -> Result<HttpRequest, ApiError> {
     let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
+    let (TargetLocation::Path(location) | TargetLocation::Url(location)) = &target.location;
+    if location.contains('#') {
+        return Err(ApiError::ArgumentInvalid(FRAGMENT.to_owned()));
+    }
     let base_url = request_base_url(api, spec)?;
     let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
     let method = method_or_default(target.method, body.is_some());
@@ -424,6 +432,9 @@ fn apply_options(
 }
 
 /// `--select` on a target that is not a GraphQL operation.
+const FRAGMENT: &str =
+    "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value";
+
 fn select_needs_graphql(target: &str) -> ApiError {
     ApiError::ArgumentInvalid(format!(
         "--select applies to a GraphQL operation (query.<field> or mutation.<field>); TARGET {target:?} is not one"

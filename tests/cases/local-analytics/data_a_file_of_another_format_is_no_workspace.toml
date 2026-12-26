@@ -1,6 +1,7 @@
-# A name with a dot is a file, so one that kurama does not read is answered
-# with the formats it does, and how a JSON list becomes one. A workspace that
-# is not there is answered with the command that lists them.
+# A file that is there and that kurama does not read is answered with the formats
+# it does, also where its name could be that of a workspace, and a JSON list with
+# how it becomes one of them. Any other name is a workspace that is not there. The
+# runs start in the repository, which has a Cargo.toml.
 id = "data_a_file_of_another_format_is_no_workspace"
 feature = "local-analytics"
 
@@ -11,10 +12,10 @@ data_op = "preview"
 data_source = "local"
 
 [input]
-args = ["data", "report.json", "--preview", "--json"]
+args = ["data", "./report.json", "--preview", "--json"]
 then_run = [
-  ["data", "./report.json", "--preview"],
-  ["data", "sales", "--preview"],
+  ["data", "Cargo.toml", "--preview"],
+  ["data", "report.json", "--preview"],
 ]
 
 [expect]
@@ -25,12 +26,13 @@ no_files_written = true
 [[expect.runs]]
 run = 0
 json_error = { code = "DATA_INVALID", exit = 2 }
-stderr_json = { "/error/message" = { contains = "source must be CSV, JSONL/NDJSON" }, "/error/next_actions/0/message" = { contains = "`jq -c '.[]' list.json > list.jsonl`" } }
+stderr_json = { "/error/message" = { contains = "source must be CSV, JSONL/NDJSON" }, "/error/next_actions/0/message" = { contains = "a JSON list becomes JSONL, one object a line, with `jq -c '.[]'`" } }
 
 [[expect.runs]]
 run = 1
 error = { code = "DATA_INVALID", exit = 2 }
-stderr_contains = ["source must be CSV, JSONL/NDJSON", "hint: a JSON list is read as JSONL"]
+stderr_contains = ["source must be CSV, JSONL/NDJSON"]
+stderr_excludes = ["jq -c"]
 
 [[expect.runs]]
 run = 2

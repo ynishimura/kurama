@@ -32,14 +32,12 @@ pub(crate) fn plan(
     }
     let (mut sources, mut limits, root, aws_profile, s3_source, region) =
         if let Some(name) = workspace {
-            let w = config
-                .data
-                .get(name)
-                // `report.json` is a file that is not read, and no name.
-                .ok_or(DataError::Invalid(match name.contains('.') {
-                    true => InvalidInput::UnsupportedFormat,
+            let w = config.data.get(name).ok_or_else(|| {
+                DataError::Invalid(match Path::new(name).is_file() {
+                    true => InvalidInput::unsupported_format(name),
                     false => InvalidInput::UnknownWorkspace,
-                }))?;
+                })
+            })?;
             if !a.types.is_empty()
                 || a.header.is_some()
                 || a.delimiter.is_some()
