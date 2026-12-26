@@ -38,8 +38,8 @@ YAML is read with the types of JSON: `NO`, `on`, `0123` and `1_000` are texts.
 A copy fetched with a credential (`openapi_auth`, `graphql`) belongs to the
 `[auth.*]` section as config.toml has it, or to the name of the AWS profile. What
 changes behind them (a `role_arn`, a login, the value of a secret reference) is
-not seen: run `--refresh-spec` then. A public description
-has one copy for all (one per set of `headers` on the origin of `base_url`).
+not seen: run `--refresh-spec` then. A public description has one copy for all
+(one per set of `headers` on the origin of `base_url`).
 
 `<API>` is an `[api.<name>]` section, or a path to a description file: a value
 that names no section and has a `/` or ends in `.json`, `.yaml` or `.yml`
@@ -464,8 +464,10 @@ and again after the description changes.
 - A `METHOD /path` that the description does not know is sent as a plain
   request when no `-P` is given, so undocumented paths still work.
 - `headers` under `[api.<name>]` go with every request, over the default
-  `Accept`, and with that for a description or a GraphQL introspection on the
-  origin of `base_url`, whose cached copy is for these headers alone; `-H` replaces one of the same name (case does not matter). Beside a
+  `Accept`; `-H` replaces one of the same name (case does not matter). They go
+  with the request for a description or a GraphQL introspection on the origin of
+  `base_url` as well, whose cached copy is for these headers alone and which
+  `-H` does not change. Beside a
   credential, `Host` is set here only: `-H 'Host: ...'` is refused.
   `--dry-run` and `-v` omit their values. They are signed like any other header
   on an `aws_profile` API. A recognized credential header or a

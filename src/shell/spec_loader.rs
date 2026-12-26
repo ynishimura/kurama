@@ -30,6 +30,10 @@ use crate::shell::api_runtime::{ApiRuntime, answered_status};
 use crate::shell::executor::ExecutorError;
 use crate::shell::oauth_executor::OAuthError;
 
+/// The media types that a description can have.
+const DOCUMENT_TYPES: &str =
+    "application/json, application/yaml, application/x-yaml, text/yaml;q=0.9, */*;q=0.8";
+
 #[derive(Debug)]
 pub struct LoadedSpec {
     pub spec: Arc<ApiSpec>,
@@ -285,12 +289,16 @@ async fn load_url(
             .with_header("Content-Type", "application/json")
             .with_body(graphql::introspection_request_body())
     } else {
-        HttpRequest::new("GET", url).with_header(
-            "Accept",
-            "application/json, application/yaml, application/x-yaml, text/yaml;q=0.9, */*;q=0.8",
-        )
+        HttpRequest::new("GET", url)
     };
     request = with_headers(request, description.headers.iter());
+    if !graphql {
+        // The API's own `Accept` is about its answers: the description is
+        // asked for beside them.
+        let own = request.header("accept").map(|own| format!("{own}, "));
+        let accept = own.unwrap_or_default() + DOCUMENT_TYPES;
+        request = with_headers(request, [("Accept", accept.as_str())]);
+    }
     if let Some(cached) = cached.as_ref().filter(|_| !graphql) {
         if let Some(etag) = &cached.etag {
             request = request.with_header("If-None-Match", etag.clone());
@@ -377,8 +385,8 @@ async fn load_url(
             body: response.body,
         };
         let spec = parse_spec(api, url, &entry.body)?;
-        // A copy is read by every section with this URL, so one from a server
-        // whose certificate nobody checked (`-k`) serves this run alone.
+        // Other sections can read a copy, so one from a server whose
+        // certificate nobody checked (`-k`) serves this run alone.
         if !runtime.accept_invalid_certs
             && let Err(message) = cache
                 .store_async(&entry, || {

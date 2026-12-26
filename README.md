@@ -821,7 +821,7 @@ auth = "github"                # default: the [auth.*] with the same name, else 
 openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 headers = { Accept = "application/vnd.github+json", "X-GitHub-Api-Version" = "2022-11-28" }
                                # sent with every request, the explorer's too, and for a description or GraphQL
-                               # introspection on the origin of base_url; -H replaces one of the same name.
+                               # introspection on the origin of base_url; -H replaces one of the same name in a call.
                                # Authorization and other credential headers are CONFIG_INVALID, and so is a
                                # value that is not printable ASCII on one line
 

@@ -34,10 +34,12 @@ the same places each time. The files: `cargo xtask map api-explorer`.
 Whose copy it is: `ApiToml::typed` gives a description that is fetched with a
 credential its `account` (`AuthToml::account`, the `[auth.*]` section without
 its `client_secret`, or the name of the `aws_profile`), and that value alone
-says that one is sent. `SpecCache::new` takes it, so every reader, the offline
-ones too (completion, the palette, `config check`), sees that account's
-directory and nothing else; without an account it is `public/`, whatever the
-format, and a dry run fetches it. A copy at the root of the cache is from before
+says that one is sent. The `headers` of the API go with it on the origin of
+`base_url`, its `Accept` in front of the media types of a description.
+`SpecCache::new` takes both as one text (`ApiDescription::cache_owner`), so every
+reader, the offline ones too (completion, the palette, `config check`), sees that
+directory and nothing else; without an account and headers it is `public/`,
+whatever the format. Without an account a dry run fetches the description. A copy at the root of the cache is from before
 this: it is not read, and storing a copy of the same URL deletes it. An account
 is what the kurama configuration says, by name and reference, no more: after a
 login to the same source as somebody else, another `role_arn` under the same

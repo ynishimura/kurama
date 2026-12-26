@@ -181,7 +181,7 @@ pub struct ApiDescription {
     pub source: SpecSource,
     /// Whose credential fetches it, as the configuration names them: the
     /// `[auth.*]` section or the AWS profile's name. A cached copy belongs to
-    /// that, whatever account is behind it now.
+    /// that (`cache_owner`), whatever account is behind it now.
     /// `None` for a file and for a URL fetched without a credential.
     pub account: Option<String>,
     /// The `headers` of the API where it is fetched from the API's own origin:
@@ -193,12 +193,11 @@ impl ApiDescription {
     /// What its cached copy belongs to: the account and the headers it is
     /// fetched with; `None` for a copy that is the same for everyone.
     pub fn cache_owner(&self) -> Option<String> {
-        let headers = self
-            .headers
-            .iter()
-            .map(|(name, value)| format!("\n{}: {value}", name.to_ascii_lowercase()));
-        let owner = Vec::from_iter(self.account.clone().into_iter().chain(headers));
-        (!owner.is_empty()).then(|| owner.concat())
+        let mut owner = self.account.clone().unwrap_or_default();
+        for (name, value) in self.headers.iter() {
+            owner.push_str(&format!("\n{name}: {value}"));
+        }
+        (!owner.is_empty()).then_some(owner)
     }
 }
 

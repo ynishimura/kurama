@@ -424,7 +424,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: 101020752889 -->
+<!-- en: 9f5db5b8d22e -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -567,7 +567,7 @@ auth = "github"                # default: the [auth.*] with the same name, else 
 openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 headers = { Accept = "application/vnd.github+json", "X-GitHub-Api-Version" = "2022-11-28" }
                                # sent with every request, the explorer's too, and for a description or GraphQL
-                               # introspection on the origin of base_url; -H replaces one of the same name.
+                               # introspection on the origin of base_url; -H replaces one of the same name in a call.
                                # Authorization and other credential headers are CONFIG_INVALID, and so is a
                                # value that is not printable ASCII on one line
 
