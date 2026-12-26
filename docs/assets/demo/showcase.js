@@ -18,7 +18,7 @@ async page => {
     .hero .wrap { height: ${height}px; padding: 0; display: grid; align-content: center }
     .seal { font-size: 24px; margin-bottom: 26px }
     h1 { max-width: 8em; font-size: 70px }
-    :lang(ja) h1 { font-size: 88px }`;
+    :lang(ja) h1 { font-size: 64px }`;
 
   for (const language of ["en", "ja"]) {
     await open(language, cover(500));

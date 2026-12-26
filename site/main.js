@@ -10,7 +10,7 @@ function label(button, text) {
 
 if (japanese) {
   document.documentElement.lang = "ja";
-  document.title = "Kurama 鞍馬: 鍵は渡さず、使わせる。AWS、API、データのための CLI";
+  document.title = "Kurama 鞍馬: エージェントに、鍵は渡さず使わせる";
   document.querySelectorAll("[data-ja]").forEach(el => {
     el.replaceChildren(...el.dataset.ja.split("`").map((part, index) => {
       if (index % 2 === 0) return part;
@@ -113,7 +113,7 @@ function play(root, recording, ids, autoplay) {
   }
 
   function describe() {
-    said.textContent = tour.steps[step][japanese ? "ja" : "en"];
+    said.textContent = tour.steps[step][japanese ? "ja" : "en"].replace("--", "-\u2060-\u2060");
     const following = tour.steps[step + 1];
     next.replaceChildren(...following
       ? [t("Next", "次へ"), " ", ...keys(following)]

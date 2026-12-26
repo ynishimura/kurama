@@ -52,6 +52,7 @@ ISSUES = [
 ]
 ANSWERS = {
     "/user": {"login": "akari", "id": 1001, "name": "Akari", "public_repos": 28, "followers": 64},
+    "/issues": ISSUES,
     "/user/issues": ISSUES,
     "/repos/akari/shop/issues": ISSUES,
     "/repos/akari/shop/issues/128": ISSUES[0] | {"state": "closed"},
