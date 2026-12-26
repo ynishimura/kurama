@@ -519,11 +519,8 @@ impl ErrorCode {
                 let path = Self::config_file();
                 let profile = error
                     .chain()
-                    .find_map(|cause| match cause.downcast_ref()? {
-                        ExecutorError::MfaRequired { profile, .. } => Some(shell_quote(profile)),
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| "<profile>".into());
+                    .find_map(|cause| cause.downcast_ref::<ExecutorError>()?.profile_to_log_in())
+                    .map_or_else(|| "<profile>".into(), shell_quote);
                 return Hint::derived(match choose_store() {
                     Ok(_) => format!(
                         "in a terminal, run `kurama login {profile}` (with [aws.session_cache] off, the command itself), which asks for the code, or set up [onepassword] in {path}"

@@ -79,6 +79,19 @@ impl From<StsError> for ExecutorError {
 }
 
 impl ExecutorError {
+    /// The profile whose login waits for a code.
+    pub fn profile_to_log_in(&self) -> Option<&str> {
+        match self {
+            Self::MfaRequired { profile, .. } | Self::SessionDenied { profile, .. } => {
+                Some(profile)
+            }
+            Self::MfaFailed(_)
+            | Self::InvalidProfile(_)
+            | Self::StsFailed { .. }
+            | Self::UnexpectedState(_) => None,
+        }
+    }
+
     /// The error a workflow that ended in `Failed` stands for.
     pub(crate) fn from_failure(kind: &crate::workflows::common::FailureKind, error: &str) -> Self {
         use crate::workflows::common::FailureKind;
