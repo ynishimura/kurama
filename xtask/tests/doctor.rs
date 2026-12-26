@@ -148,14 +148,14 @@ fn doctor_reports_toolchain_feature_map_and_fake_checks() {
     assert!(output.status.success(), "{output:?}");
     let mut expected: Vec<String> = CHECKS.iter().map(|check| check.to_string()).collect();
     expected.push("warn cargo-llvm-cov".into());
-    // The scratch tree has no README marker test to run: a warning too.
-    expected.push("warn README.ja.md".into());
+    // The scratch tree has no marker test to run: a warning too.
+    expected.push("warn translations".into());
     assert_eq!(labels(&output), expected, "{output:?}");
     let details = lines(&output);
     assert!(
         details
             .iter()
-            .any(|(label, detail)| label == "warn README.ja.md" && detail.contains("did not run")),
+            .any(|(label, detail)| label == "warn translations" && detail.contains("did not run")),
         "{details:?}"
     );
     assert!(

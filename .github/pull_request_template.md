@@ -23,7 +23,7 @@
 - [ ] User-visible change has a scenario in `tests/scenarios/`
 - [ ] `cargo xtask verify affected` passes (no secrets on disk, no error logs, no extra STS/op calls, clean stdout)
 - [ ] `cargo xtask branch-check` passes
-- [ ] `.agent/features/`, `AGENTS.md`, `README.md` updated where structure or behavior changed
+- [ ] `.agent/features/`, `AGENTS.md`, `README.md`, `docs/guide/` updated where structure or behavior changed
 
 ## Not verified
 

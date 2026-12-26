@@ -1,13 +1,13 @@
 // The command reference: the options come from commands.json (the output of
 // `kurama agent --json`); the groups, use cases and examples below are
-// written by hand from the README and the agent guide.
+// written by hand from the guide.
 (() => {
   const GROUPS = [
-    { id: "credentials", name: "Credentials", kanji: "鍵", commands: ["env", "exec", "unset", "console", "login", "logout", "token", "status"] },
-    { id: "apis", name: "APIs", kanji: "繋", commands: ["api"] },
-    { id: "data", name: "Data", kanji: "蔵", commands: ["data", "db", "s3"] },
-    { id: "setup", name: "Setup", kanji: "設", commands: ["config", "preset", "init", "completions"] },
-    { id: "agents", name: "Agents", kanji: "機", commands: ["agent", "mcp", "audit"] },
+    { id: "credentials", name: "Credentials", commands: ["env", "exec", "unset", "console", "login", "logout", "token", "status"] },
+    { id: "apis", name: "APIs", commands: ["api"] },
+    { id: "data", name: "Data", commands: ["data", "db", "s3"] },
+    { id: "setup", name: "Setup", commands: ["config", "preset", "init"] },
+    { id: "agents", name: "Agents", commands: ["agent", "mcp", "audit", "diagnose", "obsidian"] },
   ];
 
   // What each command is for, in one line.
@@ -26,11 +26,12 @@
     s3: "Walk a bucket, search keys or contents, or preview an object.",
     config: "Read, add to, change and check config.toml without resolving a secret.",
     preset: "Add GitHub, Google, Linear, OpenAI, Slack and more in one command.",
-    init: "Load the shell wrapper and completion into zsh.",
-    completions: "Print only the completion script, for setups that manage fpath.",
+    init: "Load the shell wrapper and tab completion into zsh or Bash.",
     agent: "Print the guide an agent reads, install Agent Skills.",
     mcp: "Serve kurama to an MCP client over stdio, every call as an agent's.",
     audit: "List the api, exec, db and data calls the audit log recorded.",
+    diagnose: "Find out why a Step Functions execution failed, reading only what is needed.",
+    obsidian: "Search and read an Obsidian vault through its own CLI.",
   };
 
   const EXAMPLES = {
@@ -73,9 +74,8 @@
       ["kurama api apigw-dev /items", "SigV4-signed with the aws_profile's role"],
       ["kurama api github", "the OpenAPI explorer, on a terminal"],
       ["kurama api github --ops issues", "operations matching \"issues\""],
-      ["kurama api github issues/create --describe", "parameters, shapes, scopes, an example"],
       ["kurama api github issues/create -P owner=o -P repo=r -d '{\"title\":\"x\"}'", "call an operation; kurama places the parameters"],
-      ["kurama api github issues/create --schema", "the JSON contract an agent builds calls from"],
+      ["kurama api github --schema", "the JSON contract of the API an agent builds calls from"],
       ["kurama api github --skill", "an Agent Skill (SKILL.md) for the API"],
       ["kurama api github /user --dry-run --json", "the plan, credentials masked, nothing sent"],
     ],
@@ -115,11 +115,14 @@
     ],
     preset: [
       ["kurama preset", "the bundled provider presets"],
-      ["kurama preset show github --set secret=op://Agent/kurama-github/credential", "the TOML on stdout, setup steps on stderr"],
-      ["kurama preset add github --set secret=op://Agent/kurama-github/credential", "append it to config.toml"],
+      ["kurama preset setup github --dry-run", "the TOML it would add; nothing is written or sent"],
+      ["kurama preset setup github", "ask for the token, try it, keep it and add the sections"],
+      ["kurama preset setup github --set secret=op://Agent/kurama-github/credential", "with a token that 1Password has"],
     ],
-    init: [["eval \"$(kurama init zsh)\"", "in ~/.zshrc, after compinit"]],
-    completions: [["kurama completions zsh", "only the completion script"]],
+    init: [
+      ["eval \"$(kurama init zsh)\"", "in ~/.zshrc, after compinit"],
+      ["kurama init zsh --completion-only", "only the completion script, for setups that manage fpath"],
+    ],
     agent: [
       ["kurama agent", "the first page for agents and scripts: an example of each task"],
       ["kurama agent setup", "one chapter; the first page lists them"],
@@ -138,7 +141,7 @@
 
   const SCENES = [
     {
-      title: "Work in AWS", kanji: "雲", rows: [
+      title: "Work in AWS", rows: [
         ["Switch this shell to a role", "kurama env dev", "env"],
         ["Run one tool as a role, leave the shell alone", "kurama exec dev -- terraform plan", "exec"],
         ["Look around prod without the risk of a write", "kurama exec prod --readonly -- aws s3 ls", "exec"],
@@ -148,10 +151,10 @@
       ],
     },
     {
-      title: "Call an API", kanji: "繋", rows: [
+      title: "Call an API", rows: [
         ["Call an endpoint with the stored token", "kurama api github /user --jq .login", "api"],
         ["Find the operation you need", "kurama api github --ops issues", "api"],
-        ["See what an operation takes before calling it", "kurama api github issues/create --describe", "api"],
+        ["See the exact request before sending it", "kurama api github /user --dry-run", "api"],
         ["Call an operation by name", "kurama api github issues/create -P owner=o -P repo=r -d '{\"title\":\"x\"}'", "api"],
         ["Call an IAM-protected AWS endpoint", "kurama api apigw-dev /items", "api"],
         ["Browse an API in a TUI", "kurama api github", "api"],
@@ -159,7 +162,7 @@
       ],
     },
     {
-      title: "Query data", kanji: "蔵", rows: [
+      title: "Query data", rows: [
         ["Count rows in a file on S3", "kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'SELECT count(*) FROM data'", "data"],
         ["Check a CSV's columns and types", "kurama data --from ./orders.csv --describe data", "data"],
         ["Read a database without a connection string", "kurama db app --tables", "db"],
@@ -169,8 +172,8 @@
       ],
     },
     {
-      title: "Set it up", kanji: "設", rows: [
-        ["Add GitHub, Linear, OpenAI…", "kurama preset add github --set secret=op://Agent/kurama-github/credential", "preset"],
+      title: "Set it up", rows: [
+        ["Add GitHub, Linear, OpenAI…", "kurama preset setup github", "preset"],
         ["Check config.toml after editing it", "kurama config check", "config"],
         ["Change one setting", "kurama config set core.log_level '\"debug\"'", "config"],
         ["Enable the shell wrapper and completion", "eval \"$(kurama init zsh)\"", "init"],
@@ -178,7 +181,7 @@
       ],
     },
     {
-      title: "Hand it to an agent", kanji: "機", rows: [
+      title: "Hand it to an agent", rows: [
         ["Teach an agent kurama and each API", "kurama agent install", "agent"],
         ["Check what works before a run", "kurama status --ready --json", "agent"],
         ["See what a call would do, masked", "kurama api github /user --dry-run --json", "api"],
@@ -263,22 +266,12 @@
 
   function render(catalog) {
     const commands = catalog.commands;
-    const groupOf = {};
-    for (const group of GROUPS) for (const name of group.commands) groupOf[name] = group;
     const names = Object.keys(commands);
-    const optionCount = names.reduce((n, name) => {
-      const c = commands[name];
-      return n + (c.arguments || []).length + Object.values(c.subcommands || {}).reduce((m, s) => m + (s.arguments || []).length, 0);
-    }, 0);
-    const subCount = names.reduce((n, name) => n + Object.keys(commands[name].subcommands || {}).length, 0);
-    $("stats").innerHTML = [
-      [names.length, "commands"], [subCount, "subcommands"], [optionCount, "arguments"], [catalog.exit_codes.length, "exit codes"],
-    ].map(([n, label]) => `<div><b data-to="${n}">0</b><span>${label}</span></div>`).join("");
     $("generated").textContent = `Generated from ${catalog.binary.name} ${catalog.binary.version} (kurama agent --json, schema ${catalog.schema_version}). 鞍馬 Kurama, MIT License.`;
 
     $("scenes").innerHTML = SCENES.map((scene) => `
       <div class="scene">
-        <h3><span class="kanji">${scene.kanji}</span>${escape(scene.title)}</h3>
+        <h3>${escape(scene.title)}</h3>
         <div class="table-wrap"><table class="uc">
           <tbody>${scene.rows.map(([want, cmd, target]) => `
             <tr data-text="${escape(`${want} ${cmd} ${target}`.toLowerCase())}">
@@ -290,7 +283,7 @@
 
     $("glance").innerHTML = GROUPS.map((group) => `
       <div class="glance-group">
-        <h3><span class="kanji">${group.kanji}</span>${group.name}</h3>
+        <h3>${group.name}</h3>
         ${group.commands.filter((n) => commands[n]).map((n) => `
           <a class="glance-item" href="#cmd-${n}" data-text="${escape(`${n} ${PURPOSE[n] || ""} ${commands[n].about}`.toLowerCase())}">
             <code>${n}</code><span>${escape(PURPOSE[n] || commands[n].about)}</span></a>`).join("")}
@@ -304,12 +297,10 @@
     for (const n of names) if (!ordered.includes(n)) ordered.push(n);
     $("commands").innerHTML = ordered.map((name) => {
       const command = commands[name];
-      const group = groupOf[name];
       return `
       <article class="cmd" id="cmd-${name}" data-name="${name}" data-text="${escape(`${name} ${command.about} ${PURPOSE[name] || ""} ${(EXAMPLES[name] || []).flat().join(" ")}`.toLowerCase())}">
         <header>
           <div class="cmd-title">
-            <span class="group-chip">${group ? group.name : "Other"}</span>
             <h3><code>kurama ${name}</code></h3>
             ${badges(command)}
           </div>
@@ -340,17 +331,6 @@
     }
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Count the stats up once.
-    for (const b of document.querySelectorAll("#stats b")) {
-      const to = Number(b.dataset.to);
-      if (reduced) { b.textContent = to; continue; }
-      const start = performance.now();
-      (function tick(now) {
-        const k = Math.min((now - start) / 1100, 1);
-        b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
-        if (k < 1) requestAnimationFrame(tick);
-      })(start);
-    }
 
     // Scrollspy for the sidebar.
     const links = new Map([...document.querySelectorAll("#toc a")].map((a) => [a.dataset.cmd, a]));

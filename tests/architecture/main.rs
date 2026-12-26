@@ -73,10 +73,10 @@
 //! ARCH-043 Only `way_out.rs` listens for a signal or ends the process.
 //! ARCH-044 Only `terminal.rs` asks whether a stream is a terminal, outside
 //!          the adapters.
-//! ARCH-045 `README.ja.md` keeps the structure of `README.md`: the same
-//!          headings, code blocks and images. A digest of each English
-//!          section it translated is checked by `cargo xtask doctor`, as a
-//!          warning.
+//! ARCH-045 `README.ja.md` and each `docs/guide/<page>.ja.md` keep the
+//!          structure of the English page: the same headings, code blocks and
+//!          images. A digest of each English section they translated is
+//!          checked by `cargo xtask doctor`, as a warning.
 //! ARCH-046 A type in `src/domain/types` or `src/ports` named for a
 //!          credential, a token or a secret does not derive `Debug`, unless
 //!          it is listed as holding none.
@@ -88,6 +88,8 @@
 //! ARCH-049 Every build that ships compiles DuckDB in, and the library a
 //!          development build links is the DuckDB version that ships.
 //! ARCH-050 A release is published after its builds succeeded, never without.
+//! ARCH-051 A link of the README and the guide, or from the site to the
+//!          guide, leads to a file and a heading that exist.
 //!
 //! One file per group of rules; `support` is what they share.
 

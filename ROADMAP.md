@@ -3,7 +3,7 @@
 [Vision](VISION.md) · [Principles](PRINCIPLES.md)
 
 This 90-day plan starts when the experiment begins. These are hypotheses,
-not release commitments. Keep current behavior documented in the README.
+not release commitments. Keep current behavior documented in the README and the guide.
 
 | Window | Work | Evidence to move forward |
 | --- | --- | --- |

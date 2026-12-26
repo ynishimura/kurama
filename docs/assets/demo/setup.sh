@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Build the sandbox the README recordings run in: a HOME with made-up AWS
-# profiles, a kurama config, a CSV and a SQLite file, so a recording shows
-# no real account, profile or path. The tapes source the env.sh it writes.
+# Build the sandbox that docs/assets/demo/record.py records in: a HOME with
+# made-up AWS profiles, a kurama config, a CSV and a SQLite file, and an empty
+# one beside it, so a screen shows no real account, profile or key.
 #
-#   docs/assets/demo/setup.sh [ROOT]      # default /tmp/kurama-demo
-#   vhs docs/assets/demo/tui.tape         # likewise explorer and first-run
-#
-# Then shrink each GIF (a 48-colour palette keeps the text crisp and makes it
-# about a third smaller), and each PNG (255 colours, no diff_mode):
-#   ffmpeg -i in.gif -vf "split[a][b];[a]palettegen=max_colors=48[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" out.gif
-#
-# kurama is taken from target/release, else target/debug, else PATH. The
-# petstore and placeholder APIs are public and are called for real.
+#   cargo build --features test-fakes    # the keychain is a file, GitHub a stand-in
+#   docs/assets/demo/setup.sh [ROOT]     # default /tmp/kurama-demo, a path the screens show
+#   uv run docs/assets/demo/record.py [ROOT]
 set -euo pipefail
 
 root="${1:-/tmp/kurama-demo}"
@@ -20,13 +14,7 @@ home="$root/home"
 
 rm -rf "$root"
 mkdir -p "$home/.aws" "$home/.config/kurama" "$home/work" "$root/bin" "$root/new"
-
-for build in release debug; do
-  if [[ -x "$repo/target/$build/kurama" ]]; then
-    ln -s "$repo/target/$build/kurama" "$root/bin/kurama"
-    break
-  fi
-done
+ln -s "$repo/target/debug/kurama" "$root/bin/kurama"
 
 cat > "$home/.aws/config" <<'EOF'
 [default]
@@ -37,12 +25,12 @@ region = ap-northeast-1
 mfa_serial = arn:aws:iam::111122223333:mfa/alice
 
 [profile dev]
-role_arn = arn:aws:iam::123456789012:role/Developer
+role_arn = arn:aws:iam::123456789012:role/Dev
 source_profile = ops-mfa
 region = ap-northeast-1
 
 [profile stg]
-role_arn = arn:aws:iam::234567890123:role/Developer
+role_arn = arn:aws:iam::234567890123:role/Dev
 source_profile = ops-mfa
 region = ap-northeast-1
 
@@ -75,52 +63,31 @@ aws_secret_access_key = je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY
 EOF
 
 cat > "$home/.config/kurama/config.toml" <<EOF
-[aws.session_cache]
-enabled = false                # the sandbox HOME has no keychain
-
-[api.petstore]
-description = "Swagger Petstore"
-base_url = "https://petstore3.swagger.io/api/v3"
-openapi = "https://petstore3.swagger.io/api/v3/openapi.json"
-
-[api.placeholder]
-description = "JSONPlaceholder"
-base_url = "https://jsonplaceholder.typicode.com"
-openapi = "$home/work/placeholder.yaml"
+[auth.github]
+kind = "token"
+token = "keychain://github"
+env_var = "GITHUB_TOKEN"
 
 [api.github]
 description = "GitHub REST API"
 base_url = "https://api.github.com"
+openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.2026-03-10.json"
 
-[auth.github]
-kind = "token"
-token = "op://Agent/github/credential"
+[api.members]
+description = "Member API behind API Gateway"
+base_url = "https://abc123.execute-api.ap-northeast-1.amazonaws.com/dev"
+aws_profile = "dev"
 
 [db.app]
 engine = "sqlite"
 path = "$home/work/app.sqlite3"
 
-[s3.assets]
-aws_profile = "dev"
-bucket = "example-assets"
-prefix = "reports/"
+[s3.reports]
+aws_profile = "analytics"
+bucket = "example-reports"
+prefix = "2026/"
 EOF
-
-cat > "$home/work/placeholder.yaml" <<'EOF'
-openapi: 3.0.3
-info: {title: JSONPlaceholder, version: "1"}
-paths:
-  /users:
-    get: {operationId: users/list, summary: List users}
-  /users/{id}:
-    get: {operationId: users/get, summary: Get a user}
-  /posts:
-    get:
-      operationId: posts/list
-      summary: List posts
-      parameters:
-        - {name: userId, in: query, schema: {type: integer}}
-EOF
+echo '{"github":{"key":"github_pat_ExampleThatOpensNothing"}}' > "$home/keys.json"
 
 cat > "$home/work/orders.csv" <<'EOF'
 id,customer,status,amount,ordered_at
@@ -147,10 +114,4 @@ INSERT INTO orders VALUES
   (5, 1, 'shipped', 5400, '2026-08-08');
 EOF
 
-cat > "$root/env.sh" <<EOF
-export HOME="$home" PATH="$root/bin:\$PATH" TERM=xterm-256color PS1='\$ '
-unset KURAMA_CONFIG_PATH KURAMA_AGENT CLAUDE_CODE_CHILD_SESSION CODEX_THREAD_ID AWS_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
-cd "$home/work"
-EOF
-
-echo "sandbox: $root (source $root/env.sh)"
+echo "sandbox: $root"

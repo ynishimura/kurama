@@ -165,13 +165,12 @@ fn every_page_of_the_guide_is_a_topic() {
 
 #[test]
 fn documented_commands_are_accepted_by_the_parser() {
-    let mut documents: Vec<(String, String)> = ["docs/development/data.md", "README.md"]
+    let mut documents: Vec<(String, String)> = crate::readme::pages()
         .into_iter()
+        .chain(["docs/development/data.md".to_string()])
         .map(|doc| {
-            (
-                doc.to_string(),
-                std::fs::read_to_string(root().join(doc)).unwrap(),
-            )
+            let text = std::fs::read_to_string(root().join(&doc)).unwrap();
+            (doc, text)
         })
         .collect();
     documents.extend(
@@ -179,13 +178,30 @@ fn documented_commands_are_accepted_by_the_parser() {
             .into_iter()
             .map(|(name, text)| (format!("docs/agents/kurama/{name}"), text)),
     );
-    // The guide counts as one document: a section such as `exit-codes.md`
-    // carries no command, while the page as a whole must.
+    // The examples of the command page are strings of its script.
+    let script = std::fs::read_to_string(root().join("site/commands.js")).unwrap();
+    let examples: String = script
+        .match_indices("\"kurama ")
+        .filter_map(|(at, _)| {
+            serde_json::Deserializer::from_str(&script[at..])
+                .into_iter::<String>()
+                .next()?
+                .ok()
+        })
+        .map(|command| command + "\n")
+        .collect();
+    documents.push((
+        "site/commands.js".to_string(),
+        format!("```sh\n{examples}```\n"),
+    ));
+    // A guide counts as one document: a page such as `exit-codes.md` carries
+    // no command, while the guide as a whole must.
     let group = |doc: &str| -> String {
-        match doc.starts_with("docs/agents/kurama/") {
-            true => "docs/agents/kurama/".to_string(),
-            false => doc.to_string(),
-        }
+        ["docs/agents/kurama/", "docs/guide/"]
+            .into_iter()
+            .find(|guide| doc.starts_with(guide))
+            .unwrap_or(doc)
+            .to_string()
     };
     let mut checked: BTreeMap<String, usize> =
         documents.iter().map(|(doc, _)| (group(doc), 0)).collect();

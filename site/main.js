@@ -1,17 +1,23 @@
 const $ = selector => document.querySelector(selector);
 const japanese = new URLSearchParams(location.search).get("lang") === "ja";
 const t = (en, ja) => japanese ? ja : en;
+const icon = (button, name) => button.querySelector("use").setAttribute("href", "#" + name);
+
+function label(button, text) {
+  button.title = text;
+  button.setAttribute("aria-label", text);
+}
 
 if (japanese) {
   document.documentElement.lang = "ja";
-  document.title = "Kurama 鞍馬 — ターミナルと AI エージェントから AWS、API、データを扱う CLI";
+  document.title = "Kurama 鞍馬: 鍵は渡さず、使わせる。AWS、API、データのための CLI";
   document.querySelectorAll("[data-ja]").forEach(el => { el.textContent = el.dataset.ja; });
+  document.querySelectorAll('a[href*="/docs/guide/"]').forEach(a => { a.href = a.href.replace(/\.md$/, ".ja.md"); });
   const language = $(".language");
   language.textContent = "English";
   language.lang = language.hreflang = "en";
   language.href = "?lang=en";
   $(".readme").href = "https://github.com/ynishimura/kurama/blob/main/README.ja.md";
-  $(".guide").href = $(".readme").href + "#インストール";
 }
 
 const menu = $("#menu");
@@ -28,11 +34,6 @@ const shadeHeader = () => $(".top").classList.toggle("scrolled", scrollY > 20);
 window.addEventListener("scroll", shadeHeader, { passive: true });
 shadeHeader();
 
-function label(button, text) {
-  button.title = text;
-  button.setAttribute("aria-label", text);
-}
-
 let feedbackTimer;
 async function copy(text) {
   const feedback = $("#feedback");
@@ -47,128 +48,154 @@ async function copy(text) {
 }
 for (const button of document.querySelectorAll(".snippet")) {
   const text = button.querySelector("code").textContent;
-  label(button, t("Copy ", "コピー　") + text);
+  label(button, t("Copy ", "コピー: ") + text);
   button.onclick = () => copy(text);
 }
 
-// Recorded examples only. The page never runs the commands.
-const scenes = {
-  api: {
-    question: t("Which GitHub account am I using?", "いま使っている GitHub アカウントは？"),
-    command: "kurama api github /user --jq '{login, public_repos}'",
-    output: '{"login":"akari","public_repos":28}',
-    note: t("Kurama adds the token to the request. The agent sees the two fields you selected.",
-      "Kurama がリクエストにトークンを付け、指定した 2 項目をエージェントに返します。"),
-  },
-  aws: {
-    question: t("Which AWS account does the dev role belong to?", "dev ロールの AWS アカウントは？"),
-    command: "kurama exec dev -- aws sts get-caller-identity --query Account --output text",
-    output: "123456789012",
-    note: t("The AWS CLI receives the role credentials in its environment. Your shell stays unchanged.",
-      "AWS CLI の環境変数にロールの認証情報を渡します。元のシェルの環境は変わりません。"),
-  },
-  sql: {
-    question: t("What is the total for shipped orders?", "発送済みの注文金額の合計は？"),
-    command: `kurama data orders.csv --query "SELECT sum(amount) AS shipped FROM data WHERE status = 'shipped'"`,
-    output: "shipped\n32600",
-    note: t("DuckDB reads the CSV locally. You can use the same SQL on JSONL and Parquet files.",
-      "DuckDB が手元の CSV を読み取ります。同じ SQL で JSONL や Parquet も集計できます。"),
-  },
-};
-const buttons = [...document.querySelectorAll("[data-scene]")];
+// The screens are recordings: docs/assets/demo/record.py keeps, for each step
+// of a tour, the lines of the terminal that every key changed.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const motion = $("#motion");
-const cursor = $(".cursor");
-let current = 0;
-let paused = reduced.matches;
-let cycle = !paused;
-let visible = false;
-let typed = 0;
-let timer;
+const TYPING = 38, READING = 3400;
 
-function highlight(node, text) {
-  const pieces = text.split(/(kurama|--[\w-]+|"[^"]*"|'[^']*'|\b\d+\b)/g);
-  node.replaceChildren(...pieces.map((part, index) => {
-    if (index % 2 === 0) return part;
-    const token = document.createElement("em");
-    token.className = part.startsWith("--") ? "flag" : part === "kurama" ? "" : "value";
-    token.textContent = part;
-    return token;
-  }));
-}
+function play(root, recording, ids, autoplay) {
+  const screen = root.querySelector(".screen");
+  const said = root.querySelector(".caption p");
+  const next = root.querySelector(".next");
+  const previous = root.querySelector(".previous");
+  const toggle = root.querySelector(".toggle");
+  const tabs = [...root.querySelectorAll("[data-tour]")];
+  let tour = recording.tours.find(one => one.id === ids[0]);
+  let step = 0, size = "", running = autoplay && !reduced.matches, visible = false, timer;
 
-function scene() {
-  return scenes[buttons[current].dataset.scene];
-}
-
-function renderScene() {
-  clearTimeout(timer);
-  const { command, output } = scene();
-  const done = typed > command.length;
-  highlight($("#command"), command.slice(0, typed));
-  highlight($("#output"), done ? output : "");
-  $("#prompt").hidden = !done;
-  (done ? $("#prompt") : $("#command")).after(cursor);
-  if (!visible || paused) return;
-  if (!done) {
-    timer = setTimeout(() => { typed++; renderScene(); }, typed === command.length ? 380 : 32);
-  } else if (cycle) {
-    timer = setTimeout(() => select((current + 1) % buttons.length), 5200);
+  function draw(frame) {
+    for (const [y, runs] of Object.entries(frame)) {
+      screen.children[y].replaceChildren(...runs.map(([text, style]) => {
+        const [fg, bg, bold] = recording.styles[style];
+        const run = document.createElement("span");
+        // A kanji is two cells wide, whatever font it comes from.
+        run.replaceChildren(...text.split(/([\u3000-\u9fff]+)/).map((part, index) => {
+          if (index % 2 === 0) return part;
+          const wide = document.createElement("span");
+          wide.className = "cells";
+          wide.style.width = 2 * part.length + "ch";
+          wide.textContent = part;
+          return wide;
+        }));
+        if (fg !== "default") run.style.color = "#" + fg;
+        if (bg !== "default") run.style.background = "#" + bg;
+        if (bold) run.className = "bold";
+        return run;
+      }));
+    }
   }
+
+  // The keys of a step as the button that presses them.
+  function keys(send) {
+    return send.flatMap((item, index) => {
+      const isKey = /^(Enter|Ctrl .|Esc|Tab|[↑↓jpsv/])$/.test(item);
+      const part = document.createElement(isKey ? "kbd" : "q");
+      part.textContent = item.length > 14 ? item.slice(0, 13) + "…" : item;
+      return index ? [" ", part] : [part];
+    });
+  }
+
+  function describe() {
+    said.textContent = tour.steps[step][japanese ? "ja" : "en"];
+    const following = tour.steps[step + 1];
+    next.replaceChildren(...following
+      ? [t("Press", "次のキー:"), " ", ...keys(following.send)]
+      : [ids.length > 1 ? t("Next tour", "次の画面へ") : t("Again", "もう一度")]);
+    if (previous) previous.disabled = step === 0;
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (running && visible) timer = setTimeout(advance, READING);
+  }
+
+  // Show a step: at once, or key by key as it was typed.
+  function show(typed) {
+    clearTimeout(timer);
+    describe();
+    const frames = tour.steps[step][size];
+    if (!typed || reduced.matches) {
+      if (!typed) screen.replaceChildren(...Array.from({ length: tour.sizes[size][1] }, () => document.createElement("div")));
+      const from = typed ? step : 0;
+      for (const shown of tour.steps.slice(from, step + 1)) shown[size].forEach(draw);
+      return schedule();
+    }
+    let index = 0;
+    const type = () => {
+      draw(frames[index++]);
+      if (index < frames.length) timer = setTimeout(type, TYPING);
+      else schedule();
+    };
+    if (frames.length) type(); else schedule();
+  }
+
+  function open(id) {
+    tour = recording.tours.find(one => one.id === id);
+    step = 0;
+    tabs.forEach(tab => tab.setAttribute("aria-pressed", tab.dataset.tour === id));
+    show(false);
+  }
+
+  function advance() {
+    if (step + 1 < tour.steps.length) {
+      // Finish what is still being typed before the next key.
+      clearTimeout(timer);
+      show(false);
+      step++;
+      show(true);
+    } else {
+      open(ids[(ids.indexOf(tour.id) + 1) % ids.length]);
+    }
+  }
+
+  function run(on) {
+    running = on;
+    if (toggle) {
+      icon(toggle, on ? "pause" : "play");
+      label(toggle, on ? t("Pause", "一時停止") : t("Play", "再生"));
+    }
+    schedule();
+  }
+
+  function fit() {
+    // Letters under nine pixels are not read: then the narrow terminal.
+    const wanted = screen.clientWidth < tour.sizes.wide[0] * .6 * 9 ? "narrow" : "wide";
+    if (wanted === size) return;
+    size = wanted;
+    root.dataset.size = size;
+    const [columns, rows] = tour.sizes[size];
+    screen.style.setProperty("--columns", columns);
+    screen.style.setProperty("--rows", rows);
+    show(false);
+  }
+
+  next.onclick = () => { run(false); advance(); };
+  if (previous) {
+    label(previous, t("Back one step", "1 つ戻る"));
+    previous.onclick = () => { run(false); step--; show(false); };
+  }
+  if (toggle) toggle.onclick = () => run(!running);
+  tabs.forEach(tab => { tab.onclick = () => { run(false); open(tab.dataset.tour); }; });
+  reduced.addEventListener("change", () => run(autoplay && !reduced.matches));
+  run(running);
+  new ResizeObserver(fit).observe(screen);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    schedule();
+  }, { threshold: .4 }).observe(screen);
 }
 
-function select(index) {
-  current = index;
-  buttons.forEach((button, i) => button.setAttribute("aria-pressed", i === current));
-  const { command, question, note } = scene();
-  const verb = command.split(" ")[1];
-  $(".comment").textContent = "# " + question;
-  $(".caption p").textContent = note;
-  $(".caption a").href = "commands.html#cmd-" + verb;
-  $(".caption a").firstChild.textContent = "kurama " + verb + " ";
-  typed = paused ? command.length + 1 : 7;
-  renderScene();
-}
-
-function setMotion() {
-  document.body.classList.toggle("still", paused || !visible);
-  motion.querySelector("use").setAttribute("href", paused ? "#play" : "#pause");
-  label(motion, paused ? t("Play animations", "アニメーションを再生") : t("Pause animations", "アニメーションを一時停止"));
-  renderScene();
-}
-buttons.forEach((button, index) => {
-  button.onclick = () => { cycle = false; select(index); };
+fetch("screens.json").then(answer => answer.json()).then(recording => {
+  play($("#tour"), recording, ["home", "connect", "api", "data"], true);
+  play($("#audit"), recording, ["audit"], false);
 });
-motion.onclick = () => {
-  paused = !paused;
-  if (!paused && typed > scene().command.length) {
-    cycle = true;
-    typed = 0;
-  }
-  setMotion();
-};
-label($("#restart"), t("Replay example", "もう一度見る"));
-$("#restart").onclick = () => {
-  paused = cycle = false;
-  typed = 0;
-  setMotion();
-};
-label($("#copy-demo"), t("Copy command", "コマンドをコピー"));
-$("#copy-demo").onclick = () => copy(scene().command);
-reduced.onchange = () => {
-  paused = reduced.matches;
-  cycle = !paused;
-  select(current);
-  setMotion();
-};
-select(0);
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-  setMotion();
-}).observe($("#watch"));
 
 // A breeze across the ridge. CSS handles the flight and reduced motion.
-for (let i = 0; i < 18; i++) {
+for (let i = 0; i < 14; i++) {
   const leaf = document.createElement("i");
   leaf.style.setProperty("--x", (45 + Math.random() * 80) + "%");
   leaf.style.setProperty("--size", (4 + Math.random() * 13) + "px");
@@ -176,32 +203,4 @@ for (let i = 0; i < 18; i++) {
   leaf.style.setProperty("--delay", (-Math.random() * 16) + "s");
   $(".leaves").append(leaf);
 }
-
-// Load a recording only after the visitor opts in. The dialog can also
-// enlarge the still frame, including for people who prefer reduced motion.
-const dialog = $("dialog");
-const still = $("#enlarge img");
-const recording = $("#recording");
-let view = "home";
-label($("#enlarge"), t("Enlarge screenshot", "画面を拡大"));
-label($("dialog button"), t("Close", "閉じる"));
-for (const button of document.querySelectorAll("[data-view]")) {
-  button.onclick = () => {
-    $(".choices [aria-pressed=true]").setAttribute("aria-pressed", "false");
-    button.setAttribute("aria-pressed", "true");
-    view = button.dataset.view;
-    still.src = "assets/kurama-" + view + ".png";
-    still.alt = button.querySelector("strong").textContent;
-    recording.hidden = view === "db";
-  };
-}
-function showPreview(url) {
-  const image = dialog.querySelector("img");
-  image.src = url;
-  image.alt = still.alt;
-  dialog.showModal();
-}
-$("#enlarge").onclick = () => showPreview(still.src);
-recording.onclick = () => showPreview("assets/kurama-" + (view === "home" ? "tui" : view) + ".gif");
-dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-dialog.onclose = () => dialog.querySelector("img").removeAttribute("src");
+new IntersectionObserver(([entry]) => $(".leaves").classList.toggle("still", !entry.isIntersecting)).observe($("#hero"));

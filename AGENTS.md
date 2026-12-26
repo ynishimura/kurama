@@ -122,7 +122,7 @@ Every command, with its options: `cargo xtask --help`, or
 - [ ] A user-visible change has a scenario, seen to fail against a deliberate regression.
 - [ ] A new failure path has a code, an exit code, a hint and a scenario.
 - [ ] A TUI change passes `cargo xtask tui-check`, its screens read.
-- [ ] `.agent/features/`, `README.md` and `README.ja.md` updated where structure or behavior changed.
+- [ ] `.agent/features/`, `README.md`, `docs/guide/` and their `.ja.md` pages updated where structure or behavior changed.
 - [ ] `cargo xtask branch-check` passes on the head of the PR, whose text says so.
 
 The full checklist: `docs/development/conventions.md`.

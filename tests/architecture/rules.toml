@@ -420,10 +420,10 @@ exemptions = []
 
 [[rule]]
 id = "ARCH-045"
-summary = "README.ja.md keeps the structure of README.md: the same headings, code blocks and images per section (`<name>.ja.<ext>` counts as the Japanese version of `<name>.<ext>`). Each section carries the digest of the English it translated; a stale one is a warning from `cargo xtask doctor`, which runs the ignored marker test"
+summary = "README.ja.md and each docs/guide/<page>.ja.md keep the structure of the English page: the same headings, code blocks and images per section (`<name>.ja.<ext>` counts as the Japanese version of `<name>.<ext>`). Each section carries the digest of the English it translated; a stale one is a warning from `cargo xtask doctor`, which runs the ignored marker test"
 checks = [
-  "tests/architecture/readme.rs::the_japanese_readme_keeps_the_structure_of_the_english_one",
-  "tests/architecture/readme.rs::the_japanese_readme_markers_name_the_current_english",
+  "tests/architecture/readme.rs::the_japanese_pages_keep_the_structure_of_the_english_ones",
+  "tests/architecture/readme.rs::the_japanese_markers_name_the_current_english",
 ]
 violating_fixtures = [
   "tests/architecture/readme.rs::an_english_edit_left_untranslated_is_found",
@@ -476,4 +476,16 @@ id = "ARCH-050"
 summary = "release.yml publishes a release only after the builds succeeded, and passes the plan between jobs without the release notes, in which GitHub sees secrets"
 checks = ["tests/architecture/release.rs::a_release_is_published_with_its_binaries_only"]
 docs = ["docs/development/releasing.md"]
+exemptions = []
+
+[[rule]]
+id = "ARCH-051"
+summary = "A relative link of README.md, docs/guide/ and their Japanese pages, and a link from site/index.html to the guide, leads to a file and a heading that exist"
+checks = [
+  "tests/architecture/readme.rs::every_link_of_the_readme_and_the_guide_leads_somewhere",
+  "tests/architecture/readme.rs::every_link_of_the_site_to_the_guide_leads_somewhere",
+]
+violating_fixtures = ["tests/architecture/readme.rs::a_link_to_no_file_or_no_heading_is_found"]
+passing_fixtures = ["tests/architecture/readme.rs::a_link_to_a_file_a_heading_or_another_site_passes"]
+docs = ["docs/development/conventions.md"]
 exemptions = []

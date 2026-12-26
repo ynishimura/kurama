@@ -1,0 +1,258 @@
+# Coding agents
+
+[Guide](README.md) · [日本語](agents.ja.md)
+
+Ask your agent **“Which GitHub account am I using?”** With the `github` API
+configured, it can check the request first and then return just the login.
+
+```sh
+kurama api github /user --dry-run --json
+kurama api github /user --jq .login
+```
+
+- **`kurama api` authenticates the request.** The agent can call the API without putting the token in its prompt. A response can still contain sensitive data. Select the fields you need with `--jq` and review the result before sharing it.
+- **`kurama exec` passes credentials to a process.** The command and its children can read them. Use a trusted program and a narrowly scoped role. The parent shell stays unchanged.
+
+For unattended runs, see [agent policy](#guardrails-for-agents-agent),
+[audit logs](#audit-log-kurama-audit), and the [MCP server](mcp.md).
+
+## Command discovery, Claude Code skills, and error handling
+
+| An agent needs | kurama gives it |
+| --- | --- |
+| To learn the commands before running one | `kurama agent` prints a short first page for the installed version: the rules, an example of each task, and the list of its chapters. `kurama agent <TOPIC>` prints one, and `kurama agent --json` a catalog of every command. |
+| To learn an API before calling it | `kurama api <API> --schema` prints one JSON contract covering every operation. `--skill` turns it into an Agent Skill (`SKILL.md`). |
+| To know what a call will do | `--dry-run --json` prints a request summary and each effect the run would have: an API request, a 1Password read, an STS call, a browser launch. |
+| To recover from a failure | With `--json` or `--jq`, a failure is one JSON document on stderr with `code`, `category`, `exit_code`, `message`, `hint`, `retry` and `next_actions`. |
+| To know when to stop and ask | Exit code 3 means a person has to act (approve a login, paste a key, unlock 1Password), and the error names the command to give them. Without a terminal, nothing ever waits on a prompt. |
+| To run unattended | A 1Password service account token, read from the keychain, supplies MFA codes and secrets without a prompt. One cached MFA session serves every role behind it. |
+
+Give your agent the contract once:
+
+```bash
+kurama agent install   # ~/.claude/skills/kurama/SKILL.md, and one Skill per API
+                       # generated from its description (kurama-api-<name>/SKILL.md)
+```
+
+Enter on the `claude-code` row of the home screen adds the same, with an API's Skill where
+kurama has its description already.
+
+Then ask it in plain words, such as "list my open GitHub issues" or "how many
+rows are in last month's orders on S3", and it runs kurama:
+
+```bash
+kurama api github issues/list-for-authenticated-user -P state=open --jq '.[].title'
+kurama data 's3://my-bucket/orders/2026-08.parquet' --aws-profile ops --query 'SELECT count(*) FROM data' --json
+```
+
+## Guardrails for agents (`[agent]`)
+
+Every command that Claude Code or Codex runs is an agent run, without any setup:
+kurama knows it by the variable each of them sets on its commands
+(`CLAUDE_CODE_CHILD_SESSION`, since Claude Code 2.1.172, and `CODEX_THREAD_ID`).
+For another agent, set `KURAMA_AGENT=1` in its own settings; so too for an MCP
+server that runs kurama, unless it is `kurama mcp`. `KURAMA_AGENT=0` before a
+command makes that run a person's. Do not export it: an agent you start from that
+shell would have it too. An agent can change these variables and config.toml itself,
+so they are no boundary against one that means to.
+
+An agent run is held to the `[agent]` policy; a person's run never is. A refused
+call ends with `error[AGENT_POLICY_DENIED]` (exit code 3) before any credential is
+read. The person can let it through with `--confirm`.
+
+An `operationId` says neither its method nor its path, so kurama looks it up in
+the API description. Where fetching that takes the API's credential
+(`openapi_auth`), the cached copy decides before the fetch, however old it is.
+An operation the copy does not have ends with `error[API_SPEC_UNAVAILABLE]`
+(exit code 1), and one that has moved since may be refused at its old path. For
+both, run `kurama api <API> --ops --refresh-spec`, which fetches the description
+with that credential, lists the operations and is open to an agent, then try
+again. A target given as `METHOD /path/{param}` needs no lookup. An operation
+that has moved to a denied method or path is refused only after the description
+was fetched again; it is not sent.
+
+An agent run is also non-interactive, whatever its streams are. This matters
+for an agent whose harness gives it a pseudo terminal: no TUI opens, stdout
+gets the same bytes a pipe would, progress never rewrites a line, and no MFA
+code is asked for. OAuth logins and 1Password prompts are not affected.
+
+```toml
+[agent]
+allow_methods = ["GET", "HEAD"]  # the default: what `kurama api` may send
+allow_paths = []                 # empty: every path; `*` is any run of characters
+deny_paths = ["/admin*"]         # matched against the URL path, never the query
+exec_readonly = true             # the default: `exec` and `env` of an AWS profile attach ReadOnlyAccess
+
+[api.github]
+base_url = "https://api.github.com"
+
+[api.github.agent]               # each key named replaces the [agent] one for this API
+allow_methods = ["GET", "POST"]
+```
+
+Every GraphQL call is a POST, a query too. For an API such as `linear`, set
+`allow_methods = ["GET", "POST"]` in `[api.linear.agent]`, which allows its mutations as
+well.
+
+A path is held to the rules as it is sent and as a server may read it, decoded
+and without `//` and `;x`: `deny_paths` refuses either reading, and
+`allow_paths` needs both. An encoded `..` is refused under either rule. kurama cannot know every way a server routes, so
+prefer `allow_paths` to `deny_paths`, and give an agent a token that cannot do
+what you deny. The method a header names in place of the request's
+(`X-HTTP-Method-Override` and its like) is held to `allow_methods` too; one that a
+query or a body names (`_method=DELETE`) is not seen.
+
+In an agent run, `db --execute --commit` needs `--confirm` whatever
+`allow_write` says. `--rollback` and every `--dry-run` need nothing. To try your
+rules, run `kurama api <API> <TARGET> --dry-run` yourself: it says whether an
+agent's run may send the request, needs `--confirm` or is refused, and which rule
+decides. With
+`exec_readonly`, `exec` and `env` of an AWS profile get the role with
+ReadOnlyAccess, and `--confirm` keeps its own permissions. An IAM user, a
+profile of IAM Identity Center, as the home screen makes them, and a profile with a
+source of its own have no role session kurama could attach it to, so there both are
+refused, and `--confirm` gives all their permissions. A
+`credential_process = kurama env <profile> --json` in `~/.aws/config` is held to
+this when an agent runs the tool; what the tool may then do with the role's own
+permissions needs the `--confirm` in that line.
+
+## Audit log (`kurama audit`)
+
+<p align="center">
+  <img src="../assets/kurama-audit.webp" alt="kurama audit --watch: seven calls of an agent, newest first, with the time, command, target, request, status and duration of each; a POST and a DELETE to GitHub are marked refused" width="100%">
+</p>
+
+A live `diagnose` records the UID, decision and request ID by default,
+including local CLI calls. Match the result's `request_id` with that field
+in `kurama audit --json`. The execution name, state and event data are omitted.
+
+Each `tools/call` that `kurama mcp` answers adds an `mcp` entry by default, over
+stdio and HTTP alike. It records the known tool in `target` (or `unknown`), the
+`client` when `[mcp.clients]` names one, and the `decision`:
+
+- `allow`: the command starts and does its own checks, so it can still refuse
+  the request. How it ended is in its own entry, which has the same `call_id`.
+  `ready` and `list_apis` have no such entry, nor has a command that finds the
+  configuration invalid.
+- `deny`: the server refused the call and ran nothing.
+- `interrupted`: a second entry for an allowed call whose command did not end:
+  `[mcp] call_timeout` came, the client or the server went away, or the command
+  could not be started.
+
+The server makes the `call_id`; one that a client sends is ignored. An `mcp`
+entry has no exit code.
+
+By default, each `api`, `exec`, `env`, `token`, `db`, `data`, `s3` and `obsidian` call
+of an agent run is appended to `~/.local/state/kurama/audit.jsonl` (mode 600). `[audit] enabled`
+changes that, as shown below. An entry records:
+
+- the time, the command, and the API, source, database, workspace or S3 connection
+  (`ad-hoc` for `s3 --aws-profile`, and for what an agent named that is no section of
+  the configuration);
+- the HTTP method and, for an OpenAPI operation, the unexpanded route template in `route`;
+- the status, the exit code and the duration;
+- whether an agent ran it;
+- `exec`'s program (never its arguments);
+- the SHA-256 of the SQL for `db` and `data`.
+
+Plain requests omit the path.
+The activity monitor can copy a static route, but leaves a request with no
+route or missing parameters off the clipboard.
+
+No secret, header or body is written. `kurama audit [--since 12h] [--json]`
+lists the log. If the log cannot be written, kurama prints one warning; the
+call itself does not fail.
+
+`kurama audit --watch` shows the calls while an agent works, newest first. `/`
+keeps the ones that have every word you type, also as a part of a longer one: who
+(`agent`, `person`), an MCP client, a command, a target, a path, or how it ended
+(`ok`, `failed`, `refused`, `404`).
+Here an agent tried to write, and the `[agent]` policy stopped it:
+
+```text
+┏ Calls 1/6  /agent refused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃   UTC      CMD  TARGET REQUEST              STATUS      TOOK   ┃
+┃ ▸ 08:01:01 api  pets   POST /v1/pets        refused     3ms    ┃
+```
+
+A call that is missing there may still have been made: the log starts on the day
+in the title, since only two files of `max_bytes` are kept, of your own calls only
+`diagnose` is in it unless `enabled = true`, and a line that cannot be read is
+counted, not shown.
+
+```toml
+[audit]
+enabled = true         # every run; false: none; absent: agent calls, diagnoses and MCP decisions
+max_bytes = 1048576    # the default: past it the log moves to audit.jsonl.1
+```
+
+## Diagnose a failed Step Functions execution
+
+Try the offline example first. It skips configuration, credentials, network
+access and the audit log. No execution ARN is needed or accepted.
+
+```sh
+kurama diagnose --sample
+```
+
+Look for `"sample": true`. In `linked`, the event chain identifies the failed
+state as `Charge`. In `insufficient_evidence`, the page ends before the state
+entry, so the state is null and confidence is unknown. Both `wrong_account`
+and `unapproved_caller` return `deny`. The latter checks a different local
+UID.
+
+For a real execution of one Standard workflow, run the command with its ARN in a
+terminal:
+
+```sh
+kurama diagnose arn:aws:states:ap-northeast-1:123456789012:execution:Orders:failed --json
+```
+
+The first time nothing may be diagnosed. kurama finds your AWS profile with a role in
+the ARN's account and region, asks which one where there are several, shows a section
+like the one below, with no state in it, and adds it to config.toml once you answer
+`y`. It then goes on with the
+execution. From then on your agents can diagnose that state machine too. kurama asks
+only while there is no section: it never changes one, and an agent's run is refused
+without a question.
+
+A state's name is `withheld` until you add it to `states`: name those that are safe to
+return. Grant the role `states:DescribeExecution` and `states:GetExecutionHistory`
+only on the intended execution ARNs. The optional `[mcp]` example offers just this
+tool on stdio. Merge it with your existing tool list if needed. HTTP refuses this
+tool. `kurama config add --file FILE` saves sections you write yourself, also beside
+an `[agent]` you have; `uid` is what `id -u` prints.
+
+```toml
+[agent.step_functions]
+uid = 501
+profile = "dev"
+role_arn = "arn:aws:iam::123456789012:role/Dev"
+state_machine_arn = "arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders"
+states = ["Charge"]
+
+[mcp]
+tools = ["diagnose_execution"]
+```
+
+The profile's role, account, region and machine must match before credentials
+are resolved. Without a terminal, and in an agent's run, missing configuration denies
+access. A refusal names the key that
+does not fit, and `kurama config check` finds it without a run. `--confirm`
+cannot override this policy. The local UID identifies the OS user. Clients
+sharing the user share access. Use a trusted launcher and configuration. A
+client with shell access as that user can run other commands, including `exec`,
+which gives credentials to its child.
+
+A linked failure can report `state: Charge` and event IDs `[6,5,4,3,2]`.
+This identifies the state only. Check the linked events before inferring a
+cause. Evidence may instead be missing, incomplete, or withheld by the state
+allowlist. The diagnostic reads at most 100 recent events, one page, 1 MiB
+per reply and 30 seconds overall after authorization. It returns no execution
+payload, cause or upstream error text. It does not search Lambda or logs.
+A refused read says what to do next: wait (`DIAGNOSIS_THROTTLED`), run it again
+(`DIAGNOSIS_SESSION_EXPIRED`) or change the role (`DIAGNOSIS_DENIED`).
+
+The pilot accepts unqualified `arn:aws:states` executions with ASCII letters,
+digits, hyphens and underscores in machine and execution names. It follows
+simple Task, Lambda and Fail chains. Unsupported chains give no state.
