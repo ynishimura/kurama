@@ -487,6 +487,21 @@ mod tests {
         );
     }
 
+    /// JSON under the media type of a form is what a server reads nothing of.
+    #[test]
+    fn a_body_is_a_form_where_it_says_so_and_is_no_json() {
+        for (content_type, body, is_form) in [
+            ("application/x-www-form-urlencoded", "a=1&b=2", true),
+            ("application/x-www-form-urlencoded", r#"{"a":1}"#, false),
+            ("text/plain", "a=1&b=2", false),
+        ] {
+            let request = HttpRequest::new("POST", "https://api.example.com/items")
+                .with_header("Content-Type", content_type)
+                .with_body(body.as_bytes().to_vec());
+            assert_eq!(is_form_body(&request), is_form, "{content_type} {body}");
+        }
+    }
+
     /// The header a `kind = "token"` source names is masked as well; without
     /// it, `--dry-run` on an `xi-api-key` source would print the placeholder
     /// where `-v` on a real run prints the credential.

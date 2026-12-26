@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::functions::openapi::normalize_spec;
 use std::collections::BTreeMap;
 
 fn body(encoding: &[(&str, Option<ValueStyle>)]) -> RequestBody {
@@ -18,6 +19,33 @@ fn body(encoding: &[(&str, Option<ValueStyle>)]) -> RequestBody {
 fn written(body: &RequestBody, json: &str) -> Result<String, String> {
     let form = write_form(body, json.as_bytes()).expect("a JSON object");
     form.map(|form| String::from_utf8(form).unwrap())
+}
+
+/// The media type of the request decides, and the `encoding` of the form counts
+/// also where the description has another media type first.
+#[test]
+fn a_request_has_a_form_where_it_says_so() {
+    let document = serde_json::json!({
+        "openapi": "3.1.0",
+        "paths": {"/notes": {"post": {"requestBody": {"content": {
+            "application/json": {},
+            "application/x-www-form-urlencoded": {
+                "encoding": {"tags": {"style": "deepObject", "explode": true}},
+            },
+        }}}}},
+    });
+    let spec = normalize_spec(&document).unwrap();
+    let json = r#"{"tags": ["a"]}"#;
+    for (content_type, body) in [
+        ("application/x-www-form-urlencoded", "tags%5B%5D=a"),
+        ("application/json", json),
+    ] {
+        let request = HttpRequest::new("POST", "https://api.example.com/notes")
+            .with_header("Content-Type", content_type)
+            .with_body(json.as_bytes().to_vec());
+        let written = write_form_body(request, &spec.operations[0]).unwrap();
+        assert_eq!(written.body.as_deref(), Some(body.as_bytes()));
+    }
 }
 
 #[test]

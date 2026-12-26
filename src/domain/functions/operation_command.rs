@@ -279,6 +279,28 @@ mod tests {
     }
 
     #[test]
+    fn the_body_to_start_from_is_one_that_can_be_sent() {
+        let body = |content_type: &str, required: Schema| {
+            let mut body = create_issue().request_body.unwrap();
+            body.content_type = content_type.into();
+            body.schema.properties[0].schema = required;
+            example_body(&body).map(|json| json.to_string())
+        };
+        let form = "application/x-www-form-urlencoded";
+        let (text, object) = (schema("string"), schema("object"));
+        for (content_type, required, start) in [
+            ("application/json", &text, Some(r#"{"title":""}"#)),
+            (form, &text, Some(r#"{"title":""}"#)),
+            ("application/json", &object, Some(r#"{"title":{}}"#)),
+            // An empty object has no pair in a form.
+            (form, &object, None),
+            ("multipart/form-data", &text, None),
+        ] {
+            assert_eq!(body(content_type, required.clone()).as_deref(), start);
+        }
+    }
+
+    #[test]
     fn commands_are_shell_safe_and_the_example_names_required_inputs() {
         assert_eq!(
             example_command("github", &create_issue()),
