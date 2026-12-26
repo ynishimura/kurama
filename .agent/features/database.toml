@@ -69,6 +69,7 @@ scenarios = [
   "tui_db_a_summary_orders_a_sqlite_column_by_what_it_stores",
   "tui_db_a_question_is_copied_with_the_tables_and_the_answer_runs",
   "tui_db_a_failed_statement_is_asked_again_with_its_error",
+  "tui_db_a_long_answer_is_read_from_its_first_line",
   "tui_db_a_paste_replaces_the_statement_and_comes_back",
   "tui_db_dumb_terminal_exits_2_without_control_sequences",
   "tui_charts_a_grouped_result_without_a_request",

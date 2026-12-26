@@ -7,14 +7,18 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::components::line_input::CURSOR;
-use super::components::{LineInput, Modal, closes_box, wrap};
+use super::components::{LineInput, Modal, closes_box, fit, wrap};
 use super::theme::{self, Tone};
+use crate::domain::functions::ask_prompt::is_prompt;
+use crate::domain::functions::pasted_answer::{AnswerLanguage, PastedAnswer, read_answer};
 use crate::domain::functions::terminal_text::safe_text;
 
 pub const BOX_TITLE: &str = "Ask an AI";
 
 pub const NO_QUESTION: &str = "type what you want to know first";
 pub const PASTED_PROMPT: &str = "that is the question; paste the AI's answer to it";
+pub const NO_STATEMENT: &str = "no statement in that paste; nothing is changed";
+pub const NO_FILTER: &str = "no filter in that paste; nothing is changed";
 pub const PASTED: &str = "pasted; look at it, then Enter runs it";
 
 const QUESTION_HINTS: [(&str, &str); 3] =
@@ -28,6 +32,8 @@ const COPIED_HINTS: [(&str, &str); 3] = [
 
 /// Lines of the question that are shown, the ones up to the cursor.
 const QUESTION_ROWS: usize = 6;
+/// Of a note, which can name a file.
+const NOTE_ROWS: usize = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AskStep {
@@ -56,12 +62,42 @@ pub enum AskAction {
 pub struct AskedWith {
     /// `4 tables, 31 columns, no rows`, or what is being read for it.
     pub contents: Result<String, String>,
-    /// More that the person has to know of it.
-    pub note: Option<&'static str>,
+    /// What is not in it.
+    pub notes: Vec<String>,
     /// `statement` or `filter`.
     pub code: &'static str,
     /// Whether the last one failed.
     pub has_failed: bool,
+}
+
+/// What a paste does to the statement or filter there.
+pub enum Paste {
+    /// It takes its place.
+    Answer(String),
+    /// It is typed into it.
+    Text(String),
+    Refused(&'static str),
+}
+
+/// Read a paste; `typed` is the statement or filter where one is being typed.
+/// A code block is the answer in any case. Other text goes where the cursor is,
+/// but not before one that is there: that is the next answer to be looked at.
+pub fn read_paste(pasted: &str, language: AnswerLanguage, typed: Option<&LineInput>) -> Paste {
+    let is_inside = typed.is_some_and(|input| input.cursor() > 0);
+    match read_answer(pasted, language) {
+        _ if is_prompt(pasted) => Paste::Refused(PASTED_PROMPT),
+        PastedAnswer::Block(code) => Paste::Answer(code),
+        PastedAnswer::Code(code) if !is_inside => Paste::Answer(code),
+        PastedAnswer::Code(text) | PastedAnswer::Text(text)
+            if is_inside || typed.is_some_and(LineInput::is_empty) =>
+        {
+            Paste::Text(text)
+        }
+        _ => Paste::Refused(match language {
+            AnswerLanguage::Sql => NO_STATEMENT,
+            AnswerLanguage::Jq => NO_FILTER,
+        }),
+    }
 }
 
 /// Whether the key asks an AI: `a`, or `Ctrl-G` where an `a` is typed.
@@ -111,6 +147,10 @@ impl AskBox {
             let lines = wrap(text, width).into_iter();
             lines.map(move |line| Line::styled(line, style))
         };
+        let notes = || {
+            let notes = with.notes.iter();
+            notes.flat_map(|note| paragraph(&fit(note, NOTE_ROWS * width), Tone::Warning.style()))
+        };
         let code = with.code;
         let mut body = Vec::new();
         match self.step {
@@ -118,6 +158,7 @@ impl AskBox {
                 let (Ok(contents) | Err(contents)) = &with.contents;
                 let copied = format!("Copied with {contents}.");
                 body.extend(paragraph(&copied, Tone::Success.style()));
+                body.extend(notes());
                 body.push(Line::default());
                 for step in [
                     "1. Paste it into your AI.",
@@ -151,9 +192,7 @@ impl AskBox {
                     }
                 };
                 body.extend(paragraph(&then, theme::hint()));
-                if let Some(note) = with.note {
-                    body.extend(paragraph(note, theme::hint()));
-                }
+                body.extend(notes());
             }
         }
         Modal {

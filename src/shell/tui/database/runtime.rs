@@ -331,9 +331,9 @@ async fn perform(
             let mut columns = Vec::new();
             for (schema, table) in tables {
                 columns.push(match session.describe(Some(schema), table).await {
-                    Ok(described) => asked_columns(&described),
+                    Ok(described) => Ok(asked_columns(&described)),
                     // Of a table that this user may not read: the others are.
-                    Err(DbError::Rejected(_)) => Vec::new(),
+                    Err(error @ DbError::Rejected(_)) => Err(error.to_string()),
                     Err(error) => return Err(error),
                 });
             }
@@ -362,6 +362,11 @@ fn asked_columns(described: &DbResult) -> Vec<AskedColumn> {
     described.rows.iter().map(column).collect()
 }
 
+/// The engine says the same of all of these, and an AI can correct the first two.
+const BROKEN_VALUE: &str = "a value of a row cannot be converted to the type it is cast to \
+                            (TRY_CAST gives NULL for it), or a function does not take it. \
+                            Or else a row of a file is broken";
+
 /// What an AI is told of a statement that failed. Nothing of a failure that is
 /// not the statement's: it can name a host or a file.
 fn statement_error(error: &anyhow::Error, sql: &str) -> Option<String> {
@@ -377,10 +382,10 @@ fn statement_error(error: &anyhow::Error, sql: &str) -> Option<String> {
             _ => None,
         },
         (_, Some(DataError::Sql(fault))) => Some(fault.to_string()),
-        (
-            _,
-            Some(error @ (DataError::Engine(_) | DataError::Refused(_) | DataError::Timeout(_))),
-        ) => Some(error.to_string()),
+        (_, Some(DataError::BrokenRow | DataError::Refused(_))) => Some(BROKEN_VALUE.into()),
+        (_, Some(error @ (DataError::Engine(_) | DataError::Timeout(_)))) => {
+            Some(error.to_string())
+        }
         _ => None,
     }
 }
@@ -405,7 +410,7 @@ mod tests {
         for (error, told) in [
             (
                 refused("22P02", "invalid input syntax for type integer: \"secret\""),
-                Some("SQLSTATE 22P02: invalid input syntax for type integer: …"),
+                Some("SQLSTATE 22P02 (I leave out its text, which can repeat a value)"),
             ),
             (
                 refused("42703", "column \"note\" does not exist"),
@@ -416,8 +421,13 @@ mod tests {
         ] {
             assert_eq!(statement_error(&error.into(), sql).as_deref(), told);
         }
-        let of_files = statement_error(&DataError::Refused("query").into(), sql);
+        let of_files = statement_error(&DataError::Engine("query").into(), sql);
         assert!(of_files.is_some_and(|told| told.contains("query")));
+        // The engine says the same of a cast and of a broken row.
+        for of_a_cast in [DataError::BrokenRow, DataError::Refused("query")] {
+            let told = statement_error(&of_a_cast.into(), sql);
+            assert!(told.is_some_and(|told| told.contains("TRY_CAST")));
+        }
         let gone = DataError::S3Rejected("AccessDenied".into());
         assert_eq!(statement_error(&gone.into(), sql), None);
     }

@@ -1,9 +1,9 @@
  鞍馬 kurama db  pasted; look at it, then Enter runs it                                                                                              READ ONLY
 ┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ Columns  Preview  [SQL]  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ ▸ aws_accounts               ┃┃ -- by project                                                                                                                ┃
+┃ ▸ aws_accounts               ┃┃ ▏-- by project                                                                                                               ┃
 ┃   aws_account_addresses      ┃┃ SELECT project_id, count(*)                                                                                                  ┃
 ┃   projects                   ┃┃ FROM open_projects                                                                                                           ┃
-┃   open_projects (view)       ┃┃ GROUP BY project_id▏                                                                                                         ┃
+┃   open_projects (view)       ┃┃ GROUP BY project_id                                                                                                          ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃ Enter or F5 runs it in a read-only transaction; one statement a run.                                                         ┃
 ┃                              ┃┃ ^G (or a from the list) asks an AI for it: paste the answer here.                                                            ┃

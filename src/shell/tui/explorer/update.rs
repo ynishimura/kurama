@@ -153,7 +153,9 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
             if model.waits_for_a_filter()
                 && let Screen::Result(current) = &mut model.screen
             {
-                if result.is_ok() && !matches!(model.modal, Some(ExplorerModal::Ask(_))) {
+                let was_asked = model.ask.step == AskStep::Copied
+                    && !matches!(model.modal, Some(ExplorerModal::Ask(_)));
+                if result.is_ok() && was_asked {
                     // It is answered; the next one is another.
                     model.ask.question.clear();
                 }

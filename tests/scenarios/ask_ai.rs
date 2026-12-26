@@ -79,8 +79,8 @@ fn tui_db_a_question_is_copied_with_the_tables_and_the_answer_runs() {
              GROUP BY 1, 2\nORDER BY n DESC\n```\n\nIt counts the orders; `n` is 0 without one.",
         )
         .wait_for("[SQL]")
-        .expect_row_with(&["┃ SELECT c.name, o.status, count(o.id) AS n"])
-        .expect_row_with(&["┃ ORDER BY n DESC▏"])
+        .expect_row_with(&["┃ ▏-- per customer"])
+        .expect_row_with(&["┃ ORDER BY n DESC"])
         .expect_text("Enter runs it")
         .expect_no_text("```")
         .snapshot("answer")
@@ -121,7 +121,7 @@ fn tui_db_a_failed_statement_is_asked_again_with_its_error() {
         .key(Key::Enter)
         .wait_for("Copied with 3 tables")
         .paste_text("```\nSELECT status, count(*) FROM orders GROUP BY status;\n```")
-        .wait_for("GROUP BY status▏")
+        .wait_for("▏SELECT status, count(*)")
         .expect_footer_contains("^Z last one")
         .key(Key::Enter)
         .wait_for("[Result]")
@@ -157,7 +157,7 @@ fn tui_db_a_paste_replaces_the_statement_and_comes_back() {
         .key(Key::Enter)
         .wait_for("[Result]")
         .paste_text("Try this:\n~~~sql\nSELECT 'other' AS second;\n~~~\nIt has one row.")
-        .wait_for("SELECT 'other' AS second▏")
+        .wait_for("▏SELECT 'other' AS second")
         .expect_no_text("SELECT 40")
         .expect_default_colors()
         .snapshot("replaced")
@@ -186,6 +186,88 @@ fn tui_db_a_paste_replaces_the_statement_and_comes_back() {
     v.finish();
 }
 
+/// It is looked at before Enter, so it begins with its first line, and the rest
+/// is a few keys away. A question of the AI itself changes nothing.
+#[test]
+fn tui_db_a_long_answer_is_read_from_its_first_line() {
+    let mut t = open_app("tui_db_a_long_answer_is_read_from_its_first_line");
+    let columns: Vec<_> = (1..=30).map(|n| format!("  {n} AS c{n}")).collect();
+    let sql = format!(
+        "-- of each order\nSELECT id,\n{}\nFROM orders",
+        columns.join(",\n")
+    );
+    t.paste_text(&format!("Here it is: ```sql\n{sql}```\nIt has 31 columns."))
+        .wait_for("┃ ▏-- of each order")
+        .expect_row_with(&["┃ ↓ 16 lines below"])
+        .paste_text("Which of the orders do you mean?")
+        .wait_for("no statement in that paste; nothing is changed")
+        .expect_row_with(&["┃ ▏-- of each order"]);
+    for _ in 0..20 {
+        t.key(Key::Down);
+    }
+    t.wait_for("┃ ▏  19 AS c19,")
+        .expect_row_with(&["┃ ↑ 5 lines above"])
+        .expect_row_with(&["┃ ↓ 12 lines below"])
+        .snapshot("middle")
+        .key(Key::End)
+        .wait_for("┃ FROM orders▏")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["id", "c1", "c2"]);
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0);
+    v.finish();
+}
+
+/// `CAST` of a value that is no number, and a file that another program takes
+/// away meanwhile: the question goes without its columns.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_a_failed_cast_is_asked_again_beside_a_file_that_is_gone() {
+    let id = "tui_data_a_failed_cast_is_asked_again_beside_a_file_that_is_gone";
+    let customers = "customer,region\n1,West\n";
+    let scenario = Scenario::tui(id)
+        .for_feature("local-analytics")
+        .with_fake_tools()
+        .with_home_file("orders.csv", "id,customer,amount\n1,1,20\n2,1,oops\n")
+        .with_home_file("customers.csv", customers);
+    let files = ["data", "customers.csv", "orders.csv", "--explore"];
+    let mut t = tui::launch_command(scenario, tui::SMALL, &files);
+    t.wait_for("Tables (2)")
+        .paste_text("SELECT sum(CAST(amount AS DOUBLE)) AS total FROM orders")
+        .wait_for("[SQL]")
+        .key(Key::Enter)
+        .wait_for("DATA_FAILED")
+        .expect_footer_contains("a ask AI to correct it")
+        .remove_home_file("customers.csv")
+        .key(Key::Char('a'))
+        .wait_for("Without the columns of customers: ")
+        .snapshot("question")
+        .key(Key::Enter)
+        .wait_for("Copied with 1 table, 3 columns, 1 more by name")
+        .snapshot("copied")
+        .write_home_file("customers.csv", customers)
+        .paste_text("```sql\nSELECT sum(TRY_CAST(amount AS DOUBLE)) AS total FROM orders\n```")
+        .wait_for("▏SELECT sum(TRY_CAST")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["▸ 20"]);
+    let mut v = t.quit();
+    expect_copied(
+        &mut v,
+        &[
+            "```sql\nSELECT sum(CAST(amount AS DOUBLE)) AS total FROM orders\n```",
+            "TRY_CAST gives NULL",
+            "\norders(id BIGINT, customer BIGINT, amount VARCHAR)\n",
+            "customers",
+        ],
+        &["oops", "West", "customers.csv"],
+    );
+    v.finish();
+}
+
 /// The names that the engine of files wants, and the column that it reads as
 /// text.
 #[test]
@@ -209,7 +291,7 @@ fn tui_data_a_question_names_the_tables_as_the_engine_reads_them() {
             "```sql\nSELECT o.id, c.region\nFROM app.orders o\n\
              JOIN customers c ON CAST(c.customer_id AS INTEGER) = o.customer_id\nORDER BY o.id\n```",
         )
-        .wait_for("ORDER BY o.id▏")
+        .wait_for("▏SELECT o.id, c.region")
         .key(Key::Enter)
         .wait_for("[Result]")
         .expect_row_with(&["2", "West"]);
@@ -246,7 +328,7 @@ fn tui_explorer_a_question_about_a_response_becomes_a_filter() {
         .wait_for("HTTP 200 OK")
         .expect_footer_contains("a ask AI")
         .key(Key::Char('a'))
-        .wait_for("and types, no values.")
+        .wait_for("the names of fields and")
         .type_text("who, and where?")
         .snapshot("question")
         .key(Key::Enter)
@@ -256,7 +338,7 @@ fn tui_explorer_a_question_about_a_response_becomes_a_filter() {
              | join(\" at \")\n```\n\nIt gives one line.",
         )
         .wait_for("┏ jq filter ")
-        .expect_row_with(&["Filter  # who # and where"])
+        .expect_row_with(&["Filter  ▏# who # and where"])
         .wait_for("octocat at /api/pets/p1")
         .snapshot("preview")
         .key(Key::Enter)

@@ -396,8 +396,7 @@ impl DataCommand {
             | DataRequest::Describe(a)
             | DataRequest::Preview(a)
             | DataRequest::Summary(a)
-            | DataRequest::Query(a)
-            | DataRequest::Columns(a) => a,
+            | DataRequest::Query(a) => a,
         };
         let mut regions = vec![];
         for input in &mut args.from {

@@ -207,11 +207,15 @@ pub struct AskLimits {
     pub tables: usize,
     /// Characters of the tables, or of the paths of a response.
     pub schema_chars: usize,
+    /// Keys of an object of a response, above which they can be IDs and not the
+    /// names of fields.
+    pub object_keys: usize,
 }
 
 pub const ASK: AskLimits = AskLimits {
     tables: 40,
     schema_chars: 20_000,
+    object_keys: 50,
 };
 
 impl InputListLimits {
@@ -313,11 +317,14 @@ mod tests {
         let AskLimits {
             tables,
             schema_chars,
+            object_keys,
         } = ASK;
         // `ask_prompt::tests` fills the characters and goes one past them;
         // `database::ask` asks for the columns of 40 tables of 41.
         assert_eq!(tables, 40, "the guide names this number of tables");
         assert_eq!(schema_chars, 20_000, "changing this changes what is copied");
+        // `ask_prompt::tests` has an object at it and one past it.
+        assert_eq!(object_keys, 50, "the guide names this number of keys");
 
         let McpHttpLimits {
             body_bytes,

@@ -55,12 +55,12 @@ impl LineInput {
     }
 
     /// Put `text` in the place of this one, which Ctrl-Z brings back.
-    pub fn replace(&mut self, text: String) {
-        let before = std::mem::replace(&mut self.text, text);
-        if !before.is_empty() && before != self.text {
+    pub fn replace(&mut self, text: String, cursor: usize) {
+        let before = std::mem::take(&mut self.text);
+        if !before.is_empty() && before != text {
             self.replaced = Some(before);
         }
-        self.cursor = self.text.len();
+        self.set(text, cursor);
     }
 
     pub fn has_replaced(&self) -> bool {
@@ -137,6 +137,7 @@ impl LineInput {
                 }
                 KeyCode::Left => self.cursor = self.previous(),
                 KeyCode::Right => self.cursor = self.next(),
+                KeyCode::Up | KeyCode::Down => self.move_line(code == KeyCode::Up),
                 KeyCode::Home => self.cursor = 0,
                 KeyCode::End => self.cursor = self.text.len(),
                 _ => {}
@@ -159,6 +160,22 @@ impl LineInput {
                 .chars()
                 .next()
                 .map_or(0, char::len_utf8)
+    }
+
+    /// To the line above or below, where there is one, as far into it.
+    fn move_line(&mut self, up: bool) {
+        let start = self.text[..self.cursor].rfind('\n').map_or(0, |at| at + 1);
+        let to = match up {
+            true if start == 0 => return,
+            true => self.text[..start - 1].rfind('\n').map_or(0, |at| at + 1),
+            false => match self.text[self.cursor..].find('\n') {
+                Some(at) => self.cursor + at + 1,
+                None => return,
+            },
+        };
+        let column = self.text[start..self.cursor].chars().count();
+        let line = self.text[to..].split('\n').next().unwrap_or_default();
+        self.cursor = to + line.chars().take(column).map(char::len_utf8).sum::<usize>();
     }
 
     fn delete_before(&mut self, start: usize) {
@@ -195,24 +212,39 @@ impl LineInput {
         super::fit(&format!("{found}{text}"), width)
     }
 
-    /// Of a text of several lines, the `height` of them that end at the cursor,
-    /// or its first ones. The cursor is drawn while the text is typed.
+    /// A text of several lines in `height` of them: its first ones, or the ones
+    /// up to the cursor, and how many there are above and below where three fit.
+    /// The cursor is drawn while the text is typed.
     pub fn lines(&self, width: usize, height: usize, typing: bool) -> Vec<Line<'static>> {
         let before = &self.text[..self.cursor];
         let row = before.matches('\n').count();
         let column = before.rsplit('\n').next().map_or(0, str::len);
-        self.text
-            .split('\n')
-            .enumerate()
-            .skip((row + 1).saturating_sub(height))
-            .take(height)
-            .map(|(index, line)| {
-                if index == row && typing {
-                    Self::with_cursor(line.into(), column).line(width)
-                } else {
-                    Line::from(super::fit(&safe_text(line.trim_end()), width))
-                }
-            })
+        let count = self.text.split('\n').count();
+        let marks = usize::from(count > height && height > 2);
+        let (first, end) = if row < height - marks {
+            (0, count.min(height - marks))
+        } else if row + 1 == count {
+            (count + marks - height, count)
+        } else {
+            (row + 1 + 2 * marks - height, row + 1)
+        };
+        let mark = |arrow: &str, count: usize, place: &str| {
+            let lines = if count == 1 { "line" } else { "lines" };
+            let text = format!("{arrow} {count} {lines} {place}");
+            (count > 0 && marks > 0).then(|| Line::styled(super::fit(&text, width), theme::hint()))
+        };
+        let lines = self.text.split('\n').enumerate().take(end).skip(first);
+        let lines = lines.map(|(index, line)| {
+            if index == row && typing {
+                Self::with_cursor(line.into(), column).line(width)
+            } else {
+                Line::from(super::fit(&safe_text(line.trim_end()), width))
+            }
+        });
+        mark("↑", first, "above")
+            .into_iter()
+            .chain(lines)
+            .chain(mark("↓", count - end, "below"))
             .collect()
     }
 
@@ -344,7 +376,7 @@ mod tests {
     fn line_input_brings_back_what_was_replaced() {
         let mut input = LineInput::from("SELECT 1");
         assert!(!input.handle_key(control('z')) && !input.has_replaced());
-        input.replace("SELECT 2\nFROM b".into());
+        input.replace("SELECT 2\nFROM b".into(), 15);
         check(&input, "SELECT 2\nFROM b", 15);
         input.handle_key(key(KeyCode::Char('x')));
         // Both ways, and with what was typed since.
@@ -353,12 +385,63 @@ mod tests {
         assert!(input.handle_key(control('z')));
         check(&input, "SELECT 2\nFROM bx", 16);
         // Neither the same text nor an empty one takes the place of it.
-        input.replace("SELECT 2\nFROM bx".into());
+        input.replace("SELECT 2\nFROM bx".into(), 16);
         input.handle_key(control('u'));
-        input.replace("SELECT 3".into());
+        input.replace("SELECT 3".into(), 0);
         input.set("SELECT 30".into(), 7);
         assert!(input.handle_key(control('z')));
         check(&input, "SELECT 1", 8);
+    }
+
+    #[test]
+    fn line_input_says_how_many_lines_are_not_shown() {
+        let text = [
+            "one",
+            "two",
+            "三つ目",
+            "4",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+        ];
+        let mut input = LineInput::with_cursor(text.join("\n"), 0);
+        let drawn = |input: &LineInput| -> Vec<String> {
+            let lines = input.lines(20, 5, true);
+            lines.iter().map(Line::to_string).collect()
+        };
+        let first = format!("{CURSOR}one");
+        assert_eq!(
+            drawn(&input),
+            [&first, "two", "三つ目", "4", "↓ 5 lines below"]
+        );
+        input.handle_key(key(KeyCode::Right));
+        input.handle_key(key(KeyCode::Right));
+        for _ in 0..4 {
+            assert!(!input.handle_key(key(KeyCode::Down)), "it edits nothing");
+        }
+        // On the way the column stops at the end of the shortest line.
+        let fifth = format!("f{CURSOR}ive");
+        assert_eq!(
+            drawn(&input),
+            ["↑ 2 lines above", "三つ目", "4", &fifth, "↓ 4 lines below"]
+        );
+        input.handle_key(key(KeyCode::Up));
+        input.handle_key(key(KeyCode::Up));
+        assert_eq!(&input.as_str()[input.cursor()..][.."つ".len()], "つ");
+        input.handle_key(key(KeyCode::End));
+        let last = format!("nine{CURSOR}");
+        assert_eq!(
+            drawn(&input),
+            ["↑ 5 lines above", "six", "seven", "eight", &last]
+        );
+        // There is no line to go to, and one that is left out is named so.
+        let at = input.cursor();
+        input.handle_key(key(KeyCode::Down));
+        assert_eq!(input.cursor(), at);
+        let six = LineInput::with_cursor("1\n2\n3\n4\n5\n6".into(), 0);
+        assert_eq!(six.lines(20, 5, false)[4].to_string(), "↓ 2 lines below");
     }
 
     #[test]

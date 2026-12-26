@@ -23,9 +23,10 @@ fn compile_filter(filter: &str) -> Result<Filter<data::JustLut<Val>>, String> {
         .chain(jaq_std::defs())
         .chain(jaq_json::defs())
         .chain(own_definitions());
-    let funs = jaq_core::funs()
-        .chain(jaq_std::funs())
-        .chain(jaq_json::funs());
+    // As `$ENV`, which jaq has only where it is given: it is of the kurama that
+    // runs and not of the JSON.
+    let of_std = jaq_std::funs().filter(|(name, ..)| *name != "env");
+    let funs = jaq_core::funs().chain(of_std).chain(jaq_json::funs());
     let loader = Loader::new(defs);
     let arena = Arena::default();
     let modules = loader.load(&arena, program).map_err(|errors| {

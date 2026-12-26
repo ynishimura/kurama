@@ -46,9 +46,12 @@ pub struct TableEntry {
     pub name: String,
     /// `table` or `view`, as the catalog said.
     pub kind: String,
-    /// Read for a question to an AI; empty where they cannot be read.
-    pub columns: Option<Vec<AskedColumn>>,
+    /// Read for a question to an AI.
+    pub columns: Option<ReadColumns>,
 }
+
+/// The columns of a table, or why they cannot be read.
+pub type ReadColumns = Result<Vec<AskedColumn>, String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::VariantArray)]
 pub enum Tab {

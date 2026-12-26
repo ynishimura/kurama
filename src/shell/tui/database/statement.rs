@@ -49,7 +49,8 @@ mod tests {
         model.sql = LineInput::with_cursor(sql, padding.len() + model.sql.cursor());
         let lines = drawn(&model, 10);
         assert_eq!(lines.len(), 10, "{lines:#?}");
-        assert_eq!(lines[5], wrong);
+        assert_eq!(lines[0], "↑ 38 lines above");
+        assert_eq!((&lines[4], lines[5].as_str()), (&wrong, "↓ 1 line below"));
         assert!(lines[7].starts_with("no column \"amout\""), "{lines:#?}");
         // A statement of one line, tabs written out.
         model.sql = LineInput::with_cursor("a\tb".into(), 2);

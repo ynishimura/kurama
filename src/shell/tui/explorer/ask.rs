@@ -9,11 +9,11 @@ use super::effects::ExplorerEffect;
 use super::jq_input::{JqInputModel, Preview};
 use super::model::{ExplorerModal, ExplorerModel, Screen};
 use super::update::preview_effect;
-use crate::domain::functions::ask_prompt::{FailedCode, JqQuestion, Prompt, is_prompt, jq_prompt};
-use crate::domain::functions::pasted_answer::{AnswerLanguage, read_answer};
+use crate::domain::functions::ask_prompt::{FailedCode, JqQuestion, Prompt, jq_prompt};
+use crate::domain::functions::pasted_answer::AnswerLanguage;
 use crate::domain::types::json_shape::JsonShape;
 use crate::shell::tui::ask_box::{
-    AskAction, AskStep, AskedWith, NO_QUESTION, PASTED, PASTED_PROMPT,
+    AskAction, AskStep, AskedWith, NO_QUESTION, PASTED, Paste, read_paste,
 };
 
 pub const NO_JSON: &str = "the response is not JSON";
@@ -98,48 +98,43 @@ fn prompt(model: &ExplorerModel, asked: &AskModal) -> Prompt {
 pub fn asked_with(model: &ExplorerModel, asked: &AskModal) -> AskedWith {
     AskedWith {
         contents: Ok(prompt(model, asked).contents),
-        note: None,
+        notes: Vec::new(),
         code: "filter",
         has_failed: asked.failed.is_some(),
     }
 }
 
 /// A paste on a response is the answer: its filter takes the place of the one
-/// there, with its preview. Into a filter that is being typed, one without a
-/// code block goes where the cursor is.
+/// there, with its preview, for the person to look at from its first line.
 pub fn on_paste(model: &mut ExplorerModel, pasted: &str) -> Vec<ExplorerEffect> {
     let Screen::Result(result) = &model.screen else {
         return Vec::new();
     };
-    model.notice = None;
-    let answer = read_answer(pasted, AnswerLanguage::Jq);
-    if answer.code.is_empty() {
+    let typed = match &model.modal {
+        Some(ExplorerModal::JqInput(input)) => Some(&input.input),
+        _ => None,
+    };
+    let read = match read_paste(pasted, AnswerLanguage::Jq, typed) {
+        _ if result.parsed_body.is_none() => Paste::Refused(NO_JSON),
+        read => read,
+    };
+    if let Paste::Refused(why) = read {
+        model.notice = Some(why.into());
         return Vec::new();
     }
-    if is_prompt(pasted) {
-        model.notice = Some(PASTED_PROMPT.into());
-        return Vec::new();
-    }
-    if result.parsed_body.is_none() {
-        model.notice = Some(NO_JSON.into());
-        return Vec::new();
-    }
-    let (mut input, is_typed) = match model.modal.take() {
-        Some(ExplorerModal::JqInput(input)) => (input, true),
+    let mut input = match model.modal.take() {
+        Some(ExplorerModal::JqInput(input)) => input,
         Some(ExplorerModal::Ask(AskModal {
             from: Some(input), ..
-        })) => (input, false),
-        _ => (
-            result.filter_box(result.jq.clone().unwrap_or_default()),
-            false,
-        ),
+        })) => input,
+        _ => result.filter_box(result.jq.clone().unwrap_or_default()),
     };
-    if is_typed && !answer.is_block && !input.as_str().is_empty() {
-        input.paste(|line| line.insert_text(&answer.code));
-    } else {
-        input.paste(|line| line.replace(answer.code));
-        model.notice = Some(PASTED.into());
-    }
+    model.notice = matches!(read, Paste::Answer(_)).then(|| PASTED.into());
+    input.paste(|line| match read {
+        Paste::Answer(filter) => line.replace(filter, 0),
+        Paste::Text(text) => line.insert_text(&text),
+        Paste::Refused(_) => {}
+    });
     let effects = preview_effect(&input, result);
     model.modal = Some(ExplorerModal::JqInput(input));
     effects

@@ -105,25 +105,37 @@ the explorers of a database, of data files and of an API response:
    letters are typed, on the SQL tab and in the jq box, the key is `Ctrl-G`. Enter
    copies the question to the clipboard, with the engine and its version, the tables
    with their columns and types, and the limits a statement has here. For a response
-   that is the paths and their types. The box says how much it is:
-   `5 tables, 17 columns, no rows`.
+   that is the paths and their types. The box says how much it is
+   (`5 tables, 17 columns, no rows`), and which columns could not be read and why.
 2. Paste it into the AI, and copy its answer: all of it, with the sentences around the
    code, or only the code.
 3. Paste it into kurama, over the list of tables, a result or the response. The
-   statement or filter is taken out of it. Look at it, and Enter runs it.
+   statement or filter is taken out of it and shown from its first line. Look at it, and
+   Enter runs it. Up and Down go through a long one, which says how many lines are above
+   and below. A paste without a statement or filter in it changes nothing, and kurama
+   says so.
 
 A statement or a filter that failed goes back with its error: `a` on the error (or
-`Ctrl-G`) and Enter, without a word. A paste never runs anything, and `Ctrl-Z` brings
-back what it replaced, and with another press the pasted one. While you type a
-statement or a filter, a paste without a code block goes where the cursor is.
+`Ctrl-G`) and Enter, without a word. A pasted statement never runs before Enter. The jq
+box shows the first outputs of a pasted filter at once, as it does while you type: a
+filter only reads the response that is on the screen. `Ctrl-Z` brings back what a paste
+replaced, and with another press the pasted one. Inside a statement or filter that you
+type, a paste without a code block goes where the cursor is.
 
 kurama sends nothing to an AI: the question is on the clipboard, and only after Enter.
-It has names and types. No value of a row or of a response is in it, and no host, user,
-path of a file or credential. The statement or the filter that failed goes as it is,
-with what its error says; a value that the database repeats there is left out. Names are
-in it: those of a CSV without a header are the values of its first row, and the field
-names of a response can be IDs. With more than 40 tables, the selected one and the ones
-that a filter (`/`) shows have their columns, up to 40, and the others are named.
+It has names and types, and no host, user, path of a file or credential. No value of a
+row or of a response is in it, but where a value is a name: the columns of a CSV without a
+header are named by its first row, and the field names of a response can be IDs. So an
+object with more than 50 keys, of which nine in ten have the same type of value, goes as
+one path (`.users[]`) with the number of its keys, and none of them is named.
+
+The statement or the filter that failed goes as it is. Its error goes without what it can
+repeat of a row or of your login: of a PostgreSQL or MySQL error whose `SQLSTATE` does not
+begin with 42 only the code goes, and of the other ones only the words that an error has
+anyway or that are in your statement.
+
+With more than 40 tables, the selected one and the ones that a filter (`/`) shows have
+their columns, up to 40, and the others are named.
 
 The mouse works in every screen. The wheel moves the list, the result or the
 text under the pointer, and a click selects a row, a cell or a tab. A click

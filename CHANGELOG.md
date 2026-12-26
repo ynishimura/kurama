@@ -34,13 +34,16 @@ skips it.
 - In the explorers of `kurama db`, `kurama data` and `kurama api`, `a` (`Ctrl-G` where
   letters are typed) asks an AI for the SQL or the jq. Type the question and press Enter:
   it is on the clipboard with the engine, the tables, their columns and types, or with
-  the paths of the response. No value, host, user or path of a file is in it, and kurama
-  sends nothing. A statement or filter that failed goes back with its error, by `a` and
-  Enter.
-- A paste into these explorers is the answer, wherever it comes: the first code block
-  takes the place of the statement or filter, `Ctrl-Z` brings the last one back, and
-  nothing runs before Enter. On a list it did nothing before.
-- The jq box shows a filter of several lines.
+  the paths of the response. It has names and types, and no host, user or path of a file,
+  and kurama sends nothing. A statement or filter that failed goes back with its error, by
+  `a` and Enter.
+- A paste over the tables, a result or a response of these explorers is the answer: the
+  statement or filter in it takes the place of the one there, and `Ctrl-Z` brings the last
+  one back. A statement runs with Enter and not before; a filter shows its preview at
+  once. A paste without either changes nothing. In the box of the question, in a search and
+  inside a statement that is being typed, a paste is text.
+- The SQL tab and the jq box say how many lines of a long statement or filter are above and
+  below, and Up and Down go through them.
 
 ### Changed
 
@@ -49,6 +52,8 @@ skips it.
 - A statement of `kurama data` that fails because a value does not fit a type says
   `check the input format`, and no longer that memory or disk can be the reason.
   One that fails over a broken row says that the row of the CSV or JSONL input is at fault.
+- `env` is not in the jq of kurama, as `$ENV` was not: a filter reads the response and
+  nothing of the machine.
 - A SQLite file whose writer crashed in the middle of a change is `DB_FAILED` with
   what to do about it. It was `DB_REJECTED` with `attempt to write a readonly database`.
 - A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is

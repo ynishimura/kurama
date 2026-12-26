@@ -5,7 +5,7 @@
 use crossterm::event::KeyEvent;
 
 use super::effects::DbAsk;
-use crate::domain::functions::ask_prompt::AskedColumn;
+use super::model::ReadColumns;
 use crate::domain::types::Secret;
 use crate::domain::types::database::DbResult;
 use crate::domain::types::dataset::SqlFault;
@@ -41,8 +41,8 @@ pub enum Answered {
     },
     /// And what is missing from them, when something is.
     Rows(DbResult, Option<String>),
-    /// Of each table of a `DbAsk::Columns`; none of one that cannot be read.
-    Columns(Vec<Vec<AskedColumn>>),
+    /// Of each table of a `DbAsk::Columns`.
+    Columns(Vec<ReadColumns>),
 }
 
 /// Why a request failed, as the screen shows it.

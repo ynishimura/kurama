@@ -9,7 +9,7 @@
 ┃                              ┃┃                                                                                      ┃
 ┃                             ┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
 ┃                             ┃                                                          ┃                             ┃
-┃                             ┃  arrows, j/k  move through the tables, rows or columns   ┃                             ┃
+┃                             ┃  arrows, j/k  move through tables, rows, columns, lines  ┃                             ┃
 ┃                             ┃  / then n     filter the tables; find a column, next     ┃                             ┃
 ┃                             ┃  Enter        list the tables; columns of one; a cell    ┃                             ┃
 ┃                             ┃  p            first rows of the table                    ┃                             ┃

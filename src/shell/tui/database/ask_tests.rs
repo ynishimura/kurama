@@ -7,6 +7,7 @@ use super::super::messages::{Answer, Answered, DbMessage, Failure};
 use super::super::testing::fixtures;
 use super::super::update::update;
 use super::*;
+use crate::shell::tui::ask_box::{NO_STATEMENT, PASTED_PROMPT};
 
 const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
 const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
@@ -73,7 +74,8 @@ fn db_tui_a_question_is_copied_with_the_columns_of_the_tables() {
     }
     // `Enter` comes before the columns, and nothing is asked twice.
     assert!(key(&mut model, KeyCode::Enter).is_empty());
-    let columns = vec![vec![column("id", "bigint", None)], vec![], vec![], vec![]];
+    let mut columns = vec![Ok(vec![column("id", "bigint", None)])];
+    columns.resize(4, Err("(42000): denied".to_owned()));
     let effects = answer(&mut model, Ok(Answered::Columns(columns)));
     let text = copied(&effects);
     for part in [
@@ -86,10 +88,46 @@ fn db_tui_a_question_is_copied_with_the_columns_of_the_tables() {
     ] {
         assert!(text.contains(part), "{part:?} is not in {text}");
     }
-    // The columns are known the next time.
+    // The next time only what could not be read is read.
     key(&mut model, KeyCode::Esc);
-    assert!(key(&mut model, KeyCode::Char('a')).is_empty());
+    let effects = key(&mut model, KeyCode::Char('a'));
+    assert_eq!(asked_for(&effects), all[1..]);
     assert_eq!(model.ask.question.as_str(), "how many?");
+}
+
+/// Some tables, or all of them where the request itself fails: they are named in
+/// the question, and the box says why there is no more of them.
+#[test]
+fn db_tui_a_question_says_which_columns_cannot_be_read() {
+    let locked = Failure {
+        message: "DB_FAILED: the file stayed locked\nhint: try again".into(),
+        ..failure(None)
+    };
+    let mut one = vec![Ok(vec![column("id", "bigint", None)]); 4];
+    one[2] = Err("denied to hana".to_owned());
+    for (outcome, contents, note) in [
+        (
+            Ok(Answered::Columns(one)),
+            "3 tables, 3 columns, 1 more by name, no rows",
+            "Without the columns of projects: denied to hana",
+        ),
+        (
+            Err(locked),
+            "0 tables, 0 columns, 4 more by name, no rows",
+            "Without the columns of 4 tables: DB_FAILED: the file stayed locked",
+        ),
+    ] {
+        let mut model = fixtures::loaded();
+        model.more_tables = None;
+        key(&mut model, KeyCode::Char('a'));
+        key(&mut model, KeyCode::Char('x'));
+        assert!(answer(&mut model, outcome).is_empty(), "it is asked once");
+        let with = asked_with(&model);
+        assert_eq!(with.contents.as_deref(), Ok(contents));
+        assert_eq!(with.notes, [note]);
+        let effects = key(&mut model, KeyCode::Enter);
+        assert!(!copied(&effects).contains("hana"));
+    }
 }
 
 /// The host, the profile, the file and the name of the connection are of the
@@ -141,7 +179,7 @@ fn db_tui_a_question_about_many_tables_has_the_columns_of_the_shown_ones() {
     let effects = key(&mut model, KeyCode::Char('a'));
     assert_eq!(asked_for(&effects).len(), 10);
     assert_eq!(asked_for(&effects)[..2], ["t32", "t30"]);
-    let columns = vec![vec![column("id", "int", None)]; 10];
+    let columns = vec![Ok(vec![column("id", "int", None)]); 10];
     answer(&mut model, Ok(Answered::Columns(columns)));
     model.ask.question = "x".into();
     let text = prompt(&model);
@@ -179,7 +217,7 @@ fn db_tui_a_failed_statement_is_asked_again_by_two_keys() {
     }
     // Of another statement than the one there it is not the error.
     let mut model = statement_refused();
-    model.sql.replace("SELECT 1".into());
+    model.sql.replace("SELECT 1".into(), 0);
     key(&mut model, KeyCode::Char('a'));
     assert!(copy_is_refused(&mut model));
     // And of a connection that ended it is no error of the statement.
@@ -213,6 +251,7 @@ fn db_tui_a_paste_replaces_the_statement_and_it_comes_back() {
         paste(&mut model, answer);
         assert!(model.types_sql() && model.modal.is_none() && model.running.is_none());
         assert_eq!(model.sql.as_str(), "-- all\nSELECT 2");
+        assert_eq!(model.sql.cursor(), 0, "it is read from its first line");
         assert!(
             model
                 .notice
@@ -233,6 +272,22 @@ fn db_tui_a_paste_into_a_statement_goes_where_the_cursor_is() {
     (0..12).for_each(|_| press(&mut model, KeyCode::Left));
     paste(&mut model, " id,\r\n  total ");
     assert_eq!(model.sql.as_str(), "SELECT id,\n  total FROM orders");
+    // Whatever is pasted there is typed, but for what has code blocks.
+    paste(&mut model, "+ 1");
+    assert_eq!(model.sql.as_str(), "SELECT id,\n  total+ 1 FROM orders");
+    paste(&mut model, "It is:\n```\nnothing\n```");
+    assert_eq!(model.sql.as_str(), "SELECT id,\n  total+ 1 FROM orders");
+    assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
+    model.sql.clear();
+    paste(&mut model, "orders");
+    assert_eq!(model.sql.as_str(), "orders");
+    // Before one that is there it is the next answer, or none.
+    press(&mut model, KeyCode::Home);
+    paste(&mut model, "Which orders?");
+    assert_eq!(model.sql.as_str(), "orders");
+    assert_eq!(model.notice.as_deref(), Some(NO_STATEMENT));
+    paste(&mut model, "SELECT 1");
+    assert_eq!(model.sql.as_str(), "SELECT 1");
     // The box says that the next paste is the answer.
     press(&mut model, KeyCode::Esc);
     let mut asked = asked();
@@ -242,17 +297,23 @@ fn db_tui_a_paste_into_a_statement_goes_where_the_cursor_is() {
     assert_eq!(asked.sql.as_str(), "SELECT 2");
 }
 
-/// The clipboard still has the question, or a picture.
+/// The clipboard still has the question, or a picture, or an answer that is a
+/// question itself.
 #[test]
 fn db_tui_a_paste_that_is_no_answer_changes_nothing() {
     let mut model = ask_copied();
     model.sql = "SELECT 1".into();
     let question = prompt(&model).text;
-    for (pasted, notice) in [(question.as_str(), Some(PASTED_PROMPT)), (" \r\n", None)] {
+    for (pasted, notice) in [
+        (question.as_str(), PASTED_PROMPT),
+        (" \r\n", NO_STATEMENT),
+        ("Which table do you mean?", NO_STATEMENT),
+        ("```sql\n```\nThere is no such table.", NO_STATEMENT),
+    ] {
         paste(&mut model, pasted);
         assert!(model.asks());
         assert_eq!(model.sql.as_str(), "SELECT 1");
-        assert_eq!(model.notice.as_deref(), notice);
+        assert_eq!(model.notice.as_deref(), Some(notice));
     }
 }
 
@@ -275,15 +336,18 @@ fn db_tui_an_answer_does_not_close_the_question() {
         assert!(model.asks() && model.ask.question.as_str() == "x");
         assert_eq!(asked_with(&model).has_failed, !is_answered);
     }
-    // Without one that is open, the question is answered with the statement.
-    let mut model = fixtures::sql();
-    model.ask.question = "x".into();
-    key(&mut model, KeyCode::Enter);
-    answer(
-        &mut model,
-        Ok(Answered::Rows(fixtures::rows(&["n"], vec![]), None)),
-    );
-    assert!(model.ask.question.is_empty());
+    // The statement answers a question that was copied, and not one that waits.
+    for step in [AskStep::Question, AskStep::Copied] {
+        let mut model = fixtures::sql();
+        model.ask.question = "x".into();
+        model.ask.step = step;
+        key(&mut model, KeyCode::Enter);
+        answer(
+            &mut model,
+            Ok(Answered::Rows(fixtures::rows(&["n"], vec![]), None)),
+        );
+        assert_eq!(model.ask.question.is_empty(), step == AskStep::Copied);
+    }
 }
 
 /// The list comes first, and a failure of it is shown.

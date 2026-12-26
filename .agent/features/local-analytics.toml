@@ -41,6 +41,7 @@ scenarios = [
   "tui_data_opens_a_found_file_on_its_rows",
   "tui_data_browses_a_workspace_and_finds_a_column",
   "tui_data_joins_a_csv_with_a_sqlite_file",
+  "tui_data_a_failed_cast_is_asked_again_beside_a_file_that_is_gone",
   "tui_data_a_question_names_the_tables_as_the_engine_reads_them",
   "tui_data_says_what_is_missing_from_a_csv",
   "tui_data_esc_stops_a_scan_and_only_reads_run",

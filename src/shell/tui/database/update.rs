@@ -70,7 +70,9 @@ fn apply(model: &mut DbModel, message: DbMessage) -> Vec<DbEffect> {
         DbMessage::SqlEdited(result) => {
             match result {
                 Ok(text) => {
-                    model.sql.replace(text.trim_end().to_owned());
+                    let sql = text.trim_end().to_owned();
+                    let end = sql.len();
+                    model.sql.replace(sql, end);
                     model.tab = Tab::Sql;
                     model.focus = Focus::Detail;
                 }

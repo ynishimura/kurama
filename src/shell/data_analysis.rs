@@ -92,6 +92,11 @@ impl PlannedAnalysis {
         })
     }
 
+    /// Read this source alone: the others are not opened for a request about it.
+    pub fn keep_source(&mut self, name: &str) {
+        self.plan.sources.retain(|source| source.name == name);
+    }
+
     /// The envelope before anything ran, as `--dry-run` prints it.
     pub fn output(&self) -> DataOutput {
         let mut output = DataOutput {

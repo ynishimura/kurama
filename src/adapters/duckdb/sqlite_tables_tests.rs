@@ -154,36 +154,6 @@ async fn data_a_sqlite_table_is_copied_with_the_rows_that_the_operation_needs() 
     }
 }
 
-/// One request for a screen, which reads no row of them.
-#[tokio::test]
-async fn data_the_columns_of_every_table_are_one_answer() {
-    let (directory, mut analysis) = shop(
-        "CREATE TABLE a (id INTEGER, note TEXT); INSERT INTO a VALUES (1, CAST(x'ff' AS TEXT));
-         CREATE TABLE b (price); INSERT INTO b VALUES (1), ('two')",
-        DataRequest::Columns(DataArgs::default()),
-    )
-    .await;
-    let path = directory.path().join("orders.csv");
-    std::fs::write(&path, "id,placed\n1,2026-12-27\n").unwrap();
-    let orders = json!({"name": "data", "path": path, "format": "csv"});
-    let mut orders: DataSource = serde_json::from_value(orders).unwrap();
-    orders.alias = Some("orders".into());
-    analysis.sources.push(orders);
-    let file = crate::adapters::data_inputs::local_file("data", &path).unwrap();
-    analysis.files.push(file);
-    let columns = json!([
-        ["main", "data", "id", "BIGINT"],
-        ["main", "data", "placed", "DATE"],
-        ["shop", "a", "id", "BIGINT"],
-        ["shop", "a", "note", "VARCHAR"],
-        ["shop", "b", "price", "VARCHAR"],
-    ]);
-    assert_eq!(
-        run(analysis).await.unwrap(),
-        (columns, vec!["b.price".to_owned()])
-    );
-}
-
 /// More than the engine may have in memory, in rows that it would keep there.
 #[tokio::test]
 async fn data_the_rows_of_a_sqlite_file_can_be_more_than_the_memory() {

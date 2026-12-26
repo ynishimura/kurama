@@ -496,7 +496,7 @@ fn status_line(model: &DbModel, cut: bool, width: usize) -> Line<'static> {
 fn modal(model: &DbModel, width: usize) -> Option<Modal<'static>> {
     let modal = match model.modal.as_ref()? {
         DbModal::Help => help(&[
-            ("arrows, j/k", "move through the tables, rows or columns"),
+            ("arrows, j/k", "move through tables, rows, columns, lines"),
             ("/ then n", "filter the tables; find a column, next"),
             ("Enter", "list the tables; columns of one; a cell"),
             ("p", "first rows of the table"),

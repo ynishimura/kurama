@@ -80,11 +80,12 @@ tables and of an API take it as the answer of an AI, and the other screens drop 
 `ask_box.rs` is the box of the question, which both share: `database/ask.rs` and
 `explorer/ask.rs` say what goes with it and what a paste changes, both pure.
 `domain/functions/ask_prompt.rs` writes the text from names and types alone (a
-`JsonShape` has samples of the response, which it leaves out; `describe_rejection`
-cuts what a database quotes of a row), and `domain/functions/pasted_answer.rs` finds the
-code in an answer. The columns are read while the question is typed, as one request
-(`DbAsk::Columns`): a `describe` for each table of a database, and one
-`DataRequest::Columns` for files, where each request opens every file again.
+`JsonShape` has samples of the response, which it leaves out; `describe_rejection` keeps
+of the message of a database only the words of the statement and those that it knows),
+and `domain/functions/pasted_answer.rs` finds the code in an answer. The columns are read
+while the question is typed, as one request (`DbAsk::Columns`) of a `describe` for each
+table. For files that opens the source of the table alone, so one that is gone keeps no
+other back; its reason is in the box, and the next question reads it again.
 Between two events that wait nothing is drawn either: `run_application` looks at the
 next one (`EventHandler::peek`), so keys that are held end with the last one however
 long a frame takes. A frame left out is owed (`Terminal::owes_a_frame`) and drawn as

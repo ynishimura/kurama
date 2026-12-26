@@ -34,12 +34,14 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 let code = sql.clone();
                 model.failed = Some(FailedCode { code, error });
             }
-            // The question goes without what could not be read for it.
-            let is_for_the_question = matches!(ask, DbAsk::Columns { .. });
             if stopped {
                 // The SQL and the last result stay; the stop is the answer.
                 model.last_stop = Some(message);
-            } else if is_for_the_question || model.asks() && model.tables_loaded {
+            } else if let DbAsk::Columns { tables } = &ask {
+                // The question goes without them, and says why.
+                let reason = message.lines().next().unwrap_or_default().to_owned();
+                ask_ai::keep_columns(model, tables, tables.iter().map(|_| Err(reason.clone())));
+            } else if model.asks() && model.tables_loaded {
                 model.last_stop = message.lines().next().map(str::to_owned);
             } else if let Some(fault) = sql_fault.filter(|_| is_the_statement) {
                 if let Some(at) = fault.at {
@@ -60,13 +62,13 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             } else {
                 model.modal = Some(DbModal::Error(message));
             }
-            go_on_asking(model, is_for_the_question)
+            go_on_asking(model)
         }
         Ok(Answered::Columns(columns)) => {
             if let DbAsk::Columns { tables } = &ask {
                 ask_ai::keep_columns(model, tables, columns);
             }
-            go_on_asking(model, true)
+            go_on_asking(model)
         }
         Ok(Answered::Listing { result, next }) => {
             model.tables_loaded = true;
@@ -91,7 +93,7 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
             if model.summary.reads == Reads::Files && model.tables.len() == 1 {
                 return preview(model);
             }
-            let effects = go_on_asking(model, false);
+            let effects = go_on_asking(model);
             match effects.is_empty() {
                 true => more_tables(model),
                 false => effects,
@@ -103,7 +105,8 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 DbAsk::Preview { .. } => Tab::Preview,
                 DbAsk::Query { .. } | DbAsk::Tables { .. } | DbAsk::Columns { .. } => Tab::Result,
             };
-            if tab == Tab::Result && !model.asks() {
+            let was_asked = model.ask.step == AskStep::Copied && !model.asks();
+            if tab == Tab::Result && was_asked {
                 // It is answered; the next one is another.
                 model.ask.question.clear();
             }
@@ -128,21 +131,18 @@ pub(super) fn on_answer(model: &mut DbModel, answer: Answer) -> Vec<DbEffect> {
                 model.tab = tab;
                 model.focus = Focus::Detail;
             }
-            go_on_asking(model, false)
+            go_on_asking(model)
         }
     }
 }
 
 /// With the box of a question open, read the next thing that it needs, or copy
 /// it where it waited for the last one.
-fn go_on_asking(model: &mut DbModel, has_all: bool) -> Vec<DbEffect> {
+fn go_on_asking(model: &mut DbModel) -> Vec<DbEffect> {
     if !model.asks() {
         return Vec::new();
     }
-    let effects = match has_all {
-        true => Vec::new(),
-        false => ask_ai::read_next(model),
-    };
+    let effects = ask_ai::read_next(model);
     match model.ask.step {
         AskStep::Waiting if effects.is_empty() => ask_ai::copy(model),
         _ => effects,

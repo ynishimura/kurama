@@ -1,7 +1,7 @@
  鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234…  READ ONLY
 ┏ Tables (┏ Help ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓━━━━━━━━━┓
 ┃ ▸ aws_ac┃                                                          ┃         ┃
-┃   aws_ac┃  arrows, j/k  move through the tables, rows or columns   ┃         ┃
+┃   aws_ac┃  arrows, j/k  move through tables, rows, columns, lines  ┃         ┃
 ┃   projec┃  / then n     filter the tables; find a column, next     ┃         ┃
 ┃   open_p┃  Enter        list the tables; columns of one; a cell    ┃         ┃
 ┃         ┃  p            first rows of the table                    ┃         ┃

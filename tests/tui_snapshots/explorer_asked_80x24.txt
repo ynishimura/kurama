@@ -11,10 +11,10 @@
 ┃     "log┃                                                          ┃         ┃
 ┃   }     ┃  タグの名前だけを一覧にしたい▏                           ┃         ┃
 ┃ }       ┃                                                          ┃         ┃
-┃         ┃  Enter copies it with 7 paths and types, no values.      ┃         ┃
+┃         ┃  Enter copies it with 7 paths: the names of fields and   ┃         ┃
+┃         ┃  their types.                                            ┃         ┃
 ┃         ┃                                                          ┃         ┃
 ┃         ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛         ┃
-┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

@@ -190,12 +190,19 @@ impl JqInputModel {
                 JqPanel::Examples {
                     items, selected, ..
                 } => {
-                    self.input.replace(items[selected].filter.clone());
+                    let filter = items[selected].filter.clone();
+                    let end = filter.len();
+                    self.input.replace(filter, end);
                     return self.changed();
                 }
             },
             KeyCode::Up | KeyCode::Down => {
-                return self.recall(history, key.code);
+                // From the first line and the last one it goes on to the others.
+                let cursor = self.input.cursor();
+                self.input.handle_key(key);
+                if cursor == self.input.cursor() {
+                    return self.recall(history, key.code);
+                }
             }
             _ => {
                 let cursor = self.input.cursor();

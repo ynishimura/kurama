@@ -19,9 +19,9 @@
 ┃                                                                                                                                                              ┃
 ┃                                                 ┏ jq filter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
-┃                                                 ┃  Filter  # the names of the tags                         ┃                                                 ┃
+┃                                                 ┃  Filter  ▏# the names of the tags                        ┃                                                 ┃
 ┃                                                 ┃          .tags[] # each                                  ┃                                                 ┃
-┃                                                 ┃            | ascii_downcase▏                             ┃                                                 ┃
+┃                                                 ┃            | ascii_downcase                              ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┃  preview (1 shown)                                       ┃                                                 ┃
 ┃                                                 ┃  dog                                                     ┃                                                 ┃

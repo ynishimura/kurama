@@ -122,7 +122,14 @@ fn ask_prompt_is_bounded() {
     assert!(text.contains("There are more tables"), "{text}");
     assert_eq!(contents, "0 tables, 0 columns, 20 more by name, no rows");
     // And so are the paths of a response.
-    let fields = (0..2000).map(|n| (format!("field_{n:04}"), json!(1)));
+    let value = |n: usize| {
+        if n.is_multiple_of(2) {
+            json!(n)
+        } else {
+            json!(true)
+        }
+    };
+    let fields = (0..2000).map(|n| (format!("field_{n:04}"), value(n)));
     let shape = JsonShape::from_value(&serde_json::Value::Object(fields.collect()));
     let asked = JqQuestion {
         question: "x",
@@ -132,7 +139,7 @@ fn ask_prompt_is_bounded() {
     let Prompt { text, contents } = jq_prompt(&asked);
     assert!(text.len() < ASK.schema_chars + 2000);
     assert!(text.contains("more paths."), "{text}");
-    assert_eq!(contents, "952 paths and types, no values");
+    assert_eq!(contents, "952 paths: the names of fields and their types");
 }
 
 #[test]
@@ -207,7 +214,7 @@ fn ask_prompt_of_a_response_has_paths_and_no_value() {
         "{text}"
     );
     assert!(!text.contains("hana") && !text.contains("vip"), "{text}");
-    assert_eq!(contents, "13 paths and types, no values");
+    assert_eq!(contents, "13 paths: the names of fields and their types");
     // The first item of a response that is a list.
     let shape = JsonShape::from_value(&json!([{"id": 1}]));
     let asked = JqQuestion {
@@ -222,63 +229,156 @@ fn ask_prompt_of_a_response_has_paths_and_no_value() {
     );
 }
 
-/// The value of a row and the name of a login are in quotes of the message.
+/// Of a server's text there is what the statement has and what servers write
+/// themselves, and of an error that a row caused only the code.
 #[test]
 fn ask_prompt_has_the_error_without_what_it_repeats_of_a_row() {
-    let statement = "SELECT \"amout\", id::int FROM Orders WHERE label = 'x'";
+    let statement = "SELECT \"amout\", id::int, app FROM Orders o, docs WHERE docs MATCH o.note";
+    let kept = |text: &str| text.to_owned();
+    let code_only = |code: &str| format!("SQLSTATE {code} ({WITHHELD})");
     for (code, message, described) in [
-        (
-            "42703",
-            "column \"amout\" does not exist",
-            "SQLSTATE 42703: column \"amout\" does not exist",
-        ),
-        ("1", "no such column: amout", "no such column: amout"),
+        // What the statement did wrong is said in full.
+        ("1", "no such column: amout", kept("no such column: amout")),
         (
             "1",
             "near \"orders\": syntax error",
-            "near \"orders\": syntax error",
+            kept("near \"orders\": syntax error"),
+        ),
+        (
+            "42703",
+            "column \"amout\" does not exist",
+            kept("SQLSTATE 42703: column \"amout\" does not exist"),
+        ),
+        (
+            "42703",
+            "column o.amout does not exist",
+            kept("SQLSTATE 42703: column o.amout does not exist"),
+        ),
+        (
+            "42883",
+            "operator does not exist: text = integer",
+            kept("SQLSTATE 42883: operator does not exist: text = integer"),
         ),
         (
             "42S22",
             "Unknown column 'amout' in 'field list'",
-            "SQLSTATE 42S22: Unknown column 'amout' in …",
+            kept("SQLSTATE 42S22: Unknown column 'amout' in 'field list'"),
         ),
         (
             "42S02",
-            "Table 'shopdb.x' doesn't exist",
-            "SQLSTATE 42S02: Table … doesn't exist",
+            "Table 'shopdb.docs' doesn't exist",
+            kept("SQLSTATE 42S02: Table '….docs' doesn't exist"),
         ),
+        // A value of a row, with quotes and without: `note` is `hanasecret:x`.
+        ("1", "no such column: hanasecret", kept("no such column: …")),
+        (
+            "1",
+            "bad JSON path: 'hana@example.com",
+            kept("bad JSON path: '…"),
+        ),
+        (
+            "42704",
+            "role \"hana sato\" does not exist",
+            kept("SQLSTATE 42704: role \"…\" does not exist"),
+        ),
+        // In another language the names are what is left of it.
+        (
+            "42703",
+            "列\"amout\"は存在しません",
+            kept("SQLSTATE 42703: …\"amout\"…"),
+        ),
+        (
+            "42P01",
+            "la relation « orders » n'existe pas",
+            kept("SQLSTATE 42P01: … relation … orders …"),
+        ),
+        // Any other can have a value anywhere in it.
+        (
+            "22023",
+            "タイムゾーン\"hana\"は不明です",
+            code_only("22023"),
+        ),
+        (
+            "22P02",
+            "invalid input syntax for type integer: \"hana\"",
+            code_only("22P02"),
+        ),
+        (
+            "54000",
+            "requested character too large for encoding: 90312345",
+            code_only("54000"),
+        ),
+        (
+            "22021",
+            "invalid byte sequence for encoding \"UTF8\": 0xe3 0x81",
+            code_only("22021"),
+        ),
+        ("23514", "no credit for hana", code_only("23514")),
+        ("U0001", "no credit for hana", code_only("U0001")),
+        // `app` is a word of the statement, and the login too.
         (
             "42000",
             "SELECT command denied to user 'app'@'10.0.0.9' for table 'orders'",
-            "SQLSTATE 42000: SELECT command denied to user …",
+            code_only("42000"),
         ),
         (
-            "22P02",
-            "invalid input syntax for type integer: \"hana@example.com\"",
-            "SQLSTATE 22P02: invalid input syntax for type integer: …",
+            "42000",
+            "Access denied for user 'app'@'%' to database 'docs'",
+            code_only("42000"),
         ),
-        // A value with quotes of its own, and one that is in the statement too.
-        (
-            "22P02",
-            "invalid input syntax for type integer: \"\"hana\" x \"Sato\"\"",
-            "SQLSTATE 22P02: invalid input syntax for type integer: …",
-        ),
-        (
-            "22007",
-            "invalid input syntax for type date: \"x\"hana\"x\"",
-            "SQLSTATE 22007: invalid input syntax for type date: …",
-        ),
-        (
-            "22012",
-            "division by zero",
-            "SQLSTATE 22012: division by zero",
-        ),
-        ("P0001", "no credit for hana", "SQLSTATE P0001"),
-        ("45000", "no credit for hana", "SQLSTATE 45000"),
-        // Cut to a length, it can end inside a value.
-        ("1", "bad JSON path: 'hana", "bad JSON path: …"),
     ] {
         assert_eq!(describe_rejection(code, message, statement), described);
     }
+}
+
+/// An object with many keys of one kind is a list by another name: its keys are
+/// IDs, and one can be an address.
+#[test]
+fn ask_prompt_counts_the_keys_that_are_data() {
+    let prompt = |body: serde_json::Value| {
+        let shape = JsonShape::from_value(&body);
+        jq_prompt(&JqQuestion {
+            question: "x",
+            failed: None,
+            shape: &shape,
+        })
+    };
+    let users = |count: usize| -> serde_json::Map<String, serde_json::Value> {
+        let user = |n| match n % 7 {
+            0 => json!(null),
+            _ => json!({"name": "Hana", "age": n}),
+        };
+        let users = (0..count).map(|n| (format!("user-{n:06}@example.com"), user(n)));
+        users.collect()
+    };
+    let mut many = users(ASK.object_keys + 1);
+    many.insert("total".into(), json!(51));
+    let Prompt { text, contents } = prompt(json!({"map": many, "next": null}));
+    let (_, paths) = text.split_once("their types:\n\n").expect("the paths");
+    assert_eq!(
+        paths,
+        ".  object\n\
+         .map  object with 52 keys, which I leave out\n\
+         .map[]  object\n\
+         .map[].name  string\n\
+         .map[].age  integer\n\
+         .next  null\n"
+    );
+    assert_eq!(contents, "6 paths: the names of fields and their types");
+    // As few keys as a record has are names, and so are those of a record of
+    // many fields, whose values are of several kinds.
+    let few = prompt(serde_json::Value::Object(users(ASK.object_keys))).text;
+    assert!(few.contains("user-000001@example.com"), "{few}");
+    let field = |n: usize| {
+        (
+            format!("field_{n}"),
+            if n.is_multiple_of(2) {
+                json!(n)
+            } else {
+                json!("x")
+            },
+        )
+    };
+    let record = prompt(serde_json::Value::Object((0..90).map(field).collect())).text;
+    assert!(record.contains("\n.field_89  string\n"), "{record}");
 }

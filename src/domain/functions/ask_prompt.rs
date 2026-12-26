@@ -3,6 +3,8 @@
 //! response. Names and types only: no value of a row or of a response, no host,
 //! no user and no path of a file.
 
+use std::collections::{HashMap, HashSet};
+
 use super::jq_completion::field_path;
 use crate::domain::types::json_shape::JsonShape;
 use crate::domain::types::limits::ASK;
@@ -267,9 +269,10 @@ pub struct JqQuestion<'a> {
 /// What the engine of kurama has of jq, and what it has not, of what an AI
 /// could write. `jq::tests` holds both.
 pub const JQ_VERSION: &str = "jq 1.7";
-pub const JQ_WITHOUT: [&str; 10] = [
+pub const JQ_WITHOUT: [&str; 11] = [
     "input",
     "inputs",
+    "env",
     "$ENV",
     "$__loc__",
     "?//",
@@ -285,8 +288,8 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
     text.push_str(&format!(
         "\nThe filter runs as in {JQ_VERSION}, but without {}.\n\n\
          - I see the results as text, a line for each: a string without its quotes, anything else as JSON.\n\
-         - Use only the paths below. A list has the types of its first item: in another one, \
-         a field can be null or missing.\n\
+         - Use only the paths below. A list has the types of its first item, and so has an object \
+         whose keys I leave out: in another one, a field can be null or missing.\n\
          - Answer with the filter in one ```jq code block, without the jq command around it.\n\
          - {NO_VALUES}\n\n\
          The paths of the response and their types:\n\n",
@@ -311,28 +314,71 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
             paths.len() - shown
         ));
     }
-    let contents = format!("{} and types, no values", counted(shown, "path"));
+    let contents = format!(
+        "{}: the names of fields and their types",
+        counted(shown, "path")
+    );
     Prompt { text, contents }
 }
 
 /// The kinds of the shape alone: its samples are values of the response.
-fn list_paths(shape: &JsonShape, path: &str, paths: &mut Vec<(String, &'static str)>) {
-    let kind = match shape {
+fn list_paths(shape: &JsonShape, path: &str, paths: &mut Vec<(String, String)>) {
+    let kind = kind(shape);
+    match shape {
+        JsonShape::Object(fields) => match value_of_map(fields) {
+            Some(value) => {
+                let count = fields.len();
+                paths.push((
+                    path.to_owned(),
+                    format!("{kind} with {count} keys, which I leave out"),
+                ));
+                list_paths(value, &format!("{path}[]"), paths);
+            }
+            None => {
+                paths.push((path.to_owned(), kind.into()));
+                for (name, field) in fields {
+                    list_paths(field, &field_path(path, name), paths);
+                }
+            }
+        },
+        JsonShape::Array { item, .. } => {
+            paths.push((path.to_owned(), kind.into()));
+            list_paths(item, &format!("{path}[]"), paths);
+        }
+        JsonShape::Unknown | JsonShape::Scalar { .. } => paths.push((path.to_owned(), kind.into())),
+    }
+}
+
+fn kind(shape: &JsonShape) -> &'static str {
+    match shape {
         JsonShape::Unknown => "any type",
         JsonShape::Object(_) => "object",
         JsonShape::Array { .. } => "array",
         JsonShape::Scalar { kind, .. } => kind,
-    };
-    paths.push((path.to_owned(), kind));
-    match shape {
-        JsonShape::Object(fields) => {
-            for (name, field) in fields {
-                list_paths(field, &field_path(path, name), paths);
-            }
-        }
-        JsonShape::Array { item, .. } => list_paths(item, &format!("{path}[]"), paths),
-        JsonShape::Unknown | JsonShape::Scalar { .. } => {}
     }
+}
+
+/// The first value of an object whose keys are data, as IDs are, and no names of
+/// fields: there are many, and nine of ten values are of one kind, `null` aside.
+fn value_of_map(fields: &[(String, JsonShape)]) -> Option<&JsonShape> {
+    if fields.len() <= ASK.object_keys {
+        return None;
+    }
+    let kind = |(_, value): &(String, JsonShape)| match kind(value) {
+        "integer" => "number",
+        kind => kind,
+    };
+    let mut counts = HashMap::new();
+    for field in fields {
+        *counts.entry(kind(field)).or_insert(0) += 1;
+    }
+    let nulls = counts.get("null").copied().unwrap_or(0);
+    let (most, count) = counts
+        .into_iter()
+        .max_by_key(|(kind, n)| (*kind != "null", *n))?;
+    let is_map = count * 10 >= (fields.len() - nulls) * 9;
+    let first = fields.iter().find(|field| kind(field) == most);
+    first.filter(|_| is_map).map(|(_, value)| value)
 }
 
 /// The task, the question and what the last answer failed with.
@@ -359,58 +405,72 @@ fn counted(count: usize, what: &str) -> String {
     format!("{count} {what}{}", if count == 1 { "" } else { "s" })
 }
 
-/// What a database said of a `statement` that failed, without what it can
-/// repeat of a row or of a login: both are in quotes. An error of class 42 comes
-/// before a row is read, so what it quotes of the statement stays. What a
-/// function raised itself is any text, so only the code of it is given.
+/// What SQLite, PostgreSQL and MySQL write themselves where a statement names or
+/// joins something wrongly, and the types they name. Another word can be of a row.
+const SERVER_WORDS: &str = "\
+    a access after aggregate aggregates alias aliases all allowed ambiguous an and any are \
+    argument arguments as at bad be before between big bigint blob boolean both but by bytea \
+    cannot cast character check circular clause collation column columns come constant contains \
+    context corresponds could count create data database datatype date default defined denied \
+    dependent derived determine different distinct do does doesn double each end entry error \
+    every exactly exist exists expected expression expressions field for format from function \
+    functionally functions group grouping has have having in incompatible incomplete incorrect \
+    index input int integer interval into invalid is it item json jsonb left limit line list \
+    malformed manual many match matched maximum may mismatch missing misuse misused mixed mode \
+    module more must mysql name names native natural near no non nonaggregated not null number \
+    numbers numeric of on once one only operator or order out over overflow parameter parameters \
+    path permission positive precision present privilege query quoted range real record \
+    recursive reference references relation requested required result returns right role row \
+    rows same schema second select selected selects server set should smallint specified sql \
+    statement string sub subquery such supplied syntax t table tables take term terms text than \
+    that the there time timestamp to token too twice type types unable union unique unknown \
+    unrecognized unterminated usage use used user using uuid value values varying version view \
+    were when where which wide window with within without wrong you your zone";
+
+const WITHHELD: &str = "I leave out its text, which can repeat a value";
+
+/// What a database said of a `statement` that failed. An SQLSTATE outside class
+/// 42 comes of the rows, so only the code is told. An error of class 42, or of
+/// SQLite, which has no classes, is told in the words of the statement and of
+/// servers: any other can be of a row too.
 pub fn describe_rejection(code: &str, message: &str, statement: &str) -> String {
     let is_state = code.len() == 5;
-    if is_state && ["P0", "45"].iter().any(|class| code.starts_with(class)) {
-        return format!("SQLSTATE {code}");
+    // Of the account it is where a user is named, as `'app'@'10.0.0.9'`.
+    if is_state && (!code.starts_with("42") || message.contains('@')) {
+        return format!("SQLSTATE {code} ({WITHHELD})");
     }
-    let quotes: Vec<usize> = quotes(message).collect();
-    let mut spans = quotes.chunks(2);
-    let unknown = spans.find(|span| match span {
-        [open, close] if !is_state || code.starts_with("42") => {
-            !is_in(statement, &message[open + 1..*close])
-        }
-        _ => true,
-    });
-    // A value can have quotes of its own, so all is left out up to the last
-    // one, or up to the end where the message was cut in the middle of one.
-    let after = match quotes[..] {
-        [.., last] if quotes.len().is_multiple_of(2) => &message[last + 1..],
-        _ => "",
-    };
-    let message = match unknown {
-        Some([from, ..]) => format!("{}…{after}", &message[..*from]),
-        _ => message.to_owned(),
-    };
+    let message = known_words(message, statement);
     match is_state {
         true => format!("SQLSTATE {code}: {message}"),
         false => message,
     }
 }
 
-/// Where the quotes are; the one in `doesn't` is none.
-fn quotes(message: &str) -> impl Iterator<Item = usize> {
-    let is_letter = |c: Option<char>| c.is_some_and(char::is_alphabetic);
-    let is_apostrophe = move |at: usize| {
-        is_letter(message[..at].chars().next_back()) && is_letter(message[at + 1..].chars().next())
-    };
-    let marks = message.match_indices(['\'', '"', '`']);
-    marks
-        .map(|(at, _)| at)
-        .filter(move |at| !is_apostrophe(*at))
-}
-
-/// Whether a word of the statement begins what is quoted of it.
-fn is_in(statement: &str, quoted: &str) -> bool {
-    let (statement, quoted) = (statement.to_lowercase(), quoted.to_lowercase());
-    let mut places = statement.match_indices(&quoted).map(|(at, _)| at);
-    let begins_a_word =
-        |at: usize| !statement[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
-    !quoted.is_empty() && places.any(begins_a_word)
+/// The message with one mark for all other words in a row.
+fn known_words(message: &str, statement: &str) -> String {
+    let is_letter = |c: &char| c.is_alphanumeric() || *c == '_' || !c.is_ascii();
+    let of_statement = statement.split(|c| !is_letter(&c));
+    let known: HashSet<String> = of_statement
+        .chain(SERVER_WORDS.split_whitespace())
+        .map(str::to_lowercase)
+        .collect();
+    let (mut told, mut between) = (String::new(), String::new());
+    let mut is_cut = false;
+    let message: Vec<char> = message.chars().collect();
+    for piece in message.chunk_by(|a, b| is_letter(a) == is_letter(b)) {
+        let text: String = piece.iter().collect();
+        if !is_letter(&piece[0]) {
+            between = text;
+            continue;
+        }
+        let was_cut = std::mem::replace(&mut is_cut, !known.contains(&text.to_lowercase()));
+        if !(is_cut && was_cut) {
+            told.push_str(&between);
+            told.push_str(if is_cut { "…" } else { &text });
+        }
+        between.clear();
+    }
+    told + &between
 }
 
 #[cfg(test)]

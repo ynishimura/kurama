@@ -161,7 +161,7 @@ sides of zero, NULL, an infinity, a full-width name, a control character),
 `chart_counts` (rows per value, cut at `max_rows`), `chart_line` (a point
 selected, a row without a number), `chart_nothing`, `summary` (the columns
 of `preview`), `asking` (the columns are read), `ask_waiting` (Enter came first), `asked`
-(a long question, a table that cannot be read), `ask_copied`, `sql_pasted`,
+(a long question, a table that cannot be read), `ask_copied`, `sql_pasted`, `sql_pasted_long`,
 `statement_refused` and `ask_correction` (it goes back with its error). Its contract adds the `READ ONLY` badge in its on style.
 
 The S3 explorer (`src/shell/tui/s3/view_snapshot_tests.rs`,

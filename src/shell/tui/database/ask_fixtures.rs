@@ -36,8 +36,10 @@ pub fn columns_read(model: &mut DbModel) {
         ),
     ];
     // One of them may not be read.
-    let columns = tables.iter().enumerate();
-    let columns = columns.map(|(index, _)| if index == 3 { vec![] } else { of_one.clone() });
+    let columns = tables.iter().enumerate().map(|(index, _)| match index {
+        3 => Err("the database rejected the statement (42000): SHOW VIEW command denied".into()),
+        _ => Ok(of_one.clone()),
+    });
     let outcome = Ok(Answered::Columns(columns.collect()));
     update(
         model,
@@ -92,6 +94,20 @@ fn sql_pasted() -> DbModel {
     model
 }
 
+/// An answer that is longer than the tab.
+fn sql_pasted_long() -> DbModel {
+    let mut model = ask_copied();
+    let columns: Vec<_> = (1..=30)
+        .map(|n| format!("  sum(m{n:02}) AS m{n:02}"))
+        .collect();
+    let sql = format!(
+        "-- by project\nSELECT project_id,\n{}\nFROM open_projects",
+        columns.join(",\n")
+    );
+    update(&mut model, DbMessage::Pasted(sql.as_str().into()));
+    model
+}
+
 /// The server refused the statement.
 pub fn statement_refused() -> DbModel {
     let mut model = fixtures::sql();
@@ -104,7 +120,7 @@ pub fn statement_refused() -> DbModel {
             .into(),
         stopped: false,
         sql_fault: None,
-        statement_error: Some("SQLSTATE 42S22: Unknown column 'status' in …".into()),
+        statement_error: Some("SQLSTATE 42S22: Unknown column 'status' in 'field list'".into()),
     });
     update(
         &mut model,
@@ -133,6 +149,7 @@ pub fn all() -> Vec<(&'static str, DbModel)> {
         ("asked", asked()),
         ("ask_copied", ask_copied()),
         ("sql_pasted", sql_pasted()),
+        ("sql_pasted_long", sql_pasted_long()),
         ("statement_refused", statement_refused()),
         ("ask_correction", ask_correction()),
     ]

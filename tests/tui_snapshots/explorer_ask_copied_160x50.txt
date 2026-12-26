@@ -20,14 +20,14 @@
 ┃                                                                                                                                                              ┃
 ┃                                                 ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
-┃                                                 ┃  Copied with 7 paths and types, no values.               ┃                                                 ┃
+┃                                                 ┃  Copied with 7 paths: the names of fields and their      ┃                                                 ┃
+┃                                                 ┃  types.                                                  ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┃  1. Paste it into your AI.                               ┃                                                 ┃
 ┃                                                 ┃  2. Copy the answer: all of it, or only the code.        ┃                                                 ┃
 ┃                                                 ┃  3. Paste it here. Look at it, and Enter runs it.        ┃                                                 ┃
 ┃                                                 ┃                                                          ┃                                                 ┃
 ┃                                                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
-┃                                                                                                                                                              ┃
 ┃                                                                                                                                                              ┃
 ┃                                                                                                                                                              ┃
 ┃                                                                                                                                                              ┃

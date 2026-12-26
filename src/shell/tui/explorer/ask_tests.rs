@@ -4,6 +4,7 @@ use super::super::messages::ExplorerMessage;
 use super::super::testing::fixtures;
 use super::super::update::update;
 use super::*;
+use crate::shell::tui::ask_box::{NO_FILTER, PASTED_PROMPT};
 
 const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
 const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
@@ -31,6 +32,13 @@ fn copied(effects: &[ExplorerEffect]) -> &str {
 fn filter(model: &ExplorerModel) -> &str {
     match &model.modal {
         Some(ExplorerModal::JqInput(input)) => input.as_str(),
+        _ => panic!("the filter box is open"),
+    }
+}
+
+fn cursor(model: &ExplorerModel) -> usize {
+    match &model.modal {
+        Some(ExplorerModal::JqInput(input)) => input.input.cursor(),
         _ => panic!("the filter box is open"),
     }
 }
@@ -110,6 +118,7 @@ fn explorer_a_paste_replaces_the_filter_and_it_comes_back() {
         let pasted = "# each\n.tags[] # name\n| length";
         assert_eq!(paste(&mut model, answer).as_deref(), Some(pasted));
         assert_eq!(filter(&model), pasted);
+        assert_eq!(cursor(&model), 0, "it is read from its first line");
         key(&mut model, CTRL_Z);
         assert_eq!(filter(&model), before);
         key(&mut model, CTRL_Z);
@@ -153,6 +162,15 @@ fn explorer_a_paste_that_is_no_answer_changes_nothing() {
     let question = prompt(&model, asked).text;
     assert_eq!(paste(&mut model, &question), None);
     assert_eq!(model.notice.as_deref(), Some(PASTED_PROMPT));
+    for sentence in [
+        "Which tags do you mean?",
+        "```jq\n```\nThere is none.",
+        " \n",
+    ] {
+        assert_eq!(paste(&mut model, sentence), None);
+        assert_eq!(model.notice.as_deref(), Some(NO_FILTER));
+        assert!(matches!(model.modal, Some(ExplorerModal::Ask(_))));
+    }
     let mut model = fixtures::result();
     if let Screen::Result(result) = &mut model.screen {
         result.parsed_body = None;
@@ -180,4 +198,29 @@ fn explorer_the_question_is_kept_until_a_filter_works() {
         assert_eq!(model.ask.is_empty(), is_answered);
         assert!(is_answered || model.ask.question == asked);
     }
+    // One that is typed and not copied yet stays with every filter.
+    key(&mut model, KeyCode::Char('a'));
+    key(&mut model, KeyCode::Char('x'));
+    key(&mut model, KeyCode::Esc);
+    paste(&mut model, ".tags");
+    key(&mut model, KeyCode::Enter);
+    update(&mut model, ExplorerMessage::JqApplied(Ok(vec![])));
+    assert_eq!(model.ask.question.as_str(), "x");
+}
+
+/// `Up` and `Down` go through the lines of a filter first, and from its ends to
+/// the ones that were applied before.
+#[test]
+fn explorer_the_arrows_go_through_a_long_filter() {
+    let mut model = fixtures::result_jq();
+    paste(&mut model, "```\n.tags\n| length\n```");
+    key(&mut model, KeyCode::Down);
+    assert_eq!((filter(&model), cursor(&model)), (".tags\n| length", 6));
+    key(&mut model, KeyCode::Up);
+    assert_eq!((filter(&model), cursor(&model)), (".tags\n| length", 0));
+    let last = model.jq_history.last().expect("one was applied").clone();
+    key(&mut model, KeyCode::Up);
+    assert_eq!(filter(&model), last);
+    key(&mut model, KeyCode::Down);
+    assert_eq!(filter(&model), ".tags\n| length");
 }
