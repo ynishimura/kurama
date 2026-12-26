@@ -288,7 +288,7 @@ fn variables(output: &str) -> Vec<(String, String)> {
 fn main() -> ExitCode {
     let args = with_the_layer_first(std::env::args().skip(1).collect());
     if args.first().is_some_and(|name| name == "branch-check")
-        && branch_check::has_passed(&args[1..])
+        && branch_check::begin(&args[1..]) == branch_check::Begun::HasPassed
     {
         return ExitCode::SUCCESS;
     }

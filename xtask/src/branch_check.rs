@@ -38,7 +38,8 @@ and the scenarios run only when everything before them passed:
      every rule: no filter selects one, whatever feature broke it
   3. cargo test --locked --workspace --features test-fakes with every test
      target but those of steps 2 and 4 -- <filters>, linking the DuckDB library
-     scripts/dev-analytics.sh pins
+     scripts/dev-analytics.sh pins; then the tests of the scenario harness
+     (support::) and the doctests, which step 4 does not run
   4. cargo xtask verify affected
 
 --quick stops after step 3, and runs nothing for a tree that the whole gate
@@ -98,7 +99,6 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         Request::Run { base, depth } => (base.unwrap_or_else(default_base), depth),
     };
     refuse_a_foreign_target_dir()?;
-    let tree = committed_tree(&base);
     let impact = compute_impact(&base)?;
     let mut selected = impact.features.clone();
     selected.extend(impact.dependent_features.clone());
@@ -143,15 +143,22 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         ));
     } else {
         let targets = targets_beside_the_other_steps()?;
-        let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
-        let args = test_args(&targets, &impact.test_filters);
-        eprintln!("==> tests: cargo {}", args.join(" "));
-        let ok = run_cargo(&args)?;
-        gates.push(Gate {
-            name: "tests".into(),
-            ok,
-            detail: impact.test_filters.join(" "),
-        });
+        let harness = ["--test".to_owned(), "scenarios".to_owned()];
+        for (name, targets, filters) in [
+            ("tests", &targets[..], &impact.test_filters[..]),
+            ("harness", &harness, &["support::".to_owned()]),
+            ("doctests", &["--doc".to_owned()], &impact.test_filters),
+        ] {
+            let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
+            let args = test_args(&targets, filters);
+            eprintln!("==> {name}: cargo {}", args.join(" "));
+            let ok = run_cargo(&args)?;
+            gates.push(Gate {
+                name: name.into(),
+                ok,
+                detail: filters.join(" "),
+            });
+        }
     }
 
     // 4. The runtime scenarios `impact` selects.
@@ -163,50 +170,71 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     gates.push(scenarios);
 
     finish(&gates)?;
-    // An edit during the run is an answer about no tree.
-    match tree.filter(|tree| depth == Depth::Full && Some(tree) == committed_tree(&base).as_ref()) {
-        Some(tree) => record_pass(&tree),
-        None => Ok(()),
+    // An edit or a commit during the run makes it an answer about no tree.
+    match committed_tree(&base) {
+        Some(tree) if depth == Depth::Full && recorded() == format!("running {tree}") => {
+            record(&format!("passed {tree}"))
+        }
+        _ => Ok(()),
     }
 }
 
-/// Whether `args` are a `--quick` run of a tree that the whole gate passed:
-/// its answer is known, and a push after the gate waits for nothing.
-pub fn has_passed(args: &[String]) -> bool {
-    let Ok(Request::Run {
-        base,
-        depth: Depth::Quick,
-    }) = parse(args)
-    else {
-        return false;
+/// What a run begins with.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Begun {
+    /// `--quick` on a tree that the whole gate passed: the answer is known, and
+    /// a push after the gate waits for nothing.
+    HasPassed,
+    Runs,
+}
+
+/// Begin the run of `args`, before the static checks. A whole run takes back
+/// what an earlier one found, and names the tree that its answer is about.
+pub fn begin(args: &[String]) -> Begun {
+    let Ok(Request::Run { base, depth }) = parse(args) else {
+        return Begun::Runs;
     };
     let tree = committed_tree(&base.unwrap_or_else(default_base));
-    let passed = std::fs::read_to_string(passed_file()).ok();
-    let has_passed = tree.is_some() && tree == passed;
-    if has_passed {
-        eprintln!("==> branch-check: the whole gate passed on this tree; --quick runs nothing");
+    match (depth, tree) {
+        (Depth::Quick, Some(tree)) if recorded() == format!("passed {tree}") => {
+            eprintln!("==> branch-check: the whole gate passed on this tree; --quick runs nothing");
+            return Begun::HasPassed;
+        }
+        (Depth::Quick, _) => {}
+        (Depth::Full, tree) => {
+            // One that cannot be written is said when the run records its pass.
+            let _ = record(&format!("running {}", tree.unwrap_or_default()));
+        }
     }
-    has_passed
+    Begun::Runs
 }
 
 /// What the gate judges, as one line: the tree of `HEAD` and the commit it left
 /// `base` at, which decides what is affected. None where the worktree holds
 /// anything else.
 fn committed_tree(base: &str) -> Option<String> {
-    let is_clean = git(&["status", "--porcelain"]).ok()?.trim().is_empty();
+    let is_clean = git(&["status", "--porcelain", "--untracked-files=normal"])
+        .ok()?
+        .trim()
+        .is_empty();
     let tree = git(&["rev-parse", "HEAD^{tree}"]).ok()?;
     let start = git(&["merge-base", base, "HEAD"]).ok()?;
     is_clean.then(|| format!("{} since {}", tree.trim(), start.trim()))
 }
 
-fn passed_file() -> PathBuf {
-    crate::agent_dir().join("branch-check-passed")
+/// The last whole run of this worktree: `running` or `passed`, and its tree.
+fn record_file() -> PathBuf {
+    crate::agent_dir().join("branch-check-run")
 }
 
-fn record_pass(tree: &str) -> Result<(), String> {
-    let path = passed_file();
+fn recorded() -> String {
+    std::fs::read_to_string(record_file()).unwrap_or_default()
+}
+
+fn record(run: &str) -> Result<(), String> {
+    let path = record_file();
     std::fs::create_dir_all(crate::agent_dir())
-        .and_then(|()| std::fs::write(&path, tree))
+        .and_then(|()| std::fs::write(&path, run))
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 

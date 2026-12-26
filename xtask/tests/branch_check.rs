@@ -46,11 +46,20 @@ fn branch_check_quick_runs_nothing_for_the_tree_that_the_whole_gate_passed() {
     };
     let state = |rev: &str| git(&repo, &["rev-parse", rev]).trim().to_owned();
     let tree = format!("{} since {}", state("HEAD^{tree}"), state("HEAD"));
+    let record = repo.join("target/agent/branch-check-run");
+    let passed = || std::fs::write(&record, format!("passed {tree}")).unwrap();
 
     assert!(!passes(&["--quick"]), "nothing passed yet");
-    std::fs::write(repo.join("target/agent/branch-check-passed"), &tree).unwrap();
+    passed();
     assert!(passes(&["--quick"]));
     assert!(!passes(&[]), "the whole gate is asked for again");
+    assert_eq!(
+        std::fs::read_to_string(&record).unwrap(),
+        format!("running {tree}")
+    );
+    assert!(!passes(&["--quick"]), "the last whole run did not pass");
+    passed();
+    git(&repo, &["config", "status.showUntrackedFiles", "no"]);
     std::fs::write(repo.join("new"), "").unwrap();
     assert!(!passes(&["--quick"]), "a file beside the commit");
     git(&repo, &["add", "."]);
