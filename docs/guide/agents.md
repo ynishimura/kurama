@@ -80,10 +80,11 @@ Body: {"body":"Fixed in 1.4."}
   `\u{202e}` and `\u{20}`, so they cannot pass for a line of kurama's.
 - macOS shows 512 characters. Where a call has more, you see the beginning of its query,
   parameters, headers, body, command or statements and how much is missing:
-  `... and 1200 more characters`. With a long path that count can be all there is. Say no
-  if that is not enough, and have the agent show you the rest.
-- The method, the host, the path and whose credential it is are never cut. A call with a
-  path too long for that is refused and nobody is asked: you run the command.
+  `... and 1200 more characters`. With a long path that count can be all there is of an API
+  call. Say no if that is not enough, and have the agent show you the rest.
+- The method, the host, the path and whose credential it is are never cut. Of a
+  statement and a command you see 60 characters or more. A call without room for that is
+  refused and nobody is asked: you run the command.
 - The value of a header that carries a credential is shown as `****`. For `exec` you see
   the file that runs, whatever `PATH` the agent set. What a script says, in a file or on
   stdin, is not shown.

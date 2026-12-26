@@ -36,9 +36,9 @@ skips it.
 - **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
   ID or the login password, where the agent's `--confirm` said that you had. macOS shows
   what kurama would do, where, with whose credential, and what the agent wrote, with a
-  count of what does not fit; a yes is
-  for one call, and a request that changes after it is asked again. Where the path of a
-  call or a change of config.toml does not fit, nobody is asked and it is refused.
+  count of what does not fit; a yes is for one call, and a request that changes after it is
+  asked again. Where the path of a call, the start of a statement or a command, or a change
+  of config.toml does not fit, nobody is asked and it is refused.
   - It covers the methods and paths `[agent]` does not allow `kurama api`, `kurama db
     --commit` where the section has `allow_write = true`, `kurama exec` and `kurama
     env` with an IAM user or a profile of IAM Identity Center, and `kurama console` without

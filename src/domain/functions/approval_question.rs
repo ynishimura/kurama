@@ -21,8 +21,9 @@ const TEXT_SIZES: [usize; 12] = [400, 350, 300, 250, 200, 150, 110, 80, 60, 40, 
 /// How many statements are shown.
 const SHOWN_ITEMS: usize = 10;
 
-/// Of several statements at least this much is shown, or fewer of them.
-const LEAST_OF_SEVERAL: usize = 60;
+/// At least this much is shown of a statement and of a command, as they are what
+/// the person agrees to: fewer statements are, or nobody is asked.
+const LEAST_OF_ACTION: usize = 60;
 
 /// How many spaces in a row stay spaces.
 const SHOWN_SPACES: usize = 3;
@@ -91,10 +92,10 @@ pub fn ask_to_commit(name: &str, place: &str, statements: &[DbStatement]) -> Opt
     question.add("Database", Some(place.to_owned()));
     let labelled = statements.iter().enumerate().map(|(index, statement)| {
         let label = match statements.len() {
-            1 => "Statement: ".to_owned(),
-            _ => format!("Statement {}: ", index + 1),
+            1 => "Statement".to_owned(),
+            _ => format!("Statement {}", index + 1),
         };
-        (label, statement_text(statement))
+        Field::new(&label, statement_text(statement), LEAST_OF_ACTION)
     });
     question.statements = labelled.collect();
     question.cut_to_fit()
@@ -126,7 +127,8 @@ pub fn ask_for_profile(profile: &Profile, wanted: &ProfileUse<'_>) -> Option<Str
     question.add("Account", Some(account_text(profile)));
     if let ProfileUse::Command(words) = wanted {
         let words: Vec<String> = words.iter().map(|word| shell_quote(word)).collect();
-        question.add_text("Command", Some(words.join(" ")));
+        let command = Field::new("Command", words.join(" "), LEAST_OF_ACTION);
+        question.fields.push(command);
     }
     question.cut_to_fit()
 }
@@ -136,7 +138,11 @@ pub fn ask_for_profile(profile: &Profile, wanted: &ProfileUse<'_>) -> Option<Str
 pub fn ask_to_change_rules(path: &str, lines: &[String]) -> Option<String> {
     let mut question = Question::new("let an agent change the rules for agents".into());
     question.add("File", Some(path.to_owned()));
-    let lines = lines.iter().map(|line| Field::whole(String::new(), line));
+    let lines = lines.iter().map(|line| Field {
+        label: String::new(),
+        text: line.clone(),
+        least: usize::MAX,
+    });
     question.fields.extend(lines);
     question.cut_to_fit()
 }
@@ -145,25 +151,32 @@ pub fn ask_to_change_rules(path: &str, lines: &[String]) -> Option<String> {
 struct Question {
     action: String,
     fields: Vec<Field>,
-    /// Each with its label.
-    statements: Vec<(String, String)>,
+    statements: Vec<Field>,
 }
 
 /// One line, of which the agent may have written the text.
 struct Field {
     label: String,
     text: String,
-    /// Says what the call is or where it goes, so it is not cut.
-    is_whole: bool,
+    /// How many characters are shown at least.
+    least: usize,
 }
 
 impl Field {
-    fn whole(label: String, text: &str) -> Self {
+    fn new(label: &str, text: String, least: usize) -> Self {
         Self {
-            label,
-            text: text.to_owned(),
-            is_whole: true,
+            label: format!("{label}: "),
+            text,
+            least,
         }
+    }
+
+    fn line(&self, size: usize) -> String {
+        format!(
+            "\n{}{}",
+            self.label,
+            shown(&self.text, size.max(self.least))
+        )
     }
 }
 
@@ -176,18 +189,16 @@ impl Question {
         }
     }
 
+    /// A line that says what the call is or where it goes, so it is not cut.
     fn add(&mut self, label: &str, text: Option<String>) {
-        let field = text.map(|text| Field::whole(format!("{label}: "), &text));
+        let field = text.map(|text| Field::new(label, text, usize::MAX));
         self.fields.extend(field);
     }
 
     /// A line of which a part does for a person: the rest is counted.
     fn add_text(&mut self, label: &str, text: Option<String>) {
-        self.fields.extend(text.map(|text| Field {
-            label: format!("{label}: "),
-            text,
-            is_whole: false,
-        }));
+        let field = text.map(|text| Field::new(label, text, 0));
+        self.fields.extend(field);
     }
 
     /// As many statements and as much of each text as macOS shows.
@@ -196,20 +207,19 @@ impl Question {
         (1..=most)
             .rev()
             .flat_map(|count| TEXT_SIZES.map(|size| (count, size)))
-            .filter(|(count, size)| *count == 1 || *size >= LEAST_OF_SEVERAL)
             .map(|(count, size)| self.text(count, size))
             .find(|text| text.encode_utf16().count() <= QUESTION_UNITS)
     }
 
     fn text(&self, count: usize, size: usize) -> String {
         let mut text = format!("{}\n", self.action);
-        for field in &self.fields {
-            let size = if field.is_whole { usize::MAX } else { size };
-            text.push_str(&format!("\n{}{}", field.label, shown(&field.text, size)));
-        }
-        for (label, statement) in self.statements.iter().take(count) {
-            text.push_str(&format!("\n{label}{}", shown(statement, size)));
-        }
+        let statements = self.statements.iter().take(count);
+        text.extend(
+            self.fields
+                .iter()
+                .chain(statements)
+                .map(|field| field.line(size)),
+        );
         let missing = self.statements.len().saturating_sub(count);
         if missing > 0 {
             text.push_str(&format!("\n... and {missing} more statements"));
@@ -518,6 +528,14 @@ mod tests {
                 "... and 10 more statements"
             ]
         );
+        // A statement or a command of which only the length fits is not asked about.
+        let place = "p".repeat(400);
+        assert_eq!(ask_to_commit("app", &place, &long[..1]), None);
+        assert!(ask_to_commit("app", &place, &[statement("DROP TABLE t".into())]).is_some());
+        let profile = Profile::new("p".repeat(340));
+        let command = |word: &str| ask_for_profile(&profile, &ProfileUse::Command(&[word.into()]));
+        assert_eq!(command(&"rm ".repeat(100)), None);
+        assert!(command("id").is_some());
         // What says where it goes, and every rule that changes, is whole.
         let name = "p".repeat(500);
         assert_eq!(ask_to_commit(&name, "/app.db", &long), None);

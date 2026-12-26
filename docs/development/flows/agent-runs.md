@@ -44,8 +44,9 @@ macOS cuts a question after 512 UTF-16 units and says nothing of it. So
 whole (`add`) where it says what the call is, where it goes or with whose credential: the
 path of a request, a changed key. The others (`add_text`) are cut to one size, 400
 characters down to none, and the rest is counted: the query, the parameters, the headers,
-the body, a command. Of several statements fewer are shown before each gets less than 60
-characters. Where the whole lines alone do not fit there is no question, nobody is asked
+the body. A statement and a command keep 60 (`LEAST_OF_ACTION`), as they are what the
+person agrees to, and fewer of several statements are shown before that. Where the least
+of every line does not fit there is no question, nobody is asked
 and the call is refused (`Answer::TooLong`). A dry run makes the same question to say
 which it is (`check_question`). The stand-in of `test-fakes` fails on a longer one.
 
