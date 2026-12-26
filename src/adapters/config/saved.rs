@@ -265,7 +265,7 @@ const PATH_PATTERNS: [&str; 2] = ["allow_paths", "deny_paths"];
 fn redact_user_info(table: &mut dyn TableLike) {
     for (key, item) in table.iter_mut() {
         match item {
-            _ if PATH_PATTERNS.contains(&key.get()) => {}
+            Item::Value(Value::Array(_)) if PATH_PATTERNS.contains(&key.get()) => {}
             Item::None => {}
             Item::Value(value) => redact_urls(value),
             Item::Table(below) => redact_user_info(below),
@@ -465,6 +465,7 @@ token = "op://Agent/catalog/credential"
              [api.gh]\nbase_url = \"https://api.github.com/a\"\n\
              agent = { deny_paths = [\"/v1/a:b@c\"] }\n\
              [api.typo]\nbase_url = \"/user:hunter2@h.example/v1\"\n\
+             [api.deny_paths]\nbase_url = \"https://user:hunter2@i.example/v1\"\n\
              headers = { Accept = \"application/json\", Authorization = \"Bearer hunter2\", X-Key = \"hunter2\" }\n\
              [api.bad]\nheaders = [\"Authorization: Bearer hunter2\"]\n\
              [auth.key]\nheader = \"x-key\"\ntoken = \"op://Agent/me@example.com/key\"\nusername = \"me@example.com/token\"\n\
