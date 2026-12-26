@@ -161,7 +161,7 @@ impl DataMeta {
         self.join_notes(of_source)
     }
 
-    /// Whose dates are read in one of two orders of day and month.
+    /// Whose dates are read in one of the orders that they fit.
     pub fn guessed_dates(&self) -> Option<String> {
         let of_source = |source: &DataSource| {
             let formats = [
@@ -175,9 +175,7 @@ impl DataMeta {
                 files => format!("the first of {files} files of {name}"),
             };
             (!formats.is_empty()).then(|| {
-                format!(
-                    "the dates of {place} are read as {formats}, and day and month could be the other way round"
-                )
+                format!("the dates of {place} are read as {formats}, and could be in another order")
             })
         };
         self.join_notes(of_source)

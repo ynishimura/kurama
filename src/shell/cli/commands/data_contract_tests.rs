@@ -146,7 +146,7 @@ fn data_what_is_not_read_is_in_the_result_schema_and_not_in_a_configuration() {
     assert_eq!(
         short.guessed_dates().as_deref(),
         Some(
-            "the dates of the first of 12 files of a are read as %d/%m/%Y and %d/%m/%Y %H:%M:%S, and day and month could be the other way round; the dates of b are read as %d/%m/%Y, and day and month could be the other way round"
+            "the dates of the first of 12 files of a are read as %d/%m/%Y and %d/%m/%Y %H:%M:%S, and could be in another order; the dates of b are read as %d/%m/%Y, and could be in another order"
         )
     );
     assert_eq!(

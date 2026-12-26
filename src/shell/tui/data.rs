@@ -162,7 +162,7 @@ impl Tables for Files {
         let notes: Vec<_> = [
             lines.map(|note| format!("{note}; set header to refuse it")),
             comments.map(|note| format!("{note}; set comment to \"\" to read them")),
-            dates.map(|note| format!("{note}; set date_format to decide it")),
+            dates.map(|note| format!("{note}; set date_format or timestamp_format to decide it")),
         ]
         .into_iter()
         .flatten()

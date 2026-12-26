@@ -1,4 +1,5 @@
 //! Resolve local patterns to bounded input files, with size and modification evidence.
+use crate::domain::functions::found_file::is_pattern;
 use crate::domain::types::dataset::{
     DataError, DataLimits, DataRequest, DataSource, InputFile, InvalidInput,
 };
@@ -24,6 +25,10 @@ pub fn local_file(source: &str, path: &Path) -> Result<InputFile, DataError> {
         .into());
     }
     let uri = path.to_string_lossy().into_owned();
+    // With a class in the path (`path_sql`) the engine takes `\` for a `/`.
+    if uri.contains('\\') && is_pattern(&uri) {
+        return Err(InvalidInput::BackslashInPattern { path: uri }.into());
+    }
     Ok(InputFile {
         source: source.into(),
         uri,
@@ -56,15 +61,18 @@ pub fn resolve_local(
     examined: &mut usize,
 ) -> Result<Vec<InputFile>, DataError> {
     let mut files = Vec::new();
-    let pattern = match Path::new(&source.path).exists() {
-        true => glob::Pattern::escape(&source.path),
-        false => source.path.clone(),
+    let named = Path::new(&source.path);
+    let (named, matching) = match named.exists() {
+        true => (Some(Ok(named.to_owned())), None),
+        false => (None, Some(glob::glob(&source.path))),
     };
-    let paths = glob::glob(&pattern).map_err(|_| InvalidInput::InvalidGlob {
-        source_name: source.name.clone(),
-        pattern: source.path.clone(),
-    })?;
-    for path in paths {
+    let matching = matching
+        .transpose()
+        .map_err(|_| InvalidInput::InvalidGlob {
+            source_name: source.name.clone(),
+            pattern: source.path.clone(),
+        })?;
+    for path in named.into_iter().chain(matching.into_iter().flatten()) {
         if *examined == limits.max_source_objects {
             return Err(InvalidInput::SourceObjectLimit.into());
         }
@@ -295,6 +303,34 @@ mod tests {
         assert_eq!(found("a?.csv"), ["a?.csv"]);
         fs::remove_file(at("a[1].csv")).unwrap();
         assert_eq!(found("a[1].csv"), ["a1.csv"]);
+    }
+
+    /// The file system may take another case for the same name, and so does a
+    /// path without a pattern.
+    #[test]
+    fn data_a_name_that_the_file_system_finds_is_that_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+        fs::write(at("Rep[1].csv"), "amount\n1\n").unwrap();
+        let path = at("rep[1].csv");
+        if Path::new(&path).exists() {
+            let files = resolve_local(&source(path), &DataLimits::default(), &mut 0).unwrap();
+            assert_eq!(files.len(), 1);
+        }
+    }
+
+    /// The engine would open `../t[1].csv` for the first of these.
+    #[test]
+    fn data_a_backslash_beside_a_pattern_character_is_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        for (name, refused) in [("..\\t[1].csv", true), ("a\\b.csv", false)] {
+            let path = directory.path().join(name);
+            fs::write(&path, "amount\n1\n").unwrap();
+            let file = local_file("orders", &path);
+            let error = file.err().map(|error| error.to_string());
+            assert_eq!(error.is_some(), refused, "{error:?}");
+            assert!(error.is_none_or(|error| error.contains("a path with `\\`")));
+        }
     }
 
     #[test]

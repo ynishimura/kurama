@@ -1,5 +1,5 @@
-# Dates that fit both orders of day and month are read with the day first. The
-# result says so until an option decides it, and says nothing where one date of the
+# Dates that fit both orders of day and month are read in one. The result says
+# which until an option decides it, and says nothing where one date of the
 # file settles it.
 id = "data_an_ambiguous_date_names_the_guessed_format"
 feature = "local-analytics"
@@ -32,7 +32,7 @@ no_files_written = true
 run = 0
 exit_code = 0
 stdout = { equals = "day\n2024-02-01\n2024-04-03\n" }
-stderr_contains = ["# the dates of data are read as %d/%m/%Y, and day and month could be the other way round. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*])."]
+stderr_contains = ["# the dates of data are read as %d/%m/%Y, and could be in another order. --date-format, or --timestamp-format for one with a time, decides it and ends this note (date_format in [data.*])."]
 
 [[expect.runs]]
 run = 1

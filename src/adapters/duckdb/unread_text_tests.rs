@@ -271,6 +271,8 @@ fn data_a_guessed_order_of_day_and_month_is_named() {
     for (dates, date, timestamp) in [
         (["01/02/2024", "03/04/2024"], day_first, None),
         (["1/2/24", "3/4/24"], Some("%d/%m/%y"), None),
+        (["05/12/24", "31/12/24"], Some("%y/%m/%d"), None),
+        (["05/12/24", "45/12/24"], None, None),
         (["01-02-2024", "03-04-2024"], Some("%d-%m-%Y"), None),
         (["01/02/2024", "13/04/2024"], None, None),
         (["01/02/2024", "03/14/2024"], None, None),
@@ -306,7 +308,7 @@ fn data_a_guessed_order_of_day_and_month_is_named() {
         let guessed = [date, timestamp].map(|guess| guess.map(str::to_owned));
         assert_eq!(asked(&|_| ()), guessed, "{dates:?}");
         let typed = |name: &str| {
-            let types = [("day".to_owned(), name.to_owned())];
+            let types = [("DAY".to_owned(), name.to_owned())];
             asked(&|source: &mut DataSource| source.types = types.clone().into())
         };
         assert_eq!(typed("VARCHAR"), [None, None], "{dates:?}");
@@ -319,13 +321,18 @@ fn data_a_guessed_order_of_day_and_month_is_named() {
         };
         assert_eq!(asked(&given), [None, None], "{dates:?}");
     }
-    // The second column says how the first is written.
-    let lake = Lake::of(&["a,b\n01/02/2024,13/01/2024\n03/04/2024,14/01/2024\n"]);
-    let mut analysis = lake.analysis;
-    analysis.request = query("SELECT * FROM data");
-    let done = execute(analysis, Arc::default(), &ScannedColumns::default()).unwrap();
-    assert_eq!(done.sources[0].guessed_date_format, None);
-    drop(lake.directory);
+    // One column says how the other is written, and each says it of itself.
+    for text in [
+        "a,b\n01/02/2024,13/01/2024\n03/04/2024,14/01/2024\n",
+        "a,b\n13/01/2024,01/13/2024\n14/01/2024,01/14/2024\n",
+    ] {
+        let lake = Lake::of(&[text]);
+        let mut analysis = lake.analysis;
+        analysis.request = query("SELECT * FROM data");
+        let done = execute(analysis, Arc::default(), &ScannedColumns::default()).unwrap();
+        assert_eq!(done.sources[0].guessed_date_format, None, "{text}");
+        drop(lake.directory);
+    }
 }
 
 /// The engine guesses no delimiter but the usual ones, so a file with another

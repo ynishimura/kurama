@@ -77,22 +77,18 @@ fn csv_options(source: &DataSource) -> Vec<String> {
 }
 
 /// How a CSV `file` is read: how many leading lines are not, the character that
-/// begins a comment, how dates and timestamps are written, and how many columns
-/// have them. A column that the source gives another type does not count.
+/// begins a comment, how dates and timestamps are written, and which columns have
+/// them, as JSON.
 pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
-    let is_date = |name: &str| ["DATE", "TIMESTAMP"].contains(&name.to_ascii_uppercase().as_str());
-    let typed = source.types.iter().filter(|(_, name)| !is_date(name));
-    let typed: Vec<_> = typed.map(|(column, _)| sql_string(column)).collect();
-    let typed = typed.join(",");
-    let count = |name: &str| {
+    let columns = |kind: &str| {
         format!(
-            "len(list_filter(Columns, lambda c: c.type='{name}' AND NOT list_contains([{typed}]::VARCHAR[], c.name)))"
+            "to_json(list_transform(list_filter(Columns, lambda c: c.type='{kind}'), lambda c: c.name))::VARCHAR"
         )
     };
     format!(
         "SELECT SkipRows,Comment,DateFormat,{},TimestampFormat,{} FROM sniff_csv({},{})",
-        count("DATE"),
-        count("TIMESTAMP"),
+        columns("DATE"),
+        columns("TIMESTAMP"),
         path_sql(file),
         csv_options(source).join(",")
     )

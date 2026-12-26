@@ -37,21 +37,21 @@ pub(super) fn note_unread(
     if source.comment.is_none() {
         source.guessed_comment = sniffed.comment;
     }
-    if let (None, Some(guess)) = (&source.date_format, sniffed.dates.format)
-        && let Some(exchanged) = exchange_day_and_month(&guess)
-    {
+    let date_format = sniffed.dates.in_another_order(&source.date_format);
+    let timestamp_format = sniffed
+        .timestamps
+        .in_another_order(&source.timestamp_format);
+    if date_format.is_some() || timestamp_format.is_some() {
         let mut other = source.clone();
-        other.date_format = Some(exchanged);
-        let fitting = sniff(connection, &other, first)?.dates.columns;
-        source.guessed_date_format = (fitting >= sniffed.dates.columns).then_some(guess);
-    }
-    if let (None, Some(guess)) = (&source.timestamp_format, sniffed.timestamps.format)
-        && let Some(exchanged) = exchange_day_and_month(&guess)
-    {
-        let mut other = source.clone();
-        other.timestamp_format = Some(exchanged);
-        let fitting = sniff(connection, &other, first)?.timestamps.columns;
-        source.guessed_timestamp_format = (fitting >= sniffed.timestamps.columns).then_some(guess);
+        other.date_format = date_format.or(other.date_format);
+        other.timestamp_format = timestamp_format.or(other.timestamp_format);
+        let other = sniff(connection, &other, first)?;
+        if source.date_format.is_none() {
+            source.guessed_date_format = sniffed.dates.guessed(&other.dates);
+        }
+        if source.timestamp_format.is_none() {
+            source.guessed_timestamp_format = sniffed.timestamps.guessed(&other.timestamps);
+        }
     }
     source.file_count = files.len();
     Ok(())
@@ -64,10 +64,26 @@ struct Sniffed {
     timestamps: Written,
 }
 
-/// How dates are written, and how many columns have them.
+/// How dates are written, and the columns that have them.
 struct Written {
     format: Option<String>,
-    columns: u64,
+    columns: Vec<String>,
+}
+
+impl Written {
+    /// The format as [`in_another_order`] has it, unless one is `given`.
+    fn in_another_order(&self, given: &Option<String>) -> Option<String> {
+        let guess = self.format.as_deref().filter(|_| given.is_none())?;
+        in_another_order(guess)
+    }
+
+    /// The format, if the dates of each column are dates in the `other` order too.
+    /// One column that is none then settles the order of the file.
+    fn guessed(self, other: &Self) -> Option<String> {
+        let fits = |column| other.columns.contains(column);
+        self.format
+            .filter(|format| in_another_order(format).is_some() && self.columns.iter().all(fits))
+    }
 }
 
 fn sniff(
@@ -78,36 +94,44 @@ fn sniff(
     let question = sql::sniff_sql(source, file);
     let answer = result::collect_complete(connection, &question, &DataLimits::default())?;
     let answer = answer.first().ok_or(DataError::Engine("source schema"))?;
-    let number =
-        |at: usize| result::number(answer.get(at)).ok_or(DataError::Engine("source schema"));
     let text = |at: usize| {
         answer
             .get(at)
             .and_then(CellValue::as_str)
             .map(str::to_owned)
     };
+    // The question leaves out the types that the source gives its columns.
+    let is_date = |kind: &str| ["DATE", "TIMESTAMP"].contains(&kind.to_ascii_uppercase().as_str());
+    let is_text = |column: &str| {
+        let mut given = source.types.iter();
+        given.any(|(name, kind)| name.eq_ignore_ascii_case(column) && !is_date(kind))
+    };
     let written = |at: usize| -> Result<Written, DataError> {
-        let columns = number(at + 1)?;
-        let format = text(at).filter(|_| columns > 0);
+        let columns = text(at + 1).and_then(|names| serde_json::from_str(&names).ok());
+        let mut columns: Vec<String> = columns.ok_or(DataError::Engine("source schema"))?;
+        columns.retain(|column| !is_text(column));
+        let format = text(at).filter(|_| !columns.is_empty());
         Ok(Written { format, columns })
     };
     Ok(Sniffed {
-        skipped: number(0)?,
+        skipped: result::number(answer.first()).ok_or(DataError::Engine("source schema"))?,
         comment: text(1).filter(|text| text != "(empty)"),
         dates: written(2)?,
         timestamps: written(4)?,
     })
 }
 
-/// `%d/%m/%Y` for `%m/%d/%Y` and the other way round. Nobody writes a day
-/// between a year and a month.
-fn exchange_day_and_month(format: &str) -> Option<String> {
-    let rest = &format.get(2..)?;
-    match &format[..2] {
-        "%d" => Some(format!("%m{}", rest.replacen("%m", "%d", 1))),
-        "%m" => Some(format!("%d{}", rest.replacen("%d", "%m", 1))),
-        _ => None,
-    }
+/// `%m/%d/%Y` for `%d/%m/%Y`, the other way round, and `%d/%m/%y` for `%y/%m/%d`:
+/// the numbers that fit both do not say which it is. Nobody writes a day between a
+/// year and a month, and a year of four digits is no day.
+fn in_another_order(format: &str) -> Option<String> {
+    let (first, rest) = format.split_at_checked(2)?;
+    let other = match first {
+        "%d" => "%m",
+        "%m" | "%y" => "%d",
+        _ => return None,
+    };
+    Some(format!("{other}{}", rest.replacen(other, first, 1)))
 }
 
 /// Whether the request reads rows or columns of `source`.
