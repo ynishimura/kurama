@@ -46,11 +46,15 @@ pub(super) fn emit_log(level: LogLevel, message: &str) {
 #[derive(Debug, thiserror::Error)]
 pub enum ExecutorError {
     #[error("Manual MFA token required for {serial}")]
-    MfaRequired { serial: String },
+    MfaRequired { serial: String, profile: String },
     /// AWS denied the role to the cached MFA session, and nothing gave a code
     /// for a newer one, which the role may ask for.
     #[error("{message}")]
-    SessionDenied { serial: String, message: String },
+    SessionDenied {
+        serial: String,
+        profile: String,
+        message: String,
+    },
     #[error("MFA token retrieval failed: {0}")]
     MfaFailed(String),
 
@@ -294,15 +298,20 @@ pub async fn execute_assume_role(
                     }
                     Ok(None) => {
                         let serial = mfa_serial.to_string();
+                        let profile = input.profile.name().to_string();
                         return Err(match cache.clone() {
                             CacheAnswer::Refused {
                                 denial: Some(message),
                                 ..
-                            } => ExecutorError::SessionDenied { serial, message },
+                            } => ExecutorError::SessionDenied {
+                                serial,
+                                profile,
+                                message,
+                            },
                             CacheAnswer::Empty
                             | CacheAnswer::NotAsked
                             | CacheAnswer::Refused { denial: None, .. } => {
-                                ExecutorError::MfaRequired { serial }
+                                ExecutorError::MfaRequired { serial, profile }
                             }
                         });
                     }

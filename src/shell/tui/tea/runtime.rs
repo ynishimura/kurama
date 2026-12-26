@@ -605,7 +605,7 @@ async fn assume_role_with_profile(
                 region,
             })
         }
-        Err(ExecutorError::MfaRequired { serial }) => {
+        Err(ExecutorError::MfaRequired { serial, .. }) => {
             let why = match effect.mfa_token {
                 Some(_) => CodeAsked::CodeRejected,
                 None => CodeAsked::NoSession,

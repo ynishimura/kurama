@@ -1,0 +1,38 @@
+# A name with a dot is a file, so one that kurama does not read is answered
+# with the formats it does, and how a JSON list becomes one. A workspace that
+# is not there is answered with the command that lists them.
+id = "data_a_file_of_another_format_is_no_workspace"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "preview"
+data_source = "local"
+
+[input]
+args = ["data", "report.json", "--preview", "--json"]
+then_run = [
+  ["data", "./report.json", "--preview"],
+  ["data", "sales", "--preview"],
+]
+
+[expect]
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+json_error = { code = "DATA_INVALID", exit = 2 }
+stderr_json = { "/error/message" = { contains = "source must be CSV, JSONL/NDJSON" }, "/error/next_actions/0/message" = { contains = "`jq -c '.[]' list.json > list.jsonl`" } }
+
+[[expect.runs]]
+run = 1
+error = { code = "DATA_INVALID", exit = 2 }
+stderr_contains = ["source must be CSV, JSONL/NDJSON", "hint: a JSON list is read as JSONL"]
+
+[[expect.runs]]
+run = 2
+error = { code = "DATA_INVALID", exit = 2, message = "unknown data workspace; use status --kind data" }
+hint = "run `kurama status --kind data` to list configured workspaces"

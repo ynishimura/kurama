@@ -28,7 +28,7 @@ use super::api_source::{check_sender, decide_for_agent, resolve_api};
 use super::api_spec::{print_reading, refresh_spec};
 use super::api_target::{
     SpecLoad, TargetInput, TargetRequest, build_target_request, check_before_fetch, check_request,
-    load_target_description, parse_params,
+    check_target, load_target_description, parse_params,
 };
 use super::connect_first::connect_first;
 use crate::adapters::config::{ApiProfile, Config};
@@ -107,6 +107,7 @@ fn check_arguments(command: &ApiCommand, config: &Config) -> Result<(), ApiError
     let Some(target) = command.target.as_deref() else {
         return Ok(());
     };
+    check_target(target)?;
     command.output.check_output()?;
     if let Some(path) = &command.output.output {
         check_output_path(path)?;
@@ -185,6 +186,7 @@ async fn execute_target(
     let (request_options, output_options, spec_options) =
         (&command.request, &command.output, &command.spec);
     let pages = command.pages.as_ref();
+    check_target(target)?;
     output_options.check_output()?;
     if !output_options.dry_run {
         check_sender(api, is_agent_run())?;

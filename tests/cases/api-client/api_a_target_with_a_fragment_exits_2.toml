@@ -1,6 +1,6 @@
 # A URL keeps what follows a `#` to itself, so `/search?q=C#` would search for
 # `C`. Such a TARGET is refused by that name, in every form a path has. It is
-# no operationId, so a path alone fetches no description to look it up.
+# no operationId, so no description is fetched to look it up.
 id = "api_a_target_with_a_fragment_exits_2"
 feature = "api-client"
 
@@ -40,7 +40,7 @@ spec_calls = { count = 0 }
 [[expect.runs]]
 run = 2
 error = { code = "API_ARGUMENT_INVALID", exit = 2, message = "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value" }
-spec_calls = { count = 1, status = 200 }
+spec_calls = { count = 0 }
 
 [[expect.runs]]
 run = 3

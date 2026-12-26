@@ -277,14 +277,14 @@ fn a_failure_is_the_error_document_and_no_other_line_of_stderr() {
 
 #[test]
 fn a_failure_printed_as_an_error_line_becomes_the_same_document() {
-    let stderr = "# reading the description\nerror[API_OPERATION_NOT_FOUND]: operation \"x\" is not in the API description\nhint: run `kurama api store --ops [QUERY]` to list the operations\n";
+    let stderr = "# reading the description\nerror[API_OPERATION_NOT_FOUND]: operation \"x\" is not in the API description\nhint: run `kurama api store --ops` to list the operations\n";
     let answer = tool_answer("describe_operation", &Access::open(), false, "", stderr);
     assert_eq!(
         answer["structuredContent"],
         json!({"error": {
             "code": "API_OPERATION_NOT_FOUND",
             "message": "operation \"x\" is not in the API description",
-            "hint": "run `kurama api store --ops [QUERY]` to list the operations"
+            "hint": "run `kurama api store --ops` to list the operations"
         }})
     );
     assert!(!text(&answer).contains("reading the description"));

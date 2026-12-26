@@ -86,7 +86,7 @@ hint = "the file must be OpenAPI 3.0 / 3.1 or Swagger 2.0, as JSON or YAML, or a
 [[expect.runs]]
 run = 8
 error = { code = "API_OPERATION_NOT_FOUND", exit = 2 }
-hint = "run `kurama api {repo}/tests/fixtures/openapi/petstore.json --ops [QUERY]` to list the operations"
+hint = "run `kurama api {repo}/tests/fixtures/openapi/petstore.json --ops` to list the operations"
 
 [[expect.runs]]
 run = 9

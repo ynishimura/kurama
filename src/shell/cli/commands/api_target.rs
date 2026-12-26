@@ -110,6 +110,23 @@ fn target_kind(api: &ApiProfile, target: &str) -> TargetKind {
     }
 }
 
+/// Refuse a TARGET that no description can make right.
+pub fn check_target(target: &str) -> Result<(), ApiError> {
+    let refused = match parse_target(target) {
+        Ok(ApiTarget {
+            location: TargetLocation::Path(location) | TargetLocation::Url(location),
+            ..
+        }) if location.contains('#') => {
+            "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value"
+        }
+        Err(_) if matches!(parse_operation_target(target), OperationTarget::Id(id) if id.contains("://")) => {
+            "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
+        }
+        _ => return Ok(()),
+    };
+    Err(ApiError::ArgumentInvalid(refused.to_owned()))
+}
+
 /// The description the target needs: an operation is looked up in it, and a
 /// plain request takes it for `--refresh-spec` or for the server URL of a
 /// description file. Options that do not go with the target are refused
@@ -121,16 +138,6 @@ pub async fn load_target_description(
     load: SpecLoad<'_>,
 ) -> Result<Option<LoadedSpec>> {
     let target = input.target;
-    if let OperationTarget::Id(id) = parse_operation_target(target)
-        && id.contains("://")
-        && parse_target(target).is_err()
-    {
-        return Err(ApiError::ArgumentInvalid(
-            "TARGET is a URL in another form than `https://host/path` or `GET https://host/path`"
-                .to_owned(),
-        )
-        .into());
-    }
     let (refresh, needed) = match target_kind(api, target) {
         TargetKind::Operation if api.spec.is_none() => {
             return Err(ApiError::ArgumentInvalid(format!(
@@ -359,13 +366,6 @@ fn build_request(
     body: Option<Vec<u8>>,
 ) -> Result<HttpRequest, ApiError> {
     let target = parse_target(target).map_err(ApiError::ArgumentInvalid)?;
-    let (TargetLocation::Path(location) | TargetLocation::Url(location)) = &target.location;
-    if location.contains('#') {
-        return Err(ApiError::ArgumentInvalid(
-            "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value"
-                .to_owned(),
-        ));
-    }
     let base_url = request_base_url(api, spec)?;
     let url = resolve_url(&base_url, &target.location).map_err(ApiError::ArgumentInvalid)?;
     let method = method_or_default(target.method, body.is_some());

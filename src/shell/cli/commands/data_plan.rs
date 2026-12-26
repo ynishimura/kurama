@@ -35,7 +35,11 @@ pub(crate) fn plan(
             let w = config
                 .data
                 .get(name)
-                .ok_or(DataError::Invalid(InvalidInput::UnknownWorkspace))?;
+                // `report.json` is a file that is not read, and no name.
+                .ok_or(DataError::Invalid(match name.contains('.') {
+                    true => InvalidInput::UnsupportedFormat,
+                    false => InvalidInput::UnknownWorkspace,
+                }))?;
             if !a.types.is_empty()
                 || a.header.is_some()
                 || a.delimiter.is_some()

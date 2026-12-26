@@ -26,7 +26,7 @@ openapi = "{fixtures}/petstore.json"
 [expect]
 error = { code = "API_PARAMETER_MISSING", exit = 2 }
 stderr_contains = ["operation pets/create needs a request body (-d)"]
-hint = "run `kurama api pets <OP> --describe`"
+hint = "run `kurama api pets pets/create --describe` to see the parameters and the body"
 api_calls = { count = 0 }
 no_files_written = true
 

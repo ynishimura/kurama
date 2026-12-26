@@ -247,6 +247,9 @@ impl InvalidInput {
             Self::SourceByteLimit => Some(
                 "object size bounds only row formats read end to end; run --tables, --describe or --explain to read metadata instead, narrow the glob, or raise --max-source-bytes when the full input is intended",
             ),
+            Self::UnsupportedFormat => Some(
+                "a JSON list is read as JSONL, one object a line: `jq -c '.[]' list.json > list.jsonl`",
+            ),
             Self::UnknownWorkspace => {
                 Some("run `kurama status --kind data` to list configured workspaces")
             }

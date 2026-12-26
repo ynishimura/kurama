@@ -38,7 +38,7 @@ graphql_schema = "{fixtures}/graphql-linear.json"
 
 [expect]
 error = { code = "API_OPERATION_NOT_FOUND", exit = 2, message = "operation \"GET /pets/42\" is not in the API description; did you mean pets/get?" }
-hint = "run `kurama api pets --ops [QUERY]` to list the operations; a path starts with /"
+hint = "run `kurama api pets --ops` to list the operations, `--ops WORD` to search them; a path starts with /"
 stdout = "empty"
 stderr_excludes = ["a-secret"]
 api_calls = { count = 0 }
