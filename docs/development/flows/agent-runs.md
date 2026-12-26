@@ -29,7 +29,7 @@ open the dialog; a build without it reads no variable that answers.
 `save_config` (`src/shell/approval.rs`) is how every command saves config.toml. In an
 agent's run it compares the file before and after (`changed_rules`,
 `src/adapters/config/agent.rs`) and asks before it writes where `[agent]` changed, a
-section of an API that has rules of its own, or an `allow_write = true`. Where the file
+section of an API that has rules of its own, an `allow_write = true`, or `[audit]`. Where the file
 was one that kurama refuses, every section that changes counts. The question has the lines
 of those sections alone (`changed_lines`), without comments and the rules first, as it
 shows ten. `keep_key` writes

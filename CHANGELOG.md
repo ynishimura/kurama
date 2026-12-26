@@ -43,7 +43,8 @@ skips it.
     `--readonly`, which asked nobody.
   - `kurama config add`, `set`, `unset` and `remove` ask before they save where an agent
     changes what agents may do without a person: `[agent]`, an `[api.<name>]`
-    that has rules of its own, or `allow_write = true` of a database. `--dry-run` says so.
+    that has rules of its own, `allow_write = true` of a database, or `[audit]`.
+    `--dry-run` says so.
   - `kurama exec` and `kurama env` of a role stay read-only for an agent. The new
     `--full-access` asks you for all its permissions; in your own run it changes nothing.
   - `--confirm` is gone. After a no, 60 seconds without an answer, or where nobody can be

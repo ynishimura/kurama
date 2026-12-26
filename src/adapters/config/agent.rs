@@ -108,6 +108,10 @@ pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
     if before.agent != after.agent {
         changed.push("agent".to_owned());
     }
+    // Without the log nobody sees what an agent did.
+    if before.audit != after.audit {
+        changed.push("audit".to_owned());
+    }
     let apis: BTreeSet<&String> = before.api.keys().chain(after.api.keys()).collect();
     for name in apis {
         // All of it: with another `base_url` the same rules hold for another host.
@@ -169,6 +173,8 @@ mod tests {
             changed("", &format!("[agent]\nexec_readonly = false\n\n{FILE}")),
             ["agent", "api.a", "db.w"]
         );
+        // The log of what an agent did.
+        assert_eq!(changed("", "[audit]\nenabled = false\n"), ["audit"]);
         // The keys as the defaults have them.
         assert!(changed("", "[agent]\nallow_methods = [\"GET\", \"HEAD\"]\n").is_empty());
         assert!(!changed("", "[agent.step_functions]\nuid = 1\nprofile = \"dev\"\nrole_arn = \"arn:aws:iam::123456789012:role/Dev\"\nstate_machine_arn = \"arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders\"\n").is_empty());

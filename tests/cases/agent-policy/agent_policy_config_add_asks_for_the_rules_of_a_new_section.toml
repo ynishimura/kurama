@@ -84,7 +84,7 @@ person = ["no", "no", "yes", "no"]
 [expect]
 exit_code = 0
 files_written = ["home/.local/state/kurama/audit.jsonl", "kurama-config.toml"]
-stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "config", "/entries/0/target" = "[api.svc]", "/entries/0/agent" = true, "/entries/0/approval" = "no", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/2/target" = "[api.svc]", "/entries/2/approval" = "yes", "/entries/2/exit_code" = 0, "/entries/3/target" = "[agent], [api.long]" }
+stdout_json = { "/entries" = { length = 4 }, "/entries/0/command" = "config", "/entries/0/target" = "[api.svc]", "/entries/0/agent" = true, "/entries/0/approval" = "no", "/entries/0/exit_code" = 3, "/entries/0/error_code" = "AGENT_POLICY_DENIED", "/entries/2/target" = "[api.svc]", "/entries/2/approval" = "yes", "/entries/2/exit_code" = 0, "/entries/3/target" = "[agent], [audit], [api.long]" }
 
 [[expect.runs]]
 run = 0
@@ -133,4 +133,4 @@ asked = []
 [[expect.runs]]
 run = 8
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
-asked = [["\nChanges: [agent], [api.long]\n+[agent]\n+allow_methods = [\"GET\", \"DELETE\"]\n+[api.long.agent]\n+allow_methods = [\"POST\"]\n+[api.long]\n+base_url = "]]
+asked = [["\nChanges: [agent], [audit], [api.long]\n+[agent]\n+allow_methods = [\"GET\", \"DELETE\"]\n+[api.long.agent]\n+allow_methods = [\"POST\"]\n+[audit]\n+enabled = false\n+[api.long]\n+base_url = "]]

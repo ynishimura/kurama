@@ -131,7 +131,7 @@
   `credential_source`, or with a role that only `~/.aws/credentials` names,
   `console` without `--readonly`, and a
   `kurama config` command that changes these rules: `[agent]`, an `[api.<name>]`
-  that has rules of its own, or `allow_write = true` of a database.
+  that has rules of its own, `allow_write = true` of a database, or `[audit]`.
   Run the command: macOS shows the person the call and takes Touch ID or their password,
   and the command goes on when they agree. Do not ask in the chat first. Tell them what
   the call is for before you run it, since the dialog shows what it does and not why, and

@@ -88,8 +88,8 @@ Body: {"body":"Fixed in 1.4."}
   Linux. The message says which it was. Nothing was sent.
 - A call through `kurama mcp` asks nobody and is refused.
 - `kurama config` asks too, before it saves, when an agent changes what agents may do
-  without asking you: `[agent]`, an `[api.<name>]` that has rules of its own, and
-  `allow_write = true` of a database. The dialog has the lines of these sections that
+  without asking you, or what is logged: `[agent]`, an `[api.<name>]` that has rules of
+  its own, `allow_write = true` of a database, and `[audit]`. The dialog has the lines of these sections that
   change, the rules first.
 
 It keeps an agent from answering for you. It does not stop a program that sets out to get
