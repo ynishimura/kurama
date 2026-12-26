@@ -1,4 +1,5 @@
 //! Typed analysis failures and the concrete input corrections they require.
+use super::database::DbError;
 use super::sql_fault::SqlFault;
 use std::path::PathBuf;
 
@@ -29,6 +30,11 @@ pub enum DataError {
     /// the format, or a reader option cannot be used.
     #[error("data operation failed during {0}; check the input format")]
     Refused(&'static str),
+    #[error("the SQLite file {source_name} was not read")]
+    Sqlite {
+        source_name: String,
+        source: DbError,
+    },
     #[error("{source_name} starts with lines that do not fit its columns, and its format is given")]
     LeadingLines { source_name: String },
     #[error("data operation timed out; narrow the input or increase --timeout")]
@@ -82,7 +88,7 @@ pub enum InvalidInput {
     )]
     DuckDbVersion(String),
     #[error(
-        "source must be CSV, JSONL/NDJSON (optionally gzip) or Parquet; use a supported extension or configure the source format in a workspace"
+        "source must be CSV, JSONL/NDJSON (optionally gzip), Parquet or SQLite; use a supported extension or configure the source format in a workspace"
     )]
     UnsupportedFormat { is_json: bool },
     #[error("resource limits must be positive, with max_result_bytes at least 2")]
@@ -101,9 +107,9 @@ pub enum InvalidInput {
     UnexpectedTable,
     #[error("aws_profile and s3_source are exclusive")]
     CredentialSourceConflict,
-    #[error("multiple sources; specify a table name from --tables")]
+    #[error("name one table; --tables lists what there is")]
     TableRequired,
-    #[error("choose a workspace or --from, exclusively")]
+    #[error("choose one workspace, or input files without one")]
     WorkspaceOrInput,
     #[error("unknown data workspace; use status --kind data")]
     UnknownWorkspace,
@@ -188,6 +194,12 @@ pub enum InvalidInput {
     RootDirMustBeAbsolute,
     #[error("source names must be nonempty and unique ignoring case")]
     InvalidSourceNames,
+    #[error(
+        "a SQLite source cannot be called main, memory, temp, system, information_schema or pg_catalog, which DuckDB has already"
+    )]
+    EngineSchemaName,
+    #[error("a SQLite input must be one local file")]
+    SqliteNotOneFile,
     #[error("source path must be nonempty and contain no NUL byte")]
     InvalidSourcePath,
     #[error("relative source paths need an absolute root_dir")]
@@ -260,6 +272,9 @@ impl InvalidInput {
             Self::UnknownWorkspace => {
                 Some("run `kurama status --kind data` to list configured workspaces")
             }
+            Self::InvalidSourceNames => Some(
+                "an input is called what its file is; name the sources of a [data.*] workspace to read two with one name",
+            ),
             Self::TableRequired => {
                 Some("run the same data input with --tables, then choose a listed table")
             }

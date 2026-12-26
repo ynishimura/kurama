@@ -18,8 +18,8 @@ use crate::adapters::duckdb::connection::Cancellation;
 use crate::adapters::duckdb::{self, Analysis, S3Access, ScannedColumns};
 use crate::domain::functions::parquet_advice;
 use crate::domain::types::dataset::{
-    DataError, DataKind, DataMeta, DataOperation, DataOutput, DataPayload, DataRequest,
-    InvalidInput, NextAction, RegionSource,
+    DataError, DataFormat, DataKind, DataMeta, DataOperation, DataOutput, DataPayload, DataRequest,
+    DataSource, InvalidInput, NextAction, RegionSource,
 };
 use crate::domain::types::limits::INPUT_LIST;
 use crate::domain::types::{Credentials, Profile};
@@ -52,14 +52,18 @@ pub struct FinishedAnalysis {
 impl PlannedAnalysis {
     pub async fn new(
         workspace: Option<&str>,
-        mut request: DataRequest,
+        request: DataRequest,
         url_region: Option<String>,
         config: &Config,
         roles: &dyn AwsProfileCredentials,
     ) -> anyhow::Result<Self> {
         let started = Instant::now();
         let mut plan = plan(workspace, &request, url_region, config)?;
-        request.select_table(&plan.sources)?;
+        // The tables of a SQLite file are known once it is open.
+        let is_sqlite = |source: &DataSource| source.format == Some(DataFormat::Sqlite);
+        if !plan.sources.iter().any(is_sqlite) {
+            request.selected_table(&plan.sources)?;
+        }
         let needs_s3 = plan.sources.iter().any(|s| s.path.starts_with("s3://"));
         let named_region = plan.region.is_some();
         let profile = if needs_s3 {

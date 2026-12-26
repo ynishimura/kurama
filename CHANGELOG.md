@@ -14,7 +14,27 @@ skips it.
 
 ## Unreleased
 
+### Added
+
+- `kurama data` reads SQLite files, and several inputs in one command:
+  `kurama data events.csv shop.db --query 'SELECT ... FROM events e JOIN shop.customers c
+  ON c.id = e.customer_id'`. A table is `FILE.TABLE`, `--tables` lists them, and
+  `--describe`, `--preview`, `--summary`, `--export` and the explorer take them. Only the
+  tables that the request names are read, in one read transaction, and the file does not
+  change.
+  - A column that holds several types of values is read as text, and
+    `meta.sources[].mixed_columns` and a note name it.
+  - `--from` can be given several times, `args.from` of a request can be a list, and a
+    source of a `[data.<name>]` can be a SQLite file. With several inputs each has its own
+    name only.
+  - The whole file counts for `--max-source-bytes`, and `DATA_INVALID` comes before a row
+    is read.
+  - The error of `kurama db` for a table that a SQLite file does not have names this form.
+
 ### Changed
+
+- A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is
+  `CONFIG_INVALID`: `kurama data` reads the word as a file.
 
 - **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
   where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>

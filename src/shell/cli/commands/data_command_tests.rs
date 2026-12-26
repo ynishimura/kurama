@@ -14,7 +14,7 @@ fn data_shorthand_accepts_paths_and_optional_table_names() {
         assert!(command.workspace.is_none());
         assert_eq!(url_region, None);
         assert!(matches!(request, DataRequest::Preview(_)));
-        assert_eq!(request.args().from.as_deref(), Some(input));
+        assert_eq!(request.args().from, [input]);
     }
     for operation in ["--describe", "--preview", "--summary"] {
         let matches = command()
@@ -72,6 +72,8 @@ fn data_input_words_parse_back_to_the_same_inputs() {
         vec!["lake"],
         vec!["./orders.csv"],
         vec!["--from", "orders"],
+        vec!["./orders.csv", "shop.db"],
+        vec!["--from", "orders", "--from=-shop.db"],
         vec!["--from=-orders.csv", "--date-format=-%d"],
         vec![
             "s3://bucket/events/*.csv",
@@ -150,10 +152,18 @@ fn data_https_normalization_removes_credentials_and_preserves_object_keys() {
             .unwrap();
         let (request, url_region) = DataCommand::parse(&matches).read_request().unwrap();
         assert_eq!(
-            request.args().from.as_deref(),
-            Some("s3://bucket/a/../日本語+%//data.parquet")
+            request.args().from,
+            ["s3://bucket/a/../日本語+%//data.parquet"]
         );
         assert_eq!(url_region.as_deref(), region, "{input}");
+        let with = |other| {
+            parsed(&[input, other, "--tables"])
+                .read_request()
+                .unwrap()
+                .1
+        };
+        assert_eq!(with("shop.db").as_deref(), region, "{input}");
+        assert_eq!(with("s3://other/data.parquet"), None, "{input}");
     }
     for input in [
         "https://bucket.s3.amazonaws.com.evil.test/data.parquet?Signature=FAKE_SECRET",

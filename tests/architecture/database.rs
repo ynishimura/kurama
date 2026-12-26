@@ -50,6 +50,14 @@ pub(crate) const RUST_ENTRY_POINTS: &[&str] = &[
     "duckdb_result_error_type",
     "duckdb_interrupt",
     "duckdb_library_version",
+    "duckdb_appender_create",
+    "duckdb_append_null",
+    "duckdb_append_int64",
+    "duckdb_append_double",
+    "duckdb_append_varchar_length",
+    "duckdb_appender_end_row",
+    "duckdb_appender_close",
+    "duckdb_appender_destroy",
 ];
 
 pub(crate) const RAW_TYPES_AND_CONSTANTS: &[&str] = &[
@@ -66,6 +74,8 @@ pub(crate) const RAW_TYPES_AND_CONSTANTS: &[&str] = &[
     "duckdb_uhugeint",
     "duckdb_interval",
     "duckdb_logical_type",
+    "duckdb_appender",
+    "duckdb_state",
     "duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT",
     "duckdb_error_type_DUCKDB_ERROR_PARSER",
     "duckdb_error_type_DUCKDB_ERROR_BINDER",
@@ -87,12 +97,14 @@ pub(crate) const BRIDGE_ENTRY_POINTS: &[&str] = &[
     "duckdb_struct_type_child_name",
     "duckdb_union_type_member_name",
     "duckdb_enum_dictionary_value",
+    "duckdb_append_blob",
 ];
 
 pub(crate) const BRIDGE_EXPORTS: &[&str] = &[
     "kurama_column_type",
     "kurama_child_type",
     "kurama_child_name",
+    "kurama_append_blob",
 ];
 
 /// The DuckDB C names a Rust source reaches that no reviewed list holds,

@@ -14,7 +14,7 @@ then_run = [["data", "--tables", "--json"]]
 
 [expect]
 json_error = { code = "DATA_INVALID", exit = 2 }
-stderr_json = { "/error/message" = "choose a workspace or --from, exclusively" }
+stderr_json = { "/error/message" = "choose one workspace, or input files without one" }
 sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }
@@ -22,4 +22,4 @@ no_files_written = true
 
 [[expect.runs]]
 run = 0
-error = { code = "DATA_INVALID", exit = 2, message = "choose a workspace or --from, exclusively" }
+error = { code = "DATA_INVALID", exit = 2, message = "choose one workspace, or input files without one" }

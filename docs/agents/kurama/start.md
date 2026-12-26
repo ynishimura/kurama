@@ -77,11 +77,13 @@ kurama db shop.db --tables                 # a SQLite file, or the name of a [db
 kurama db shop.db --describe orders
 kurama db shop.db --query 'SELECT city, count(*) FROM customers GROUP BY city' --jq '.rows[] | @csv'
 kurama data events.csv --query 'SELECT kind, avg(ms) FROM events GROUP BY kind' --json
+kurama data events.csv shop.db --query 'SELECT c.city, count(*) FROM events e JOIN shop.customers c ON c.id = e.customer_id GROUP BY c.city' --json
 kurama s3 logs --list                      # the name of an [s3.*] section
 ```
 
 One file is a table of its own name, and `data` as well. CSV, JSON lines and Parquet
-work, also as `s3://bucket/key`. A number in `rows` is a number, so
+work, also as `s3://bucket/key`. Name several to join them; a table of a SQLite file is
+`shop.customers` there. A number in `rows` is a number, so
 `--jq '.rows[] | select(.[1] > 500)'` compares it as one.
 
 ## Change the configuration

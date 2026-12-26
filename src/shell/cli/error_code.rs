@@ -23,6 +23,7 @@ use crate::domain::functions::operation_command::shell_quote;
 use crate::domain::functions::operation_request::OperationRequestError;
 use crate::domain::functions::preset_render::PresetError;
 use crate::domain::functions::step_functions::{Denied, RoleUnavailable};
+use crate::domain::types::database::{DbError, DbFailure};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::s3_browse::{S3Error, S3Invalid};
 use crate::domain::types::{NotKept, Remedy, SecretFailure};
@@ -379,6 +380,12 @@ impl ErrorCode {
                     "without --header and --delimiter (header and delimiter in [data.*]) it is read without those lines, and a note counts them",
                 );
             }
+            Some(DataError::Sqlite {
+                source: DbError::Failed(DbFailure::Locked),
+                ..
+            }) => return Hint::Fixed("another process is writing to the file; try again"),
+            // The message says it, and what a hint of `kurama db` says is about that.
+            Some(DataError::Sqlite { .. }) => return Hint::Derived(None),
             // The code's own hint, below, or none: the message says it.
             Some(
                 DataError::Sql(_)
@@ -397,9 +404,9 @@ impl ErrorCode {
         }
         if let Some(error) = error
             .chain()
-            .find_map(|cause| cause.downcast_ref::<crate::domain::types::database::DbError>())
+            .find_map(|cause| cause.downcast_ref::<DbError>())
         {
-            use crate::domain::types::database::{DbError, DbFailure, StatementEnd};
+            use crate::domain::types::database::StatementEnd;
             return Hint::Derived(match error {
                 DbError::Invalid(reason) => reason.hint().map(str::to_owned),
                 DbError::Unreachable(_) => Some(
@@ -416,6 +423,11 @@ impl ErrorCode {
                 ),
                 DbError::Rejected(server) if server.needs_a_parameter_cast() => Some(
                     "a parameter is sent as text; write the cast the column needs in the statement, for example $1::int or $1::date"
+                        .to_owned(),
+                ),
+                // Its message lists the tables, and the missing one can be a file.
+                DbError::Rejected(server) if server.misses_a_sqlite_table() => Some(
+                    "`kurama data app.db events.csv --query SQL` joins the tables of a SQLite file with CSV, JSONL and Parquet files, there as app.TABLE"
                         .to_owned(),
                 ),
                 DbError::Rejected(server) => Some(match server.next_operation() {
@@ -927,8 +939,7 @@ impl ErrorCode {
                     S3Error::Failed => Self::S3Failed,
                 };
             }
-            if let Some(error) = cause.downcast_ref::<crate::domain::types::database::DbError>() {
-                use crate::domain::types::database::DbError;
+            if let Some(error) = cause.downcast_ref::<DbError>() {
                 return match error {
                     DbError::Invalid(_) => Self::DbInvalid,
                     DbError::Unreachable(_)
@@ -938,14 +949,18 @@ impl ErrorCode {
                     DbError::Failed(_) | DbError::Io { .. } => Self::DbFailed,
                 };
             }
-            if let Some(error) = cause.downcast_ref::<crate::domain::types::dataset::DataError>() {
-                use crate::domain::types::dataset::DataError;
+            if let Some(error) = cause.downcast_ref::<DataError>() {
                 return match error {
                     DataError::Invalid(_) | DataError::Sql(_) => Self::DataInvalid,
                     DataError::S3Rejected(_)
                     | DataError::S3OtherRegion { .. }
                     | DataError::S3Redirected { .. } => Self::DataRejected,
-                    DataError::Engine(_)
+                    DataError::Sqlite {
+                        source: DbError::Invalid(_),
+                        ..
+                    } => Self::DataInvalid,
+                    DataError::Sqlite { .. }
+                    | DataError::Engine(_)
                     | DataError::Refused(_)
                     | DataError::LeadingLines { .. }
                     | DataError::Timeout(_)
@@ -1198,7 +1213,7 @@ impl ErrorCode {
             .find_map(|cause| cause.downcast_ref::<DataError>());
         let database = error
             .chain()
-            .find_map(|cause| cause.downcast_ref::<crate::domain::types::database::DbError>());
+            .find_map(|cause| cause.downcast_ref::<DbError>());
         super::client_error::document(
             self,
             &format!("{error:#}"),
@@ -1324,7 +1339,7 @@ mod tests {
             (
                 anyhow::Error::from(DataError::Invalid(InvalidInput::TableRequired)),
                 ErrorCode::DataInvalid,
-                "multiple sources; specify a table name from --tables",
+                "name one table; --tables lists what there is",
                 Some("run the same data input with --tables, then choose a listed table"),
             ),
             (

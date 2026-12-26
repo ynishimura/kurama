@@ -1,11 +1,13 @@
 //! Resolve workspace and request precedence into one validated analysis plan.
 use crate::{
     adapters::{aws::s3_data, config::Config, data_inputs::path_in},
+    domain::functions::found_file::is_pattern,
     domain::types::dataset::{
-        AD_HOC_TABLE, DataError, DataLimits, DataRequest, DataSource, InvalidInput, own_table_name,
+        AD_HOC_TABLE, DataArgs, DataError, DataFormat, DataLimits, DataRequest, DataSource,
+        InvalidInput, own_table_name,
     },
 };
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 pub(crate) struct Plan {
     pub sources: Vec<DataSource>,
@@ -27,7 +29,7 @@ pub(crate) fn plan(
 ) -> Result<Plan, DataError> {
     request.validate()?;
     let a = request.args();
-    if workspace.is_some() == a.from.is_some() {
+    if workspace.is_some() != a.from.is_empty() {
         return Err(DataError::Invalid(InvalidInput::WorkspaceOrInput));
     }
     let (mut sources, mut limits, root, aws_profile, s3_source, region) =
@@ -64,28 +66,8 @@ pub(crate) fn plan(
                 a.region.clone().or(w.region.clone()),
             )
         } else {
-            let path = a.from.clone().unwrap();
-            let source = DataSource {
-                name: AD_HOC_TABLE.into(),
-                alias: own_table_name(&path).map(Into::into),
-                path,
-                format: None,
-                types: a.types.clone(),
-                header: a.header,
-                delimiter: a.delimiter.clone(),
-                comment: a.comment.clone(),
-                date_format: a.date_format.clone(),
-                timestamp_format: a.timestamp_format.clone(),
-                union_by_name: false,
-                hive_partitioning: false,
-                skipped_lines: None,
-                guessed_comment: None,
-                guessed_date_format: None,
-                guessed_timestamp_format: None,
-                file_count: 0,
-            };
             (
-                vec![source],
+                ad_hoc_sources(a)?,
                 DataLimits::default(),
                 None,
                 a.aws_profile.clone(),
@@ -138,13 +120,21 @@ pub(crate) fn plan(
     };
     for source in &mut sources {
         source.format = Some(source.inferred_format()?);
+        let is_sqlite = source.format == Some(DataFormat::Sqlite);
         if source.path.starts_with("s3://") {
+            if is_sqlite {
+                return Err(InvalidInput::SqliteNotOneFile.into());
+            }
             s3_data::split_uri(&source.path)?;
         } else {
             if source.path.contains("://") {
                 return Err(DataError::Invalid(InvalidInput::UnsupportedSourceProtocol));
             }
-            source.path = path_in(&root, &source.path).to_string_lossy().into_owned();
+            let path = path_in(&root, &source.path);
+            if is_sqlite && is_pattern(&source.path) && !path.exists() {
+                return Err(InvalidInput::SqliteNotOneFile.into());
+            }
+            source.path = path.to_string_lossy().into_owned();
         }
     }
     if let Some(path) = &a.export
@@ -164,6 +154,45 @@ pub(crate) fn plan(
         aws_profile,
         region,
     })
+}
+
+/// The files of the command line, each called what its file is.
+fn ad_hoc_sources(a: &DataArgs) -> Result<Vec<DataSource>, DataError> {
+    let mut names = BTreeSet::new();
+    let source = |path: &String| {
+        let format = DataFormat::from_path(path)
+            .ok_or_else(|| DataError::Invalid(InvalidInput::unsupported_format(path)))?;
+        let own = own_table_name(path).map(String::from);
+        let (name, alias) = match own {
+            Some(own) if a.from.len() > 1 || format == DataFormat::Sqlite => (own, None),
+            own => (AD_HOC_TABLE.into(), own),
+        };
+        if !names.insert(name.to_lowercase()) {
+            return Err(InvalidInput::InvalidSourceNames.into());
+        }
+        Ok(DataSource {
+            name,
+            alias,
+            path: path.clone(),
+            format: Some(format),
+            types: a.types.clone(),
+            header: a.header,
+            delimiter: a.delimiter.clone(),
+            comment: a.comment.clone(),
+            date_format: a.date_format.clone(),
+            timestamp_format: a.timestamp_format.clone(),
+            union_by_name: false,
+            hive_partitioning: false,
+            skipped_lines: None,
+            guessed_comment: None,
+            guessed_date_format: None,
+            guessed_timestamp_format: None,
+            file_count: 0,
+            mixed_columns: vec![],
+            tables: vec![],
+        })
+    };
+    a.from.iter().map(source).collect()
 }
 
 #[cfg(test)]
@@ -251,6 +280,42 @@ path = "s3://bucket/orders.csv"
             make_plan(&["data", "--tables"], &Config::default()),
             Err(DataError::Invalid(InvalidInput::WorkspaceOrInput))
         ));
+    }
+
+    #[test]
+    fn data_plan_calls_an_input_what_its_file_is_where_there_are_several() {
+        let names = |args: &[&str]| {
+            let args = [&["data"], args, &["--tables"]].concat();
+            let plan = make_plan(&args, &config())?;
+            let sources = plan.sources.into_iter();
+            Ok::<_, DataError>(sources.map(|s| (s.name, s.alias)).collect::<Vec<_>>())
+        };
+        let name = |name: &str| (name.to_owned(), None);
+        let alone = ("data".to_owned(), Some("a".to_owned()));
+        assert_eq!(names(&["./a.csv"]).unwrap(), [alone]);
+        assert_eq!(names(&["./a.csv", "b.db"]).unwrap(), [name("a"), name("b")]);
+        assert_eq!(names(&["--from", "b.db"]).unwrap(), [name("b")]);
+        // `temp` is a schema of DuckDB.
+        let several = ["--from", "temp.db", "--from", "c.jsonl"];
+        assert_eq!(names(&several).unwrap(), [name("data"), name("c")]);
+        for args in [&["a.csv", "x/A.db"], &["1-*.csv", "2-*.csv"]] {
+            assert!(matches!(
+                names(args),
+                Err(DataError::Invalid(InvalidInput::InvalidSourceNames))
+            ));
+        }
+        for args in [&["lake", "b.db"], &["lake", "other"]] {
+            assert!(matches!(
+                names(args),
+                Err(DataError::Invalid(InvalidInput::WorkspaceOrInput))
+            ));
+        }
+        for input in ["shop-*.db", "s3://bucket/shop.db"] {
+            assert!(matches!(
+                names(&[input]),
+                Err(DataError::Invalid(InvalidInput::SqliteNotOneFile))
+            ));
+        }
     }
 
     #[test]

@@ -1,0 +1,86 @@
+# The tables of a SQLite file are `<file>.<table>` beside the other inputs, as
+# `kurama db <file> --tables` lists them. Only a table that the statement names is
+# read: `orders` holds a column of several types, and no answer without that table
+# has a word on it. The file stays as it is.
+id = "data_a_sqlite_file_joins_a_csv"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "sqlite"
+
+[input]
+home_files = { "events.csv" = "customer_id,kind\n2,error\n1,error\n2,error\n1,login\n", "orders.csv" = "id\n1\n" }
+args = ["data", "{home}/events.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT c.name, count(*) AS n FROM events e JOIN app.customers c ON c.id = e.customer_id WHERE e.kind = 'error' GROUP BY c.name ORDER BY n DESC", "--json"]
+then_run = [
+  ["data", "{home}/events.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--tables", "--jq", ".rows"],
+  ["data", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT id, amount FROM app.orders ORDER BY id"],
+  ["data", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT id, amount FROM app.orders ORDER BY id", "--jq", ".rows, .meta.sources[0].mixed_columns"],
+  ["data", "{repo}/tests/fixtures/db/app.sqlite3", "--describe", "APP.customers", "--jq", "[.rows[][0:2]]"],
+  ["data", "{home}/events.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT count(*) FROM events JOIN customers ON id = customer_id"],
+  ["data", "{home}/events.csv", "{repo}/tests/fixtures/db/app.sqlite3"],
+  ["data", "--request", "-", "--jq", ".rows"],
+  ["data", "{home}/orders.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM app.orders)", "--jq", ".rows"],
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "SELECT count(*) FROM customers JOIN events ON id = customer_id"],
+]
+stdin = '''{"operation":"query","args":{"from":["{home}/events.csv","{repo}/tests/fixtures/db/app.sqlite3"],"sql":"SELECT count(*) FROM events JOIN app.open_orders USING (customer_id)"}}'''
+
+[expect]
+error = { code = "DB_REJECTED", exit = 4, message = "the database rejected the statement (1): no such table: events; the tables are \"customers\", \"open_orders\", \"orders\"" }
+hint = "`kurama data app.db events.csv --query SQL` joins the tables of a SQLite file with CSV, JSONL and Parquet files, there as app.TABLE"
+sts_actions = []
+op_calls = 0
+no_files_written = true
+files_unchanged = ["{repo}/tests/fixtures/db/app.sqlite3"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout_json = { "/rows" = [["日本語", 2], ["ACME", 1]], "/meta/sources/1/name" = "app", "/meta/sources/1/format" = "sqlite", "/meta/sources/1/mixed_columns" = "<null>", "/meta/input_count" = 2 }
+stderr_empty = true
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = '''[["app.customers"],["app.open_orders"],["app.orders"],["events"]]
+''' }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "id\tamount\n1\t42\n2\t1.5\n3\tnot a number\n4\t9223372036854775807\n" }
+stderr_contains = ["# app.orders.amount holds values of several types and is read as text. CAST or TRY_CAST makes it a number or a date."]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = '''[[1,"42"],[2,"1.5"],[3,"not a number"],[4,"9223372036854775807"]]
+["orders.amount"]
+''' }
+
+[[expect.runs]]
+run = 4
+exit_code = 0
+stdout = { equals = '''[["id","BIGINT"],["name","VARCHAR"]]
+''' }
+
+[[expect.runs]]
+run = 5
+error = { code = "DATA_INVALID", exit = 2, message = "no table \"customers\" in the sources (line 1, column 34); the tables are \"events\", \"app\".\"customers\", \"app\".\"open_orders\", \"app\".\"orders\"; did you mean \"app\".\"customers\"?" }
+
+[[expect.runs]]
+run = 6
+error = { code = "DATA_INVALID", exit = 2, message = "name one table; --tables lists what there is" }
+
+[[expect.runs]]
+run = 7
+exit_code = 0
+stdout = { equals = "[[4]]\n" }
+
+[[expect.runs]]
+run = 8
+exit_code = 0
+stdout = { equals = "[[1,4]]\n" }

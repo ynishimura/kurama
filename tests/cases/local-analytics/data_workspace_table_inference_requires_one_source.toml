@@ -31,7 +31,7 @@ then_run = [["data", "multiple", "--preview", "--json"]]
 
 [expect]
 json_error = { code = "DATA_INVALID", exit = 2 }
-stderr_json = { "/error/message" = { contains = "multiple sources" } }
+stderr_json = { "/error/message" = { contains = "name one table" } }
 sts_actions = []
 op_calls = 0
 api_calls = { count = 0 }

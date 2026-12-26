@@ -100,6 +100,10 @@ impl ServerError {
         self.code == "40003" || self.code.starts_with("08") || self.code.starts_with("57P")
     }
 
+    pub fn misses_a_sqlite_table(&self) -> bool {
+        self.message.contains("no such table")
+    }
+
     /// The operation that answers this rejection: a name the caller got wrong
     /// is found by listing, a column by describing the table.
     pub fn next_operation(&self) -> Option<super::database::DbOperation> {
@@ -110,7 +114,7 @@ impl ServerError {
             "42703" | "42S22" => Some(DbOperation::Describe),
             // SQLite has result codes only, so its two common name errors are
             // told apart by the message the engine writes for them.
-            _ if message.contains("no such table") => Some(DbOperation::Tables),
+            _ if self.misses_a_sqlite_table() => Some(DbOperation::Tables),
             _ if message.contains("no such column") => Some(DbOperation::Describe),
             _ => None,
         }

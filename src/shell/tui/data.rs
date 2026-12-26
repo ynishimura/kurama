@@ -1,5 +1,5 @@
 //! `kurama data <WORKSPACE>`, or `--explore`, on a terminal: the table
-//! explorer of `tui::database` over CSV, JSONL and Parquet files.
+//! explorer of `tui::database` over CSV, JSONL, Parquet and SQLite files.
 //!
 //! Each request of the screen is one `kurama data` request, run by the same
 //! [`PlannedAnalysis`]: the same bounds, the same read-only engine, the same
@@ -12,6 +12,7 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use crate::adapters::config::Config;
+use crate::domain::types::TableName;
 use crate::domain::types::database::{DbColumn, DbEncoding, DbResult, DbStopReason};
 use crate::domain::types::dataset::{
     DataArgs, DataError, DataFormat, DataRequest, DataResult, DataSource,
@@ -37,12 +38,12 @@ pub async fn handle_data_explorer(command: DataCommand, config: Config) -> Resul
         .any(|source| source.path.starts_with("s3://"));
     let summary = DbSummary {
         reads: Reads::Files,
-        name: files.name().to_owned(),
+        name: files.name(),
         engine: engine.map_or_else(String::new, |engine| {
             format!("{} {}", engine.name, engine.version)
         }),
         database: match sources.as_slice() {
-            [_] if files.workspace.is_none() => files.name().to_owned(),
+            [_] if files.workspace.is_none() => files.name(),
             [source] => source.path.clone(),
             sources => format!("{} sources", sources.len()),
         },
@@ -88,11 +89,9 @@ impl Files {
         }
     }
 
-    fn name(&self) -> &str {
-        self.workspace
-            .as_deref()
-            .or(self.args.from.as_deref())
-            .unwrap_or_default()
+    fn name(&self) -> String {
+        let inputs = || self.args.from.join(", ");
+        self.workspace.clone().unwrap_or_else(inputs)
     }
 
     /// The region a regional S3 URL named is not in the `s3://` form of it. An
@@ -110,12 +109,12 @@ impl Files {
         let mut args = self.args.clone();
         match ask {
             DbAsk::Tables { .. } => DataRequest::Tables(args),
-            DbAsk::Describe { table, .. } => {
-                args.table = Some(table.clone());
+            DbAsk::Describe { schema, table } => {
+                args.table = Some(TableName::listed(schema, table).to_string());
                 DataRequest::Describe(args)
             }
-            DbAsk::Preview { table, .. } => {
-                args.table = Some(table.clone());
+            DbAsk::Preview { schema, table } => {
+                args.table = Some(TableName::listed(schema, table).to_string());
                 DataRequest::Preview(args)
             }
             DbAsk::Query { sql } => {
@@ -159,10 +158,12 @@ impl Tables for Files {
         let lines = meta.lines_not_read();
         let comments = meta.guessed_comments();
         let dates = meta.guessed_dates();
+        let mixed = meta.mixed_columns();
         let notes: Vec<_> = [
             lines.map(|note| format!("{note}; set header to refuse it")),
             comments.map(|note| format!("{note}; set comment to \"\" to read them")),
             dates.map(|note| format!("{note}; set date_format or timestamp_format to decide it")),
+            mixed.map(|note| format!("{note}; CAST or TRY_CAST one to use it as a number")),
         ]
         .into_iter()
         .flatten()
@@ -181,7 +182,7 @@ impl Tables for Files {
     async fn close(self) {}
 }
 
-/// The sources as a page of the table list. They have no schema.
+/// The tables of the sources as a page of the table list.
 fn listing(sources: &[DataSource]) -> DbResult {
     let column = |name: &str| DbColumn {
         name: name.to_owned(),
@@ -189,14 +190,20 @@ fn listing(sources: &[DataSource]) -> DbResult {
         encoding: None,
         storage: None,
     };
-    let rows = sources.iter().map(|source| {
+    let rows = sources.iter().flat_map(|source| {
         let format = match source.format {
             Some(DataFormat::Csv) => "csv",
             Some(DataFormat::Jsonl) => "jsonl",
             Some(DataFormat::Parquet) => "parquet",
+            Some(DataFormat::Sqlite) => "sqlite",
             None => "table",
         };
-        vec!["".into(), source.name.as_str().into(), format.into()]
+        let is_listed = |table: &TableName| source.alias.as_ref() != Some(&table.name);
+        let tables = source.table_names().into_iter().filter(is_listed);
+        tables.map(move |table| {
+            let schema = table.sqlite_file.unwrap_or_default();
+            vec![schema.into(), table.name.into(), format.into()]
+        })
     });
     DbResult::new(
         vec![column("schema"), column("name"), column("type")],
@@ -244,7 +251,7 @@ mod tests {
     #[test]
     fn data_explorer_requests_keep_the_inputs_and_the_limits() {
         let files = files(DataArgs {
-            from: Some("./orders.csv".into()),
+            from: vec!["./orders.csv".into()],
             max_rows: Some(7),
             ..DataArgs::default()
         });
@@ -262,7 +269,7 @@ mod tests {
         ] {
             let request = files.request(&ask);
             let args = request.args();
-            assert_eq!(args.from.as_deref(), Some("./orders.csv"));
+            assert_eq!(args.from, ["./orders.csv"]);
             assert_eq!(args.max_rows, Some(7));
             let on_a_table = matches!(ask, DbAsk::Describe { .. } | DbAsk::Preview { .. });
             assert_eq!(args.table.is_some(), on_a_table);
@@ -270,18 +277,40 @@ mod tests {
         }
     }
 
+    /// A table of a SQLite file is asked for behind the name of that file, and a file
+    /// is listed once, though it has two names.
+    #[test]
+    fn data_explorer_lists_the_tables_of_a_sqlite_file_under_its_name() {
+        let source = |json| serde_json::from_value::<DataSource>(json).unwrap();
+        let mut events = source(serde_json::json!({"name": "data", "path": "events.csv"}));
+        events.alias = Some("events".into());
+        let mut shop =
+            source(serde_json::json!({"name": "shop", "path": "shop.db", "format": "sqlite"}));
+        shop.tables = vec!["customers".into()];
+        let listed = listing(&[events, shop]);
+        assert_eq!(
+            listed.rows,
+            [["", "data", "table"], ["shop", "customers", "sqlite"]].map(|row| row.map(Into::into))
+        );
+        let request = files(DataArgs::default()).request(&DbAsk::Preview {
+            schema: "shop".into(),
+            table: "customers".into(),
+        });
+        assert_eq!(request.args().table.as_deref(), Some("shop.customers"));
+    }
+
     /// `s3://` has no place for the region the URL named, so the command says it.
     #[test]
     fn data_explorer_command_names_the_region_of_the_url() {
         let files = files(DataArgs {
-            from: Some("s3://bucket/a.csv".into()),
+            from: vec!["s3://bucket/a.csv".into()],
             ..DataArgs::default()
         });
         let command = files.command().join(" ");
         assert!(command.contains("--region eu-west-1"), "{command}");
         for (section, named) in [("bare", true), ("regional", false)] {
             let files = self::files(DataArgs {
-                from: Some("s3://bucket/a.csv".into()),
+                from: vec!["s3://bucket/a.csv".into()],
                 s3_source: Some(section.into()),
                 ..DataArgs::default()
             });

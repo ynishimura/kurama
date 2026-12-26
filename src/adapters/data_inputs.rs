@@ -1,10 +1,10 @@
 //! Resolve local patterns to bounded input files, with size and modification evidence.
 use crate::domain::functions::found_file::is_pattern;
 use crate::domain::types::dataset::{
-    DataError, DataLimits, DataRequest, DataSource, InputFile, InvalidInput,
+    DataError, DataFormat, DataLimits, DataRequest, DataSource, InputFile, InvalidInput,
 };
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -112,12 +112,19 @@ pub fn validate_inputs(
     let spending = sources
         .iter()
         .filter(|source| request.spends_byte_budget(source.format.expect("resolved input format")))
-        .map(|source| source.name.as_str())
-        .collect::<BTreeSet<_>>();
-    let bytes = files
-        .iter()
-        .filter(|file| spending.contains(file.source.as_str()))
-        .try_fold(0_u64, |size, file| size.checked_add(file.size));
+        .map(|source| (source.name.as_str(), source.format))
+        .collect::<BTreeMap<_, _>>();
+    let bytes = files.iter().try_fold(0_u64, |bytes, file| {
+        let written_beside = match spending.get(file.source.as_str()) {
+            None => return Some(bytes),
+            // The rows of a SQLite file that a writer has not put into it yet.
+            Some(Some(DataFormat::Sqlite)) => {
+                fs::metadata(format!("{}-wal", file.uri)).map_or(0, |wal| wal.len())
+            }
+            Some(_) => 0,
+        };
+        bytes.checked_add(file.size)?.checked_add(written_beside)
+    });
     if bytes.is_none_or(|bytes| bytes > limits.max_source_bytes) {
         return Err(InvalidInput::SourceByteLimit.into());
     }
@@ -214,6 +221,24 @@ mod tests {
             serde_json::json!({"operation": "preview", "args": {"table": "orders", "columns": ["amount"]}}),
         );
         assert!(validate_inputs(&files, &sources, &budget(10), &projected).is_ok());
+    }
+
+    /// A writer puts its rows beside the file until SQLite moves them into it.
+    #[test]
+    fn data_the_rows_beside_a_sqlite_file_count_too() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("shop.db");
+        fs::write(&path, [0; 6]).unwrap();
+        let sources = vec![typed_source("shop", "sqlite")];
+        let files = vec![local_file("shop", &path).unwrap()];
+        let query = serde_json::json!({"operation": "query", "args": {"sql": "SELECT 1"}});
+        let fits = |bytes| {
+            let query = request(query.clone());
+            validate_inputs(&files, &sources, &budget(bytes), &query).is_ok()
+        };
+        assert!(fits(6) && !fits(5));
+        fs::write(directory.path().join("shop.db-wal"), [0; 5]).unwrap();
+        assert!(fits(11) && !fits(10));
     }
 
     #[test]

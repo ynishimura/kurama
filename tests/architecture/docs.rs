@@ -137,12 +137,14 @@ fn the_byte_budget_table_matches_the_rule_it_publishes() {
             }
         }
     }
-    // JSONL behaves as CSV does; check it here rather than widening the table.
-    assert_eq!(
-        request("--query").spends_byte_budget(DataFormat::Jsonl),
-        request("--query").spends_byte_budget(DataFormat::Csv),
-        "JSONL and CSV are both row formats"
-    );
+    // JSONL and SQLite behave as CSV does; check it here rather than widening the table.
+    for format in [DataFormat::Jsonl, DataFormat::Sqlite] {
+        assert_eq!(
+            request("--query").spends_byte_budget(format),
+            request("--query").spends_byte_budget(DataFormat::Csv),
+            "{format:?} and CSV are both row formats"
+        );
+    }
     assert!(checked >= 12, "only {checked} cells were checked");
 }
 

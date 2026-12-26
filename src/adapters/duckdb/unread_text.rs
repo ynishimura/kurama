@@ -3,18 +3,13 @@
 //! for a comment, and whether a date begins with its day or its month.
 use super::{connection::Connection, result, sql};
 use crate::domain::types::CellValue;
-use crate::domain::types::dataset::{
-    DataError, DataFormat, DataLimits, DataOperation, DataRequest, DataSource, InputFile,
-};
-use serde_json::Value;
+use crate::domain::types::dataset::{DataError, DataFormat, DataLimits, DataSource, InputFile};
 
 /// Note in `source` what is not read or was guessed of the first of `files`.
 /// DuckDB reads the others as it does that one or each in its own way, and a
 /// question for every file would take longer than the read.
 pub(super) fn note_unread(
     connection: &Connection,
-    request: &DataRequest,
-    statement: Option<&Value>,
     source: &mut DataSource,
     files: &[&InputFile],
 ) -> Result<(), DataError> {
@@ -23,7 +18,7 @@ pub(super) fn note_unread(
     let Some(first) = files.first().filter(|file| file.size > 0) else {
         return Ok(());
     };
-    if source.format != Some(DataFormat::Csv) || !is_read(request, statement, source) {
+    if source.format != Some(DataFormat::Csv) {
         return Ok(());
     }
     let sniffed = sniff(connection, source, first)?;
@@ -135,18 +130,6 @@ fn in_another_order(format: &str) -> Option<String> {
         _ => return None,
     };
     Some(format!("{other}{}", rest.replacen(other, first, 1)))
-}
-
-/// Whether the request reads rows or columns of `source`.
-fn is_read(request: &DataRequest, statement: Option<&Value>, source: &DataSource) -> bool {
-    match (request.operation(), statement) {
-        (DataOperation::Tables | DataOperation::Explain, _) => false,
-        (_, Some(statement)) => source.names().any(|name| sql::reads_table(statement, name)),
-        (_, None) => {
-            let table = request.args().table.as_deref();
-            table.is_some_and(|table| table.eq_ignore_ascii_case(&source.name))
-        }
-    }
 }
 
 #[cfg(test)]

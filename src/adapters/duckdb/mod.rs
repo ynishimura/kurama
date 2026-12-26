@@ -1,4 +1,5 @@
 //! One ephemeral DuckDB session: restricted file views, in-memory S3 secrets and atomic local exports.
+mod appender;
 mod cell;
 pub mod connection;
 mod engine_type;
@@ -7,15 +8,16 @@ mod parquet_summary;
 mod refusal;
 mod result;
 mod sql;
+mod sqlite_tables;
 mod transfer;
 mod unread_text;
 mod value_text;
 
 use crate::domain::types::{
-    Credentials,
+    Credentials, TableName,
     dataset::{
-        DataError, DataFormat, DataLimits, DataPayload, DataRequest, DataSource, EngineInfo,
-        ExportInfo, InputFile, InvalidInput, ScanContext, sql_string,
+        DataError, DataFormat, DataLimits, DataOperation, DataPayload, DataRequest, DataSource,
+        EngineInfo, ExportInfo, InputFile, InvalidInput, ScanContext, sql_string,
     },
 };
 use connection::{Cancellation, Connection};
@@ -118,12 +120,17 @@ pub fn execute(
             analysis.limits.query_timeout_secs,
         )?;
     }
+    let (sources, files) = (&mut analysis.sources, &mut analysis.files);
+    let timeout = analysis.limits.query_timeout_secs;
+    let mut sqlite_files = sqlite_tables::open_all(sources, files, timeout, &cancel)?;
     restrict_paths(&connection, &analysis.files, temporary.as_ref())?;
+    let known = analysis.sources.iter().flat_map(DataSource::table_names);
+    let known: Vec<_> = known.collect();
+    let selected = analysis.request.selected_table(&analysis.sources)?;
     let statement = match &analysis.request {
         DataRequest::Query(args) => {
             let sql = args.sql.as_deref().expect("validated inline or file SQL");
-            let names: Vec<_> = analysis.sources.iter().flat_map(|s| s.names()).collect();
-            let tree = connection.parse_select(sql, &names)?;
+            let tree = connection.parse_select(sql, &known)?;
             scanned.publish(sql::referenced_columns(&tree));
             Some((sql, tree))
         }
@@ -133,32 +140,41 @@ pub fn execute(
         }
         _ => None,
     };
-    let tree = statement.as_ref().map(|(_, tree)| tree);
+    let operation = analysis.request.operation();
     let mut read = vec![];
     for source in &mut analysis.sources {
         cancel.check()?;
+        let mut tables = source.table_names();
+        tables.retain(|table| match &statement {
+            Some((_, tree)) => sql::reads_table(tree, table),
+            None => selected.as_ref() == Some(table),
+        });
+        read.extend(tables.clone());
+        if let Some(file) = sqlite_files.remove(&source.name) {
+            file.copy(&connection, &tables, source, operation.scans_input())?;
+            continue;
+        }
         let of_source = |file: &&InputFile| file.source == source.name;
         let files: Vec<_> = analysis.files.iter().filter(of_source).collect();
-        unread_text::note_unread(&connection, &analysis.request, tree, source, &files)
-            .map_err(|error| name_csv_options(error, source))?;
+        if !tables.is_empty() && operation != DataOperation::Explain {
+            unread_text::note_unread(&connection, source, &files)
+                .map_err(|error| name_csv_options(error, source))?;
+        }
         // A view opens its files, so the second name of a source has one only
         // for a statement that reads it.
-        let is_read = |name: &&str| tree.is_some_and(|tree| sql::reads_table(tree, name));
-        let mut names: Vec<_> = source.names().filter(is_read).map(String::from).collect();
-        read.extend(names.clone());
-        if names.is_empty() {
-            names.push(source.name.clone());
+        if tables.is_empty() {
+            tables.extend(source.table_names().into_iter().take(1));
         }
-        for name in names {
+        for table in &tables {
             connection
-                .execute(&sql::view_sql(&name, source, &files), "source schema")
+                .execute(&sql::view_sql(table, source, &files), "source schema")
                 .map_err(|error| name_csv_options(error, source))?;
         }
     }
     if let Some((sql, tree)) = &statement {
         connection.bind_select(sql, tree, &read)?;
     }
-    let query = sql::query_sql(&analysis.request, &analysis.sources);
+    let query = sql::query_sql(&analysis.request, selected.as_ref(), &known);
     let (result, export) = if let (Some(file), Some(destination)) = (&temporary, destination) {
         (
             None,
@@ -168,9 +184,8 @@ pub fn execute(
         (
             Some(
                 result::collect(&connection, &query, &analysis.limits).map_err(|error| {
-                    match &analysis.request {
-                        DataRequest::Preview(args) => {
-                            let table = args.table.as_deref().expect("validated table");
+                    match (&analysis.request, &selected) {
+                        (DataRequest::Preview(args), Some(table)) => {
                             refusal::explain_preview(&connection, table, &args.columns)
                                 .map_or(error, Into::into)
                         }
@@ -182,7 +197,10 @@ pub fn execute(
         )
     };
     cancel.check()?;
-    let parquet = describe_parquet(&connection, &analysis)?;
+    let parquet = match (operation, &selected) {
+        (DataOperation::Describe, Some(table)) => describe_parquet(&connection, &analysis, table)?,
+        _ => None,
+    };
     cancel.check()?;
     verify_local_inputs(&analysis.files)?;
     let transfer = measured
@@ -210,30 +228,18 @@ pub fn execute(
 fn describe_parquet(
     connection: &Connection,
     analysis: &Analysis,
+    table: &TableName,
 ) -> Result<Option<crate::domain::types::dataset::ParquetSummary>, DataError> {
-    let DataRequest::Describe(args) = &analysis.request else {
+    let mut parquet = analysis.sources.iter();
+    let described = parquet.find(|source| {
+        source.format == Some(DataFormat::Parquet) && source.table_names().contains(table)
+    });
+    let Some(described) = described else {
         return Ok(None);
     };
-    let table = args.table.as_deref().expect("validated table");
-    // DuckDB resolves an identifier without case; source names are unique the
-    // same way, so this match is the one the view was created under.
-    let described = analysis
-        .sources
-        .iter()
-        .find(|source| source.name.eq_ignore_ascii_case(table));
-    if described.is_none_or(|source| !matches!(source.format, Some(DataFormat::Parquet))) {
-        return Ok(None);
-    }
-    let files = analysis
-        .files
-        .iter()
-        .filter(|file| file.source.eq_ignore_ascii_case(table))
-        .cloned()
-        .collect::<Vec<_>>();
-    if files.is_empty() {
-        return Ok(None);
-    }
-    parquet_summary::read(connection, &files, &analysis.limits).map(Some)
+    let files = analysis.files.iter();
+    let files = files.filter(|file| file.source == described.name).cloned();
+    parquet_summary::read(connection, &files.collect::<Vec<_>>(), &analysis.limits).map(Some)
 }
 
 fn prepare_export(

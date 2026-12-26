@@ -181,6 +181,21 @@ impl DataMeta {
         self.join_notes(of_source)
     }
 
+    /// Which columns of a SQLite file are text for want of one type.
+    pub fn mixed_columns(&self) -> Option<String> {
+        let of_source = |source: &DataSource| {
+            let named = |column: &String| format!("{}.{column}", source.name);
+            let columns: Vec<_> = source.mixed_columns.iter().map(named).collect();
+            let hold = if columns.len() == 1 { "holds" } else { "hold" };
+            let are = if columns.len() == 1 { "is" } else { "are" };
+            (!columns.is_empty()).then(|| {
+                let columns = columns.join(", ");
+                format!("{columns} {hold} values of several types and {are} read as text")
+            })
+        };
+        self.join_notes(of_source)
+    }
+
     fn join_notes(&self, of_source: impl Fn(&DataSource) -> Option<String>) -> Option<String> {
         let notes: Vec<_> = self.sources.iter().filter_map(of_source).collect();
         (!notes.is_empty()).then(|| notes.join("; "))

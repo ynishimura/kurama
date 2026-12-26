@@ -1,6 +1,7 @@
 //! What is wrong with a SELECT over files and where: names and words, never
 //! the text of the engine.
 use super::plain_name::{NameList, PlainName};
+use super::table_name::TableName;
 use crate::domain::functions::close_names::closest_name;
 
 /// A place in a statement.
@@ -113,16 +114,21 @@ impl SqlFault {
         table: &str,
         written: Option<PlainName>,
         at: Option<SqlPosition>,
-        tables: &[&str],
+        tables: &[TableName],
     ) -> Self {
-        let closest = closest_name(table, tables.iter().copied());
+        let names: Vec<_> = tables.iter().map(TableName::to_string).collect();
+        let closest = closest_name(table, names.iter().map(String::as_str));
+        // The name of the SQLite file is what is left out most.
+        let closest = tables.iter().zip(&names).find(|(known, name)| {
+            known.name.eq_ignore_ascii_case(table) || Some(name.as_str()) == closest
+        });
         Self {
             kind: SqlFaultKind::UnknownTable {
                 name: written,
-                closest: closest.and_then(|name| PlainName::of(&[name])),
+                closest: closest.and_then(|(known, _)| known.plain()),
             },
             at,
-            known: NameList::of(tables.iter().map(|name| PlainName::of(&[name]))),
+            known: NameList::of(tables.iter().map(TableName::plain)),
         }
     }
 
@@ -163,7 +169,7 @@ mod tests {
             "ordrs",
             PlainName::of(&["main", "ordrs"]),
             SqlPosition::of("FROM main.ordrs", 5),
-            &["data", "orders"],
+            &["data", "orders"].map(TableName::from),
         );
         assert_eq!(
             table.to_string(),

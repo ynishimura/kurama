@@ -1,5 +1,6 @@
 //! Owned DuckDB C handles: single statements, true chunk streaming, checked fetch errors and interrupt.
 use super::{cell::Rows, handles::*, refusal, sql};
+use crate::domain::types::TableName;
 use crate::domain::types::dataset::{DataError, InvalidInput, ScanContext, SqlFault, sql_string};
 use libduckdb_sys as ffi;
 use serde_json::Value;
@@ -20,7 +21,8 @@ unsafe impl Send for InterruptPointer {}
 #[derive(Default)]
 pub struct Cancellation {
     connection: Mutex<Option<InterruptPointer>>,
-    cancelled: AtomicBool,
+    /// SQLite reads it while one of its files is copied.
+    pub(super) cancelled: Arc<AtomicBool>,
 }
 impl Cancellation {
     pub fn cancel(&self) {
@@ -41,7 +43,7 @@ impl Cancellation {
 
 pub struct Connection {
     database: ffi::duckdb_database,
-    connection: ffi::duckdb_connection,
+    pub(super) connection: ffi::duckdb_connection,
     cancel: Arc<Cancellation>,
 }
 impl Drop for Connection {
@@ -169,7 +171,7 @@ impl Connection {
 
     /// The parsed statement, which reads no other than `tables`. `sql` is what
     /// the person typed: a fault names its place there. No source is opened.
-    pub fn parse_select(&self, sql: &str, tables: &[&str]) -> Result<Value, DataError> {
+    pub fn parse_select(&self, sql: &str, tables: &[TableName]) -> Result<Value, DataError> {
         // Inspect DuckDB's parsed tree before binding user SQL. Only registered
         // views/CTEs and pure table generators are accepted; secret introspection,
         // query('...') and direct file readers are not analysis inputs.
@@ -200,15 +202,19 @@ impl Connection {
         if tree["statements"].as_array().is_none_or(|s| s.len() != 1) {
             return Err(SqlFault::unexplained().into());
         }
-        let names = tables.iter().map(|s| s.to_ascii_lowercase()).collect();
-        if let Err(reference) = sql::check_tables(&tree, &names) {
+        if let Err(reference) = sql::check_tables(&tree, tables) {
             return Err(refusal::explain_reference(sql, reference, tables).into());
         }
         Ok(tree)
     }
 
     /// Bind the statement `tree` was parsed from to the views of the sources.
-    pub fn bind_select(&self, sql: &str, tree: &Value, tables: &[String]) -> Result<(), DataError> {
+    pub fn bind_select(
+        &self,
+        sql: &str,
+        tree: &Value,
+        tables: &[TableName],
+    ) -> Result<(), DataError> {
         let explain = |error: &Value| refusal::explain_binding(self, sql, tree, tables, error);
         let statement = self.prepare(sql, explain)?;
         if unsafe { ffi::duckdb_prepared_statement_type(statement.0) }

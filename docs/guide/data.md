@@ -9,7 +9,7 @@
 </p>
 
 `kurama data` queries CSV, JSONL/NDJSON (gzip included) and Parquet files,
-local or on S3, with an embedded DuckDB. It can inspect the schema, preview
+local or on S3, and local SQLite files, with an embedded DuckDB. It can inspect the schema, preview
 rows, summarize columns, run read-only SQL including JOINs, and export
 results to local CSV or Parquet. S3 access uses your existing AWS profile
 and the same AssumeRole flow as the rest of kurama. You do not need to
@@ -20,6 +20,7 @@ kurama data ./events.jsonl
 kurama data 'https://my-bucket.s3.amazonaws.com/orders.parquet' --aws-profile ops
 kurama data ./events.jsonl --query 'SELECT count(*) FROM events' --jq '.rows'
 kurama data --from ./orders.csv --describe data --json
+kurama data events.csv shop.db --query 'SELECT c.name, count(*) AS n FROM events e JOIN shop.customers c ON c.id = e.customer_id WHERE e.kind = $$error$$ GROUP BY c.name ORDER BY n DESC LIMIT 3'
 kurama data --from ./events.jsonl --query 'SELECT count(*) FROM data' --json
 kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json
 kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --region ap-northeast-1 --preview data --json
@@ -31,6 +32,21 @@ One file is the table `data`, and the same table under its own name:
 `FROM events` for `events.jsonl`, `FROM "order.2026-08"` for
 `order.2026-08.csv`. `--tables` lists both names. Several files, as with
 `./orders/*.parquet`, are the table `data` only.
+
+Name several inputs to join them. Each is then a table of its own name only. The tables
+of a SQLite file (`.db`, `.sqlite`, `.sqlite3`) are behind the name of that file, also
+when it is the only input: `shop.customers` for `shop.db`. kurama copies the rows of the
+tables that a request names into the DuckDB session, in one read transaction, and leaves
+the file as it is. PostgreSQL and MySQL databases are for [`kurama db`](databases.md).
+
+SQLite gives a type to each value and not to a column. A column of whole numbers is a
+BIGINT, one of numbers a DOUBLE, one of texts a VARCHAR. A column that
+holds several types is read as text, and the result says so (`mixed_columns` of the source
+in `meta.sources`). Dates are the text that the file has.
+
+```text
+# shop.orders.amount holds values of several types and is read as text. CAST or TRY_CAST makes it a number or a date.
+```
 
 In the JSON a number is a number with every digit, however long, so `--jq`
 compares it by value: `--jq '[.rows[] | select(.[1] > 500)]'`. A filter
@@ -54,7 +70,8 @@ with 1. On Parquet, `--describe` also shows the row groups, each column's
 compressed size and whether it has min/max statistics, so you can spot a
 heavy column before writing the query. The input byte limit only bounds
 what an operation reads end to end, so reading the metadata of an object
-larger than the limit is not refused.
+larger than the limit is not refused. A SQLite file counts whole, whichever of
+its tables is read.
 
 An S3 read reports the requests it made and the bytes it transferred. On a
 terminal, the elapsed seconds are shown while the engine runs, and a

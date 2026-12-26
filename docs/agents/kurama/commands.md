@@ -23,7 +23,7 @@
 | `kurama api ./openapi.yaml --ops\|--schema`, `kurama api ./openapi.yaml <OP> --describe` | the same documents | Read a description file no `[api.*]` section names; an agent's run sends nothing to it |
 | `kurama api <API> --skill` | a `SKILL.md` (Agent Skill) for the API, written from the `--schema` contract | Install an API-specific Skill for an agent |
 | `kurama api <API> <OP> -P name=value ... [-d BODY]` | the same | Call an operation of the description; kurama places the parameters |
-| `kurama data [WORKSPACE_OR_INPUT] --query SQL --json` | one bounded result | Analyze a workspace or local/S3 CSV, JSONL and Parquet input |
+| `kurama data [WORKSPACE_OR_INPUT]... --query SQL --json` | one bounded result | Analyze a workspace, or join local/S3 CSV, JSONL and Parquet files and local SQLite files |
 | `kurama agent data --json` | capability and request schemas | Discover the data CLI without configuration or service calls |
 | `kurama db <DATABASE> --tables --json` | one bounded result | See what a configured database or a SQLite file holds |
 | `kurama db <DATABASE> --query SQL --json` | one bounded result | Run one read-only statement against it |

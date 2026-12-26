@@ -7,9 +7,10 @@ pub use super::dataset_output::{
 };
 use super::plain_name::PlainName;
 pub use super::sql_fault::{SqlFault, SqlFaultKind, SqlPosition};
+use super::table_name::TableName;
 use crate::domain::functions::found_file::is_pattern;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -60,12 +61,20 @@ pub struct DataSource {
     /// How many files there are where the first one is not read whole.
     #[serde(skip)]
     pub file_count: usize,
+    /// The columns of a SQLite file, each as `table.column`, that hold values of
+    /// several types and are read as text; of the tables the request reads.
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(!skip_deserializing)]
+    pub mixed_columns: Vec<String>,
+    /// The tables of a SQLite file, once it is open.
+    #[serde(skip)]
+    pub tables: Vec<String>,
 }
 
 /// Published on both the effective limits and the request that can set them.
 /// `tests/architecture/` checks the rule itself against the table in
 /// `docs/development/data.md`.
-const SOURCE_BYTES: &str = "Total size of the objects a request reads end to end. Object size is not transfer: it bounds a CSV or JSONL scan, and a Parquet one only when the request reads every column (`summary`, or `preview` without `columns`). It never bounds tables/describe/explain.";
+const SOURCE_BYTES: &str = "Total size of the objects a request reads end to end. Object size is not transfer: it bounds a CSV, JSONL or SQLite scan, and a Parquet one only when the request reads every column (`summary`, or `preview` without `columns`). It never bounds tables/describe/explain.";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +82,7 @@ pub enum DataFormat {
     Csv,
     Parquet,
     Jsonl,
+    Sqlite,
 }
 
 /// The table that a file given by its path is.
@@ -89,19 +99,39 @@ fn split_extension(path: &str) -> Option<(&str, DataFormat)> {
         (".jsonl.gz", DataFormat::Jsonl),
         (".ndjson", DataFormat::Jsonl),
         (".ndjson.gz", DataFormat::Jsonl),
+        (".db", DataFormat::Sqlite),
+        (".sqlite", DataFormat::Sqlite),
+        (".sqlite3", DataFormat::Sqlite),
     ]
     .into_iter()
     .find(|(extension, _)| lower.ends_with(extension))
     .map(|(extension, format)| (&path[..path.len() - extension.len()], format))
 }
 
-/// The table the one file at `path` is besides `AD_HOC_TABLE`: its name
-/// without the extension. `None` for a pattern, which can be several files.
+/// What the one file at `path` is called besides `AD_HOC_TABLE`: its name without
+/// the extension. `None` for a pattern, which can be several files, and for a SQLite
+/// file with a name that the engine has for a schema of its own.
 pub fn own_table_name(path: &str) -> Option<&str> {
-    let (stem, _) = split_extension(path)?;
+    let (stem, format) = split_extension(path)?;
     let name = stem.rsplit('/').next()?;
-    (!is_pattern(path) && !name.is_empty() && !name.eq_ignore_ascii_case(AD_HOC_TABLE))
-        .then_some(name)
+    let is_taken = name.eq_ignore_ascii_case(AD_HOC_TABLE)
+        || (format == DataFormat::Sqlite && is_engine_schema(name));
+    (!is_pattern(path) && !name.is_empty() && !is_taken).then_some(name)
+}
+
+/// Whether the engine reads `name` before a table as something other than a
+/// SQLite file: its own catalogs and schemas.
+pub fn is_engine_schema(name: &str) -> bool {
+    [
+        "main",
+        "memory",
+        "temp",
+        "system",
+        "information_schema",
+        "pg_catalog",
+    ]
+    .iter()
+    .any(|known| name.eq_ignore_ascii_case(known))
 }
 
 impl DataFormat {
@@ -113,19 +143,28 @@ impl DataFormat {
 
     /// Whether a scan has to read the object end to end. A row format has no
     /// footer to read and no column ranges to skip, so its object size is its
-    /// transfer; Parquet's is not.
+    /// transfer; Parquet's is not. A SQLite file counts whole, whichever of its
+    /// tables is read.
     pub fn reads_whole_object(self) -> bool {
         match self {
-            Self::Csv | Self::Jsonl => true,
+            Self::Csv | Self::Jsonl | Self::Sqlite => true,
             Self::Parquet => false,
         }
     }
 }
 
 impl DataSource {
-    /// Every name the statement can read it under.
-    pub fn names(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(self.name.as_str()).chain(self.alias.as_deref())
+    /// Every table the statement can read of it.
+    pub fn table_names(&self) -> Vec<TableName> {
+        if self.format == Some(DataFormat::Sqlite) {
+            let table = |name: &String| TableName {
+                sqlite_file: Some(self.name.clone()),
+                name: name.clone(),
+            };
+            return self.tables.iter().map(table).collect();
+        }
+        let names = [&self.name].into_iter().chain(&self.alias);
+        names.map(|name| name.as_str().into()).collect()
     }
 
     pub fn inferred_format(&self) -> Result<DataFormat, DataError> {
@@ -268,7 +307,9 @@ pub enum DataRequest {
 #[derive(Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DataArgs {
-    pub from: Option<String>,
+    #[serde(default, deserialize_with = "one_or_several")]
+    #[schemars(with = "Option<OneOrSeveral>")]
+    pub from: Vec<String>,
     pub aws_profile: Option<String>,
     pub s3_source: Option<String>,
     pub region: Option<String>,
@@ -316,6 +357,23 @@ pub struct DataArgs {
     )]
     pub max_source_bytes: Option<u64>,
 }
+
+/// One path, or a list of them.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum OneOrSeveral {
+    One(String),
+    Several(Vec<String>),
+}
+
+fn one_or_several<'de, D: Deserializer<'de>>(paths: D) -> Result<Vec<String>, D::Error> {
+    Ok(match Option::deserialize(paths)? {
+        None => vec![],
+        Some(OneOrSeveral::One(path)) => vec![path],
+        Some(OneOrSeveral::Several(paths)) => paths,
+    })
+}
+
 impl DataRequest {
     pub fn args(&self) -> &DataArgs {
         match self {
@@ -383,25 +441,31 @@ impl DataRequest {
         Ok(())
     }
 
-    /// Settle the table on the name of its source, in any case of its letters
-    /// and under either name. An omitted one is the only source there is.
-    pub fn select_table(&mut self, sources: &[DataSource]) -> Result<(), DataError> {
+    /// The table of a describe, a preview or a summary, in any case of its letters.
+    /// An omitted one is the only one there is. The tables of a SQLite file are
+    /// known once it is open.
+    pub fn selected_table(&self, sources: &[DataSource]) -> Result<Option<TableName>, DataError> {
         let (Self::Describe(a) | Self::Preview(a) | Self::Summary(a)) = self else {
-            return Ok(());
+            return Ok(None);
         };
-        let source = match (&a.table, sources) {
-            (None, [source]) => source,
-            (None, _) => return Err(DataError::Invalid(InvalidInput::TableRequired)),
-            (Some(table), _) => sources
-                .iter()
-                .find(|source| source.names().any(|name| name.eq_ignore_ascii_case(table)))
-                .ok_or_else(|| {
-                    let names: Vec<_> = sources.iter().flat_map(DataSource::names).collect();
-                    SqlFault::unknown_table(table, PlainName::of(&[table]), None, &names)
-                })?,
+        let tables: Vec<_> = sources.iter().flat_map(DataSource::table_names).collect();
+        let Some(wanted) = &a.table else {
+            return match (tables.as_slice(), sources) {
+                // Its second name is the same table.
+                ([table], _) | ([table, _], [DataSource { alias: Some(_), .. }]) => {
+                    Ok(Some(table.clone()))
+                }
+                _ => Err(InvalidInput::TableRequired.into()),
+            };
         };
-        a.table = Some(source.name.clone());
-        Ok(())
+        let is_wanted = |table: &&TableName| table.to_string().eq_ignore_ascii_case(wanted);
+        match tables.iter().find(is_wanted) {
+            Some(table) => Ok(Some(table.clone())),
+            None => {
+                let written = PlainName::of(&[wanted]);
+                Err(SqlFault::unknown_table(wanted, written, None, &tables).into())
+            }
+        }
     }
 }
 

@@ -49,6 +49,8 @@ fn local(sql: &str) -> Analysis {
         guessed_date_format: None,
         guessed_timestamp_format: None,
         file_count: 0,
+        mixed_columns: vec![],
+        tables: vec![],
     };
     Analysis {
         files: vec![
@@ -586,6 +588,8 @@ fn parquet_analysis(directory: &Path, rows: &[usize]) -> Analysis {
         guessed_date_format: None,
         guessed_timestamp_format: None,
         file_count: 0,
+        mixed_columns: vec![],
+        tables: vec![],
     };
     Analysis {
         files: inputs,
@@ -686,12 +690,17 @@ fn data_engine_referenced_columns_come_from_the_parser_that_runs_the_query() {
     source.format = Some(source.inferred_format().unwrap());
     connection
         .execute(
-            &sql::view_sql("data", &source, &analysis.files.iter().collect::<Vec<_>>()),
+            &sql::view_sql(
+                &"data".into(),
+                &source,
+                &analysis.files.iter().collect::<Vec<_>>(),
+            ),
             "source schema",
         )
         .unwrap();
-    let columns =
-        |query: &str| sql::referenced_columns(&connection.parse_select(query, &["data"]).unwrap());
+    let columns = |query: &str| {
+        sql::referenced_columns(&connection.parse_select(query, &["data".into()]).unwrap())
+    };
     assert_eq!(columns("SELECT amount FROM data"), ["amount"]);
     assert_eq!(
         columns("SELECT d.amount FROM data d WHERE d.customer_id = '1'"),

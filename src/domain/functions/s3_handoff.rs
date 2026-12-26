@@ -26,14 +26,15 @@ pub fn region_to_name<'a>(
 }
 
 /// The `kurama data --describe` of an object whose name is a format `data`
-/// reads (CSV, JSONL, Parquet, gzip included); `None` for any other, and for
+/// reads in S3 (CSV, JSONL, Parquet, gzip included); `None` for any other, and for
 /// one that `data` would take for a pattern.
 pub fn data_handoff(
     source: &S3Source,
     region: Option<&str>,
     object: &Observed<'_>,
 ) -> Option<S3NextAction> {
-    DataFormat::from_path(object.key).filter(|_| !is_pattern(object.key))?;
+    DataFormat::from_path(object.key)
+        .filter(|format| *format != DataFormat::Sqlite && !is_pattern(object.key))?;
     let args = DataHandoffArgs {
         from: format!("s3://{}/{}", object.bucket, object.key),
         source: source.clone(),
@@ -184,6 +185,7 @@ mod tests {
             "dir/",
             "parquet",
             "r[1].csv",
+            "app.db",
         ] {
             assert!(
                 data_handoff(&source, None, &observed(key)).is_none(),
