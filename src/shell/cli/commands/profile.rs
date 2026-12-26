@@ -201,7 +201,9 @@ pub fn apply_agent_policy(
         ),
     };
     let what = format!("{} on '{}'", config.action.name(), profile.name());
-    AgentPolicyDenied::new(what, why).unless_approved(ask, &ask_for_profile(profile, command))?;
+    AgentPolicyDenied::new(what, why)
+        .allowed_by("set exec_readonly = false in [agent] of config.toml")
+        .unless_approved(ask, &ask_for_profile(profile, command))?;
     Ok(config)
 }
 

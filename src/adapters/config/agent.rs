@@ -11,12 +11,14 @@
 //! allow_methods = ["GET", "POST"]
 //! ```
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
-use super::default_true;
+use super::{Config, default_true};
 use crate::domain::functions::agent_policy::{AgentPolicy, DEFAULT_ALLOW_METHODS, check_rules};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentConfig {
     #[serde(default = "default_methods")]
@@ -49,7 +51,7 @@ fn default_methods() -> Vec<String> {
 
 /// `[api.<name>.agent]`: a key it names replaces the `[agent]` one for
 /// this API only.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApiAgentToml {
     #[serde(default)]
@@ -97,9 +99,78 @@ impl ApiAgentToml {
     }
 }
 
+/// Where `after` says something else than `before` about what an agent's run may
+/// do without a person. Rules that are gone and rules that only tighten count.
+pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
+    let mut changed = Vec::new();
+    if before.agent != after.agent {
+        changed.push("[agent]".to_owned());
+    }
+    let apis: BTreeSet<&String> = before.api.keys().chain(after.api.keys()).collect();
+    for name in apis {
+        // All of it: with another `base_url` the same rules hold for another host.
+        let (was, is) = (before.api.get(name), after.api.get(name));
+        let has_rules = [was, is]
+            .into_iter()
+            .flatten()
+            .any(|api| api.agent.is_some());
+        if has_rules && was != is {
+            changed.push(format!("[api.{name}]"));
+        }
+    }
+    for (name, database) in &after.db {
+        if database.allow_write && !before.db.get(name).is_some_and(|db| db.allow_write) {
+            changed.push(format!("allow_write of [db.{name}]"));
+        }
+    }
+    changed
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::Config;
+    use super::changed_rules;
+    use crate::adapters::config::Config;
+
+    #[test]
+    fn only_what_an_agent_may_do_alone_is_a_changed_rule() {
+        const FILE: &str = "[api.a]\nbase_url = \"https://a.example\"\n\n\
+                            [api.a.agent]\ndeny_paths = [\"/admin\"]\n\n\
+                            [api.b]\nbase_url = \"https://b.example\"\n\n\
+                            [db.r]\nengine = \"sqlite\"\npath = \"/r.db\"\n\n\
+                            [db.w]\nengine = \"sqlite\"\npath = \"/w.db\"\nallow_write = true\n";
+        let changed = |before: &str, after: &str| {
+            let read = |text| Config::parse(text).unwrap();
+            changed_rules(&read(before), &read(after))
+        };
+        let replaced = |from: &str, to: &str| {
+            assert!(FILE.contains(from), "{from}");
+            changed(FILE, &FILE.replace(from, to))
+        };
+        for (from, to) in [
+            ("https://b.example", "https://c.example"),
+            ("/r.db", "/x.db"),
+            ("allow_write = true", "allow_write = false"),
+        ] {
+            assert!(replaced(from, to).is_empty(), "{from}");
+        }
+        assert_eq!(replaced("/admin", "/root"), ["[api.a]"]);
+        assert_eq!(replaced("https://a.", "https://c."), ["[api.a]"]);
+        assert_eq!(
+            replaced("[api.a.agent]\ndeny_paths = [\"/admin\"]", ""),
+            ["[api.a]"]
+        );
+        assert_eq!(
+            replaced("\"/r.db\"", "\"/r.db\"\nallow_write = true"),
+            ["allow_write of [db.r]"]
+        );
+        assert_eq!(
+            changed("", &format!("[agent]\nexec_readonly = false\n\n{FILE}")),
+            ["[agent]", "[api.a]", "allow_write of [db.w]"]
+        );
+        // The keys as the defaults have them.
+        assert!(changed("", "[agent]\nallow_methods = [\"GET\", \"HEAD\"]\n").is_empty());
+        assert!(!changed("", "[agent.step_functions]\nuid = 1\nprofile = \"dev\"\nrole_arn = \"arn:aws:iam::123456789012:role/Dev\"\nstate_machine_arn = \"arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders\"\n").is_empty());
+    }
 
     #[test]
     fn without_a_section_an_agent_may_get_and_head_anything_and_exec_read_only() {

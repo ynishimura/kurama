@@ -122,7 +122,7 @@ say no, don't answer within 60 seconds, or aren't at the Mac (a locked screen, S
 call is refused. On Linux and through the MCP server it is always refused.
 
 The question can't stop a program that sets out to get around Kurama: it runs as you, so it
-can change Kurama's configuration or hide that it is an agent. **If an agent must never do
+can edit Kurama's configuration file or hide that it is an agent. **If an agent must never do
 something, give it a token or role without that permission.**
 
 Three commands hand over credentials, so an agent that runs them can read them:

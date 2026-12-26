@@ -96,6 +96,17 @@ pub fn ask_for_profile(profile: &Profile, command: Option<&[String]>) -> String 
     question.0
 }
 
+/// A save of config.toml at `path` that changes `rules`; `lines` are the lines of
+/// the file that change.
+pub fn ask_to_change_rules(path: &str, rules: &[String], lines: &[String]) -> String {
+    let mut question =
+        Question::new("let an agent change what agents may do without asking you".into());
+    question.add("File", Some(path.to_owned()));
+    question.add("Changes", joined(rules));
+    question.add_lines(lines);
+    question.0
+}
+
 /// The text of a dialog. macOS puts "kurama is trying to" before it.
 struct Question(String);
 
@@ -108,6 +119,21 @@ impl Question {
     fn add(&mut self, label: &str, text: Option<String>) {
         if let Some(text) = text {
             self.0.push_str(&format!("\n{label}: {}", shown(&text)));
+        }
+    }
+
+    /// Lines that begin with `+` or `-`, as many as [`SHOWN_CHARS`] hold.
+    fn add_lines(&mut self, lines: &[String]) {
+        let mut length = 0;
+        for (index, line) in lines.iter().enumerate() {
+            let line = shown(line);
+            length += line.chars().count();
+            if index > 0 && length > SHOWN_CHARS {
+                let missing = lines.len() - index;
+                self.0.push_str(&format!("\n... and {missing} more lines"));
+                break;
+            }
+            self.0.push_str(&format!("\n{line}"));
         }
     }
 }
@@ -287,6 +313,24 @@ mod tests {
             ),
             "{both}"
         );
+    }
+
+    #[test]
+    fn a_change_of_the_rules_shows_its_lines_and_counts_the_rest() {
+        let rules = ["[agent]".to_owned(), "[api.pets.agent]".to_owned()];
+        let lines = ["-a = 1", "+a = \u{202e}2"].map(str::to_owned);
+        assert_eq!(
+            ask_to_change_rules("/c.toml", &rules, &lines),
+            "let an agent change what agents may do without asking you\n\
+             \nFile: /c.toml\
+             \nChanges: [agent], [api.pets.agent]\
+             \n-a = 1\
+             \n+a = \\u{202e}2"
+        );
+        let long = vec![format!("+{}", "x".repeat(99)); 5];
+        let question = ask_to_change_rules("/c.toml", &rules, &long);
+        assert_eq!(question.matches("\n+x").count(), 3);
+        assert!(question.ends_with("x\n... and 2 more lines"), "{question}");
     }
 
     #[test]

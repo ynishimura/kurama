@@ -50,7 +50,8 @@ The `config` subcommands also edit the file:
 
 An edit changes only what it names: the other values, comments and order
 stay. The whole result is checked once, before the single write. `--dry-run`
-prints the changed lines, with literal secrets redacted, and writes nothing.
+prints the changed lines, with literal secrets redacted, and writes nothing. An agent
+that changes its own rules this way is [asked about first](agents.md#what-you-are-asked).
 The file's mode and a symbolic link at its path are kept, and a file you made
 read-only is not replaced. A save that fails is `CONFIG_WRITE_FAILED` (exit 1).
 

@@ -18,6 +18,7 @@ use crate::domain::functions::preset_render::{
 use crate::domain::types::preset::{Preset, ReferenceInput};
 use crate::domain::types::{Secret, SecretRef};
 use crate::ports::PastedKeyError;
+use crate::shell::approval::save_config;
 use crate::shell::cli::commands::preset::{check_plan, plan_against_file};
 use crate::shell::cli::commands::preset_setup::asking_command;
 use crate::shell::key_proof::{Trial, keep_key, say_replaced};
@@ -55,7 +56,7 @@ impl CheckedSections {
     pub async fn save(self, key: Option<Secret>) -> Result<Config> {
         match key {
             Some(key) => keep_key(&self.auth, &key, &self.file, self.validated)?,
-            None => self.file.save(self.validated)?,
+            None => save_config(&self.file, self.validated)?,
         }
         Config::load().await
     }

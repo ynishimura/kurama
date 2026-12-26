@@ -1,5 +1,5 @@
 [agent-policy]
-summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit and exec's full permissions ask the person at the Mac with Touch ID or the login password, and are refused where nobody agrees; console --no-browser is refused"
+summary = "`[agent.step_functions]` authorizes a limited execution diagnosis on CLI and stdio MCP. `[agent]` / `[api.<name>.agent]`: in an agent's run, api requests outside the policy, db --commit, exec's full permissions and a config command that changes these rules ask the person at the Mac with Touch ID or the login password, and are refused where nobody agrees; console --no-browser is refused"
 entry = "src/shell/agent_policy.rs"
 docs = ["docs/development/flows/agent-runs.md"]
 files = [
@@ -43,6 +43,9 @@ scenarios = [
   "agent_policy_a_moved_operation_is_asked_again",
   "agent_policy_full_access_of_a_role_is_asked",
   "agent_policy_mcp_asks_nobody",
+  "agent_policy_config_asks_before_the_rules_change",
+  "agent_policy_config_add_asks_for_the_rules_of_a_new_section",
+  "agent_policy_config_asks_where_the_old_rules_cannot_be_read",
   "mcp_lists_the_tools_and_calls_an_api",
 ]
 notes = "An agent run is KURAMA_AGENT, or a variable Claude Code or Codex sets on its commands, set to anything but empty; a person's run, a pipe included, is never held to the policy. `ask_person` (shell/approval.rs) asks once for what the question shows, and never for a call of `kurama mcp`; tests answer with `[fakes] person`, and a test-fakes build cannot open the dialog. An operation TARGET is decided by its own METHOD /path before the description is fetched, an operationId by the cached copy where the fetch takes the credential (commands/api_target.rs, asked by shell/spec_loader.rs), and both again once it is loaded; a plain TARGET is decided before anything is read"

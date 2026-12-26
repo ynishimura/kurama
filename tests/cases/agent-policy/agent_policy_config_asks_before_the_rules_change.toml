@@ -1,0 +1,113 @@
+# What an agent may do without a person is in config.toml, so its own `config
+# set`, `unset` and `remove` ask the person before the file is saved when they
+# change that: the rules of [agent] or of one API, also by removing them or by
+# moving that API to another host, and `allow_write` of a database. Without a yes the file keeps its bytes. A dry run
+# asks nobody and says that the person would be asked.
+id = "agent_policy_config_asks_before_the_rules_change"
+feature = "agent-policy"
+
+[combination]
+command = "config-set"
+agent = "rules"
+
+[input]
+args = ["config", "set", "agent.allow_methods", "[\"GET\", \"POST\"]"]
+then_run = [
+  ["config", "set", "agent.allow_methods", "[\"GET\", \"POST\"]", "--dry-run"],
+  ["config", "set", "agent.allow_methods", "[\"GET\", \"POST\"]", "--dry-run", "--json"],
+  ["config", "set", "agent.exec_readonly", "false"],
+  ["config", "unset", "api.svc.agent.deny_paths"],
+  ["config", "remove", "api.svc", "--json"],
+  ["config", "set", "api.svc.base_url", "https://other.example.com"],
+  ["config", "unset", "agent.deny_paths"],
+  ["config", "remove", "agent"],
+  ["config", "set", "--file", "{home}/agent.toml"],
+  ["config", "set", "db.app.allow_write", "true", "--json"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[agent]
+allow_methods = ["GET"]
+deny_paths = ["/billing*"]
+
+[api.svc]
+base_url = "https://svc.example.com"
+
+[api.svc.agent]
+allow_methods = ["GET", "DELETE"]
+deny_paths = ["/admin*"]
+
+[db.app]
+engine = "sqlite"
+path = "/nonexistent/app.db"
+"""
+
+[input.home_files]
+"agent.toml" = """
+[agent]
+allow_methods = ["GET", "DELETE"]
+"""
+
+[fakes]
+person = ["no", "timeout", "no", "locked", "no", "no", "no", "no", "no"]
+
+[expect]
+json_error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+stderr_json = { "/error/retry" = "never" }
+asked = [["\nChanges: allow_write of [db.app]\n+allow_write = true"]]
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3, message = "the [agent] policy refuses this change of config.toml: it changes what an agent may do without a person ([agent]); the person at this Mac did not agree" }
+asked = [["let an agent change what agents may do without asking you\n\nFile: /", "/kurama-config.toml\nChanges: [agent]\n-allow_methods = [\"GET\"]\n+allow_methods = [\"GET\", \"POST\"]"]]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+asked = []
+stdout = { contains = ["+allow_methods = [\"GET\", \"POST\"]"] }
+stderr_contains = ["# warning: in an agent's run the person at this Mac is asked before this is saved: it changes what an agent may do without a person ([agent])", "nothing was written"]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+asked = []
+stdout_json = { "/applied" = false, "/warnings" = ["in an agent's run the person at this Mac is asked before this is saved: it changes what an agent may do without a person ([agent])"] }
+
+[[expect.runs]]
+run = 3
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+hint = "say what the call is for, and run it once more when the person is at this Mac"
+asked = [["\n+exec_readonly = false"]]
+
+[[expect.runs]]
+run = 4
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [api.svc]\n-deny_paths = [\"/admin*\"]"]]
+
+[[expect.runs]]
+run = 5
+json_error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+stderr_json = { "/error/hint" = "a person runs it themselves in a terminal of this machine: `kurama config remove api.svc --json`" }
+asked = [["\nChanges: [api.svc]\n-[api.svc]"]]
+
+[[expect.runs]]
+run = 6
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [api.svc]\n-base_url = \"https://svc.example.com\"\n+base_url = \"https://other.example.com\""]]
+
+[[expect.runs]]
+run = 7
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [agent]\n-deny_paths = [\"/billing*\"]"]]
+
+[[expect.runs]]
+run = 8
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [agent]\n-[agent]\n-allow_methods = [\"GET\"]\n-deny_paths = [\"/billing*\"]"]]
+
+[[expect.runs]]
+run = 9
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [agent]\n-allow_methods = [\"GET\"]\n-deny_paths = [\"/billing*\"]\n+allow_methods = [\"GET\", \"DELETE\"]"]]

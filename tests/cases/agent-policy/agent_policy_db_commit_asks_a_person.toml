@@ -44,7 +44,7 @@ files_written = ["home/.local/state/kurama/audit.jsonl"]
 [[expect.runs]]
 run = 0
 exit_code = 3
-stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = { contains = "a person runs it" } }
+stderr_json = { "/error/code" = "AGENT_POLICY_DENIED", "/error/category" = "human", "/error/message" = { contains = "db --commit" }, "/error/hint" = "a person runs it themselves in a terminal of this machine: `kurama db writable --execute 'UPDATE orders SET status = '\\''open'\\''' --commit --json`" }
 asked = [["let an agent keep a change in the database writable\n"]]
 
 [[expect.runs]]

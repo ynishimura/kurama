@@ -14,8 +14,10 @@
 //!    against `~/.aws/config`, which the parse cannot see. A problem in what
 //!    the input adds or changes is an [`InputError`]; one in the rest of the
 //!    file is a configuration error.
-//! 4. [`ConfigFile::save`] takes only a [`Validated`] candidate, so nothing
+//! 4. [`LockedConfig::write`] takes only a [`Validated`] candidate, so nothing
 //!    unchecked is written, and replaces the file as an [`EditedFile`] does.
+//!    A command saves with `save_config` (`src/shell/approval.rs`), which asks
+//!    the person where an agent changes its own rules.
 //!
 //! Nothing here resolves a secret or reaches the network; the AWS config is
 //! only read.
@@ -24,6 +26,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use super::agent::changed_rules;
+use super::diff::line_diff;
 use super::edit::Edit;
 use super::input::{InputError, check_input};
 use super::references::{aws_references, check_aws};
@@ -223,10 +227,26 @@ impl ConfigFile {
         Ok(Validated { text, warnings })
     }
 
-    /// Replace the file with a validated candidate, unless the file is no
-    /// longer what was read. See [`EditedFile`].
-    pub fn save(&self, validated: Validated) -> Result<(), WriteError> {
-        self.lock()?.write(validated)
+    /// Where `validated` changes what an agent's run may do without a person.
+    pub fn changed_rules(&self, validated: &Validated) -> Result<Vec<String>> {
+        let Ok(before) = toml::from_str(self.content()) else {
+            // What it allowed is not known.
+            return Ok(vec!["[agent]".to_owned()]);
+        };
+        Ok(changed_rules(&before, &validated.config()?))
+    }
+
+    /// The lines `validated` changes, blank ones left out and literal secrets
+    /// redacted.
+    pub fn changed_lines(&self, validated: &Validated) -> Result<Vec<String>> {
+        let redacted = |text: &str| -> Result<String> {
+            let mut saved = Saved::parse(text).map_err(CoreError::from)?;
+            saved.redact();
+            Ok(saved.text())
+        };
+        let mut lines = line_diff(&redacted(self.content())?, &redacted(&validated.text)?);
+        lines.retain(|line| line.starts_with(['-', '+']) && line.len() > 1);
+        Ok(lines)
     }
 
     /// The right to write the file, unless it is no longer what was read.

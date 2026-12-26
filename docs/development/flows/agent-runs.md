@@ -25,6 +25,13 @@ screen is locked and whether the Mac has a password, and ends the dialog after 6
 seconds. A build with `test-fakes` has `PersonStandIn` instead and cannot open the
 dialog; a build without it reads no variable that answers.
 
+`save_config` (`src/shell/approval.rs`) is how every command saves config.toml. In an
+agent's run it compares the file before and after (`changed_rules`,
+`src/adapters/config/agent.rs`) and asks before it writes where `[agent]` changed, a
+section of an API that has rules of its own, or an `allow_write = true`. `keep_key` writes
+without it: only a person at a terminal pastes a key. A `--dry-run` has
+`foresee_question` instead. An edit of the file by hand is not seen.
+
 `ApiGate` holds the requests of one `kurama api` to the policy. It keeps the method,
 the methods that headers name, the origin and the path the person last agreed to, and
 asks again where a later request has another of them: an operation that moved, or a page

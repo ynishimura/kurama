@@ -1,10 +1,13 @@
-//! Asks the person at this Mac about a call of an agent that the `[agent]` policy refuses, and holds what they agreed to for the rest of the run.
+//! Asks the person at this Mac about a call of an agent that the `[agent]` policy refuses or a change of that policy, and holds what they agreed to for the rest of the run.
 //!
 //! The question comes before any credential is read, and a yes is for one run:
 //! nothing is stored.
 
 use std::sync::Mutex;
 
+use anyhow::Result;
+
+use crate::adapters::config::writer::{ConfigFile, Validated};
 #[cfg(not(feature = "test-fakes"))]
 use crate::adapters::device_owner::DeviceOwner as Person;
 #[cfg(feature = "test-fakes")]
@@ -12,12 +15,12 @@ use crate::adapters::person_stand_in::PersonStandIn as Person;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::{AgentPolicy, method_headers};
 use crate::domain::functions::api_request::diagnostic_origin;
-use crate::domain::functions::approval_question::{CallWords, ask_to_send};
+use crate::domain::functions::approval_question::{CallWords, ask_to_change_rules, ask_to_send};
 use crate::domain::functions::audit::path_of;
 use crate::domain::types::HttpRequest;
 use crate::domain::types::approval::{ANSWER_SECONDS, Answer};
 use crate::ports::approval::Approver;
-use crate::shell::agent_policy::{AgentPolicyDenied, AskPerson, check_api_request};
+use crate::shell::agent_policy::{AgentPolicyDenied, AskPerson, check_api_request, is_agent_run};
 use crate::shell::audit::{MCP_CALL_ENV, note_approval};
 
 /// Asks unless `kurama mcp` made the call. The audit log keeps the answer and
@@ -34,6 +37,40 @@ pub fn ask_person(question: &str) -> Answer {
     };
     note_approval(answer);
     answer
+}
+
+/// Save the checked config.toml. An agent's run that changes what an agent may
+/// do without a person asks them first.
+pub fn save_config(file: &ConfigFile, validated: Validated) -> Result<()> {
+    if is_agent_run() {
+        let rules = file.changed_rules(&validated)?;
+        if !rules.is_empty() {
+            let path = file.path().display().to_string();
+            let question = ask_to_change_rules(&path, &rules, &file.changed_lines(&validated)?);
+            AgentPolicyDenied::new("this change of config.toml", describe_change(&rules))
+                .unless_approved(ask_person, &question)?;
+        }
+    }
+    Ok(file.lock()?.write(validated)?)
+}
+
+/// What a `--dry-run` says about the question [`save_config`] asks.
+pub fn foresee_question(file: &ConfigFile, validated: &Validated) -> Result<Option<String>> {
+    let rules = file.changed_rules(validated)?;
+    let warning = || {
+        format!(
+            "in an agent's run the person at this Mac is asked before this is saved: {}",
+            describe_change(&rules)
+        )
+    };
+    Ok((!rules.is_empty()).then(warning))
+}
+
+fn describe_change(rules: &[String]) -> String {
+    format!(
+        "it changes what an agent may do without a person ({})",
+        rules.join(", ")
+    )
 }
 
 /// What the requests of one `kurama api` are held to.

@@ -1,0 +1,91 @@
+# A section an agent adds asks the person where it brings rules of its own: the
+# new API would let agents POST. A yes saves what was shown. What says nothing
+# about agents, here `core.log_level` and a section without rules, asks nobody,
+# and neither does a dry run.
+id = "agent_policy_config_add_asks_for_the_rules_of_a_new_section"
+feature = "agent-policy"
+
+[combination]
+command = "config-add"
+agent = "rules"
+
+[input]
+args = ["config", "add", "--file", "-"]
+then_run = [
+  ["config", "set", "core.log_level", "debug"],
+  ["config", "add", "--file", "{home}/plain.toml"],
+  ["config", "add", "--file", "-", "--dry-run"],
+  ["config", "add", "--file", "{home}/agent.toml"],
+  ["config", "show", "api.svc"],
+  ["config", "add", "--file", "-"],
+  ["config", "show", "api.svc.agent"],
+]
+env = { KURAMA_AGENT = "1" }
+config = """
+[core]
+log_level = "info"
+"""
+stdin = """
+[api.svc]
+base_url = "https://svc.example.com"
+
+[api.svc.agent]
+allow_methods = ["GET", "POST"]
+"""
+
+[input.home_files]
+"plain.toml" = """
+[api.plain]
+base_url = "https://plain.example.com"
+"""
+
+"agent.toml" = """
+[agent]
+allow_methods = ["GET", "POST"]
+"""
+
+[fakes]
+person = ["no", "no", "yes"]
+
+[expect]
+exit_code = 0
+stdout = { contains = ["POST"] }
+files_written = ["kurama-config.toml"]
+
+[[expect.runs]]
+run = 0
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["let an agent change what agents may do without asking you\n\nFile: /", "\nChanges: [api.svc]\n+[api.svc]\n+base_url = \"https://svc.example.com\"\n+[api.svc.agent]\n+allow_methods = [\"GET\", \"POST\"]"]]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+asked = []
+stderr_contains = ["# set core.log_level in "]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+asked = []
+stderr_contains = ["# added [api.plain] to "]
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+asked = []
+stderr_contains = ["# warning: in an agent's run the person at this Mac is asked before this is saved: it changes what an agent may do without a person ([api.svc])", "nothing was written"]
+
+[[expect.runs]]
+run = 5
+error = { code = "CONFIG_INVALID", exit = 2 }
+
+[[expect.runs]]
+run = 6
+exit_code = 0
+asked = [["\nChanges: [api.svc]\n"]]
+stderr_contains = ["# added [api.svc] to "]
+
+[[expect.runs]]
+run = 4
+error = { code = "AGENT_POLICY_DENIED", exit = 3 }
+asked = [["\nChanges: [agent]\n+[agent]\n+allow_methods = [\"GET\", \"POST\"]"]]

@@ -43,7 +43,7 @@ run = 0
 error = { code = "AGENT_POLICY_DENIED", exit = 3 }
 op_calls = 0
 stdout = "empty"
-stderr_contains = ["exec on 'uploader': the profile has no role_arn", "hint: a person runs it"]
+stderr_contains = ["exec on 'uploader': the profile has no role_arn", "hint: a person runs it", "; to allow it for every agent run, they set exec_readonly = false in [agent] of config.toml\n"]
 asked = [["AWS profile uploader"]]
 
 [[expect.runs]]

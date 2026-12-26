@@ -51,6 +51,8 @@ pub struct AgentPolicyDenied {
     pub why: String,
     /// `None` where nobody is asked.
     pub answer: Option<Answer>,
+    /// What a person does to allow it for every agent run, where a key does.
+    pub allowed_by: Option<&'static str>,
 }
 
 fn answer_text(answer: &Option<Answer>) -> String {
@@ -66,6 +68,14 @@ impl AgentPolicyDenied {
             what: what.into(),
             why: why.into(),
             answer: None,
+            allowed_by: None,
+        }
+    }
+
+    pub fn allowed_by(self, change: &'static str) -> Self {
+        Self {
+            allowed_by: Some(change),
+            ..self
         }
     }
 
@@ -82,24 +92,29 @@ impl AgentPolicyDenied {
 
     /// What an agent does about it.
     pub fn hint(&self) -> String {
-        const ALLOW: &str = "to allow it for every agent run, they widen [agent] or [api.<name>.agent] in config.toml";
+        let allow = self.allowed_by.map_or_else(String::new, |change| {
+            format!("; to allow it for every agent run, they {change}")
+        });
         match self.answer {
             Some(Answer::No) => {
                 "do not run it again and do not reach the same in another way; say what it was for, and go on without it".into()
             }
             Some(Answer::Timeout) => format!(
-                "say what the call is for, and run it once more when the person is at this Mac; {ALLOW}"
+                "say what the call is for, and run it once more when the person is at this Mac{allow}"
             ),
             Some(Answer::Mcp) | None => format!(
-                "a person runs it themselves in a terminal of this machine; {ALLOW}"
+                "a person runs it themselves in a terminal of this machine{allow}"
             ),
             Some(_) => format!(
-                "a person runs it themselves in a terminal of this machine{}; {ALLOW}",
+                "a person runs it themselves in a terminal of this machine{}{allow}",
                 typed_command(std::env::args().skip(1)).map_or_else(String::new, |command| format!(": `{command}`"))
             ),
         }
     }
 }
+
+/// `allowed_by` of a request.
+const WIDEN_RULES: &str = "widen [agent] or [api.<name>.agent] in config.toml";
 
 /// How much of a hint a command may take.
 const COMMAND_CHARS: usize = 300;
@@ -203,7 +218,7 @@ pub fn check_api_request(
         let checked = policy.check(method, &path);
         checked.map_err(|refusal| {
             let why = format!("{}{said}", describe_refusal(&refusal, method));
-            AgentPolicyDenied::new("this call", why)
+            AgentPolicyDenied::new("this call", why).allowed_by(WIDEN_RULES)
         })
     };
     check(&request.method, "")?;
