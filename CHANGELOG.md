@@ -102,6 +102,9 @@ skips it.
     is an error, where it dropped the element.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
+- The order of the parts of an `allOf` changes nothing in `kurama api <API> --schema` and
+  `--describe`. Where one part forbids other names and another has a rule for them, a
+  property of a third part could be without that rule.
 - `INDEX` and `IN` work in a `--jq` filter.
 - The body in the envelope of `--include`, in the answer of the MCP tool `call_api` and
   under `--sample` has the numbers as the server wrote them. An id of 25 digits was

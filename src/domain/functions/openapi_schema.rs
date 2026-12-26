@@ -202,11 +202,8 @@ impl<'d> Document<'d> {
         };
         // What stands beside a `$ref` holds together with what it points at.
         for object in beside.into_iter().rev().filter(|object| object.len() > 1) {
-            schema = merge_schemas(
-                self.schema_fields(object, depth, stack),
-                schema,
-                &mut self.nodes,
-            );
+            let fields = self.schema_fields(object, depth, stack);
+            schema = merge_schemas(vec![fields, schema], &mut self.nodes);
             if is_nullable_without_type(object) {
                 allow_null(&mut schema);
             }
@@ -245,7 +242,7 @@ impl<'d> Document<'d> {
                 enum_values: vec![sanitize_value(value)],
                 ..Schema::default()
             };
-            schema = merge_schemas(schema, fixed, &mut self.nodes);
+            schema = merge_schemas(vec![schema, fixed], &mut self.nodes);
         }
         // Past the bound nothing nested is read, a combinator's parts
         // included: each part may be a `$ref` that adds no object level.
@@ -305,18 +302,16 @@ impl<'d> Document<'d> {
             }
         }
         // Without a property of its own its value is an additional one.
-        schema = merge_schemas(schema, unlisted, &mut self.nodes);
+        let mut all = vec![schema, unlisted];
         for part in parts("allOf") {
-            let part = self.schema(part, depth + 1, stack);
-            schema = merge_schemas(schema, part, &mut self.nodes);
+            all.push(self.schema(part, depth + 1, stack));
         }
         for keyword in ["oneOf", "anyOf"] {
             if !parts(keyword).is_empty() {
-                let part = self.alternatives(keyword, parts(keyword), depth + 1, stack);
-                schema = merge_schemas(schema, part, &mut self.nodes);
+                all.push(self.alternatives(keyword, parts(keyword), depth + 1, stack));
             }
         }
-        schema
+        merge_schemas(all, &mut self.nodes)
     }
 }
 
