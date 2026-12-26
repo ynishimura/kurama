@@ -20,6 +20,7 @@ use super::grid_view::GridView;
 use super::model::{DbModal, DbModel, Focus, KeyReader, Reads, Tab, result_status};
 use super::statement::statement_lines;
 use crate::domain::functions::terminal_text::safe_text;
+use crate::domain::types::TableName;
 use crate::shell::tui::clicks::{ClickMap, ClickTarget, ListRows, Pane};
 use crate::shell::tui::components::{
     Badge, Header, KeyHints, Modal, fit, help, panel, title_area, wrap,
@@ -288,9 +289,14 @@ fn render_tables(frame: &mut Frame, area: Rect, model: &DbModel, clicks: &mut Cl
         .filter_map(|(position, index)| {
             let table = model.tables.get(*index)?;
             let selected = position == model.selected;
+            // A table of a SQLite file is asked for behind the name of the file.
+            let name = match model.summary.reads {
+                Reads::Database => table.name.clone(),
+                Reads::Files => TableName::listed(&table.schema, &table.name).to_string(),
+            };
             let name = match table.kind.as_str() {
-                "table" => table.name.clone(),
-                kind => format!("{} ({kind})", table.name),
+                "table" => name,
+                kind => format!("{name} ({kind})"),
             };
             let text = fit(&safe_text(&name), width);
             Some(if selected {
@@ -391,12 +397,11 @@ fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
         Reads::Files => "Enter or F5 runs one read-only SELECT over the tables.",
     };
     let example = model.selected_table().map(|table| {
-        // Quoted, any name a workspace gives a file works; `data` is a path's.
-        let name = match (model.summary.reads, table.name.as_str()) {
-            (Reads::Files, name) if name != "data" => {
-                format!("\"{}\"", name.replace('"', "\"\""))
-            }
-            (_, name) => name.to_owned(),
+        // Quoted, any name a file or a workspace gives works; `data` is a path's.
+        let name = TableName::listed(&table.schema, &table.name);
+        let name = match model.summary.reads {
+            Reads::Files if name != "data".into() => name.sql(),
+            _ => name.name,
         };
         format!("For example: SELECT * FROM {} LIMIT 10", safe_text(&name))
     });

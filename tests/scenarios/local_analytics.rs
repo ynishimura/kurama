@@ -289,6 +289,49 @@ fn tui_data_browses_a_workspace_and_finds_a_column() {
     v.finish();
 }
 
+/// The tables of a SQLite file are listed under the name of the file, open as any
+/// other, and join the CSV on the SQL tab.
+#[test]
+#[cfg_attr(not(feature = "test-fakes"), ignore = "needs --features test-fakes")]
+fn tui_data_joins_a_csv_with_a_sqlite_file() {
+    let id = "tui_data_joins_a_csv_with_a_sqlite_file";
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
+    let mut t = tui::launch_command(
+        Scenario::tui(id).for_feature("local-analytics"),
+        tui::STANDARD,
+        &[
+            "data",
+            &format!("{fixtures}data/customers.csv"),
+            &format!("{fixtures}db/app.sqlite3"),
+            "--explore",
+        ],
+    );
+    t.wait_for("Tables (4)")
+        .expect_row_with(&["▸", "customers (csv)"])
+        .key(Key::Down)
+        .expect_row_with(&["▸", "app.customers (sqlite)"])
+        .key(Key::Enter)
+        .wait_for("column_type")
+        .expect_row_with(&["name", "VARCHAR"])
+        .key(Key::Char('p'))
+        .wait_for("[Preview]")
+        .expect_row_with(&["2", "日本語"])
+        .snapshot("preview")
+        .key(Key::Char('s'))
+        .expect_text("SELECT * FROM \"app\".\"customers\" LIMIT 10")
+        .type_text("SELECT name FROM customers c JOIN app.customers a ON a.id = c.customer_id")
+        .key(Key::Enter)
+        .wait_for("[Result]")
+        .expect_row_with(&["日本語"])
+        .snapshot("joined");
+    let mut v = t.quit();
+    v.expect_exit_code(0)
+        .expect_sts_actions(&[])
+        .expect_op_calls(0)
+        .expect_no_files_written();
+    v.finish();
+}
+
 /// A file whose first line does not fit is short of it on every tab, which the
 /// line under the rows says; a file that fits has nothing there.
 #[test]

@@ -14,6 +14,23 @@ skips it.
 
 ## Unreleased
 
+### Added
+
+- `kurama data` reads SQLite files, and several inputs in one command:
+  `kurama data events.csv shop.db --query 'SELECT ... FROM events e JOIN shop.customers c
+  ON c.id = e.customer_id'`. A table is `FILE.TABLE`, `--tables` lists them, and
+  `--describe`, `--preview`, `--summary`, `--export` and the explorer take them. Only the
+  tables that the request names are read, in one read transaction, and the file does not
+  change.
+  - A column that holds several types of values is read as text, and
+    `meta.sources[].mixed_columns` and a note name it.
+  - `--from` can be given several times, and a source of a `[data.<name>]` can be a SQLite
+    file. With several inputs each has its own name only.
+  - The whole file counts for `--max-source-bytes`, and `DATA_INVALID` comes before a row
+    is read.
+  - The error of `kurama db FILE --query` for a table that the file does not have names
+    this form.
+
 ### Changed
 
 - **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
@@ -39,6 +56,15 @@ skips it.
     `--full-access` in its place, and asks each time an agent's tool runs it.
   - `kurama api --dry-run --json` says `needs_approval` where it said `needs_confirm`. The
     audit log has the answer as `approval`, and `kurama audit` lists it under `ASKED`.
+- **Breaking:** `args.from` of a `kurama data` request is a list, also for one input:
+  `{"from": ["orders.csv"]}`. The `next_actions` of `kurama s3` have it as one too.
+- A statement of `kurama data` that fails because a value does not fit a type says
+  `check the input format`, and no longer that memory or disk can be the reason.
+  One that fails over a broken row says that the row of the CSV or JSONL input is at fault.
+- A SQLite file whose writer crashed in the middle of a change is `DB_FAILED` with
+  what to do about it. It was `DB_REJECTED` with `attempt to write a readonly database`.
+- A `[data.<name>]` whose name ends in `.db`, `.sqlite` or `.sqlite3` is
+  `CONFIG_INVALID`: `kurama data` reads the word as a file.
 - **Breaking:** the operation stands before `--describe` and `--schema` of `kurama api`,
   where a call has it: `kurama api <API> <OP> --describe`, `kurama api <API> <OP>
   --schema`. Both are flags that say what to do with it, so a call with one of them

@@ -1,4 +1,5 @@
 //! Pure DuckDB statement generation and scoped table-reference validation.
+use crate::domain::types::TableName;
 use crate::domain::types::dataset::{
     DataFormat, DataRequest, DataSource, InputFile, sql_identifier, sql_string,
 };
@@ -18,8 +19,8 @@ pub(super) fn path_sql(file: &InputFile) -> String {
     sql_string(&pattern)
 }
 
-/// The view `name` that a source is queried as, over its `files`.
-pub(super) fn view_sql(name: &str, source: &DataSource, files: &[&InputFile]) -> String {
+/// The view `table` that a source is queried as, over its `files`.
+pub(super) fn view_sql(table: &TableName, source: &DataSource, files: &[&InputFile]) -> String {
     let paths = files.iter().map(|file| path_sql(file));
     let paths = paths.collect::<Vec<_>>().join(",");
     let mut options = vec![
@@ -47,10 +48,11 @@ pub(super) fn view_sql(name: &str, source: &DataSource, files: &[&InputFile]) ->
             }
             "read_csv"
         }
+        DataFormat::Sqlite => unreachable!("`sqlite_tables` copies its tables"),
     };
     format!(
         "CREATE VIEW {} AS SELECT * FROM {reader}([{paths}], {})",
-        sql_identifier(name),
+        table.sql(),
         options.join(",")
     )
 }
@@ -94,39 +96,37 @@ pub(super) fn sniff_sql(source: &DataSource, file: &InputFile) -> String {
     )
 }
 
-pub(super) fn query_sql(request: &DataRequest, sources: &[DataSource]) -> String {
+/// The statement of `request`. `table` is the one it describes, previews or sums up,
+/// and `tables` are all there are.
+pub(super) fn query_sql(
+    request: &DataRequest,
+    table: Option<&TableName>,
+    tables: &[TableName],
+) -> String {
+    let table = || table.expect("a selected table").sql();
     match request {
         DataRequest::Tables(_) => {
-            let names = sources.iter().flat_map(DataSource::names);
-            let names: Vec<_> = names
-                .map(|name| format!("({})", sql_string(name)))
-                .collect();
-            format!(
-                "SELECT name FROM (VALUES {}) t(name) ORDER BY name",
-                names.join(",")
-            )
+            let names = tables.iter().map(|table| sql_string(&table.to_string()));
+            let names: Vec<_> = names.map(|name| format!("({name})")).collect();
+            // A SQLite file can be without a table.
+            let names = if names.is_empty() {
+                "SELECT ''::VARCHAR WHERE false".to_owned()
+            } else {
+                format!("VALUES {}", names.join(","))
+            };
+            format!("SELECT name FROM ({names}) t(name) ORDER BY name")
         }
-        DataRequest::Describe(args) => format!(
-            "DESCRIBE {}",
-            sql_identifier(args.table.as_deref().expect("validated table"))
-        ),
-        DataRequest::Preview(args) => format!(
-            "SELECT {} FROM {}",
-            if args.columns.is_empty() {
+        DataRequest::Describe(_) => format!("DESCRIBE {}", table()),
+        DataRequest::Preview(args) => {
+            let columns: Vec<_> = args.columns.iter().map(|c| sql_identifier(c)).collect();
+            let columns = if columns.is_empty() {
                 "*".into()
             } else {
-                args.columns
-                    .iter()
-                    .map(|c| sql_identifier(c))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            },
-            sql_identifier(args.table.as_deref().expect("validated table"))
-        ),
-        DataRequest::Summary(args) => format!(
-            "SUMMARIZE {}",
-            sql_identifier(args.table.as_deref().expect("validated table"))
-        ),
+                columns.join(",")
+            };
+            format!("SELECT {columns} FROM {}", table())
+        }
+        DataRequest::Summary(_) => format!("SUMMARIZE {}", table()),
         DataRequest::Query(args) => {
             let sql = args.sql.as_deref().expect("validated inline or file SQL");
             if args.explain {
@@ -157,17 +157,20 @@ pub(super) fn referenced_columns(statement: &Value) -> Vec<String> {
     names.into_iter().collect()
 }
 
-/// Whether a serialized statement reads the table `name`. A CTE that takes its
-/// name counts too.
-pub(super) fn reads_table(statement: &Value, name: &str) -> bool {
+/// Whether a serialized statement reads `table`. A CTE that takes the name of a file
+/// counts too.
+pub(super) fn reads_table(statement: &Value, table: &TableName) -> bool {
     let mut reads = false;
     visit_nodes(statement, &mut |node| {
-        reads |= node["type"] == "BASE_TABLE"
-            && node["table_name"]
-                .as_str()
-                .is_some_and(|table| table.eq_ignore_ascii_case(name));
+        reads |= node["type"] == "BASE_TABLE" && is_named(node, table);
     });
     reads
+}
+
+/// Whether the table reference `node` names `table`.
+fn is_named(node: &Value, table: &TableName) -> bool {
+    let part = |key: &str| node[key].as_str().unwrap_or_default();
+    part("catalog_name").is_empty() && table.is_written(part("schema_name"), part("table_name"))
 }
 
 pub(super) fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
@@ -180,21 +183,20 @@ pub(super) fn visit_nodes(value: &Value, visit: &mut impl FnMut(&Value)) {
 }
 
 /// The first part of the tree that reads something other than `registered`
-/// tables, CTEs and row generators, when there is one. Names are compared as
-/// the engine does, which folds the case of ASCII letters only.
+/// tables, CTEs and row generators, when there is one.
 ///
 /// CTE declarations become visible in order, only inside their declaring node.
 /// A recursive CTE exposes its own name to the recursive right branch only.
 pub(super) fn check_tables<'a>(
     value: &'a Value,
-    registered: &BTreeSet<String>,
+    registered: &[TableName],
 ) -> Result<(), &'a Value> {
     check_scope(value, registered, &BTreeSet::new())
 }
 
 fn check_scope<'a>(
     value: &'a Value,
-    registered: &BTreeSet<String>,
+    registered: &[TableName],
     ctes: &BTreeSet<String>,
 ) -> Result<(), &'a Value> {
     let mut scope = ctes.clone();
@@ -233,11 +235,7 @@ fn check_scope<'a>(
     }
 }
 
-fn allowed_reference(
-    value: &Value,
-    registered: &BTreeSet<String>,
-    ctes: &BTreeSet<String>,
-) -> bool {
+fn allowed_reference(value: &Value, registered: &[TableName], ctes: &BTreeSet<String>) -> bool {
     // DuckDB serializes both alias and sample on table references. Expression
     // and query nodes have at most one. New reference kinds fail closed.
     if value.get("alias").is_none() || value.get("sample").is_none() {
@@ -245,19 +243,15 @@ fn allowed_reference(
     }
     match value["type"].as_str() {
         Some("BASE_TABLE") => {
-            let Some(name) = value["table_name"].as_str() else {
-                return false;
-            };
-            let name = name.to_ascii_lowercase();
-            let schema = value["schema_name"].as_str().unwrap_or("");
-            // DuckDB never resolves a schema-qualified name to a CTE. Keep
-            // registered views separate so a CTE cannot authorize main.system_view.
-            let visible = if schema.is_empty() {
-                registered.contains(&name) || ctes.contains(&name)
-            } else {
-                schema.eq_ignore_ascii_case("main") && registered.contains(&name)
-            };
-            visible && value["catalog_name"].as_str().is_none_or(str::is_empty)
+            // DuckDB never resolves a qualified name to a CTE. Keep registered
+            // tables separate so a CTE cannot authorize main.system_view.
+            let is_cte = value["table_name"].as_str().is_some_and(|name| {
+                let is_bare = |key: &str| value[key].as_str().is_none_or(str::is_empty);
+                is_bare("schema_name")
+                    && is_bare("catalog_name")
+                    && ctes.contains(&name.to_ascii_lowercase())
+            });
+            is_cte || registered.iter().any(|table| is_named(value, table))
         }
         Some("TABLE_FUNCTION") => matches!(
             value["function"]["function_name"].as_str(),
@@ -290,7 +284,7 @@ mod tests {
             modified: None,
         };
         assert_eq!(
-            view_sql(&source.name, &source, &[&file]),
+            view_sql(&source.table_names()[0], &source, &[&file]),
             "CREATE VIEW \"a\"\"b\" AS SELECT * FROM read_csv(['/tmp/it''s.csv'], union_by_name=true,hive_partitioning=true,ignore_errors=false,header=false,delim='''',dateformat='%d/%m/%Y',timestampformat='%Y-%m-%d %H:%M:%S',types={'amount':'DECIMAL(18,2)'})"
         );
     }
@@ -311,13 +305,7 @@ mod tests {
     #[test]
     fn data_sql_unknown_table_reference_kind_fails_closed() {
         let unknown = json!({"type":"FUTURE_REF", "alias":"", "sample":null});
-        assert_eq!(check_tables(&unknown, &BTreeSet::new()), Err(&unknown));
-        assert!(
-            check_tables(
-                &json!({"type":"EMPTY", "alias":"", "sample":null}),
-                &BTreeSet::new()
-            )
-            .is_ok()
-        );
+        assert_eq!(check_tables(&unknown, &[]), Err(&unknown));
+        assert!(check_tables(&json!({"type":"EMPTY", "alias":"", "sample":null}), &[]).is_ok());
     }
 }

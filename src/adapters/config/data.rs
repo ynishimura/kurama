@@ -1,6 +1,6 @@
 //! Named file-analysis workspaces and S3 credential references.
 use crate::domain::types::{
-    dataset::{DataError, DataLimits, DataSource, InvalidInput},
+    dataset::{DataError, DataFormat, DataLimits, DataSource, InvalidInput, is_engine_schema},
     s3_browse::{MAX_PAGE_SIZE, is_bucket_name},
 };
 use serde::{Deserialize, Serialize};
@@ -59,7 +59,9 @@ impl DataWorkspace {
             if source.path.contains("://") && !source.path.starts_with("s3://") {
                 return Err(InvalidInput::UnsupportedSourceProtocol.into());
             }
-            source.inferred_format()?;
+            if source.inferred_format()? == DataFormat::Sqlite && is_engine_schema(&source.name) {
+                return Err(InvalidInput::EngineSchemaName.into());
+            }
             if !source.path.starts_with("s3://")
                 && !Path::new(&source.path).is_absolute()
                 && self.root_dir.is_none()
@@ -132,6 +134,7 @@ mod tests {
             valid.replace("threads=2", "unknown=2"),
             valid.replace("root_dir='/tmp'", "root_dir='relative'"),
             format!("{valid}[[data.lake.sources]]\nname='ORDERS'\npath='two.csv'\n"),
+            format!("{valid}[[data.lake.sources]]\nname='Main'\npath='shop.db'\n"),
         ] {
             assert!(Config::parse(&invalid).is_err(), "{invalid}");
         }

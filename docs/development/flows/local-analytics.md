@@ -1,6 +1,7 @@
 # Data analysis flow
 
-How `kurama data` plans, enumerates and runs a query over local or S3 files.
+How `kurama data` plans, enumerates and runs a query over local or S3 files and
+local SQLite files.
 
 Data analysis: `dispatch.rs` -> `commands/data.rs`, with typed plans and
 output in `data_plan.rs` / `data_render.rs`, bounded local/S3 enumeration
@@ -10,7 +11,10 @@ declaration order, and a statement it refuses becomes a `SqlFault`
 (`duckdb/refusal.rs`, `domain/types/sql_fault.rs`): the message, its place and
 the next action, which the command line, the explorer and MCP only show; results
 are read from the engine's vectors through reviewed entry points and a small
-exception-catching bridge. Each bucket is read where it lives: a
+exception-catching bridge. A SQLite file is no file of DuckDB's: the tables the
+statement names are read with the SQLite of `kurama db`
+(`adapters/database/sqlite_snapshot.rs`) and copied into the session
+(`duckdb/sqlite_tables.rs`). Each bucket is read where it lives: a
 region the request names (`--region`, the workspace, `[s3.*]`, a regional
 S3 URL host) is used as it is, and otherwise the AWS profile's region only
 signs the first request, which S3 corrects once through

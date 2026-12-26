@@ -15,6 +15,10 @@ pub struct ServerError {
     /// the one namespace every arm below reads.
     pub code: String,
     pub message: String,
+    /// The SQLite file, as it was given, of a query that reads a table it does not have:
+    /// that can be another file.
+    #[serde(skip)]
+    pub joinable: Option<String>,
 }
 
 /// The longest server message kurama repeats.
@@ -77,6 +81,7 @@ impl ServerError {
         Self {
             code: code.into(),
             message: bounded_one_line(message),
+            joinable: None,
         }
     }
 
@@ -100,6 +105,10 @@ impl ServerError {
         self.code == "40003" || self.code.starts_with("08") || self.code.starts_with("57P")
     }
 
+    pub fn misses_a_sqlite_table(&self) -> bool {
+        self.message.contains("no such table")
+    }
+
     /// The operation that answers this rejection: a name the caller got wrong
     /// is found by listing, a column by describing the table.
     pub fn next_operation(&self) -> Option<super::database::DbOperation> {
@@ -110,7 +119,7 @@ impl ServerError {
             "42703" | "42S22" => Some(DbOperation::Describe),
             // SQLite has result codes only, so its two common name errors are
             // told apart by the message the engine writes for them.
-            _ if message.contains("no such table") => Some(DbOperation::Tables),
+            _ if self.misses_a_sqlite_table() => Some(DbOperation::Tables),
             _ if message.contains("no such column") => Some(DbOperation::Describe),
             _ => None,
         }
@@ -158,6 +167,16 @@ impl DbError {
     /// Nothing was sent: the connection was never opened.
     pub fn unreachable(detail: impl Into<Detail>) -> Self {
         Self::Unreachable(detail.into())
+    }
+
+    /// Say that a query of the SQLite file at `path` was refused.
+    pub fn in_a_query_of(mut self, path: &str) -> Self {
+        if let Self::Rejected(server) = &mut self
+            && server.misses_a_sqlite_table()
+        {
+            server.joinable = Some(path.to_owned());
+        }
+        self
     }
 
     /// Say which statement of a change the parameters do not fit.
@@ -255,6 +274,9 @@ pub enum DbFailure {
     Interrupted { end: StatementEnd },
     #[error("the database file stayed locked for the whole wait; nothing was changed")]
     Locked,
+    /// Of SQLite, which has to write to the file to undo it.
+    #[error("a program stopped in the middle of a change to the file, which is not undone yet")]
+    UnfinishedChange,
     #[error("result display limit reached; narrow the statement or raise the display limits")]
     Incomplete,
     /// Whoever takes this for a cut read runs the change twice.

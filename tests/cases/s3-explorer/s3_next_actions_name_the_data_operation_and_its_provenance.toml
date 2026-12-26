@@ -35,12 +35,12 @@ api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" } }
 run = 0
 exit_code = 0
 sts_actions = ["AssumeRole"]
-stdout_json = { "/next_actions/0/kind" = "data", "/next_actions/0/operation" = "describe", "/next_actions/0/args/from" = "s3://browse-objects/data/orders.csv", "/next_actions/0/args/s3_source" = "assets", "/next_actions/0/provenance/size" = 20, "/next_actions/0/provenance/etag" = { contains = "\"" }, "/next_actions/0/provenance/last_modified" = { contains = "2026-09-01" }, "/next_actions/0/message" = { contains = "kurama data --from s3://browse-objects/data/orders.csv --s3-source assets --describe" }, "/next_actions/1" = "<null>" }
+stdout_json = { "/next_actions/0/kind" = "data", "/next_actions/0/operation" = "describe", "/next_actions/0/args/from/0" = "s3://browse-objects/data/orders.csv", "/next_actions/0/args/s3_source" = "assets", "/next_actions/0/provenance/size" = 20, "/next_actions/0/provenance/etag" = { contains = "\"" }, "/next_actions/0/provenance/last_modified" = { contains = "2026-09-01" }, "/next_actions/0/message" = { contains = "kurama data --from s3://browse-objects/data/orders.csv --s3-source assets --describe" }, "/next_actions/1" = "<null>" }
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/orders.csv" }] }
 
 [[expect.runs]]
 run = 1
 exit_code = 0
-stdout_json = { "/preview/format" = "csv", "/next_actions/0/args/from" = "s3://browse-objects/data/orders.csv", "/next_actions/0/provenance/size" = 20 }
+stdout_json = { "/preview/format" = "csv", "/next_actions/0/args/from/0" = "s3://browse-objects/data/orders.csv", "/next_actions/0/provenance/size" = 20 }
 sts_actions = ["AssumeRole"]
 api_calls = { count = 2, sigv4 = { service = "s3", region = "ap-northeast-1" } }

@@ -84,6 +84,7 @@
       ["kurama data ./events.jsonl --query 'SELECT count(*) FROM data' --jq '.rows'", "SQL over one input"],
       ["kurama data --from './orders/*.parquet' --query 'SELECT sum(amount) FROM data' --json", "a glob of Parquet files"],
       ["kurama data --from 's3://my-bucket/orders.parquet' --aws-profile ops --preview data --json", "an S3 object with a role"],
+      ["kurama data events.csv shop.db --query 'SELECT c.name, count(*) FROM events e JOIN shop.customers c ON c.id = e.customer_id GROUP BY c.name'", "a CSV joined with a table of a SQLite file"],
       ["kurama data --from ./orders.csv --describe data --json", "column names and types"],
       ["kurama data --from ./orders.csv --query 'SELECT * FROM data' --export ./orders.parquet", "export the full result"],
     ],

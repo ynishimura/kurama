@@ -1,0 +1,54 @@
+# `app.orders.csv` and the table `orders` of `app.sqlite3` are listed with one name:
+# a request has to say which, in quotes as the error has them. An option for a CSV is
+# for one CSV.
+id = "data_an_input_that_could_be_two_is_refused"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "describe"
+data_source = "local"
+format = "sqlite"
+
+[input]
+home_files = { "app.orders.csv" = "day\n1\n", "events.csv" = "id\n1\n" }
+args = ["data", "{home}/app.orders.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--describe", "app.orders"]
+then_run = [
+  ["data", "{home}/app.orders.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--describe", '"app.orders"', "--jq", ".rows[0][0]"],
+  ["data", "--request", "-", "--jq", ".rows[0][0]"],
+  ["data", "{home}/app.orders.csv", "{repo}/tests/fixtures/db/app.sqlite3", "--type", "day=VARCHAR", "--describe", '"app.orders"', "--jq", ".rows[0][1]"],
+  ["data", "{home}/app.orders.csv", "{home}/events.csv", "--type", "day=VARCHAR", "--tables"],
+  ["data", "{home}/app.orders.csv", "{home}/events.csv", "--comment", "#", "--tables"],
+]
+stdin = '''{"operation":"describe","args":{"from":["{home}/app.orders.csv","{repo}/tests/fixtures/db/app.sqlite3"],"table":"\"app\".\"orders\""}}'''
+
+[expect]
+error = { code = "DATA_INVALID", exit = 2, message = "a CSV option is for one CSV, and there are several" }
+hint = "name the files as sources of a [data.*] workspace, each with options of its own"
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+error = { code = "DATA_INVALID", exit = 2, message = "more than one table is listed by this name; write \"app.orders\" or \"app\".\"orders\", with the quotes" }
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+stdout = { equals = "day\n" }
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { equals = "id\n" }
+
+[[expect.runs]]
+run = 3
+exit_code = 0
+stdout = { equals = "VARCHAR\n" }
+
+[[expect.runs]]
+run = 4
+error = { code = "DATA_INVALID", exit = 2, message = "a CSV option is for one CSV, and there are several" }

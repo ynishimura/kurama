@@ -116,13 +116,18 @@ fn the_byte_budget_table_matches_the_rule_it_publishes() {
 
     let mut checked = 0;
     for row in &rows {
-        let [operations, csv, parquet] = row[..] else {
-            panic!("a table row does not have three cells: {row:?}");
+        let [operations, csv, sqlite, parquet] = row[..] else {
+            panic!("a table row does not have four cells: {row:?}");
         };
         for phrase in operations.split(", ") {
             let phrase = phrase.replace('`', "");
             let request = request(&phrase);
-            for (cell, format) in [(csv, DataFormat::Csv), (parquet, DataFormat::Parquet)] {
+            for (cell, format) in [
+                (csv, DataFormat::Csv),
+                (csv, DataFormat::Jsonl),
+                (sqlite, DataFormat::Sqlite),
+                (parquet, DataFormat::Parquet),
+            ] {
                 let published = match cell {
                     "yes" => true,
                     "no" => false,
@@ -137,13 +142,7 @@ fn the_byte_budget_table_matches_the_rule_it_publishes() {
             }
         }
     }
-    // JSONL behaves as CSV does; check it here rather than widening the table.
-    assert_eq!(
-        request("--query").spends_byte_budget(DataFormat::Jsonl),
-        request("--query").spends_byte_budget(DataFormat::Csv),
-        "JSONL and CSV are both row formats"
-    );
-    assert!(checked >= 12, "only {checked} cells were checked");
+    assert!(checked >= 24, "only {checked} cells were checked");
 }
 
 /// A development document that promises behavior -- "once", "before",

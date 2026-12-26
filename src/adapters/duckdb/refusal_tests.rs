@@ -3,6 +3,7 @@
 
 use super::connection::Connection;
 use super::{refusal, sql};
+use crate::domain::types::TableName;
 use crate::domain::types::dataset::{DataError, sql_string};
 use std::sync::Arc;
 
@@ -24,10 +25,10 @@ fn shop() -> Connection {
 }
 
 fn select(shop: &Connection, sql: &str, sources: &[&str]) -> Result<(), DataError> {
-    let tree = shop.parse_select(sql, sources)?;
-    let read = sources.iter().filter(|name| sql::reads_table(&tree, name));
-    let read: Vec<_> = read.map(|&name| name.into()).collect();
-    shop.bind_select(sql, &tree, &read)
+    let mut tables: Vec<_> = sources.iter().map(|&name| TableName::from(name)).collect();
+    let tree = shop.parse_select(sql, &tables)?;
+    tables.retain(|table| sql::reads_table(&tree, table));
+    shop.bind_select(sql, &tree, &tables, &[])
 }
 
 /// The message without its place, which is where `^` is in `marked`, and
@@ -119,7 +120,7 @@ fn data_refusal_names_the_column_a_preview_does_not_find() {
     let shop = shop();
     let missing = |wanted: &[&str]| {
         let wanted: Vec<_> = wanted.iter().map(|&name| name.into()).collect();
-        refusal::explain_preview(&shop, "orders", &wanted).map(|fault| fault.to_string())
+        refusal::explain_preview(&shop, &"orders".into(), &wanted).map(|fault| fault.to_string())
     };
     assert_eq!(
         missing(&["ID", "amout", "x"]).unwrap(),

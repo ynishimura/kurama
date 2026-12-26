@@ -1,4 +1,4 @@
-//! Catch all C++ exceptions around the type calls that allocate outside DuckDB's own try blocks.
+//! Catch all C++ exceptions around the calls that allocate outside DuckDB's own try blocks.
 #include "duckdb.h"
 
 extern "C" duckdb_logical_type kurama_column_type(duckdb_result *result, idx_t index) noexcept {
@@ -29,4 +29,9 @@ extern "C" char *kurama_child_name(duckdb_logical_type type, idx_t index) noexce
         default: return nullptr;
         }
     } catch (...) { return nullptr; }
+}
+
+extern "C" duckdb_state kurama_append_blob(duckdb_appender appender, const void *data, idx_t length) noexcept {
+    try { return duckdb_append_blob(appender, data, length); }
+    catch (...) { return DuckDBError; }
 }

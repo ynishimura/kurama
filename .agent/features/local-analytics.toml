@@ -1,5 +1,5 @@
 [local-analytics]
-summary = "Embedded DuckDB CLI for local/S3 CSV, JSONL and Parquet: schema, preview, SQL/JOIN, bounded JSON, atomic local export, and an explorer on the terminal"
+summary = "Embedded DuckDB CLI for local/S3 CSV, JSONL and Parquet and the tables of local SQLite files: schema, preview, SQL/JOIN, bounded JSON, atomic local export, and an explorer on the terminal"
 entry = "src/shell/cli/commands/data.rs"
 docs = ["docs/development/flows/local-analytics.md", "docs/development/data.md"]
 files = [
@@ -18,6 +18,8 @@ files = [
   "src/domain/types/dataset_output.rs",
   "src/domain/types/sql_fault.rs",
   "src/domain/types/plain_name.rs",
+  "src/domain/types/table_name.rs",
+  "tests/scenarios/sqlite_files.rs",
   "src/adapters/config/data.rs",
   "src/adapters/data_inputs.rs",
   "src/adapters/aws/s3_data.rs",
@@ -38,11 +40,14 @@ scenarios = [
   "data_ctrl_c_beside_a_filter_leaves_no_file_of_an_export",
   "tui_data_opens_a_found_file_on_its_rows",
   "tui_data_browses_a_workspace_and_finds_a_column",
+  "tui_data_joins_a_csv_with_a_sqlite_file",
   "tui_data_says_what_is_missing_from_a_csv",
   "tui_data_esc_stops_a_scan_and_only_reads_run",
   "tui_data_a_failed_statement_puts_the_cursor_on_the_error",
   "tui_data_reads_an_s3_object_with_one_role",
   "tui_data_a_missing_file_exits_without_opening_the_screen",
+  "data_a_sqlite_file_that_is_not_read_says_what_to_do",
+  "data_a_sqlite_table_of_loose_types_is_read_and_explained",
   "tui_charts_a_grouped_result_without_a_request",
   # `kurama mcp` starts the binary again for query_data, which no import shows.
   "mcp_tool_results_follow_the_output_policy",

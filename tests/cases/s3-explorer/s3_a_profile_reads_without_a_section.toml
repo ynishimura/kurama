@@ -17,4 +17,4 @@ sts_actions = ["AssumeRole"]
 op_calls = 0
 api_calls = { count = 1, sigv4 = { service = "s3", region = "ap-northeast-1" }, calls = [{ method = "HEAD", path = "/browse-objects/data/orders.csv" }] }
 no_files_written = true
-stdout_json = { "/s3" = "<null>", "/aws_profile" = "dev", "/region" = "ap-northeast-1", "/next_actions/0/args/aws_profile" = "dev", "/next_actions/0/args/s3_source" = "<null>", "/next_actions/0/args/from" = "s3://browse-objects/data/orders.csv" }
+stdout_json = { "/s3" = "<null>", "/aws_profile" = "dev", "/region" = "ap-northeast-1", "/next_actions/0/args/aws_profile" = "dev", "/next_actions/0/args/s3_source" = "<null>", "/next_actions/0/args/from/0" = "s3://browse-objects/data/orders.csv" }

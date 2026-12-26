@@ -52,29 +52,13 @@ impl SqliteSession {
             .filename(path)
             // Read-only unless this very call is a write the section allows.
             .read_only(!write)
-            .create_if_missing(false)
             .busy_timeout(Duration::from_secs(limits.query_timeout_secs))
             // Rows SQLite reads ahead, each of which may be a large one.
-            .row_buffer_size(1)
-            // A kept statement has the columns its table had when it was new.
-            .statement_cache_capacity(0)
-            .disable_statement_logging();
-        let mut connection = options.connect().await.map_err(open_error)?;
+            .row_buffer_size(1);
         let cancel = Arc::new(AtomicBool::new(false));
-        let flag = cancel.clone();
-        connection
-            .lock_handle()
-            .await
-            .map_err(driver_error)?
-            .set_progress_handler(PROGRESS_STEPS, move || !flag.load(Ordering::Relaxed));
+        let mut connection = connect(options, cancel.clone()).await?;
         let version: String = sqlx::query_scalar("SELECT sqlite_version()")
             .fetch_one(&mut connection)
-            .await
-            .map_err(driver_error)?;
-        // A file that is not a database opens; only a statement that reads it
-        // fails, and it must not be the caller's.
-        sqlx::query("SELECT 1 FROM sqlite_schema LIMIT 1")
-            .fetch_optional(&mut connection)
             .await
             .map_err(driver_error)?;
         Ok(Self {
@@ -475,6 +459,32 @@ impl Transaction for SqliteSession {
     }
 }
 
+/// A connection to the file of `options`, whose statements end once `cancel` is
+/// set.
+pub(super) async fn connect(
+    options: SqliteConnectOptions,
+    cancel: Arc<AtomicBool>,
+) -> Result<SqliteConnection, DbError> {
+    let options = options
+        .create_if_missing(false)
+        // A kept statement has the columns its table had when it was new.
+        .statement_cache_capacity(0)
+        .disable_statement_logging();
+    let mut connection = options.connect().await.map_err(open_error)?;
+    connection
+        .lock_handle()
+        .await
+        .map_err(driver_error)?
+        .set_progress_handler(PROGRESS_STEPS, move || !cancel.load(Ordering::Relaxed));
+    // A file that is not a database opens; only a statement that reads it
+    // fails, and it must not be the caller's.
+    sqlx::query("SELECT 1 FROM sqlite_schema LIMIT 1")
+        .fetch_optional(&mut connection)
+        .await
+        .map_err(driver_error)?;
+    Ok(connection)
+}
+
 fn column_info(column: PreparedColumn) -> ColumnInfo {
     ColumnInfo {
         name: column.name,
@@ -482,29 +492,33 @@ fn column_info(column: PreparedColumn) -> ColumnInfo {
     }
 }
 
-/// One cell, or nothing where it is longer than `room`. SQLite types values
-/// and not columns, so the storage class of the value says whether it is a
-/// number: a text of digits is a text.
-fn decode_cell(
-    row: &SqliteRow,
+/// A value as SQLite stores it. It types values and not columns, so a text of
+/// digits is a text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StoredValue<'r> {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(&'r str),
+    Blob(&'r [u8]),
+}
+
+/// The value in the column `name`, which `row` has at `index`.
+pub fn stored_value<'r>(
+    row: &'r SqliteRow,
     index: usize,
     name: &str,
-    room: usize,
-) -> Result<Option<Cell>, DbError> {
+) -> Result<StoredValue<'r>, DbError> {
     let raw = row.try_get_raw(index).map_err(driver_error)?;
     if raw.is_null() {
-        return Ok(Some(Cell::new(CellValue::Null)));
+        return Ok(StoredValue::Null);
     }
     let kind = raw.type_info().name().to_owned();
-    let unsupported = || DbFailure::UnsupportedType {
-        column: name.into(),
-        data_type: kind.as_str().into(),
-    };
     // A value kurama has a reader for but cannot read is the value's problem,
     // not the connection's. `driver_error` calls everything it cannot classify
     // a lost connection, which SQLite -- running in this process -- does not
     // have: a TEXT column holding bytes that are not UTF-8 is a value SQLite
-    // stores and `try_get::<String, _>` refuses, and it was reported as "the
+    // stores and `try_get::<&str, _>` refuses, and it was reported as "the
     // database connection ended during the read".
     let unreadable = |_: sqlx::Error| {
         DbError::from(DbFailure::UnreadableValue {
@@ -512,27 +526,43 @@ fn decode_cell(
             data_type: kind.as_str().into(),
         })
     };
-    let (value, storage) = match kind.as_str() {
-        "INTEGER" => {
-            let integer: i64 = row.try_get(index).map_err(unreadable)?;
+    match kind.as_str() {
+        "INTEGER" => row.try_get(index).map(StoredValue::Integer),
+        "REAL" => row.try_get(index).map(StoredValue::Real),
+        "TEXT" => row.try_get(index).map(StoredValue::Text),
+        "BLOB" => row.try_get(index).map(StoredValue::Blob),
+        _ => {
+            return Err(DbFailure::UnsupportedType {
+                column: name.into(),
+                data_type: kind.as_str().into(),
+            }
+            .into());
+        }
+    }
+    .map_err(unreadable)
+}
+
+/// One cell, or nothing where it is longer than `room`. The storage class of the
+/// value says whether it is a number.
+fn decode_cell(
+    row: &SqliteRow,
+    index: usize,
+    name: &str,
+    room: usize,
+) -> Result<Option<Cell>, DbError> {
+    if rows::is_too_long(stored_length(row, index), room) {
+        return Ok(None);
+    }
+    let (value, storage) = match stored_value(row, index, name)? {
+        StoredValue::Null => return Ok(Some(Cell::new(CellValue::Null))),
+        StoredValue::Integer(integer) => {
             (CellValue::number(integer.to_string()), DbStorage::Numbers)
         }
         // `{:?}` keeps the decimal point, so a REAL 1.0 is not reported as the
         // integer 1. An infinity is the word `inf`.
-        "REAL" => {
-            let real: f64 = row.try_get(index).map_err(unreadable)?;
-            (CellValue::number(format!("{real:?}")), DbStorage::Numbers)
-        }
-        "TEXT" | "BLOB" if rows::is_too_long(stored_length(row, index), room) => return Ok(None),
-        "TEXT" => {
-            let text: String = row.try_get(index).map_err(unreadable)?;
-            (text.into(), DbStorage::Texts)
-        }
-        "BLOB" => {
-            let bytes: Vec<u8> = row.try_get(index).map_err(unreadable)?;
-            return Ok(Some(Cell::bytes(&bytes)));
-        }
-        _ => return Err(unsupported().into()),
+        StoredValue::Real(real) => (CellValue::number(format!("{real:?}")), DbStorage::Numbers),
+        StoredValue::Text(text) => (text.into(), DbStorage::Texts),
+        StoredValue::Blob(bytes) => return Ok(Some(Cell::bytes(bytes))),
     };
     Ok(Some(Cell {
         storage: Some(storage),
@@ -540,10 +570,12 @@ fn decode_cell(
     }))
 }
 
-/// The bytes of a TEXT or a BLOB, without a copy of them.
+/// The bytes of a TEXT or a BLOB, which nothing reads for it.
 fn stored_length(row: &SqliteRow, index: usize) -> usize {
-    row.try_get_unchecked::<&[u8], _>(index)
-        .map_or(0, <[u8]>::len)
+    let raw = row.try_get_raw(index);
+    let has_bytes = raw.is_ok_and(|raw| ["TEXT", "BLOB"].contains(&raw.type_info().name()));
+    let bytes = has_bytes.then(|| row.try_get_unchecked::<&[u8], _>(index));
+    bytes.and_then(Result::ok).map_or(0, <[u8]>::len)
 }
 
 /// The SQLite result code of a driver error, when it came from the database.
@@ -568,7 +600,7 @@ fn open_error(error: sqlx::Error) -> DbError {
 
 /// A failure while the connection was open. The database's own words are
 /// repeated for the caller and never logged.
-fn driver_error(error: sqlx::Error) -> DbError {
+pub(super) fn driver_error(error: sqlx::Error) -> DbError {
     if let Some(code) = code_of(&error) {
         // SQLITE_INTERRUPT: the progress handler stopped the statement, which
         // only happens when the deadline or a signal asked it to.
@@ -580,9 +612,14 @@ fn driver_error(error: sqlx::Error) -> DbError {
             }
             .into();
         }
-        // SQLITE_BUSY: another process held the write lock for the whole wait.
-        if code == "5" {
+        // SQLITE_BUSY and SQLITE_BUSY_RECOVERY: another process held the lock for the
+        // whole wait.
+        if ["5", "261"].contains(&code.as_str()) {
             return DbFailure::Locked.into();
+        }
+        // SQLITE_READONLY_ROLLBACK: a journal has what is needed to undo the change.
+        if code == "776" {
+            return DbFailure::UnfinishedChange.into();
         }
         // SQLITE_NOTADB: the file opens and holds something else. It surfaces
         // at the first statement that reads it, whichever one that is.

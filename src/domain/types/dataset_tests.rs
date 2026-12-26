@@ -27,6 +27,10 @@ fn data_one_file_has_a_table_name_of_its_own() {
         ("orders-*.csv", None),
         ("2026/*/orders.csv", None),
         ("orders.txt", None),
+        ("shop.sqlite3", Some("shop")),
+        // DuckDB reads `system.t` as a table of its own.
+        ("System.db", None),
+        ("system.csv", Some("system")),
     ] {
         assert_eq!(own_table_name(path), name, "{path}");
     }
@@ -39,16 +43,20 @@ fn data_a_table_is_settled_on_the_name_of_its_source() {
         ..serde_json::from_value(serde_json::json!({"name": name, "path": "x.csv"})).unwrap()
     };
     let settle = |table: Option<&str>, sources: &[DataSource]| {
-        let mut request = DataRequest::Preview(DataArgs {
+        let request = DataRequest::Preview(DataArgs {
             table: table.map(Into::into),
             ..Default::default()
         });
-        let settled = request.select_table(sources);
-        settled.map(|()| request.args().table.clone().unwrap())
+        let selected = request.selected_table(sources)?;
+        Ok::<_, DataError>(selected.unwrap().to_string())
     };
     let file = [source("data", Some("orders"))];
-    for table in [None, Some("data"), Some("DATA"), Some("Orders")] {
-        assert_eq!(settle(table, &file).unwrap(), "data", "{table:?}");
+    for (table, name) in [
+        (None, "data"),
+        (Some("DATA"), "data"),
+        (Some("Orders"), "orders"),
+    ] {
+        assert_eq!(settle(table, &file).unwrap(), name, "{table:?}");
     }
     let shop = [source("Orders", None), source("customers", None)];
     assert_eq!(settle(Some("orders"), &shop).unwrap(), "Orders");
@@ -57,10 +65,26 @@ fn data_a_table_is_settled_on_the_name_of_its_source() {
         "no table \"ordrs\" in the sources; the tables are \"Orders\", \"customers\"; \
          did you mean \"Orders\"?"
     );
-    assert!(matches!(
-        settle(None, &shop),
-        Err(DataError::Invalid(InvalidInput::TableRequired))
-    ));
+    let mut sqlite = source("app", None);
+    sqlite.format = Some(DataFormat::Sqlite);
+    sqlite.tables = vec!["t".into()];
+    let only = [sqlite.clone()];
+    for table in [None, Some("app.t"), Some("APP.T")] {
+        assert_eq!(settle(table, &only).unwrap(), "app.t", "{table:?}");
+    }
+    // The name of the file is what is left out most.
+    assert_eq!(
+        settle(Some("t"), &only).unwrap_err().to_string(),
+        "no table \"t\" in the sources; the tables are \"app\".\"t\"; did you mean \"app\".\"t\"?"
+    );
+    let with_a_file = [source("events", None), sqlite.clone()];
+    sqlite.tables.clear();
+    for sources in [&shop[..], &with_a_file, &[sqlite]] {
+        assert!(matches!(
+            settle(None, sources),
+            Err(DataError::Invalid(InvalidInput::TableRequired))
+        ));
+    }
 }
 
 #[test]
@@ -237,5 +261,45 @@ fn data_request_rejects_conflicting_options() {
         let request: DataRequest =
             serde_json::from_value(serde_json::json!({"operation":"query", "args":args})).unwrap();
         assert!(request.validate().is_err());
+    }
+}
+
+#[test]
+fn data_a_request_reads_a_list_of_inputs() {
+    let args = |value| serde_json::from_value::<DataArgs>(value).map(|args| args.from);
+    let several = args(serde_json::json!({"from": ["a.csv", "b.db"]}));
+    assert_eq!(several.unwrap(), ["a.csv", "b.db"]);
+    assert!(args(serde_json::json!({})).unwrap().is_empty());
+    assert!(args(serde_json::json!({"from": "a.csv"})).is_err());
+}
+
+/// `shop.customers` is a file of that name, and a table of `shop.db`.
+#[test]
+fn data_a_name_of_two_tables_has_to_say_which() {
+    let source = |value| serde_json::from_value::<DataSource>(value).unwrap();
+    let csv = source(serde_json::json!({"name": "shop.Customers", "path": "shop.Customers.csv"}));
+    let mut shop =
+        source(serde_json::json!({"name": "shop", "path": "shop.db", "format": "sqlite"}));
+    shop.tables = vec!["customers".into(), "orders".into()];
+    let sources = [csv, shop];
+    let settle = |table: &str| {
+        let request = DataRequest::Summary(DataArgs {
+            table: Some(table.into()),
+            ..Default::default()
+        });
+        request.selected_table(&sources).map(Option::unwrap)
+    };
+    assert_eq!(
+        settle("shop.customers").unwrap_err().to_string(),
+        "more than one table is listed by this name; \
+         write \"shop.Customers\" or \"shop\".\"customers\", with the quotes"
+    );
+    for (written, sqlite_file) in [
+        ("\"shop.customers\"", None),
+        ("\"shop\".\"customers\"", Some("shop")),
+        ("shop.orders", Some("shop")),
+    ] {
+        let table = settle(written).unwrap();
+        assert_eq!(table.sqlite_file.as_deref(), sqlite_file, "{written}");
     }
 }

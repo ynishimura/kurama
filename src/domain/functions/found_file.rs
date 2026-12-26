@@ -21,13 +21,13 @@ pub fn found_kind(name: &str) -> Option<FoundKind> {
     if name.starts_with('.') || sanitize_text(name) != name {
         return None;
     }
-    if has_sqlite_extension(name) {
-        return Some(FoundKind::Sqlite);
-    }
     if has_description_name(name) {
         return Some(FoundKind::Description);
     }
-    DataFormat::from_path(name).map(FoundKind::Data)
+    Some(match DataFormat::from_path(name)? {
+        DataFormat::Sqlite => FoundKind::Sqlite,
+        format => FoundKind::Data(format),
+    })
 }
 
 /// Whether a file is called `openapi.*` or `swagger.*`, case-insensitively.
@@ -72,10 +72,7 @@ pub fn is_pattern(path: &str) -> bool {
 
 /// Whether a path ends as a SQLite file does, case-insensitively.
 fn has_sqlite_extension(path: &str) -> bool {
-    let path = path.to_ascii_lowercase();
-    [".db", ".sqlite", ".sqlite3"]
-        .iter()
-        .any(|extension| path.ends_with(extension))
+    DataFormat::from_path(path) == Some(DataFormat::Sqlite)
 }
 
 #[cfg(test)]
@@ -144,10 +141,10 @@ mod tests {
 
     #[test]
     fn a_slash_or_the_extension_of_a_data_file_makes_a_path() {
-        for path in ["s3://bucket/logs/", "t.CSV", "a.ndjson.gz", "x.parquet"] {
+        for path in ["s3://bucket/logs/", "t.CSV", "a.ndjson.gz", "app.db"] {
             assert!(is_data_path(path), "{path}");
         }
-        for name in ["lake", "sales-2026", "app.db", "t.csv.bak"] {
+        for name in ["lake", "sales-2026", "app-db", "t.csv.bak"] {
             assert!(!is_data_path(name), "{name}");
         }
     }

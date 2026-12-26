@@ -14,7 +14,7 @@ New here? [Install](install.md) it, run `kurama`, and choose what to connect. Th
 | [AWS sessions](aws.md) | see how MFA codes and sessions work, send STS through a proxy |
 | [APIs and OAuth](api.md) | add an OAuth source, call an API, sign requests for AWS APIs |
 | [OpenAPI explorer](openapi.md) | browse and call the operations of an API, make a Skill of one |
-| [Files and S3](data.md) | query CSV, JSONL and Parquet in SQL, browse a bucket |
+| [Files and S3](data.md) | query CSV, JSONL, Parquet and SQLite files in SQL, browse a bucket |
 | [Databases](databases.md) | connect PostgreSQL, MySQL, Aurora DSQL or SQLite, also through SSM |
 | [Coding agents](agents.md) | teach an agent the commands, change what it may do, read the audit log |
 | [MCP server](mcp.md) | serve the same APIs and data to an MCP client, here or remote |

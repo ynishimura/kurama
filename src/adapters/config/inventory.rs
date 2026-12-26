@@ -281,7 +281,7 @@ mod tests {
     #[case("[db.*]", "tls", "enum", &["verify-full", "verify-ca", "disable"])]
     #[case("[db.*.tunnel]", "kind", "enum", &["ssm"])]
     #[case("[data.*]", "sources", "tables", &[])]
-    #[case("[[data.*.sources]]", "format", "enum", &["csv", "parquet", "jsonl"])]
+    #[case("[[data.*.sources]]", "format", "enum", &["csv", "parquet", "jsonl", "sqlite"])]
     fn every_kind_is_read_off_the_types(
         #[case] section: &str,
         #[case] key: &str,

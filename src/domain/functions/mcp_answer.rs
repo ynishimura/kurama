@@ -122,6 +122,7 @@ const QUERY: Permitted = Fields(&[
                     ("guessed_comment", Whole),
                     ("guessed_date_format", Whole),
                     ("guessed_timestamp_format", Whole),
+                    ("mixed_columns", Whole),
                 ])),
             ),
             (

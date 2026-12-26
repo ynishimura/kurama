@@ -11,7 +11,7 @@ format = "csv"
 
 [input]
 args = ["data", "--request", "-", "--json"]
-stdin = '''{"operation":"query","args":{"from":"{repo}/tests/fixtures/data/orders.csv","sql":"SELECT note AS \"注記\" FROM data WHERE note = '見つからない\n文字'"}}'''
+stdin = '''{"operation":"query","args":{"from":["{repo}/tests/fixtures/data/orders.csv"],"sql":"SELECT note AS \"注記\" FROM data WHERE note = '見つからない\n文字'"}}'''
 
 [expect]
 exit_code = 0
