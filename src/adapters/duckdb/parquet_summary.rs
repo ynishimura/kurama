@@ -1,8 +1,8 @@
 //! Physical Parquet facts behind `--describe`: row groups, per-column compressed size and whether min/max statistics exist.
-use super::{connection::Connection, result};
+use super::{connection::Connection, result, sql};
 use crate::domain::types::{
     CellValue,
-    dataset::{DataError, DataLimits, InputFile, ParquetColumn, ParquetSummary, sql_string},
+    dataset::{DataError, DataLimits, InputFile, ParquetColumn, ParquetSummary},
     limits::INPUT_LIST,
 };
 
@@ -20,11 +20,7 @@ pub(super) fn read(
     limits: &DataLimits,
 ) -> Result<ParquetSummary, DataError> {
     let (read, files_omitted) = INPUT_LIST.split(files);
-    let paths = read
-        .iter()
-        .map(|file| sql_string(&file.uri))
-        .collect::<Vec<_>>()
-        .join(",");
+    let paths = read.iter().map(sql::path_sql).collect::<Vec<_>>().join(",");
     let bounds = footer_limits(limits);
     let totals = result::collect_complete(
         connection,

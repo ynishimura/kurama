@@ -15,9 +15,8 @@ pub enum FoundKind {
 }
 
 /// What `name` can be opened as; `None` for any other file, a hidden one,
-/// a name the screen would not show as it is, and a data file `kurama data`
-/// refuses because DuckDB would read its name as a pattern. Most JSON and
-/// YAML files describe no API, so a description is told by its whole name.
+/// and a name the screen would not show as it is. Most JSON and YAML files
+/// describe no API, so a description is told by its whole name.
 pub fn found_kind(name: &str) -> Option<FoundKind> {
     if name.starts_with('.') || sanitize_text(name) != name {
         return None;
@@ -27,9 +26,6 @@ pub fn found_kind(name: &str) -> Option<FoundKind> {
     }
     if has_description_name(name) {
         return Some(FoundKind::Description);
-    }
-    if is_pattern(name) {
-        return None;
     }
     DataFormat::from_path(name).map(FoundKind::Data)
 }
@@ -69,7 +65,7 @@ fn has_description_extension(path: &str) -> bool {
         .any(|extension| path.ends_with(extension))
 }
 
-/// Whether DuckDB would read a path as a pattern for several files.
+/// Whether a path can be a pattern for several files.
 pub fn is_pattern(path: &str) -> bool {
     path.contains(['*', '?', '['])
 }
@@ -111,9 +107,7 @@ mod tests {
             ("two\nlines.csv", None),
             // Shown as `invoicegpj.csv` by a terminal that follows it.
             ("invoice\u{202e}vsc.gpj.csv", None),
-            ("report[1].csv", None),
-            ("what?.csv", None),
-            ("star*.csv", None),
+            ("report[1].csv", Some(FoundKind::Data(DataFormat::Csv))),
             ("copy[1].db", Some(FoundKind::Sqlite)),
         ] {
             assert_eq!(found_kind(name), kind, "{name:?}");

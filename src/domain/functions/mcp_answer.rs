@@ -120,6 +120,8 @@ const QUERY: Permitted = Fields(&[
                     ("format", Whole),
                     ("skipped_lines", Whole),
                     ("guessed_comment", Whole),
+                    ("guessed_date_format", Whole),
+                    ("guessed_timestamp_format", Whole),
                 ])),
             ),
             (

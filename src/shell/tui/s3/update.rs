@@ -16,6 +16,7 @@ use super::messages::{Answer, Answered, Failure, Found, S3Message};
 use super::model::{
     End, Focus, KeyReader, Listing, PreviewPane, Row, Running, S3Modal, S3Model, View, parent,
 };
+use crate::domain::functions::found_file::is_pattern;
 use crate::domain::functions::s3_handoff::{
     Observed, data_handoff, handoff_command, region_to_name,
 };
@@ -577,6 +578,9 @@ fn open_as_data(model: &mut S3Model) -> Vec<S3Effect> {
     );
     match data_handoff(&summary.source, region, &observed) {
         Some(action) => model.modal = Some(S3Modal::Handoff(action)),
+        None if is_pattern(observed.key) => {
+            model.notice = Some("kurama data reads no key with `*`, `?` or `[`".into());
+        }
         None => {
             model.notice = Some(format!(
                 "kurama data reads CSV, JSONL and Parquet; {} is none of them",

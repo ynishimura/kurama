@@ -301,9 +301,10 @@ fn restrict_paths(
     files: &[InputFile],
     output: Option<&tempfile::NamedTempFile>,
 ) -> Result<(), DataError> {
+    // The engine checks the pattern, and then the file it found.
     let mut paths = files
         .iter()
-        .map(|file| sql_string(&file.uri))
+        .flat_map(|file| [sql_string(&file.uri), sql::path_sql(file)])
         .collect::<Vec<_>>();
     if let Some(file) = output {
         paths.push(sql_string(&file.path().canonicalize()?.to_string_lossy()));

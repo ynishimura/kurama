@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::domain::functions::found_file::{FoundKind, found_kind, is_pattern};
+use crate::domain::functions::found_file::{FoundKind, found_kind};
 
 /// Files of one kind listed at most. A directory with more is not one a
 /// person picks a file from by reading a list.
@@ -93,12 +93,6 @@ fn first_files(
         if path != here && is_known(kind, &path) {
             return None;
         }
-        // `kurama data` refuses both, whichever directory holds the glob
-        // character.
-        let opens = |path: &Path| path.to_str().is_some_and(|path| !is_pattern(path));
-        if matches!(kind, FoundKind::Data(_)) && !(opens(&here) && opens(&path)) {
-            return None;
-        }
         let metadata = path.metadata().ok()?;
         metadata.is_file().then_some(FoundFile {
             name,
@@ -182,21 +176,17 @@ mod tests {
         assert!(!found.data.more);
     }
 
-    /// `kurama data` reads the directory as a part of the pattern, `kurama db`
-    /// and `kurama api` open the path as it is.
+    /// Every command opens a path that is there as it is.
     #[test]
-    fn a_directory_named_like_a_pattern_offers_no_data_file() {
+    fn a_directory_named_like_a_pattern_offers_its_files() {
         let directory = tempfile::tempdir().unwrap();
         let odd = directory.path().join("app [slug]");
         std::fs::create_dir(&odd).unwrap();
         for name in ["a.csv", "a.db", "openapi.json"] {
             std::fs::write(odd.join(name), "").unwrap();
         }
-        std::fs::write(directory.path().join("plain.csv"), "").unwrap();
-        std::os::unix::fs::symlink(directory.path().join("plain.csv"), odd.join("link.csv"))
-            .unwrap();
         let found = find_files_in(&odd, 10, |_, _| false);
-        assert_eq!(listed(&found.data), []);
+        assert_eq!(listed(&found.data), [("a.csv", 0)]);
         assert_eq!(listed(&found.databases), [("a.db", 0)]);
         assert_eq!(listed(&found.descriptions), [("openapi.json", 0)]);
     }
