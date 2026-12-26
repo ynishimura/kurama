@@ -1,6 +1,4 @@
-//! `--jq`: run a jq filter on a JSON value, in process, through jaq.
-
-use std::sync::atomic::{AtomicBool, Ordering};
+//! `--jq`: what a jq filter makes of a JSON value, through jaq.
 
 use jaq_core::load::{self, Arena, File, Loader};
 use jaq_core::{Compiler, Ctx, Filter, Vars, compile, data};
@@ -11,53 +9,9 @@ use jaq_json::{Val, read};
 #[error("jq: {0}")]
 pub struct JqFailed(pub String);
 
-/// A response body parsed once for repeated jq previews.
-pub struct ParsedInput {
-    value: Val,
-}
-
-/// Convert a JSON value to jaq's input representation once.
-pub fn parse_input(input: &serde_json::Value) -> Result<ParsedInput, String> {
-    parse_json(&serde_json::to_vec(input).map_err(|error| error.to_string())?)
-}
-
-/// Read JSON text as it stands, so a number keeps every digit it has.
-fn parse_json(text: &[u8]) -> Result<ParsedInput, String> {
-    let value = read::parse_single(text).map_err(|error| format!("input: {error}"))?;
-    Ok(ParsedInput { value })
-}
-
 /// Whether `filter` is one, before anything is read, sent or run for it.
 pub fn check_filter(filter: &str) -> Result<(), String> {
     compile_filter(filter).map(drop)
-}
-
-/// Every output of `filter` on JSON text, one line each: strings raw, other
-/// values as compact JSON (like `jq -r` for strings and `jq -c` otherwise).
-pub fn filter_json(filter: &str, text: &[u8]) -> Result<Vec<String>, JqFailed> {
-    parse_json(text)
-        .and_then(|input| apply_filter_parsed(filter, &input, None))
-        .map_err(JqFailed)
-}
-
-/// Run a filter against an already parsed input value.
-pub fn apply_filter_parsed(
-    filter: &str,
-    input: &ParsedInput,
-    max_outputs: Option<usize>,
-) -> Result<Vec<String>, String> {
-    run_filter(filter, input, max_outputs, &AtomicBool::new(false))
-}
-
-/// Every output of `filter` on `input`, ending early once `stop` is raised:
-/// the flag is read between outputs, so an endless filter ends when it is
-/// set, while one computing a single output runs to its end.
-pub fn apply_filter_until(
-    filter: &str,
-    input: &serde_json::Value,
-    stop: &AtomicBool,
-) -> Result<Vec<String>, String> {
-    run_filter(filter, &parse_input(input)?, None, stop)
 }
 
 fn compile_filter(filter: &str) -> Result<Filter<data::JustLut<Val>>, String> {
@@ -98,19 +52,24 @@ fn own_definitions() -> impl Iterator<Item = load::parse::Def<&'static str>> {
         .into_iter()
 }
 
-fn run_filter(
+/// The outputs of `filter` on JSON text, the first `max_outputs` of them. The
+/// text is read as it stands, so a number keeps every digit it has.
+///
+/// A filter can use up the stack or never end: `jq_process` calls this in a
+/// process of its own.
+pub fn run_filter(
     filter: &str,
-    input: &ParsedInput,
+    text: &[u8],
     max_outputs: Option<usize>,
-    stop: &AtomicBool,
 ) -> Result<Vec<String>, String> {
+    let input =
+        read::parse_single(text).map_err(|error| format!("the input is not JSON: {error}"))?;
     let compiled = compile_filter(filter)?;
     let ctx = Ctx::<data::JustLut<Val>>::new(&compiled.lut, Vars::new([]));
     compiled
         .id
-        .run((ctx, input.value.clone()))
+        .run((ctx, input))
         .take(max_outputs.unwrap_or(usize::MAX))
-        .take_while(|_| !stop.load(Ordering::Relaxed))
         .map(|result| match result {
             Ok(Val::TStr(text)) => Ok(String::from_utf8_lossy(text.as_ref()).into_owned()),
             Ok(value) => write_json(&value),
@@ -247,7 +206,7 @@ mod tests {
     use super::*;
 
     fn apply(filter: &str, input: &serde_json::Value) -> Result<Vec<String>, String> {
-        apply_filter_parsed(filter, &parse_input(input)?, None)
+        run_filter(filter, input.to_string().as_bytes(), None)
     }
 
     #[test]
@@ -348,7 +307,7 @@ mod tests {
             ("0", "[. / .]", None),
             ("1e1000", ".", Some("1e1000")),
         ] {
-            let answered = filter_json(filter, input.as_bytes());
+            let answered = run_filter(filter, input.as_bytes(), None);
             match (&answered, answer) {
                 (Ok(outputs), Some(answer)) => assert_eq!(outputs, &[answer], "{input} {filter}"),
                 (Err(_), None) => {}
@@ -365,17 +324,17 @@ mod tests {
         let unnamed = apply("from_entries", &serde_json::json!([{"k": "SECRET"}]));
         assert_eq!(unnamed.unwrap_err(), OWN_ERRORS[1]);
         let deep = "[".repeat(300) + &"]".repeat(300);
-        assert_eq!(filter_json(".", deep.as_bytes()).unwrap(), [deep]);
+        assert_eq!(run_filter(".", deep.as_bytes(), None).unwrap(), [deep]);
     }
 
     #[test]
     fn json_text_keeps_the_digits_of_a_number() {
         let text = br#"{"id": 12345678901234567890123, "sum": 0.10000000000000000000000000001}"#;
         assert_eq!(
-            filter_json(".id, .sum", text).unwrap(),
+            run_filter(".id, .sum", text, None).unwrap(),
             ["12345678901234567890123", "0.10000000000000000000000000001"]
         );
-        assert!(filter_json(".", b"<html>").is_err());
+        assert!(run_filter(".", b"<html>", None).is_err());
     }
 
     #[test]
@@ -461,22 +420,8 @@ mod preview_tests {
     use crate::domain::types::json_shape::JsonShape;
 
     #[test]
-    fn a_raised_stop_flag_ends_an_endless_filter() {
-        let stop = std::sync::atomic::AtomicBool::new(true);
-        let input = serde_json::json!(1);
-        assert!(
-            apply_filter_until("repeat(.)", &input, &stop)
-                .unwrap()
-                .is_empty()
-        );
-        let running = std::sync::atomic::AtomicBool::new(false);
-        assert_eq!(apply_filter_until(".", &input, &running).unwrap(), ["1"]);
-    }
-
-    #[test]
     fn jq_preview_limits_outputs_using_the_same_evaluator_as_apply() {
-        let input = parse_input(&serde_json::json!({})).unwrap();
-        let outputs = |max| apply_filter_parsed("range(0; 6)", &input, max).unwrap();
+        let outputs = |max| run_filter("range(0; 6)", b"{}", max).unwrap();
         assert_eq!(outputs(Some(4)), ["0", "1", "2", "3"]);
         assert_eq!(outputs(None).len(), 6);
     }
@@ -490,10 +435,10 @@ mod preview_tests {
             serde_json::json!([]),
             serde_json::json!(null),
         ] {
-            let parsed = parse_input(&input).unwrap();
+            let text = input.to_string();
             for example in examples(&JsonShape::from_value(&input)) {
                 assert!(
-                    apply_filter_parsed(&example.filter, &parsed, None).is_ok(),
+                    run_filter(&example.filter, text.as_bytes(), None).is_ok(),
                     "{} on {input}",
                     example.filter
                 );

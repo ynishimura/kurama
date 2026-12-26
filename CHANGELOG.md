@@ -103,6 +103,12 @@ skips it.
   - A result that is no JSON is `JQ_ERROR`: an object with a number as its key was
     printed as `{1:"x"}`, and a division by zero as `NaN`.
 - `INDEX` and `IN` work in a `--jq` filter.
+- A `--jq` filter that recurses too deep or never ends is `JQ_ERROR`. It ended kurama, or
+  went on for ever: after a `POST` nothing said that the call was made, and the audit log
+  did not have it; the explorer left the terminal in raw mode, also from a preview while
+  the filter was typed. A filter runs in a process of its own now, for 5 seconds at most.
+- The API explorer shows the lines of a filter's output as lines, and a tab as spaces. An
+  output with several lines was one line, cut at the edge of the pane.
 
 ## 0.5.1 - 2026-12-26
 

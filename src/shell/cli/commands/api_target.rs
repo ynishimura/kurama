@@ -431,10 +431,10 @@ fn apply_options(
     }
 }
 
-/// `--select` on a target that is not a GraphQL operation.
 const FRAGMENT: &str =
     "TARGET has a `#`, and what follows it is never sent; write %23 for one in a value";
 
+/// `--select` on a target that is not a GraphQL operation.
 fn select_needs_graphql(target: &str) -> ApiError {
     ApiError::ArgumentInvalid(format!(
         "--select applies to a GraphQL operation (query.<field> or mutation.<field>); TARGET {target:?} is not one"

@@ -390,6 +390,10 @@ pub mod fixtures {
         .0
     }
 
+    pub fn jq_input_calculating() -> ExplorerModel {
+        type_text(jq_input_preview(), " | length")
+    }
+
     pub fn jq_input_examples() -> ExplorerModel {
         key(jq_input_preview(), KeyCode::F(1))
     }
@@ -632,6 +636,7 @@ pub mod fixtures {
             ("jq_input_completing", jq_input_completing()),
             ("jq_input_scrolled", jq_input_scrolled()),
             ("jq_input_preview", jq_input_preview()),
+            ("jq_input_calculating", jq_input_calculating()),
             ("jq_input_examples", jq_input_examples()),
             ("jq_input_error", jq_input_error()),
             ("jq_input_middle", jq_input_middle()),

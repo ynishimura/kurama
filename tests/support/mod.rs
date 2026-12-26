@@ -1902,6 +1902,17 @@ impl Sandbox {
         })
     }
 
+    /// SIGINT once kurama runs a program, such as the process of a filter.
+    pub fn run_cli_interrupted_beside_a_program(&mut self, args: &[&str]) -> Run {
+        self.run_cli_until_signalled(args, &|_, pid| {
+            let runs_one = !tui::children_of(pid.as_raw_nonzero().get() as u32).is_empty();
+            if runs_one {
+                kill_process(pid, Signal::INT).expect("kurama is running");
+            }
+            runs_one
+        })
+    }
+
     /// `signalled` is asked until it says that every signal was sent.
     fn run_cli_until_signalled(
         &mut self,
@@ -2560,7 +2571,8 @@ impl Sandbox {
                 format!("reported code: {code:?}"),
             );
             // A process that a signal ended says nothing.
-            if json && run.exit_code != Some(0) && run.killed_by.is_none() {
+            // From 128 it is a signal that ended the run, also in a terminal.
+            if json && run.exit_code.is_some_and(|code| (1..128).contains(&code)) {
                 let document = serde_json::from_str::<serde_json::Value>(&run.stderr);
                 let valid = document.as_ref().is_ok_and(|document| {
                     let error = &document["error"];

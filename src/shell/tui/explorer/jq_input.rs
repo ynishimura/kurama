@@ -1,7 +1,6 @@
 //! jq editing modes: completion, response-shaped examples and session history.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent};
 use serde_json::Value;
@@ -11,16 +10,12 @@ use crate::domain::types::json_shape::JsonShape;
 use crate::shell::tui::components::LineInput;
 
 pub const PREVIEW_LIMIT: usize = 1024 * 1024;
-pub const PREVIEW_TIMEOUT: Duration = Duration::from_millis(250);
-pub const PREVIEW_TIMEOUT_MESSAGE: &str = "Preview stopped: the filter takes too long.";
-/// How long an applied filter may run before the result says it stopped.
-/// The filter runs off the event loop meanwhile, so keys still act.
-pub const APPLY_TIMEOUT: Duration = Duration::from_secs(5);
-pub const APPLY_TIMEOUT_MESSAGE: &str = "the filter ran longer than 5 seconds and was stopped";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Preview {
     Pending,
+    /// The filter was changed since, and its own output is still to come.
+    OfLastFilter(Vec<String>),
     Output(Result<Vec<String>, String>),
     Unavailable(&'static str),
 }
@@ -94,7 +89,6 @@ pub struct JqInputModel {
     pub panel: JqPanel,
     pub preview: Preview,
     shape: Arc<JsonShape>,
-    preview_body: Option<Arc<Value>>,
     history_index: Option<usize>,
     draft: String,
 }
@@ -108,7 +102,8 @@ pub enum InputAction {
 }
 
 impl JqInputModel {
-    pub fn new(filter: String, body: Option<Arc<Value>>, bytes: usize) -> Self {
+    /// `body` is the response of `bytes`, where it is JSON.
+    pub fn new(filter: String, body: Option<&Value>, bytes: usize) -> Self {
         Self {
             input: filter.into(),
             panel: JqPanel::None,
@@ -122,10 +117,8 @@ impl JqInputModel {
             shape: Arc::new(if bytes > PREVIEW_LIMIT {
                 JsonShape::Unknown
             } else {
-                body.as_deref()
-                    .map_or(JsonShape::Unknown, JsonShape::from_value)
+                body.map_or(JsonShape::Unknown, JsonShape::from_value)
             }),
-            preview_body: body,
             history_index: None,
             draft: String::new(),
         }
@@ -145,10 +138,6 @@ impl JqInputModel {
         } else {
             filter.into()
         })
-    }
-
-    pub fn preview_body(&self) -> Option<Arc<Value>> {
-        self.preview_body.clone()
     }
 
     pub fn handle_key(&mut self, key: KeyEvent, history: &[String]) -> InputAction {
@@ -232,9 +221,12 @@ impl JqInputModel {
 
     fn changed(&mut self) -> InputAction {
         self.history_index = None;
-        if !matches!(self.preview, Preview::Unavailable(_)) {
-            self.preview = Preview::Pending;
-        }
+        self.preview = match std::mem::replace(&mut self.preview, Preview::Pending) {
+            // The panel does not jump with each key.
+            Preview::Output(Ok(lines)) => Preview::OfLastFilter(lines),
+            Preview::Output(Err(_)) => Preview::Pending,
+            other => other,
+        };
         InputAction::Changed
     }
 

@@ -17,8 +17,12 @@ explorer runs its effects (the description, the call through
 `ApiRuntime::call`, `$EDITOR` with the terminal suspended, the clipboard,
 the browser, jq) and shows their results. jq input state and panels live in
 `explorer/jq_input.rs` and `jq_view.rs`; `domain/functions/jq_completion.rs`
-shares pure JsonShape traversal with CLI completion. Previews reuse the
-parsed response and the CLI jq evaluator with a bounded output count. Progress lines and logs go
+shares pure JsonShape traversal with CLI completion. A filter, of a preview or
+applied, runs in a process of its own as it does for the CLI
+(`adapters/jq_process.rs`): it can use up the stack or never end, and has 5 s
+of CPU time, a preview 1 s and a bounded number of outputs. The runtime holds it
+as a `RunningFilter`, whose drop kills the process: when the next one starts, or
+when the screen no longer waits for it. Progress lines and logs go
 through `src/console.rs`, which holds them while the TUI owns the
 terminal. Details in `docs/development/tui-testing.md`.
 The home screen is one list. `tea/row_loader.rs` reads the facts `kurama status`

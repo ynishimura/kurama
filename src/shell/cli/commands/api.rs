@@ -32,13 +32,14 @@ use super::api_target::{
 };
 use super::connect_first::connect_first;
 use crate::adapters::config::{ApiProfile, Config};
-use crate::adapters::jq::{JqFailed, filter_json};
+use crate::adapters::jq::JqFailed;
+use crate::adapters::jq_process::filter_json;
 use crate::adapters::output_file::OutputFile;
 use crate::console::progress;
 use crate::domain::functions::agent_policy::AgentPolicy;
 use crate::domain::functions::api_body_fit::fit_body;
 use crate::domain::functions::api_request::{
-    body_as_json, indent_json, json_text, parse_target, render_dry_run, response_envelope,
+    indent_json, json_text, parse_target, render_dry_run, response_envelope,
 };
 use crate::domain::functions::graphql_call::has_graphql_errors;
 use crate::domain::functions::signing_target::SigningHint;
@@ -567,9 +568,7 @@ fn result_lines(
         Some(text) => text.as_bytes(),
         // As in jq. A write that worked is no error for want of an answer.
         None if response.body.trim_ascii().is_empty() => return Ok(Some(Vec::new())),
-        // Parsed as well as filtered: this one refuses a body nested so deep
-        // that the reader of the filter would take the whole stack.
-        None if body_as_json(&response.body).is_some() => &response.body,
+        None if json_text(&response.body).is_some() => &response.body,
         None => {
             return Err(JqFailed(
                 "the response body is not JSON; drop --jq, or filter the text in `body` of --include".into(),
@@ -709,32 +708,6 @@ mod tests {
         assert_eq!(lines("{\"n\":1e999,\"m\":10.00}", true, None), None);
         assert_eq!(lines("ok", true, None).unwrap(), ["\"ok\""]);
         assert_eq!(lines(" \n", true, Some(".id")).unwrap(), [""; 0]);
-    }
-
-    /// The reader of the filter follows the nesting with the stack.
-    #[test]
-    fn a_body_nested_without_end_is_refused_before_the_filter_reads_it() {
-        let options = ApiOutputOptions {
-            jq: Some("length".into()),
-            json: false,
-            include: false,
-            dry_run: false,
-            verbose: false,
-            output: None,
-            fit: None,
-        };
-        let answer = |body: String| {
-            let response = HttpResponse {
-                status: 200,
-                headers: vec![],
-                body: body.into_bytes(),
-            };
-            result_lines(&response, &options).map(Option::unwrap)
-        };
-        let nested = |depth: usize| "[".repeat(depth) + &"]".repeat(depth);
-        assert_eq!(answer(nested(100)).unwrap(), ["1"]);
-        let error = answer(nested(100_000)).unwrap_err();
-        assert!(error.to_string().contains("is not JSON"), "{error}");
     }
 
     #[test]
