@@ -972,6 +972,15 @@ pub struct ApiCall {
     pub sigv4: Option<Sigv4Signature>,
 }
 
+/// Every header of a request, names lower-cased.
+fn headers_of(request: &wiremock::Request) -> BTreeMap<String, String> {
+    let text = |value: &[u8]| String::from_utf8_lossy(value).into_owned();
+    let headers = request.headers.iter();
+    BTreeMap::from_iter(
+        headers.map(|(name, value)| (name.as_str().to_ascii_lowercase(), text(value.as_bytes()))),
+    )
+}
+
 /// One request for the API description on the fake server.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SpecCall {
@@ -980,6 +989,8 @@ pub struct SpecCall {
     /// `If-None-Match` / `If-Modified-Since` were sent.
     pub conditional: bool,
     pub authorization: Option<String>,
+    /// The headers, by lower-cased name.
+    pub headers: BTreeMap<String, String>,
     /// What the fake answered (200, 304, 503).
     pub status: u16,
 }
@@ -2121,16 +2132,7 @@ impl Sandbox {
                     .get("authorization")
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_string),
-                headers: request
-                    .headers
-                    .iter()
-                    .map(|(name, value)| {
-                        (
-                            name.as_str().to_ascii_lowercase(),
-                            String::from_utf8_lossy(value.as_bytes()).into_owned(),
-                        )
-                    })
-                    .collect(),
+                headers: headers_of(request),
                 body: String::from_utf8_lossy(&request.body).into_owned(),
                 sigv4: decode_sigv4(request),
             })
@@ -2168,6 +2170,7 @@ impl Sandbox {
                     .get("authorization")
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_string),
+                headers: headers_of(request),
                 status,
             })
             .collect();

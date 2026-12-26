@@ -424,7 +424,7 @@ mouse = false
 | <kbd>q</kbd> / <kbd>Ctrl-C</kbd> | 終了。ヘルプやエラーの上では <kbd>q</kbd> はそれを閉じる |
 
 ## 設定
-<!-- en: de1bc20c1d27 -->
+<!-- en: 9f5db5b8d22e -->
 
 kurama は `~/.config/kurama/config.toml` を読みます。別のファイルを使うには `KURAMA_CONFIG_PATH` を設定します。キーはすべて省略できます。ファイルには次のセクションがあります。
 
@@ -566,7 +566,8 @@ base_url = "https://api.github.com"
 auth = "github"                # default: the [auth.*] with the same name, else no authentication
 openapi = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 headers = { Accept = "application/vnd.github+json", "X-GitHub-Api-Version" = "2022-11-28" }
-                               # sent with every request, the explorer's too; -H replaces one of the same name.
+                               # sent with every request, the explorer's too, and for a description or GraphQL
+                               # introspection on the origin of base_url; -H replaces one of the same name in a call.
                                # Authorization and other credential headers are CONFIG_INVALID, and so is a
                                # value that is not printable ASCII on one line
 
@@ -923,13 +924,13 @@ kurama api custom-domain /items --service execute-api --region ap-northeast-1
 ```
 
 ## OpenAPI エクスプローラー
-<!-- en: 5fcdd7630089 -->
+<!-- en: 55b0891b847f -->
 
 `[api.<name>]` の `openapi` には、API の OpenAPI 3.0 / 3.1 または Swagger 2.0 の定義を指定します。URL か、ローカルの JSON / YAML ファイル（絶対パス、または `~` で始まるパス）のどちらかです。ローカルファイルは使うたびに読み直します。YAML の値の型は、OpenAPI の決まりどおり JSON と同じです。`NO` や `on` は真偽値ではなく文字列、`0123` や `1_000` は数値ではなく文字列として読みます。
 
 URL の場合は API の HTTP クライアントで取得し、`~/.cache/kurama/openapi/` にキャッシュします。キャッシュは 1 時間、リクエストなしで再利用します。この間隔は `[openapi] revalidate_after` に秒数で設定でき、`0` にすると毎回再検証します。間隔が過ぎると、kurama は `ETag` / `Last-Modified` を送って更新を確認し、304 が返れば次の間隔が始まります。サーバーに届かない場合は、期限切れのキャッシュを警告付きで使います。`--refresh-spec` は、単独でも `--ops`、`--describe`、TARGET と併用しても、常に取得し直します。`-v` を付けると、定義の取得元と取得日時を表示します。
 
-`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュは、取得に使った設定のものです。設定とは、config.toml に書かれた `[auth.*]` セクション、または AWS プロファイルの名前です。別のソースも、クライアントやトークンの参照を変えた同じソースも、自分用に取得し直します。同じプロファイル名のまま `role_arn` を変えた、別のアカウントでログインした、同じ `op://` の参照が別の 1Password アカウントを指すようになった、といった設定の先の変化は、kurama にはわかりません。その場合は `--refresh-spec` で取得し直してください。認証情報なしで取得した定義のキャッシュは 1 つで、すべてのセクションが共有します。キャッシュに入るのはドキュメントだけで、認証情報は含みません。ファイルのモードは 600 です。
+`openapi_auth = true` にすると、URL の取得に API 自身のベアラートークンか SigV4 署名を使います。その場合、URL は `base_url` と同じオリジンでなければなりません。認証情報を送るのはこのホストだけです。キャッシュは、取得に使った設定のものです。設定とは、config.toml に書かれた `[auth.*]` セクション、または AWS プロファイルの名前です。別のソースも、クライアントやトークンの参照を変えた同じソースも、自分用に取得し直します。同じプロファイル名のまま `role_arn` を変えた、別のアカウントでログインした、同じ `op://` の参照が別の 1Password アカウントを指すようになった、といった設定の先の変化は、kurama にはわかりません。その場合は `--refresh-spec` で取得し直してください。認証情報なしで取得した定義のキャッシュは 1 つで、すべてのセクションが共有します。`base_url` と同じオリジンにある定義の取得には、セクションの `headers` も送ります。定義のバージョンを指定するヘッダーがありうるためです。キャッシュは `headers` の内容ごとに分かれます。キャッシュに入るのはドキュメントだけで、認証情報は含みません。ファイルのモードは 600 です。
 
 <p align="center">
   <img src="docs/assets/kurama-explorer.png" alt="Swagger Petstore を開いた OpenAPI エクスプローラー。左に 19 個のオペレーション、getPetById を選択中で、右にそのリクエスト、スコープ、パラメーター、レスポンスの形" width="100%">

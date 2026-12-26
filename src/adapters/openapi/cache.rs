@@ -1,7 +1,8 @@
 //! The cache of API descriptions fetched from a URL, under
 //! `~/.cache/kurama/openapi/`: `public/` holds the ones fetched without a
 //! credential, and one directory per account the ones its credential fetched,
-//! which no other account reads. `<key>.json` holds the URL, the validators
+//! which no other account reads; those fetched with the `headers` of an API
+//! have one per set of headers. `<key>.json` holds the URL, the validators
 //! the server sent (`ETag`, `Last-Modified`) and the fetch time; `<key>.body`
 //! holds the document as received. Nothing else: no credential, no token,
 //! no header of the request that fetched it. Its files have mode 600.
@@ -40,18 +41,18 @@ struct Metadata {
     fetched_at: Timestamp,
 }
 
-/// The copies of one account, or the public ones.
+/// The copies of one owner, or the public ones.
 #[derive(Clone)]
 pub struct SpecCache {
     dir: PathBuf,
 }
 
 impl SpecCache {
-    /// The part of the cache at `root` that `account` (`ApiDescription`'s)
-    /// fetched; without one, the part every public description shares.
-    pub fn new(root: &Path, account: Option<&str>) -> Self {
+    /// The part of the cache at `root` that belongs to `owner`
+    /// (`ApiDescription::cache_owner`); without one, the part every public description shares.
+    pub fn new(root: &Path, owner: Option<&str>) -> Self {
         Self {
-            dir: root.join(account.map_or_else(|| "public".to_owned(), cache_key)),
+            dir: root.join(owner.map_or_else(|| "public".to_owned(), cache_key)),
         }
     }
 

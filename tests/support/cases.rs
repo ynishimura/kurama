@@ -678,6 +678,9 @@ struct SpecCalls {
     /// The `Authorization` header of every request; absent means none.
     #[serde(default)]
     authorization: Option<String>,
+    /// Headers every request carries, by lower-cased name.
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
 }
 
 /// The files written under the sandbox across all runs: the exact list, or
@@ -1678,6 +1681,9 @@ fn apply_block(v: &mut Verification, expect: &Expect, prefix: &str) {
         if calls.count > 0 {
             v.keyed(&key("spec_calls.authorization"), |v| {
                 v.expect_spec_authorization(calls.authorization.as_deref())
+            });
+            v.keyed(&key("spec_calls.headers"), |v| {
+                v.expect_spec_headers(&calls.headers)
             });
         }
     }

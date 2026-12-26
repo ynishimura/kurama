@@ -5,8 +5,9 @@ How an API description is loaded, cached, revalidated and normalized into an `Ap
 OpenAPI flow: `[api.*] openapi` (a URL or an absolute file) is loaded by
 `src/shell/spec_loader.rs`: a file is read as is; a URL is fetched through
 `ApiRuntime` (with the API's credential when `openapi_auth`, which the
-config restricts to the origin of `base_url`), cached in its account's part of
-`~/.cache/kurama/openapi/` (below), reused for `[openapi] revalidate_after` seconds
+config restricts to the origin of `base_url`, and with the `headers` of the API
+on that origin), cached in the part of `~/.cache/kurama/openapi/` that
+`ApiDescription::cache_owner` names (below), reused for `[openapi] revalidate_after` seconds
 (default 3600; 0 checks every time), then revalidated with `ETag` /
 `Last-Modified`. A 304 restarts the interval by updating only the matching
 generation's metadata. Short per-entry write locks prevent an older 304
@@ -33,10 +34,12 @@ the same places each time. The files: `cargo xtask map api-explorer`.
 Whose copy it is: `ApiToml::typed` gives a description that is fetched with a
 credential its `account` (`AuthToml::account`, the `[auth.*]` section without
 its `client_secret`, or the name of the `aws_profile`), and that value alone
-says that one is sent. `SpecCache::new` takes it, so every reader, the offline
-ones too (completion, the palette, `config check`), sees that account's
-directory and nothing else; without an account it is `public/`, whatever the
-format, and a dry run fetches it. A copy at the root of the cache is from before
+says that one is sent. The `headers` of the API go with it on the origin of
+`base_url`, its `Accept` in front of the media types of a description.
+`SpecCache::new` takes both as one text (`ApiDescription::cache_owner`), so every
+reader, the offline ones too (completion, the palette, `config check`), sees that
+directory and nothing else; without an account and headers it is `public/`,
+whatever the format. Without an account a dry run fetches the description. A copy at the root of the cache is from before
 this: it is not read, and storing a copy of the same URL deletes it. An account
 is what the kurama configuration says, by name and reference, no more: after a
 login to the same source as somebody else, another `role_arn` under the same

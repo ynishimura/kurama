@@ -31,6 +31,11 @@ skips it.
 
 ### Fixed
 
+- The `headers` of `[api.<name>]` go with a GraphQL introspection and with an `openapi` or
+  `discovery` URL on the origin of `base_url`, where a header can name the version of the
+  schema. Its cached copy is for these headers alone.
+- A credential in the query of a URL (`query` of `kind = "token"`) leaves the rest of the
+  query as it was typed: `b%20c` became `b+c` and `%FF` `%EF%BF%BD`.
 - A JSON object given for an operation whose body is `application/x-www-form-urlencoded`
   is sent as a form, where the JSON text went out under that media type and a server read
   nothing. `-d '{"amount": 100, "metadata": {"order": 1}}'` is

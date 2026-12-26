@@ -3,10 +3,9 @@
 //! A file is read as is (`~` expanded). A URL is fetched through the API's
 //! HTTP client, with the API's own credential when `openapi_auth` is set,
 //! and cached under `~/.cache/kurama/openapi/`: once for everyone when it is
-//! public, else for the account whose credential fetched it. Loads within the
-//! configured revalidation interval reuse the copy without I/O beyond reading
-//! the cache.
-//! Later loads send `ETag` / `Last-Modified` back; a 304 starts a new interval.
+//! public, else for the account and the `headers` it was fetched with. Loads
+//! within the configured revalidation interval reuse the copy without I/O
+//! beyond reading the cache. Later loads send `ETag` / `Last-Modified` back; a 304 starts a new interval.
 //! When the server cannot be reached, answers 5xx or sends a document longer
 //! than `max_response_bytes`, the cached copy is used with a warning. `--refresh-spec` fetches without
 //! validators and replaces the cache. A document is cached only after it
@@ -21,7 +20,7 @@ use anyhow::Result;
 use crate::adapters::config::{ApiDescription, ApiProfile, SpecSource};
 use crate::adapters::openapi::{self, CachedSpec, FileReadError, SpecCache};
 use crate::console::progress;
-use crate::domain::functions::api_request::diagnostic_origin;
+use crate::domain::functions::api_request::{diagnostic_origin, with_headers};
 use crate::domain::functions::error_mapping::StsErrorKind;
 use crate::domain::functions::graphql;
 use crate::domain::types::api_spec::{ApiSpec, SpecFormat};
@@ -30,6 +29,10 @@ use crate::shell::api_error::ApiError;
 use crate::shell::api_runtime::{ApiRuntime, answered_status};
 use crate::shell::executor::ExecutorError;
 use crate::shell::oauth_executor::OAuthError;
+
+/// The media types that a description can have.
+const DOCUMENT_TYPES: &str =
+    "application/json, application/yaml, application/x-yaml, text/yaml;q=0.9, */*;q=0.8";
 
 #[derive(Debug)]
 pub struct LoadedSpec {
@@ -215,7 +218,10 @@ async fn load_url(
         message,
         refused_key: account.and_then(|_| runtime.refused_key(api, status?)),
     };
-    let cache = SpecCache::new(runtime.spec_cache_dir(), account);
+    let cache = SpecCache::new(
+        runtime.spec_cache_dir(),
+        description.cache_owner().as_deref(),
+    );
     let copy = cache.load(url);
     if let Some(cached) = &copy
         && !refresh
@@ -283,11 +289,16 @@ async fn load_url(
             .with_header("Content-Type", "application/json")
             .with_body(graphql::introspection_request_body())
     } else {
-        HttpRequest::new("GET", url).with_header(
-            "Accept",
-            "application/json, application/yaml, application/x-yaml, text/yaml;q=0.9, */*;q=0.8",
-        )
+        HttpRequest::new("GET", url)
     };
+    request = with_headers(request, description.headers.iter());
+    if !graphql {
+        // The API's own `Accept` is about its answers: the description is
+        // asked for beside them.
+        let own = request.header("accept").map(|own| format!("{own}, "));
+        let accept = own.unwrap_or_default() + DOCUMENT_TYPES;
+        request = with_headers(request, [("Accept", accept.as_str())]);
+    }
     if let Some(cached) = cached.as_ref().filter(|_| !graphql) {
         if let Some(etag) = &cached.etag {
             request = request.with_header("If-None-Match", etag.clone());
@@ -374,8 +385,8 @@ async fn load_url(
             body: response.body,
         };
         let spec = parse_spec(api, url, &entry.body)?;
-        // A copy is read by every section with this URL, so one from a server
-        // whose certificate nobody checked (`-k`) serves this run alone.
+        // Other sections can read a copy, so one from a server whose
+        // certificate nobody checked (`-k`) serves this run alone.
         if !runtime.accept_invalid_certs
             && let Err(message) = cache
                 .store_async(&entry, || {
@@ -506,8 +517,8 @@ mod tests {
 
     /// The part of `runtime`'s cache that holds `api`'s description.
     fn cache_of(runtime: &ApiRuntime, api: &ApiProfile) -> SpecCache {
-        let account = api.spec.as_ref().unwrap().account.as_deref();
-        SpecCache::new(runtime.spec_cache_dir(), account)
+        let owner = api.spec.as_ref().unwrap().cache_owner();
+        SpecCache::new(runtime.spec_cache_dir(), owner.as_deref())
     }
 
     /// A runtime whose description cache lives in a directory removed with

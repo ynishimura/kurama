@@ -2,10 +2,13 @@
 //! `tests/scenarios/main.rs` holds the naming rule and what each
 //! scenario writes.
 
+use crate::support::tls_database::self_signed;
 use crate::support::tui::{self};
 use crate::support::{ApiFake, AwsSecrets, OnePassword, PUBLIC_API_CONFIG, Sandbox, Scenario, run};
 use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[test]
 fn api_terminal_lays_out_the_json_body() {
@@ -509,4 +512,56 @@ fn api_ctrl_c_during_a_filter_is_no_failure_of_it() {
             .expect_no_files_written();
         v.finish();
     }
+}
+
+/// A server whose certificate no authority signed gets no request, and one
+/// with `-k`. Every other scenario of the client speaks plain HTTP.
+#[test]
+fn api_a_certificate_nobody_signed_needs_insecure() {
+    let id = "api_a_certificate_nobody_signed_needs_insecure";
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let requests = Arc::<Mutex<Vec<String>>>::default();
+    let seen = Arc::clone(&requests);
+    let (_, acceptor) = self_signed("127.0.0.1");
+    runtime.spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            // A client that refuses the certificate ends the connection.
+            let Ok(mut stream) = acceptor.accept(stream).await else {
+                continue;
+            };
+            let mut request = [0; 4096];
+            let length = stream.read(&mut request).await.unwrap_or_default();
+            let line = String::from_utf8_lossy(&request[..length]);
+            let line = line.lines().next().unwrap_or_default().to_owned();
+            seen.lock().unwrap().push(line);
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
+            let _ = stream.write_all(answer).await;
+            let _ = stream.shutdown().await;
+        }
+    });
+    let config = format!("[api.site]\nbase_url = \"https://127.0.0.1:{port}\"\n");
+    let scenario = Scenario::new(id, "api-client", &[]).with_extra_config(&config);
+    let mut sandbox = Sandbox::create(&scenario);
+    let checked = sandbox.run_cli(&["api", "site", "/checked"]);
+    let insecure = sandbox.run_cli(&["api", "site", "/insecure", "-k"]);
+    let mut v = sandbox.finish(id, "api-client", vec![checked, insecure], vec![]);
+    v.keyed_run(0, "a certificate that is checked", |v| {
+        v.expect_error("API_REQUEST_FAILED", 1)
+            .expect_stderr_contains("certificate")
+            .expect_stdout_empty()
+    })
+    .keyed_run(1, "a certificate that is not", |v| {
+        v.expect_exit_code(0).expect_stdout_equals("{}")
+    });
+    let requests = requests.lock().unwrap().clone();
+    v.check(
+        "only the run with -k sends its request",
+        requests == ["GET /insecure HTTP/1.1"],
+        format!("observed {requests:?}"),
+    );
+    v.finish();
 }
