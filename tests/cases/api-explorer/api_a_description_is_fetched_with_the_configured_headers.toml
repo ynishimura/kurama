@@ -1,7 +1,7 @@
 # The `headers` of an API go with a description on its own origin. Its `Accept`
-# is about the answers of the API, so it stands before the types of a
-# description and does not replace them: a server that negotiates would answer
-# 406. Another origin gets none of the headers.
+# is preferred, as it can name a version, and is not the only one: a server
+# whose description has another type would answer 406. Another origin gets none
+# of the headers.
 id = "api_a_description_is_fetched_with_the_configured_headers"
 feature = "api-explorer"
 
@@ -32,7 +32,7 @@ api_calls = { count = 0 }
 
 [[expect.runs]]
 run = 0
-spec_calls = { count = 1, status = 200, headers = { accept = "application/vnd.x+json, application/json, application/yaml, application/x-yaml, text/yaml;q=0.9, */*;q=0.8", "x-api-version" = "2" } }
+spec_calls = { count = 1, status = 200, headers = { accept = "application/vnd.x+json, application/json;q=0.2, */*;q=0.1", "x-api-version" = "2" } }
 
 [[expect.runs]]
 run = 1

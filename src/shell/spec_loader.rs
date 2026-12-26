@@ -293,10 +293,12 @@ async fn load_url(
     };
     request = with_headers(request, description.headers.iter());
     if !graphql {
-        // The API's own `Accept` is about its answers: the description is
-        // asked for beside them.
-        let own = request.header("accept").map(|own| format!("{own}, "));
-        let accept = own.unwrap_or_default() + DOCUMENT_TYPES;
+        // The API's own `Accept` can name a version, so it comes first, but a
+        // description need not have the media type of the answers.
+        let accept = match request.header("accept") {
+            Some(own) => format!("{own}, application/json;q=0.2, */*;q=0.1"),
+            None => DOCUMENT_TYPES.to_owned(),
+        };
         request = with_headers(request, [("Accept", accept.as_str())]);
     }
     if let Some(cached) = cached.as_ref().filter(|_| !graphql) {
