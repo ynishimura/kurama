@@ -222,12 +222,16 @@ pub fn find_otp_value(fields: &[OpField]) -> Option<String> {
 /// assert_eq!(classify_error("vault query must be provided"), OnePasswordErrorKind::VaultRequired);
 /// ```
 pub fn classify_error(error_msg: &str) -> OnePasswordErrorKind {
-    if error_msg.contains("not currently signed in") {
+    if ["not currently signed in", "account is not signed in"]
+        .iter()
+        .any(|said| error_msg.contains(said))
+    {
         OnePasswordErrorKind::NotSignedIn
     } else if error_msg.contains("session expired") {
         OnePasswordErrorKind::SessionExpired
     } else if [
         "authorization prompt dismissed",
+        "authorization took too long",
         "authorization timeout",
         "is locked",
     ]
@@ -532,6 +536,10 @@ mod tests {
                 classify_error("You are not currently signed in to 1Password"),
                 OnePasswordErrorKind::NotSignedIn
             );
+            assert_eq!(
+                classify_error("account is not signed in"),
+                OnePasswordErrorKind::NotSignedIn
+            );
         }
 
         #[test]
@@ -548,6 +556,7 @@ mod tests {
         fn classifies_not_unlocked() {
             for said in [
                 "error initializing client: authorization prompt dismissed, please try again",
+                "authorization took too long, please try again",
                 "authorization timeout",
                 "1Password app is locked. Please open 1Password, unlock it",
             ] {

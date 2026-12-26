@@ -1,0 +1,25 @@
+# The read of the access keys waits for a person who is not there: it is killed at
+# the deadline and says so, and not that `op` is missing.
+id = "aws_keys_that_wait_for_a_person_time_out_exit_3"
+feature = "onepassword-mfa"
+
+[combination]
+command = "env"
+source = "aws-profile"
+op = "hangs"
+
+[input]
+args = ["env", "dev"]
+
+[fakes]
+op = "hangs"
+
+[expect]
+error = { code = "SECRET_UNAVAILABLE", exit = 3 }
+hint = "run `op signin`"
+stderr_contains = ["gave up after 2s: nobody is at the terminal to approve it"]
+stderr_excludes = ["is not installed or cannot be run"]
+sts_actions = []
+stdout_lines = 0
+no_files_written = true
+op_calls = 1
