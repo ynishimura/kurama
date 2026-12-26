@@ -97,7 +97,7 @@ profile, `[data.*]` workspace and `[s3.*]` connection. It is printed as a single
   `credential_source` nor an `mfa_serial` says `true`, although the run works. No command mends a
   setting, `"session":"unusable"` among them: tell the person the `reason`.
   Or MFA is required and no 1Password item has the code, or `op`, the CLI of
-  1Password, is not installed; ask a person to run
+  1Password, is not installed, which `status --ready` says and a person mends first; ask a person to run
   `kurama login <profile>` in a terminal, which asks for the code, or to set up
   `[onepassword]`. With `"session":"cache_disabled"` there is no session to
   keep and `kurama login` refuses: ask them to run the command itself. For an auth source: no usable token and the grant needs a browser or a code; ask a

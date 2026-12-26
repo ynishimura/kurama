@@ -107,23 +107,15 @@ impl Condition {
         }
     }
 
-    /// It waits for a person, who has no command to run for it.
-    fn is_stuck(&self) -> bool {
-        self.state == Readiness::NeedsHuman && self.next_actions.is_empty()
-    }
-
     /// The least ready of `self` and `other`; its reason explains the state,
-    /// and every action either needs is kept once. Beside what no command
-    /// mends, the commands of the other help nobody yet.
+    /// and every action either needs is kept once. Of two that are as ready the
+    /// reason is that of `self`.
     fn and(self, other: Self) -> Self {
-        let (mut worst, best) = if (other.state, other.is_stuck()) > (self.state, self.is_stuck()) {
+        let (mut worst, best) = if other.state > self.state {
             (other, self)
         } else {
             (self, other)
         };
-        if worst.is_stuck() {
-            return worst;
-        }
         for action in best.next_actions {
             if !worst.next_actions.contains(&action) {
                 worst.next_actions.push(action);
@@ -249,7 +241,13 @@ pub fn aws_readiness(
                 reason: lack.reason,
                 next_actions: lack.remedy.iter().map(Remedy::command).collect(),
             };
-            lacking.and(condition)
+            // No command mends an AWS file, a login neither: it takes the keys
+            // too.
+            if lacking.next_actions.is_empty() {
+                lacking
+            } else {
+                lacking.and(condition)
+            }
         }
         (SigningKeys::Sso { login, .. }, None) => Condition::ready(match login {
             SsoLogin::Valid { expires_at: ends } => {
@@ -262,6 +260,10 @@ pub fn aws_readiness(
             _ => "the next run renews the IAM Identity Center login, which has ended".into(),
         })
         .and(condition),
+        // A login takes the keys too: without the CLI that is what to mend first.
+        (SigningKeys::OnePassword, None) if matches!(one_password, OnePassword::NoCli(_)) => {
+            one_password.condition("the keys").and(condition)
+        }
         (SigningKeys::OnePassword, None) => condition.and(one_password.condition("the keys")),
         _ => condition,
     };
@@ -376,7 +378,7 @@ pub fn auth_readiness(
                         None => login(name),
                     },
                 };
-                // The login reads the secret of the client first.
+                // The login reads the secret of the client before anything else.
                 secret().and(login)
             } else {
                 Condition::ready(format!(
@@ -617,10 +619,10 @@ mod tests {
         assert_eq!(without_mfa.state, Readiness::Ready);
     }
 
-    /// No code and no browser helps a login that cannot read the keys or the
-    /// secret of its client.
+    /// A login that cannot read the keys, or the secret of its client, ends
+    /// there: the reason is the missing CLI, and the login is the step after it.
     #[test]
-    fn without_its_cli_1password_is_what_a_source_waits_for() {
+    fn without_its_cli_1password_is_the_reason_before_a_login() {
         let no_cli = OnePassword::NoCli("/nonexistent/op".into());
         let ops = ProfileStatus {
             needs_code: true,
@@ -629,7 +631,7 @@ mod tests {
         let row = row_of(&ops, SigningKeys::OnePassword, &no_cli, now());
         assert_eq!(row.state, Readiness::NeedsHuman);
         assert!(row.reason.contains("(/nonexistent/op)"), "{row:?}");
-        assert!(row.next_actions.is_empty(), "{row:?}");
+        assert_eq!(row.next_actions, ["kurama login ops"]);
         let row = row_of(&ops, SigningKeys::Sdk, &no_cli, now());
         assert!(row.reason.contains("only a person has the code"), "{row:?}");
         assert_eq!(row.next_actions, ["kurama login ops"]);
@@ -645,7 +647,7 @@ mod tests {
             now(),
         );
         assert!(row.reason.contains("(/nonexistent/op)"), "{row:?}");
-        assert!(row.next_actions.is_empty(), "{row:?}");
+        assert_eq!(row.next_actions, ["kurama login gh"]);
     }
 
     /// The keys that sign can only make a row worse.
@@ -769,9 +771,7 @@ mod tests {
             }
             let row = auth_readiness(&person, &status, PROMPTING, &no_aws, now());
             assert_eq!(row.state, Readiness::NeedsHuman);
-            // A login asks for the key first, and has nowhere to keep it.
-            let person = if reason == "no store" { &[] } else { login };
-            assert_eq!(row.next_actions, person);
+            assert_eq!(row.next_actions, login);
         }
     }
 
