@@ -17,18 +17,18 @@
    "ja": "書き込もうとした 2 件（POST と DELETE）は拒否されました。"}
  ]},
  {"id": "agent", "agent": true, "command": "zsh -i", "sizes": {"wide": [86, 20]}, "steps": [
-  {"send": ["# \"List the GitHub issues assigned to me.\"", "Enter", "kurama api github issues/list-for-authenticated-user --jq '.[].title'", "Enter"], "expect": "Speed up",
+  {"send": ["# \"List the GitHub issues assigned to me.\"", "Enter", "kurama api github /issues --jq '.[].title'", "Enter"], "expect": "Speed up",
    "en": "The # line is your request, and the next line is the command the agent ran. Kurama adds the token.",
    "ja": "# の行が依頼、次の行がエージェントの実行したコマンドです。トークンは Kurama が付けます。"},
   {"send": ["# \"How much did we sell, by status? It is in orders.csv.\"", "Enter", "kurama data orders.csv --query 'SELECT status, sum(amount) FROM orders GROUP BY ALL'", "Enter"], "expect": "cancelled",
    "en": "Files and databases are queried with SQL.",
    "ja": "ファイルやデータベースには SQL で問い合わせます。"},
-  {"send": ["# \"Close issue 128.\"", "Enter", "kurama api github issues/update -P owner=akari -P repo=shop -P issue_number=128 -d '{\"state\":\"closed\"}'", "Enter"], "expect": "AGENT_POLICY_DENIED",
+  {"send": ["# \"Close issue 128.\"", "Enter", "kurama api github /repos/akari/shop/issues/128 -X PATCH -d '{\"state\":\"closed\"}'", "Enter"], "expect": "AGENT_POLICY_DENIED",
    "en": "A write is refused, and the agent is told to ask you.",
    "ja": "書き込みは拒否し、人に確認するようエージェントに返します。"},
-  {"send": ["↑", " --jq .state --confirm", "Enter"], "expect": "\nclosed  ",
-   "en": "If you say yes in the chat, the agent runs it again with --confirm.",
-   "ja": "チャットで許可すると、エージェントが --confirm を付けて実行し直します。"},
+  {"send": ["# \"Yes, close it.\"", "Enter", "↑", "↑", " --jq .state --confirm", "Enter"], "expect": "\nclosed  ",
+   "en": "You said yes, so the agent runs it again with --confirm.",
+   "ja": "あなたが許可したので、エージェントが --confirm を付けて実行し直します。"},
   {"send": ["kurama token github", "Enter"], "expect": "a person pasted",
    "en": "Kurama does not print a token you pasted in, even if the agent asks for it.",
    "ja": "貼り付けて登録したトークンは、エージェントが表示しようとしても拒否します。"}

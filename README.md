@@ -25,7 +25,6 @@
 
 ```sh
 brew install ynishimura/tap/kurama
-kurama
 ```
 
 <a href="https://ynishimura.github.io/kurama/#watch">
@@ -37,115 +36,103 @@ kurama
 
 *Recorded from kurama itself with made-up accounts and data. [Step through it yourself](https://ynishimura.github.io/kurama/#watch).*
 
-## What you can do
+## Why use it
 
-| You want to | Run | More |
-| --- | --- | --- |
-| See everything you can use, and whether it is ready | `kurama` | [Terminal UI](docs/guide/tui.md) |
-| Run a command as an AWS role | `kurama exec dev -- aws s3 ls` | [Commands](docs/guide/usage.md) |
-| Switch the role of this shell | `kurama env dev` | [Shell setup](docs/guide/install.md) |
-| Open the AWS console as a role | `kurama console dev` | [The AWS console](docs/guide/usage.md#the-aws-console) |
-| Call an API and print one field of the response | `kurama api github /user --jq .login` | [APIs and OAuth](docs/guide/api.md) |
-| Search the operations of an API, fill in a form and send it | `kurama api github` | [OpenAPI explorer](docs/guide/openapi.md) |
-| Query CSV, JSONL or Parquet files with SQL, locally or on S3 | `kurama data orders.csv --query 'SELECT count(*) FROM orders'` | [Files and S3](docs/guide/data.md) |
-| Look into PostgreSQL, MySQL, Aurora DSQL or SQLite | `kurama db app` | [Databases](docs/guide/databases.md) |
-| See what your agent did | `kurama audit --watch` | [Audit log](docs/guide/agents.md#audit-log-kurama-audit) |
+- **With `kurama api` and `kurama db`, the agent does not get the key.** Kurama reads the
+  key, sends the request and returns only the response. `kurama exec`, for tools such as
+  the AWS CLI, passes credentials to the command it starts, as `aws-vault exec` and
+  `op run` do.
+- **You are asked before a write.** `kurama api` and `kurama db` refuse it at first and
+  tell the agent to ask you. If you allow all `gh` commands in Claude Code, writes run
+  without a question. If you allow all `kurama` commands, a write is still refused first.
+- **One CLI covers many services**, from GitHub and Slack to PostgreSQL and files on S3.
+  `kurama audit` shows what the agent called.
 
-`dev` and `app` stand for names from your own configuration. The profiles in
-`~/.aws/config` are listed as they are. `kurama status` lists the names you can use, and
-`kurama status --kind db` the databases.
-
-GitHub, Google Sheets, Docs and Drive, Slack, Linear, Jira, Zendesk, Backlog, Contentful,
-OpenAI, ElevenLabs and Fireworks are preconfigured. Any other API that accepts a key,
-OAuth 2.0 or AWS request signing takes a few lines of config. With an OpenAPI description
-or GraphQL, you can also browse its operations.
-
-## How it differs from aws-vault and op run
-
-`aws-vault exec` and `op run` pass credentials to the command they start, in its
-environment. `kurama exec` does that too. `kurama api` and `kurama db` send the request
-themselves and return only the response, so the agent that runs them does not get the
-key. Even where a CLI such as `gh` exists, Kurama holds back an agent's writes and logs
-its calls.
-
-Kurama is a CLI on your machine, without a server of its own. It connects only to the
-services you use, their sign-in pages, and the sites that host their API descriptions. It
-sends no usage data.
+Kurama runs on your machine. It has no server of its own and sends no usage data.
 
 ## Getting started
 
-**1. Connect a service.** Run `kurama`, choose AWS or another service and press Enter. It
-shows what it will write to the config file before it writes it. Do step 2 before you
-press Enter on an AWS role. You can also start with a call; Kurama asks for the token:
+**1. Call an API.** The first call shows where to create a GitHub token and asks for it.
+On macOS the token is saved in your login keychain. If it is in 1Password or AWS already,
+put a [reference](docs/guide/configuration.md#secret-references) such as
+`op://Private/GitHub/token` in the config instead. Do that on Linux too, because an agent
+can't read a desktop keyring.
 
 ```sh
 kurama api github /user
 ```
 
-On macOS the token is saved in your login keychain. If it is already in 1Password, AWS
-Secrets Manager or Parameter Store, use a
-[reference](docs/guide/configuration.md#secret-references) such as
-`op://Private/GitHub/token` instead.
+To connect another service, run `kurama` and choose it from the list. The profiles in
+`~/.aws/config` are in the list already.
 
-On Linux, use a reference too: an agent cannot read a
-[desktop keyring](docs/guide/install.md#requirements).
+> [!IMPORTANT]
+> Pressing Enter on an AWS role in that list switches your shell to the role, as
+> `kurama env` does. Before you use either, add `eval "$(kurama init zsh)"` to
+> `~/.zshrc`, or for Bash, `eval "$(kurama init bash)"` to `~/.bashrc`. Without it, the
+> shell does not switch, and the credentials are printed on the screen.
 
-**2. Set up your shell, if you switch AWS roles in it.** Add this line to `~/.zshrc`
-(for Bash, `kurama init bash` to `~/.bashrc`). Without it, `kurama env` and pressing
-Enter on a role print the credentials on the screen.
-
-```sh
-eval "$(kurama init zsh)"
-```
-
-**3. Teach your agent.** This adds a skill for Kurama to Claude Code, and one for each
-connected API that has an OpenAPI description:
+**2. Teach your agent.** This adds a skill to Claude Code. For Codex, add a line to
+`AGENTS.md`: "Before using kurama, run `kurama agent` and read the guide it prints."
 
 ```sh
 kurama agent install
 ```
 
-For Codex or another agent, add a line to its `AGENTS.md` telling it to run
-`kurama agent` first.
+**3. Ask it something**, such as "List the GitHub issues assigned to me."
 
-**4. Ask.** For example, "List the GitHub issues assigned to me" or "How many orders in
-orders.csv shipped in August?"
+## What you can do
 
-To try Kurama without an account, query a CSV file on your machine:
-`kurama data orders.csv --query 'SELECT * FROM orders LIMIT 5'`.
+| You want to | Run |
+| --- | --- |
+| See everything you can use, and whether it is ready | [`kurama`](docs/guide/tui.md) |
+| Call an API and print one field of the response | [`kurama api github /user --jq .login`](docs/guide/api.md) |
+| Search the operations of an API and fill in a form | [`kurama api github`](docs/guide/openapi.md) |
+| Run a command as an AWS role | [`kurama exec dev -- aws s3 ls`](docs/guide/usage.md) |
+| Switch the AWS role of this shell | [`kurama env dev`](docs/guide/install.md) |
+| Open the AWS console as a role | [`kurama console dev`](docs/guide/usage.md#the-aws-console) |
+| Query a CSV, JSONL or Parquet file with SQL, also on S3 | [`kurama data orders.csv --query 'SELECT count(*) FROM orders'`](docs/guide/data.md) |
+| Look into PostgreSQL, MySQL, Aurora DSQL or SQLite | [`kurama db app`](docs/guide/databases.md) |
+| See what your agent did | [`kurama audit --watch`](docs/guide/agents.md#audit-log-kurama-audit) |
 
-## Limits when an agent runs kurama
+`dev` is an AWS profile and `app` a database in your configuration.
+
+**Ready to connect:** GitHub, Google Sheets, Docs and Drive, Slack, Linear, Jira, Zendesk,
+Backlog, Contentful, OpenAI, ElevenLabs and Fireworks. Another API that takes a key,
+OAuth 2.0 or an AWS signature needs [a few lines of config](docs/guide/configuration.md).
+
+## What an agent may do
 
 <p align="center">
   <img src="docs/assets/kurama-request.webp" alt="The agent runs kurama api github /user --jq .login and gets akari. Kurama, on your machine, checks the limits for agents, reads the key, sends the request with it, filters the response and logs the call. GitHub gets the request with the token." width="100%">
 </p>
 
-When Claude Code or Codex runs `kurama`, these limits apply automatically. For another
-agent, set `KURAMA_AGENT=1` in its settings; without it, Kurama treats the agent as a
-person.
+Kurama recognizes Claude Code and Codex and limits what they run. You do not have to set
+anything up.
 
-- **`kurama api` refuses anything but GET and HEAD**, and tells the agent to ask you. If
-  you say yes in the chat, the agent runs it again with `--confirm`. A GraphQL query is a
-  POST too, so an API such as Linear has to be
-  [allowed in the config](docs/guide/agents.md#guardrails-for-agents-agent).
-- **`kurama exec` limits an AWS role to read-only** with the `ReadOnlyAccess` policy. SSO
-  (IAM Identity Center) profiles and IAM users can't be limited, so they are refused; if
-  you allow the call, it runs with their full permissions.
-- **`kurama db` is read-only.** A write needs `allow_write = true` in the config, and
-  `--confirm` on each call.
-- **If it needs you, it stops** with exit code 3 and shows the command to run.
-- **Every call is logged** for `api`, `exec`, `env`, `token`, `db`, `data` and `s3`,
-  without secrets, headers or bodies. See it with `kurama audit --watch`.
+| Command | Without asking you | After you say yes in the chat |
+| --- | --- | --- |
+| `kurama api` | GET and HEAD | Other methods |
+| `kurama db` | Reads | Writes, if the config allows them for this database |
+| `kurama exec`, `kurama env` with a role you assume (AssumeRole) | Read-only access | The full permissions of the role |
+| `kurama exec`, `kurama env` with an SSO profile or an IAM user | Nothing, because they can't be made read-only | Their full permissions |
 
-These limits catch mistakes. They can't stop an agent that sets out to bypass them.
+If you say yes, the agent runs the command again with `--confirm`. The agent adds that
+flag itself, so these limits catch mistakes but can't stop an agent that ignores them.
 **If an agent must never do something, give it a token or role without that permission.**
 
-- It is the agent itself that adds `--confirm`.
-- `kurama exec`, `env` and `token` hand out credentials, and an agent that runs them can
-  read them. Only a key you pasted in is never shown to it by `env` and `token`.
-- A response can contain sensitive data. Select the fields you need with `--jq`.
+Three commands hand over credentials, so an agent that runs them can read them:
+`kurama exec` (to a command), `kurama env` (to the shell) and `kurama token` (prints a
+token). They work with API tokens too, as in `kurama exec github -- <command>`, and the
+token keeps all its permissions. `env` and `token` don't show an agent a key you pasted
+into Kurama.
 
-An assistant that does not run in a terminal can use the same APIs and data through the
+GraphQL APIs such as Linear use POST for reads and writes alike, so the agent has to ask
+you each time. You can
+[allow POST in the config](docs/guide/agents.md#guardrails-for-agents-agent), but then
+writes run without a question too.
+
+[Coding agents](docs/guide/agents.md) lists every rule and how to change it, and covers
+agents other than Claude Code and Codex. An assistant outside the terminal can use the
 [MCP server](docs/guide/mcp.md).
 
 ## Guide
@@ -170,12 +157,6 @@ An assistant that does not run in a terminal can use the same APIs and data thro
   <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=flat-square&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Best Practices: passing"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-384557?style=flat-square&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=222d3d" alt="Rust 1.95.0 or newer"></a>
 </p>
-
-```sh
-mise trust && mise run setup      # tools and Git hooks, once
-cargo xtask map                   # where each feature lives and how it is verified
-cargo xtask branch-check          # the gate before a pull request
-```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) walks you from a clone to a pull request, and the
 [setup guide](docs/development/setup.md) covers builds, tests and keychain prompts.

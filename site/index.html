@@ -62,7 +62,7 @@
     <div class="landscape" aria-hidden="true"><div class="leaves"></div></div>
     <div class="wrap">
       <p class="seal" lang="ja" aria-hidden="true">鞍馬</p>
-      <h1 data-ja="鍵は渡さず、&#10;使わせる。">Let your agent call APIs without giving it your keys.</h1>
+      <h1 data-ja="エージェントに、&#10;鍵は渡さず使わせる。">Let your agent call APIs without giving it your keys.</h1>
       <p class="lead" data-ja="Kurama は、Claude Code や Codex に GitHub などの API、AWS、データベースを使わせるための CLI です。認証は Kurama が行うので、鍵をチャットや設定ファイルに貼る必要はありません。自分でターミナルから使うこともできます。">Kurama is a CLI for calling APIs, using AWS roles, and querying databases and files, from your terminal or from Claude Code and Codex. It handles authentication, so you never paste a key into a chat or a config file.</p>
       <div class="actions">
         <button type="button" class="snippet primary"><code>brew install ynishimura/tap/kurama</code><svg><use href="#copy"/></svg></button>
@@ -130,7 +130,7 @@ Authorization: Bearer
       </div>
       <div>
         <h3 data-ja="認証情報を渡すコマンドもあります">Some commands do hand out credentials</h3>
-        <p data-ja="`kurama exec`、`env`、`token` は、AWS CLI などほかのツールに認証情報を渡すためのコマンドです。エージェントが実行すれば、エージェントも認証情報を読めます（貼り付けて登録した鍵は、`env` と `token` での表示を拒否します）。必要な権限だけのトークンやロールを使ってください。"><code>kurama exec</code>, <code>env</code> and <code>token</code> give credentials to other tools, such as the AWS CLI. An agent that runs them can read the credentials too, although <code>env</code> and <code>token</code> refuse to show it a key you pasted in. Use a token or role that has only the permissions you need.</p>
+        <p data-ja="`kurama exec` は認証情報を渡してコマンドを起動し、`kurama env` はいまのシェルに認証情報を設定し、`kurama token` はトークンを表示します。エージェントが実行すれば、エージェントも認証情報を読めます。ただし、Kurama に貼り付けて登録した鍵は、`env` と `token` ではエージェントに表示しません。"><code>kurama exec</code> starts a command with credentials, <code>kurama env</code> sets them in the current shell, and <code>kurama token</code> prints a token. An agent that runs them can read the credentials too. The exception is a key you pasted into Kurama: <code>env</code> and <code>token</code> do not show it to an agent.</p>
       </div>
       <div>
         <h3 data-ja="Kurama のサーバーはありません">There is no Kurama server</h3>
@@ -142,14 +142,14 @@ Authorization: Bearer
   <section class="wrap rules" id="rules">
     <div class="words">
       <h2 data-ja="エージェントが実行したときの制限">Limits when an agent runs kurama</h2>
-      <p class="intro" data-ja="Claude Code と Codex からの実行は自動で判別し、次の制限をかけます。設定は要りません。">When Claude Code or Codex runs kurama, these limits apply automatically. There is nothing to configure.</p>
+      <p class="intro" data-ja="Claude Code と Codex からの実行は自動で判別し、次の制限をかけます。`kurama api` と `kurama exec` が拒否した操作は、あなたがチャットで許可すれば実行できます。">When Claude Code or Codex runs kurama, these limits apply automatically. What <code>kurama api</code> or <code>kurama exec</code> refuses can run once you say yes in the chat.</p>
       <dl>
-        <div><dt><code>kurama api</code></dt><dd data-ja="GET と HEAD 以外は拒否し、人に確認するようエージェントに返します。チャットで許可すると、エージェントが `--confirm` を付けて実行し直します。GraphQL は読み取りも POST なので、Linear などは設定で許可しておきます。">Refuses anything but GET and HEAD, and tells the agent to ask you. If you say yes in the chat, the agent runs it again with <code>--confirm</code>. A GraphQL query is a POST too, so allow an API such as Linear in the config.</dd></div>
-        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールを読み取り専用にして実行します。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので拒否します。許可すると、本来の権限で動きます。">Runs with the AWS role limited to read-only. SSO (IAM Identity Center) profiles and IAM users can’t be limited, so they are refused; if you allow the call, it runs with their full permissions.</dd></div>
-        <div><dt><code>kurama db</code></dt><dd data-ja="読み取り専用です。書き込むには、設定での許可と、呼び出しごとの `--confirm` が必要です。">Read-only. Writing needs permission in your config, and <code>--confirm</code> on each call.</dd></div>
-        <div><dt data-ja="人の操作が必要なとき">When it needs you</dt><dd data-ja="終了コード 3 で止まり、あなたが実行するコマンドを表示します。">Stops with exit code 3 and shows the command you need to run.</dd></div>
+        <div><dt><code>kurama api</code></dt><dd data-ja="GET と HEAD は実行し、ほかのメソッドは拒否します。Linear などの GraphQL は読み取りも POST なので、毎回確認が入ります。">Runs GET and HEAD, and refuses other methods. GraphQL APIs such as Linear use POST even for reads, so the agent asks you each time.</dd></div>
+        <div><dt><code>kurama exec</code></dt><dd data-ja="AWS のロールは読み取り専用にして実行します。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは読み取り専用にできないので拒否します。チャットで許可すると、ロールも SSO も IAM ユーザーも、本来の権限で動きます。">Runs with an AWS role made read-only. SSO (IAM Identity Center) profiles and IAM users can’t be made read-only, so they are refused. If you say yes, the role, SSO profile or IAM user runs with its full permissions.</dd></div>
+        <div><dt><code>kurama db</code></dt><dd data-ja="読み取りだけを実行します。書き込みには、チャットでの許可に加えて、設定での許可も必要です。">Runs reads only. A write needs your yes in the chat, and has to be allowed in the config too.</dd></div>
+        <div><dt data-ja="ログインや鍵の入力が必要なとき">When a login or a key is needed</dt><dd data-ja="終了コード 3 で止まり、あなたが実行するコマンドを表示します。">Stops with exit code 3 and shows the command you need to run.</dd></div>
       </dl>
-      <p class="more"><span data-ja="この制限は、うっかりミスを防ぐためのものです。エージェントが意図して回避することは防げません。絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。">These limits catch mistakes. They can’t stop an agent that sets out to bypass them, so if it must never do something, give it a token or role without that permission.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="制限を変える">Change the limits</span><svg><use href="#external"/></svg></a></p>
+      <p class="more"><span data-ja="許可すると、エージェントが `--confirm` を付けて実行し直します。`--confirm` はエージェント自身が付けるので、うっかりミスは防げても、制限を無視するエージェントは止められません。絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。">If you say yes, the agent runs the command again with <code>--confirm</code>. The agent adds that flag itself, so these limits catch mistakes but can’t stop an agent that ignores them. If it must never do something, give it a token or role without that permission.</span> <a href="https://github.com/ynishimura/kurama/blob/main/docs/guide/agents.md" class="guide"><span data-ja="制限を変える">Change the limits</span><svg><use href="#external"/></svg></a></p>
     </div>
     <div class="console" id="audit">
       <div class="caption"><p></p>
@@ -163,6 +163,7 @@ Authorization: Bearer
     <h2 data-ja="できること">What you can do</h2>
     <dl>
       <div><dt data-ja="AWS のロールでコマンドを実行する">Run a command as an AWS role</dt><dd><code>kurama exec dev -- aws s3 ls</code></dd></div>
+      <div><dt data-ja="いまのシェルの AWS のロールを切り替える">Switch the AWS role of this shell</dt><dd><code>kurama env dev</code></dd></div>
       <div><dt data-ja="ロールで AWS コンソールを開く">Open the AWS console as a role</dt><dd><code>kurama console dev</code></dd></div>
       <div><dt data-ja="API を呼び出し、応答から 1 項目だけ取り出す">Call an API and print one field of the response</dt><dd><code>kurama api github /user --jq .login</code></dd></div>
       <div><dt data-ja="CSV、JSONL、Parquet を SQL で調べる（S3 上でも）">Query CSV, JSONL or Parquet files with SQL, locally or on S3</dt><dd><code>kurama data orders.csv --query 'SELECT count(*) FROM orders'</code></dd></div>
@@ -194,21 +195,21 @@ Authorization: Bearer
         <p><span data-ja="Homebrew を使わない場合は">Without Homebrew, see the</span> <a class="guide" href="https://github.com/ynishimura/kurama/blob/main/docs/guide/install.md"><span data-ja="ほかの方法">other ways</span><svg><use href="#external"/></svg></a></p>
       </li>
       <li>
-        <h3 data-ja="2. サービスをつなぐ">2. Connect a service</h3>
-        <button type="button" class="snippet"><code>kurama</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="接続先を選んで Enter を押します。API の鍵は最初に一度だけ入力し、macOS ではキーチェーンに保存されます。AWS は `~/.aws/config` のプロファイルがそのまま使えます。なければ、ブラウザでサインインして作れます。ロールで Enter を押す前に、下のシェルの設定を済ませてください。">Choose a service and press Enter. You enter an API key once, and on macOS it is saved in your keychain. For AWS, the profiles in <code>~/.aws/config</code> work as they are. If you have none, sign in through your browser to add them. Set up your shell (below) before you press Enter on a role.</p>
+        <h3 data-ja="2. API を呼び出す">2. Call an API</h3>
+        <button type="button" class="snippet"><code>kurama api github /user</code><svg><use href="#copy"/></svg></button>
+        <p data-ja="初回は、GitHub のトークンを作るページを表示し、トークンを尋ねます。macOS では、トークンをキーチェーンに保存します。ほかのサービスは、`kurama` を実行して一覧からつなぎます。">The first call shows where to create a GitHub token and asks for it. On macOS the token is saved in your keychain. To connect another service, run <code>kurama</code> and choose it from the list.</p>
       </li>
       <li>
         <h3 data-ja="3. エージェントに使い方を教える">3. Teach your agent</h3>
         <button type="button" class="snippet"><code>kurama agent install</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="Claude Code に kurama のスキルを追加します。Codex では、最初に `kurama agent` を実行するよう `AGENTS.md` に書いてください。あとは「自分に割り当てられた GitHub の issue を一覧にして」のように頼めます。">This adds a kurama skill to Claude Code. For Codex, add a line to <code>AGENTS.md</code> telling it to run <code>kurama agent</code> first. Then ask, for example, “List the GitHub issues assigned to me.”</p>
+        <p data-ja="Claude Code に kurama のスキルを追加します。Codex では、`AGENTS.md` に「kurama を使う前に `kurama agent` を実行し、表示される使い方を読む」と書いてください。あとは「自分に割り当てられた GitHub の issue を一覧にして」のように頼めます。">This adds a kurama skill to Claude Code. For Codex, add a line to <code>AGENTS.md</code>: “Before using kurama, run <code>kurama agent</code> and read the guide it prints.” Then ask, for example, “List the GitHub issues assigned to me.”</p>
       </li>
     </ol>
     <div class="notes">
       <div>
-        <h3 data-ja="シェルで AWS のロールを切り替えるなら">To switch AWS roles in your shell</h3>
+        <h3 data-ja="AWS のロールを使うなら">To use AWS roles</h3>
         <button type="button" class="snippet"><code>eval "$(kurama init zsh)"</code><svg><use href="#copy"/></svg></button>
-        <p data-ja="この行を `~/.zshrc` に追加します。追加しないと、ロールで Enter を押したときに認証情報が画面に表示されます。Bash では `kurama init bash` です。">Add this line to <code>~/.zshrc</code>. Without it, pressing Enter on a role prints the credentials on the screen. For Bash, use <code>kurama init bash</code>.</p>
+        <p data-ja="先に、この行を `~/.zshrc` に追加します（Bash では `~/.bashrc` に `kurama init bash`）。そのあと `kurama` の一覧でロールを選んで Enter を押すと、シェルがそのロールに切り替わります。追加しないと、認証情報が画面に表示されます。">First add this line to <code>~/.zshrc</code> (for Bash, <code>kurama init bash</code> to <code>~/.bashrc</code>). Then choose a role in the <code>kurama</code> list and press Enter to switch your shell to it. Without the line, the credentials are printed on the screen.</p>
       </div>
       <div>
         <h3 data-ja="アカウントなしで試すなら">To try it without an account</h3>

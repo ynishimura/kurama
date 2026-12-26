@@ -1,6 +1,6 @@
-<!-- en: 623fe79807b8 -->
+<!-- en: 709421b8ed4c -->
 <h1 align="center">
-  <a href="https://ynishimura.github.io/kurama/?lang=ja"><img src="docs/assets/kurama-cover.ja.webp" alt="Kurama 鞍馬: 鍵は渡さず、使わせる。赤い月の下、山の尾根に立つ白い狐。" width="100%"></a>
+  <a href="https://ynishimura.github.io/kurama/?lang=ja"><img src="docs/assets/kurama-cover.ja.webp" alt="Kurama 鞍馬: エージェントに、鍵は渡さず使わせる。赤い月の下、山の尾根に立つ白い狐。" width="100%"></a>
 </h1>
 
 <p align="center">
@@ -26,7 +26,6 @@
 
 ```sh
 brew install ynishimura/tap/kurama
-kurama
 ```
 
 <a href="https://ynishimura.github.io/kurama/?lang=ja#watch">
@@ -38,85 +37,79 @@ kurama
 
 *実際の kurama の画面を、架空のアカウントとデータで記録したものです。[サイトでは 1 手ずつ動かせます](https://ynishimura.github.io/kurama/?lang=ja#watch)。*
 
-## できること
-<!-- en: de6eb396e543 -->
+## 何が便利か
+<!-- en: a43af8040ba3 -->
 
-| やりたいこと | コマンド | 詳しく |
-| --- | --- | --- |
-| 使えるものを一覧にし、いま使えるかを確かめる | `kurama` | [ターミナル画面](docs/guide/tui.ja.md) |
-| AWS のロールでコマンドを実行する | `kurama exec dev -- aws s3 ls` | [コマンド](docs/guide/usage.ja.md) |
-| いまのシェルのロールを切り替える | `kurama env dev` | [シェルの設定](docs/guide/install.ja.md) |
-| ロールで AWS コンソールを開く | `kurama console dev` | [AWS コンソール](docs/guide/usage.ja.md#aws-コンソール) |
-| API を呼び出し、応答から 1 項目だけ取り出す | `kurama api github /user --jq .login` | [API と OAuth](docs/guide/api.ja.md) |
-| API の操作を探し、フォームに入力して送信する | `kurama api github` | [OpenAPI エクスプローラー](docs/guide/openapi.ja.md) |
-| CSV、JSONL、Parquet を SQL で調べる（S3 上でも） | `kurama data orders.csv --query 'SELECT count(*) FROM orders'` | [ファイルと S3](docs/guide/data.ja.md) |
-| PostgreSQL、MySQL、Aurora DSQL、SQLite の中を見る | `kurama db app` | [データベース](docs/guide/databases.ja.md) |
-| エージェントが何をしたかを見る | `kurama audit --watch` | [監査ログ](docs/guide/agents.ja.md#監査ログkurama-audit) |
+- **`kurama api` と `kurama db` では、エージェントに鍵が渡りません。** 鍵の読み出しからリクエストの送信まで Kurama が行い、応答だけを返します。AWS CLI などを動かす `kurama exec` は、`aws-vault exec` や `op run` と同じく、起動したコマンドに認証情報を渡します。
+- **書き込みの前に確認が入ります。** `kurama api` と `kurama db` は書き込みをいったん拒否し、人に確認するようエージェントに伝えます。Claude Code で `gh` をまとめて許可すると、書き込みも確認なしで通ります。`kurama` なら、まとめて許可しても、書き込みはいったん止まります。
+- **いろいろなサービスを 1 つの CLI で使えます。** GitHub や Slack の API、PostgreSQL、S3 上のファイルなどに対応しています。エージェントが何を呼び出したかは、`kurama audit` で見られます。
 
-`dev` と `app` は、設定にある名前の例です。`~/.aws/config` のプロファイルは、そのまま一覧に出ます。使える名前は `kurama status`、データベースは `kurama status --kind db` で一覧できます。
-
-GitHub、Google Sheets / Docs / Drive、Slack、Linear、Jira、Zendesk、Backlog、Contentful、OpenAI、ElevenLabs、Fireworks は設定が付属しています。ほかの API も、鍵、OAuth 2.0、AWS 署名のどれかで呼び出せるものなら、数行の設定で追加できます。OpenAPI の定義か GraphQL があれば、操作を一覧から選んで呼び出せます。
-
-## aws-vault や op run との違い
-<!-- en: 73e4d1c3b884 -->
-
-`aws-vault exec` や `op run` は、起動したコマンドに認証情報を環境変数で渡します。`kurama exec` も同じです。`kurama api` と `kurama db` は、Kurama が自分でリクエストを送り、応答だけを返します。そのため、実行したエージェントに鍵は渡りません。`gh` のような CLI がある API でも、エージェントの書き込みをいったん止め、呼び出しを記録できます。
-
-Kurama は手元のマシンで動く CLI で、Kurama 自身のサーバーはありません。通信する相手は、利用するサービスと、その認証や API の定義の取得先だけです。利用状況も送信しません。
+Kurama は手元のマシンで動きます。Kurama 自身のサーバーはなく、利用状況も送信しません。
 
 ## はじめかた
-<!-- en: 09950ed4a848 -->
+<!-- en: 124e0983a0f3 -->
 
-**1. サービスをつなぐ。** `kurama` を実行し、AWS などの接続先を選んで Enter を押します。設定ファイルに書き込む内容は、書き込む前に表示します。AWS のロールで Enter を押す前に、手順 2 を済ませてください。先に API を呼び出してもかまいません。その場でトークンを尋ねます。
+**1. API を呼び出す。** 初回は、GitHub のトークンを作るページを表示し、トークンを尋ねます。macOS では、トークンをログインキーチェーンに保存します。トークンが 1Password や AWS にあるなら、設定に `op://Private/GitHub/token` のような[参照](docs/guide/configuration.ja.md#シークレットの参照)を書けば使えます。Linux では、エージェントがデスクトップのキーリングを読めないので、この方法を使ってください。
 
 ```sh
 kurama api github /user
 ```
 
-macOS では、トークンをログインキーチェーンに保存します。1Password、AWS Secrets Manager、Parameter Store にすでにあるなら、代わりに `op://Private/GitHub/token` のような[参照](docs/guide/configuration.ja.md#シークレットの参照)を使えます。
+ほかのサービスをつなぐには、`kurama` を実行して一覧から選びます。`~/.aws/config` のプロファイルは、はじめから一覧に出ます。
 
-Linux でも参照を使ってください。[デスクトップのキーリング](docs/guide/install.ja.md#動作環境)は、エージェントからは読めません。
+> [!IMPORTANT]
+> この一覧で AWS のロールを選んで Enter を押すと、いまのシェルがそのロールに切り替わります（`kurama env` も同じです）。使う前に、zsh では `eval "$(kurama init zsh)"` を `~/.zshrc` に、Bash では `eval "$(kurama init bash)"` を `~/.bashrc` に追加してください。追加しないと、シェルは切り替わらず、認証情報が画面に表示されます。
 
-**2. シェルで AWS のロールを切り替えるなら、シェルを設定する。** `~/.zshrc` に次の行を追加します（Bash では `~/.bashrc` に `kurama init bash`）。追加しないと、`kurama env` を実行したときや、ロールで Enter を押したときに、認証情報が画面に表示されます。
-
-```sh
-eval "$(kurama init zsh)"
-```
-
-**3. エージェントに使い方を教える。** Claude Code に、Kurama のスキルと、つないだ API のうち OpenAPI の定義があるもののスキルを追加します。
+**2. エージェントに使い方を教える。** 次のコマンドで、Claude Code にスキルを追加します。Codex では、`AGENTS.md` に「kurama を使う前に `kurama agent` を実行し、表示される使い方を読む」と書いてください。
 
 ```sh
 kurama agent install
 ```
 
-Codex などでは、最初に `kurama agent` を実行するよう `AGENTS.md` に書いてください。
+**3. 頼む。** たとえば「自分に割り当てられた GitHub の issue を一覧にして」と頼みます。
 
-**4. 頼む。** たとえば「自分に割り当てられた GitHub の issue を一覧にして」「orders.csv で 8 月に発送した注文は何件？」のように頼めます。
+## できること
+<!-- en: e518b5849a97 -->
 
-アカウントなしで試すなら、手元の CSV に問い合わせてみてください: `kurama data orders.csv --query 'SELECT * FROM orders LIMIT 5'`
+| やりたいこと | コマンド |
+| --- | --- |
+| 使えるものを一覧にし、いま使えるかを確かめる | [`kurama`](docs/guide/tui.ja.md) |
+| API を呼び出し、応答から 1 項目だけ取り出す | [`kurama api github /user --jq .login`](docs/guide/api.ja.md) |
+| API の操作を探し、フォームに入力して送信する | [`kurama api github`](docs/guide/openapi.ja.md) |
+| AWS のロールでコマンドを実行する | [`kurama exec dev -- aws s3 ls`](docs/guide/usage.ja.md) |
+| いまのシェルの AWS のロールを切り替える | [`kurama env dev`](docs/guide/install.ja.md) |
+| ロールで AWS コンソールを開く | [`kurama console dev`](docs/guide/usage.ja.md#aws-コンソール) |
+| CSV、JSONL、Parquet を SQL で調べる（S3 上でも） | [`kurama data orders.csv --query 'SELECT count(*) FROM orders'`](docs/guide/data.ja.md) |
+| PostgreSQL、MySQL、Aurora DSQL、SQLite の中を見る | [`kurama db app`](docs/guide/databases.ja.md) |
+| エージェントが何をしたかを見る | [`kurama audit --watch`](docs/guide/agents.ja.md#監査ログkurama-audit) |
 
-## エージェントが実行したときの制限
-<!-- en: fd0f3cbe69f4 -->
+`dev` は AWS のプロファイル、`app` は設定に書いたデータベースの名前の例です。
+
+**すぐにつなげるサービス:** GitHub、Google Sheets / Docs / Drive、Slack、Linear、Jira、Zendesk、Backlog、Contentful、OpenAI、ElevenLabs、Fireworks。ほかの API も、鍵、OAuth 2.0、AWS 署名のどれかで呼び出せるものなら、[数行の設定](docs/guide/configuration.ja.md)で追加できます。
+
+## エージェントにできること
+<!-- en: 1eb3ff88778d -->
 
 <p align="center">
   <img src="docs/assets/kurama-request.ja.webp" alt="エージェントは kurama api github /user --jq .login を実行し、akari を受け取る。手元のマシンで動く Kurama は、エージェントの制限を確認し、鍵を読み出し、鍵を付けて送り、応答を絞り込み、呼び出しをログに残す。GitHub にはトークンの付いたリクエストが届く。" width="100%">
 </p>
 
-Claude Code と Codex からの実行は自動で判別し、次の制限をかけます。ほかのエージェントでは、そのエージェントの設定で `KURAMA_AGENT=1` を指定してください。指定しないと、人の操作として扱います。
+Kurama は、Claude Code と Codex からの実行を自動で判別し、できることを制限します。設定は要りません。
 
-- **`kurama api` は、GET と HEAD 以外を拒否し、** 人に確認するようエージェントに返します。チャットで許可すると、エージェントが `--confirm` を付けて実行し直します。GraphQL は読み取りも POST なので、Linear などは[設定で許可](docs/guide/agents.ja.md#エージェント向けのガードレールagent)しておきます。
-- **`kurama exec` は、AWS のロールを読み取り専用にして実行します。** `ReadOnlyAccess` ポリシーを付けます。SSO（IAM Identity Center）のプロファイルと IAM ユーザーは権限を絞れないので拒否します。許可すると、本来の権限で動きます。
-- **`kurama db` は読み取り専用です。** 書き込むには、設定の `allow_write = true` と、呼び出しごとの `--confirm` が必要です。
-- **人の操作が必要なときは、終了コード 3 で止まり、** 実行してほしいコマンドを表示します。
-- **呼び出しを監査ログに記録します。** 対象は `api`、`exec`、`env`、`token`、`db`、`data`、`s3` で、秘密の値、ヘッダー、本文は記録しません。`kurama audit --watch` で見られます。
+| コマンド | 確認なしでできること | チャットで許可するとできること |
+| --- | --- | --- |
+| `kurama api` | GET と HEAD | ほかのメソッド |
+| `kurama db` | 読み取り | 書き込み（設定で許可したデータベースだけ） |
+| `kurama exec`、`kurama env`（AssumeRole で使うロール） | 読み取り | ロール本来の権限で実行 |
+| `kurama exec`、`kurama env`（SSO のプロファイル、IAM ユーザー） | なし（読み取り専用に絞れないため） | 本来の権限で実行 |
 
-この制限は、うっかりミスを防ぐためのものです。エージェントが意図して回避することは防げません。**絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。**
+許可すると、エージェントが `--confirm` を付けて実行し直します。`--confirm` はエージェント自身が付けるので、この制限でうっかりミスは防げても、制限を無視するエージェントは止められません。**絶対にさせたくない操作は、渡すトークンやロールの権限で禁止してください。**
 
-- `--confirm` を付けるのは、エージェント自身です。
-- `kurama exec`、`env`、`token` は認証情報を渡すコマンドで、実行したエージェントも読めます。貼り付けて登録した鍵だけは、`env` と `token` でエージェントに表示しません。
-- 応答に機密が含まれることもあります。`--jq` で必要な項目だけを取り出してください。
+`kurama exec`（コマンドに渡す）、`kurama env`（シェルに設定する）、`kurama token`（トークンを表示する）は認証情報を渡すコマンドなので、エージェントが実行すれば、エージェントもその値を読めます。`kurama exec github -- <コマンド>` のように API のトークンも渡せますが、トークンの権限は絞られません。なお、Kurama に貼り付けて登録した鍵は、`env` と `token` ではエージェントに表示しません。
 
-ターミナルで動かないアシスタントも、[MCP サーバー](docs/guide/mcp.ja.md)を通して同じ API とデータを使えます。
+Linear のような GraphQL の API は、読み取りも書き込みも POST で送るので、毎回確認が入ります。[設定で POST を許可](docs/guide/agents.ja.md#エージェント向けのガードレールagent)すれば確認を省けますが、書き込みも確認なしで通るようになります。
+
+すべての制限と変更のしかた、Claude Code と Codex 以外のエージェントの設定は、[コーディングエージェント](docs/guide/agents.ja.md)にあります。ターミナルで動かないアシスタントは、[MCP サーバー](docs/guide/mcp.ja.md)を通して使えます。
 
 ## ガイド
 <!-- en: 72ae9c8394d8 -->
@@ -135,19 +128,13 @@ Claude Code と Codex からの実行は自動で判別し、次の制限をか�
 `kurama agent` は、インストール済みのバージョンに合ったエージェント向けガイドを、オフラインで表示します。
 
 ## 開発
-<!-- en: 209ad15c5674 -->
+<!-- en: ccf77d1c14c3 -->
 
 <p align="center">
   <a href="https://github.com/ynishimura/kurama/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/pr.yml?branch=main&amp;label=PR%20checks&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="main の PR チェック"></a>
   <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=flat-square&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Best Practices: passing"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-384557?style=flat-square&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=222d3d" alt="Rust 1.95.0 以降"></a>
 </p>
-
-```sh
-mise trust && mise run setup      # tools and Git hooks, once
-cargo xtask map                   # where each feature lives and how it is verified
-cargo xtask branch-check          # the gate before a pull request
-```
 
 クローンからプルリクエストまでの流れは [CONTRIBUTING.md](CONTRIBUTING.md)、ビルド、テスト、キーチェーンのプロンプトは[セットアップガイド](docs/development/setup.md)にあります。コーディングエージェントの入口は [AGENTS.md](AGENTS.md) です。脆弱性は [SECURITY.md](SECURITY.md) の手順で非公開で報告してください。これから目指すことは [vision](VISION.md)、[principles](PRINCIPLES.md)、[roadmap](ROADMAP.md) に書いています。
 

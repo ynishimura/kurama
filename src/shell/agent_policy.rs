@@ -74,7 +74,7 @@ impl PastedKeyDenied {
     pub fn hint(&self) -> String {
         match self {
             Self::Print { name, .. } => format!(
-                "use the key without seeing it: `kurama api`, or `kurama exec {} -- <command>`",
+                "call it with `kurama api`, which does not show the key; `kurama exec {} -- <command>` gives the key to that command",
                 shell_quote(name)
             ),
             Self::Remove(name) => format!(

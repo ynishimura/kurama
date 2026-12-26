@@ -35,6 +35,7 @@ button, a { -webkit-tap-highlight-color: transparent; transition: color .2s, bac
 :focus-visible { outline: 2px solid var(--kerria); outline-offset: 4px; }
 [hidden] { display: none !important; }
 code, pre, kbd { font: .91em var(--mono); }
+p code { white-space: nowrap; }
 h1, h2, h3, p, dl, dd, ol, pre { margin: 0; }
 .wrap { width: min(76rem, 100% - 2 * var(--gutter)); margin-inline: auto; }
 
@@ -83,7 +84,7 @@ h1, h2, h3, p, dl, dd, ol, pre { margin: 0; }
 }
 h1, h2 { font-family: var(--serif); font-weight: 600; color: var(--moon); text-wrap: balance; white-space: pre-line; }
 h1 { max-width: 8.8em; font-size: clamp(2.5rem, 4.7vw, 4.7rem); line-height: 1.06; letter-spacing: -.025em; text-shadow: 0 2px 24px #050b15aa; }
-:lang(ja) h1 { font-size: clamp(2.7rem, 5.9vw, 5.6rem); line-height: 1.3; letter-spacing: .02em; }
+:lang(ja) h1 { max-width: none; font-size: clamp(2.2rem, 4.5vw, 4.5rem); line-height: 1.3; letter-spacing: .02em; }
 .lead { margin: 1.4rem 0 2rem; max-width: 34rem; font-size: clamp(1.08rem, 1.35vw, 1.24rem); line-height: 1.6; text-wrap: pretty; text-shadow: 0 1px 8px #050b15; }
 :lang(ja) .lead { font-size: clamp(1rem, 1.18vw, 1.12rem); line-height: 1.95; }
 .actions, .snippet, .guide, .quiet { display: flex; align-items: center; gap: .85rem; }
@@ -220,7 +221,8 @@ footer .brand img { width: 1.85rem; }
   .landscape { bottom: auto; height: clamp(21rem, 84vw, 32rem); background-position: 86% 50%; }
   .landscape::after { background: linear-gradient(#060b16bf, transparent 25%, transparent 50%, var(--night-0) 99%); }
   .seal { position: absolute; top: 5.4rem; right: var(--gutter); font-size: 1rem; }
-  h1, :lang(ja) h1 { font-size: clamp(2.5rem, 11.4vw, 4rem); }
+  h1 { font-size: clamp(2.5rem, 11.4vw, 4rem); }
+  :lang(ja) h1 { font-size: clamp(1.7rem, 8.4vw, 3.4rem); }
   .actions { gap: .4rem 1.6rem; }
   .snippet { width: 100%; padding-inline: .9rem; font-size: clamp(.7rem, 3.45vw, .94rem); letter-spacing: -.02em; }
   .lead { max-width: none; }
