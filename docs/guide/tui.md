@@ -111,7 +111,7 @@ and of an API response:
    could not be read and why. `Tab` names the next AI. Enter asks, and `Esc` stops it;
    after 60 seconds kurama does.
 3. The statement or filter is taken out of the answer and shown from its first line. Look
-   at it, and Enter runs it. The AI has seen no value, so it is asked to name one that it
+   at it, and Enter runs it. The AI gets no rows, so it is asked to name a value that it
    had to guess, such as `status = 'paid'`, in a comment on the first line: check that
    first. Up and Down go through a long one, which says how many lines are above and below.
 

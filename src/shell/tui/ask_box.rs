@@ -94,6 +94,7 @@ pub struct AskBox {
     pub step: AskStep,
     /// The AIs that were found the last time, the first one to ask first.
     found: Vec<AskedAi>,
+    /// Nobody is named yet, and one may be found.
     is_looking: bool,
     /// The one that Enter asks.
     named: Option<AskedAi>,
@@ -252,7 +253,7 @@ impl AskBox {
             self.is_chosen = false;
             self.named = self.found.first().cloned();
         }
-        self.is_looking = true;
+        self.is_looking = self.named.is_none();
         AskEffect::Find
     }
 
@@ -338,7 +339,7 @@ impl AskBox {
             _ if key.code == KeyCode::Esc => AskAction::Close,
             AskStep::Question | AskStep::Sent if copies => AskAction::Send(SendTo::Clipboard),
             // It would ask one that the box has not named yet, or copy just before.
-            AskStep::Question if key.code == KeyCode::Enter && self.is_looking() => AskAction::Stay,
+            AskStep::Question if key.code == KeyCode::Enter && self.is_looking => AskAction::Stay,
             AskStep::Question if key.code == KeyCode::Enter => AskAction::Send(self.goes_to()),
             AskStep::Question if key.code == KeyCode::Tab => {
                 if let Some(next) = self.next_ai().cloned() {
@@ -358,11 +359,6 @@ impl AskBox {
         }
     }
 
-    /// Nobody is named yet, and one may be found.
-    fn is_looking(&self) -> bool {
-        self.is_looking && self.named.is_none()
-    }
-
     /// The one that `Tab` names, unless there is no other.
     fn next_ai(&self) -> Option<&AskedAi> {
         let is_named = |ai: &AskedAi| self.named.as_ref() == Some(ai);
@@ -373,7 +369,7 @@ impl AskBox {
 
     pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
         match self.step {
-            AskStep::Question if self.is_looking() => &LOOKING_HINTS,
+            AskStep::Question if self.is_looking => &LOOKING_HINTS,
             AskStep::Question if self.named.is_none() => &QUESTION_HINTS,
             AskStep::Question if self.next_ai().is_none() => &ASK_ONE_HINTS,
             AskStep::Question => &ASK_ONE_OF_HINTS,
@@ -403,14 +399,13 @@ impl AskBox {
                 };
                 body.extend(self.question_lines(width, rows));
                 body.push(Line::default());
+                body.extend(self.goal_lines(with, width));
                 if is_replied {
                     // In the place of what the person has read before.
-                    body.extend(self.goal_lines(with, width));
                     body.extend(self.reply_lines(width));
                     return modal(body);
                 }
-                body.extend(self.goal_lines(with, width));
-                if with.has_failed && self.takes_text() && !self.is_looking() {
+                if with.has_failed && self.takes_text() && !self.is_looking {
                     let alone = "Enter alone asks for the correction.";
                     body.extend(paragraph(alone, width, Tone::Warning.style()));
                 }
@@ -423,7 +418,7 @@ impl AskBox {
 
     /// Who gets the question, and with what.
     fn goal_lines(&self, with: &AskedWith, width: usize) -> Vec<Line<'static>> {
-        if self.takes_text() && self.is_looking() {
+        if self.takes_text() && self.is_looking {
             return paragraph(LOOKING, width, theme::hint());
         }
         let ai = self.named.as_ref();

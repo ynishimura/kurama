@@ -313,7 +313,7 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
          - Use only the paths below. They are those of the fullest of the first {} items of a list, \
          and of one value of an object whose keys I leave out: in another one, a field can be null, \
          missing or of another type.\n\
-         - `-` is for numbers: for a text or a date, sort_by(...) | reverse has the last one first.\n\
+         - `-x` is for numbers: for a text or a date, sort_by(...) | reverse has the last one first.\n\
          - Answer with the filter in one ```jq code block, without the jq command around it.\n\
          - {NO_VALUES}\n\n\
          The paths of the response and their types:\n\n",

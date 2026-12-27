@@ -308,3 +308,11 @@ fn explorer_the_next_response_is_asked_about_by_the_same_ai() {
     key(&mut model, KeyCode::Char('a'));
     assert_eq!(model.ask.named(), Some(&codex()));
 }
+
+/// The title and the line that says it runs have one line for a filter.
+#[test]
+fn explorer_a_filter_is_told_without_the_comments_over_it() {
+    let filter = "# state is \"open\"\n.[]\n  # all\n| select(.state == \"open\") # a guess";
+    let told = super::super::model::one_line(filter);
+    assert_eq!(told, ".[] | select(.state == \"open\") # a guess");
+}

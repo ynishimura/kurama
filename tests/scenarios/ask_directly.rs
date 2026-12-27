@@ -491,6 +491,29 @@ fn tui_db_tab_names_the_next_ai_for_the_session() {
     v.finish();
 }
 
+/// Keys that come before the box has named anyone: `Enter` neither asks nor copies.
+#[test]
+fn tui_db_enter_waits_until_an_ai_is_named() {
+    let id = "tui_db_enter_waits_until_an_ai_is_named";
+    let ollama = Ollama {
+        lists_after: Duration::from_secs(1),
+        ..Ollama::saying("SELECT 1 AS one")
+    };
+    let mut t = open_app(scenario(id).with_ollama(ollama));
+    t.type_text("ax\r")
+        .wait_for("Enter asks gemma4:12b in Ollama, on this computer,")
+        .expect_text("x▏")
+        .expect_no_request("/ollama/api/generate")
+        .key(Key::Enter)
+        .wait_for("▏SELECT 1 AS one")
+        .key(Key::Ctrl('c'));
+    let mut v = t.exit();
+    let copies = v.observed.runs[0].clipboard_calls.len();
+    v.check("nothing is copied", copies == 0, copies.to_string());
+    expect_nothing_else(&mut v);
+    v.finish();
+}
+
 /// Kurama leaves columns out and says so, and Ollama gets a question that it has
 /// room for.
 #[test]

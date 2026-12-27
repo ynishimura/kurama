@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use wiremock::matchers::{body_partial_json, method, path};
@@ -19,6 +20,8 @@ pub struct Ollama {
     /// The tokens it has room for.
     pub context: u64,
     pub says: &'static str,
+    /// The time that the list of its models takes.
+    pub lists_after: Duration,
 }
 
 impl Ollama {
@@ -27,6 +30,7 @@ impl Ollama {
             model: "gemma4:12b",
             context: 131_072,
             says,
+            lists_after: Duration::ZERO,
         }
     }
 
@@ -44,15 +48,14 @@ impl Ollama {
             let asked = body_partial_json(json!({"model": model}));
             post().and(path("/ollama/api/show")).and(asked)
         };
-        for (mock, answer) in [
-            (
-                Mock::given(method("GET")).and(path("/ollama/api/tags")),
-                models,
-            ),
-            (show(EMBEDS), embeds),
-            (show(self.model), writes),
+        let tags = Mock::given(method("GET")).and(path("/ollama/api/tags"));
+        for (mock, answer, after) in [
+            (tags, models, self.lists_after),
+            (show(EMBEDS), embeds, Duration::ZERO),
+            (show(self.model), writes, Duration::ZERO),
         ] {
             let answer = ResponseTemplate::new(200).set_body_json(answer);
+            let answer = answer.set_delay(after);
             mock.respond_with(answer).mount(server).await;
         }
         let answer = ResponseTemplate::new(200).set_body_json(said);

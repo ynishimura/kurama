@@ -40,7 +40,7 @@ skips it.
     Codex, where they are there. The box says before Enter where the question goes, and
     whether that is this computer. `Tab` names the next one, `Esc` stops it, and so do 60
     seconds. The answer waits for Enter like a pasted one.
-  - The AI sees no values, so it names one that it had to guess, such as
+  - The AI gets no rows, so it is asked to name a value that it had to guess, such as
     `status = 'paid'`, in a comment on the first line.
   - `Ctrl-Y` copies the question for any other AI, and Enter does where none is found.
   - `[tui] ask` in config.toml is `"ollama"`, `"claude"` or `"codex"` for the one to ask

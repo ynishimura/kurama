@@ -353,7 +353,7 @@ fn tui_explorer_a_question_about_a_response_becomes_a_filter() {
         .wait_for("octocat at /api/pets/p1")
         .snapshot("preview")
         .key(Key::Enter)
-        .wait_for("jq: # who # and where [.login")
+        .wait_for("jq: [.login, # the name .path] # the path")
         .wait_until("the filter's lines arrive", |screen| {
             !screen.contains("jq: running")
         })
