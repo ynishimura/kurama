@@ -36,10 +36,12 @@ skips it.
   it goes with the engine, the tables, their columns and types, or with the paths of the
   response. It has names and types, and no host, user or path of a file. A statement or
   filter that failed goes back with its error, by `a` and Enter.
-  - Enter asks the AI that the box names: a model in Ollama, which stays on this computer,
-    then Claude Code or Codex, where they are there. `Tab` names the next one, `Esc` stops
-    it, and so do 60 seconds. The box says before Enter who gets the question. The answer
-    waits for Enter like a pasted one.
+  - Enter asks the AI that the box names: a model in Ollama first, then Claude Code or
+    Codex, where they are there. The box says before Enter where the question goes, and
+    whether that is this computer. `Tab` names the next one, `Esc` stops it, and so do 60
+    seconds. The answer waits for Enter like a pasted one.
+  - The AI sees no values, so it names one that it had to guess, such as
+    `status = 'paid'`, in a comment on the first line.
   - `Ctrl-Y` copies the question for any other AI, and Enter does where none is found.
   - `[tui] ask` in config.toml is `"ollama"`, `"claude"` or `"codex"` for the one to ask
     first, a list of words for a command of your own, or `"copy"` to ask none. An agent

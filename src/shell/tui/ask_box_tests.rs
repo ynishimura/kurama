@@ -95,30 +95,87 @@ fn ask_box_names_who_is_asked_and_with_what() {
     }
 }
 
-/// `Enter` does what the box says while it looks for an AI, and without one.
+/// `Enter` waits until the box says what it does: nobody is asked before being
+/// named, and nothing is copied just before one is.
 #[test]
-fn ask_box_copies_until_there_is_an_ai() {
+fn ask_box_enter_does_nothing_while_it_looks_for_an_ai() {
     let mut asked = AskBox::default();
-    let sends = |asked: &mut AskBox, code: KeyCode| match asked.handle_key(code.into()) {
+    let sends = |asked: &mut AskBox, key: KeyEvent| match asked.handle_key(key) {
         AskAction::Send(to) => Some(to),
         _ => None,
     };
+    let enter = KeyEvent::from(KeyCode::Enter);
+    let copy = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
     assert_eq!(asked.open(), AskEffect::Find);
     let shown = text(&asked, &with("1 path"));
-    assert!(shown.contains("Enter copies it with 1 path."), "{shown}");
-    assert!(shown.contains("Looking for an AI"), "{shown}");
-    assert_eq!(sends(&mut asked, KeyCode::Enter), Some(SendTo::Clipboard));
+    assert!(shown.ends_with(LOOKING), "{shown}");
+    assert_eq!(asked.hints(), LOOKING_HINTS);
+    assert_eq!(sends(&mut asked, enter), None);
+    assert_eq!(sends(&mut asked, copy), Some(SendTo::Clipboard));
     found(&mut asked, &[]);
     let shown = text(&asked, &with("1 path"));
     assert!(shown.ends_with("Enter copies it with 1 path."), "{shown}");
     assert_eq!(asked.hints(), QUESTION_HINTS);
-    assert_eq!(sends(&mut asked, KeyCode::Enter), Some(SendTo::Clipboard));
-    assert_eq!(sends(&mut asked, TAB), None);
+    assert_eq!(sends(&mut asked, enter), Some(SendTo::Clipboard));
+    assert_eq!(sends(&mut asked, TAB.into()), None);
     found(&mut asked, &[codex()]);
-    assert_eq!(sends(&mut asked, KeyCode::Enter), Some(SendTo::Ai));
-    let copy = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
-    let action = asked.handle_key(copy);
-    assert!(matches!(action, AskAction::Send(SendTo::Clipboard)));
+    assert_eq!(sends(&mut asked, enter), Some(SendTo::Ai));
+    assert_eq!(sends(&mut asked, copy), Some(SendTo::Clipboard));
+    // The next time it is named at once.
+    asked.open();
+    assert_eq!(sends(&mut asked, enter), Some(SendTo::Ai));
+}
+
+/// The statement that failed can have a value, so it is told in every step, also
+/// where another AI than the first one gets it.
+#[test]
+fn ask_box_tells_of_the_failed_statement_in_every_step() {
+    let failed = "with the failed statement, its error, 1 path";
+    let mut asked = AskBox::default();
+    found(&mut asked, &[claude_code(), codex()]);
+    let mut with = with("1 path");
+    with.has_failed = true;
+    let shown = text(&asked, &with);
+    let alone = "Enter alone asks for the correction.";
+    assert!(shown.contains(failed) && shown.ends_with(alone), "{shown}");
+    answered(&mut asked, Ok("Which one?"));
+    asked.handle_key(TAB.into());
+    let shown = text(&asked, &with);
+    let named = format!("Enter asks Codex, which sends it to OpenAI, {failed}.");
+    assert!(shown.contains(&named), "{shown}");
+    for step in [AskStep::Asking(1), AskStep::Sent] {
+        asked.step = step;
+        let shown = text(&asked, &with);
+        assert!(shown.contains(failed), "{shown}");
+    }
+    with.contents = Err("reading".into());
+    for to in [SendTo::Ai, SendTo::Clipboard] {
+        asked.step = AskStep::Waiting(to);
+        let shown = text(&asked, &with);
+        let ends = "with the failed statement, its error, and after reading";
+        assert!(shown.ends_with(ends), "{shown}");
+    }
+}
+
+/// What is told is of the one that gets it: the clipboard has room for all.
+#[test]
+fn ask_box_fits_the_question_to_where_it_goes() {
+    let write = |chars: usize| Prompt {
+        text: "x".repeat(chars),
+        contents: chars.to_string(),
+    };
+    let mut asked = AskBox::default();
+    found(
+        &mut asked,
+        &[ollama("small", 3000, ModelPlace::ThisComputer)],
+    );
+    let mut is_cut = |step: AskStep| {
+        asked.step = step;
+        asked.fit(asked.goes_to(), write).is_cut
+    };
+    assert!(is_cut(AskStep::Question) && is_cut(AskStep::Waiting(SendTo::Ai)));
+    assert!(is_cut(AskStep::Asking(1)));
+    assert!(!is_cut(AskStep::Waiting(SendTo::Clipboard)) && !is_cut(AskStep::Sent));
 }
 
 /// `Tab` goes through all of them, and the one it named is named the next time.
@@ -222,7 +279,11 @@ fn ask_box_says_that_the_question_is_cut() {
     let mut with = with("1 path");
     assert!(!text(&asked, &with).contains("no room"));
     with.is_cut = true;
-    assert!(text(&asked, &with).contains("It has no room for more of them. Ctrl-Y copies all."));
+    let cut = "It has no room for more of them.";
+    assert!(text(&asked, &with).ends_with(&format!("{cut} Ctrl-Y copies all.")));
+    // `Enter` can come before what is cut is known.
+    asked.step = AskStep::Asking(1);
+    assert!(text(&asked, &with).ends_with(cut));
 }
 
 /// Nothing of the box is lost at 80 x 24, which has 18 lines for it.
@@ -242,5 +303,6 @@ fn ask_box_fits_a_small_terminal() {
     with.is_cut = true;
     answered(&mut asked, Ok(&"word ".repeat(100)));
     let lines = asked.modal(&with, 54).body;
-    assert!(lines.len() <= 18 && lines[lines.len() - 1].to_string() == "…");
+    assert!(lines.len() <= 18, "{lines:#?}");
+    assert_eq!(lines[lines.len() - 1].to_string(), "…");
 }

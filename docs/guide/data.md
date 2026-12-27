@@ -137,9 +137,9 @@ kurama data ./orders.csv --explore       # one file, starting on its first rows
 ```
 
 It works like the database explorer: Enter shows the columns of a source, `p`
-its first rows, and `s` takes one read-only SELECT, which Enter runs. `a` copies a
-question for an AI with the tables, their columns and types, and a paste of its answer
-is the statement; see [Terminal UI](tui.md). `/` finds
+its first rows, and `s` takes one read-only SELECT, which Enter runs. `a` asks
+an AI for the statement, with the tables, their columns and types; see
+[Terminal UI](tui.md). `/` finds
 a column of a result by a part of its name and `n` goes to the next one. `v`
 draws the rows on screen as a chart, then as a summary of each column, without
 reading the source again. `y` copies a cell and `Y` a row. `c` copies the

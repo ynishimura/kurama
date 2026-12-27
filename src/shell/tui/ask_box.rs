@@ -10,7 +10,8 @@ use ratatui::text::{Line, Span};
 use super::components::line_input::CURSOR;
 use super::components::{LineInput, Modal, closes_box, fit, wrap};
 use super::theme::{self, Tone};
-use crate::domain::functions::ask_prompt::is_prompt;
+use crate::domain::functions::ask_prompt::{Prompt, is_prompt};
+use crate::domain::functions::model_context::{FittedPrompt, fit_prompt};
 use crate::domain::functions::pasted_answer::{AnswerLanguage, PastedAnswer, read_answer};
 use crate::domain::functions::terminal_text::{one_line, safe_text};
 use crate::domain::types::asked_ai::AskedAi;
@@ -18,6 +19,7 @@ use crate::domain::types::asked_ai::AskedAi;
 pub const BOX_TITLE: &str = "Ask an AI";
 
 pub const NO_QUESTION: &str = "type what you want to know first";
+const LOOKING: &str = "Looking for an AI to ask… Ctrl-Y copies the question.";
 pub const PASTED_PROMPT: &str = "that is the question; paste the AI's answer to it";
 pub const NO_STATEMENT: &str = "no statement in that paste; nothing is changed";
 pub const NO_FILTER: &str = "no filter in that paste; nothing is changed";
@@ -39,6 +41,7 @@ const ASK_ONE_OF_HINTS: [(&str, &str); 5] = [
     ("^Y", "copy"),
     ("Esc", "cancel"),
 ];
+const LOOKING_HINTS: [(&str, &str); 3] = [("type", "question"), ("^Y", "copy"), ("Esc", "cancel")];
 const WAITING_HINTS: [(&str, &str); 1] = [("Esc", "cancel")];
 const ASKING_HINTS: [(&str, &str); 1] = [("Esc", "stop")];
 const COPIED_HINTS: [(&str, &str); 3] = [
@@ -51,7 +54,7 @@ const COPIED_HINTS: [(&str, &str); 3] = [
 /// box fits a terminal of 24 lines.
 const QUESTION_ROWS: usize = 5;
 /// The same over what an AI said.
-const REPLIED_QUESTION_ROWS: usize = 3;
+const REPLIED_QUESTION_ROWS: usize = 2;
 /// Of a note, which can name a file, and of what a tool failed with.
 const NOTE_ROWS: usize = 3;
 /// Of an answer that is no statement.
@@ -139,6 +142,19 @@ pub struct AskedWith {
     pub has_failed: bool,
 }
 
+impl AskedWith {
+    /// All of it, as it follows who gets the question.
+    fn told(&self) -> String {
+        let failed = format!("the failed {}, its error", self.code);
+        match (&self.contents, self.has_failed) {
+            (Ok(contents), false) => format!("with {contents}"),
+            (Ok(contents), true) => format!("with {failed}, {contents}"),
+            (Err(reading), false) => format!("after {reading}"),
+            (Err(reading), true) => format!("with {failed}, and after {reading}"),
+        }
+    }
+}
+
 /// What a paste does to the statement or filter there.
 pub enum Paste {
     /// It takes its place.
@@ -193,8 +209,7 @@ fn note_lines(with: &AskedWith, width: usize) -> Vec<Line<'static>> {
 }
 
 fn copied_lines(with: &AskedWith, width: usize) -> Vec<Line<'static>> {
-    let (Ok(contents) | Err(contents)) = &with.contents;
-    let copied = format!("Copied with {contents}.");
+    let copied = format!("Copied {}.", with.told());
     let mut body = paragraph(&copied, width, Tone::Success.style());
     body.extend(note_lines(with, width));
     body.push(Line::default());
@@ -223,6 +238,7 @@ impl AskBox {
     }
 
     /// The one that Enter asks.
+    #[cfg(test)]
     pub fn named(&self) -> Option<&AskedAi> {
         self.named.as_ref()
     }
@@ -246,12 +262,30 @@ impl AskBox {
         self.step = AskStep::Question;
     }
 
+    /// Where the question goes, or went.
+    pub fn goes_to(&self) -> SendTo {
+        match (self.step, &self.named) {
+            (AskStep::Waiting(to), _) => to,
+            (AskStep::Sent, _) | (AskStep::Question, None) => SendTo::Clipboard,
+            (AskStep::Question, Some(_)) | (AskStep::Asking(_), _) => SendTo::Ai,
+        }
+    }
+
+    /// As much of what `write` makes as there is room for where it goes.
+    pub fn fit(&self, to: SendTo, write: impl Fn(usize) -> Prompt) -> FittedPrompt {
+        let context = match to {
+            SendTo::Clipboard => None,
+            SendTo::Ai => self.named.as_ref().and_then(AskedAi::context),
+        };
+        fit_prompt(context, write)
+    }
+
     /// Give the one that is named the prompt.
-    pub fn send(&mut self, prompt: String) -> Option<AskEffect> {
-        let ai = self.named.clone()?;
+    pub fn send(&mut self, prompt: String) -> AskEffect {
         self.step = AskStep::Asking(0);
         self.reply = None;
-        Some(AskEffect::Send { ai, prompt })
+        let ai = self.named.clone().expect("Enter asks the one it names");
+        AskEffect::Send { ai, prompt }
     }
 
     /// The answer was pasted, so an AI that has the question is asked no more.
@@ -303,10 +337,9 @@ impl AskBox {
             AskStep::Asking(_) => AskAction::Stay,
             _ if key.code == KeyCode::Esc => AskAction::Close,
             AskStep::Question | AskStep::Sent if copies => AskAction::Send(SendTo::Clipboard),
-            AskStep::Question if key.code == KeyCode::Enter => AskAction::Send(match self.named {
-                Some(_) => SendTo::Ai,
-                None => SendTo::Clipboard,
-            }),
+            // It would ask one that the box has not named yet, or copy just before.
+            AskStep::Question if key.code == KeyCode::Enter && self.is_looking() => AskAction::Stay,
+            AskStep::Question if key.code == KeyCode::Enter => AskAction::Send(self.goes_to()),
             AskStep::Question if key.code == KeyCode::Tab => {
                 if let Some(next) = self.next_ai().cloned() {
                     self.named = Some(next);
@@ -325,6 +358,11 @@ impl AskBox {
         }
     }
 
+    /// Nobody is named yet, and one may be found.
+    fn is_looking(&self) -> bool {
+        self.is_looking && self.named.is_none()
+    }
+
     /// The one that `Tab` names, unless there is no other.
     fn next_ai(&self) -> Option<&AskedAi> {
         let is_named = |ai: &AskedAi| self.named.as_ref() == Some(ai);
@@ -335,6 +373,7 @@ impl AskBox {
 
     pub fn hints(&self) -> &'static [(&'static str, &'static str)] {
         match self.step {
+            AskStep::Question if self.is_looking() => &LOOKING_HINTS,
             AskStep::Question if self.named.is_none() => &QUESTION_HINTS,
             AskStep::Question if self.next_ai().is_none() => &ASK_ONE_HINTS,
             AskStep::Question => &ASK_ONE_OF_HINTS,
@@ -370,15 +409,11 @@ impl AskBox {
                     body.extend(self.reply_lines(width));
                     return modal(body);
                 }
-                if with.has_failed && !self.is_asking() {
-                    let failed = format!(
-                        "The {} that failed goes with it, and its error: \
-                         Enter alone asks for the correction.",
-                        with.code
-                    );
-                    body.extend(paragraph(&failed, width, Tone::Warning.style()));
-                }
                 body.extend(self.goal_lines(with, width));
+                if with.has_failed && self.takes_text() && !self.is_looking() {
+                    let alone = "Enter alone asks for the correction.";
+                    body.extend(paragraph(alone, width, Tone::Warning.style()));
+                }
                 body.extend(note_lines(with, width));
                 body
             }
@@ -388,37 +423,31 @@ impl AskBox {
 
     /// Who gets the question, and with what.
     fn goal_lines(&self, with: &AskedWith, width: usize) -> Vec<Line<'static>> {
+        if self.takes_text() && self.is_looking() {
+            return paragraph(LOOKING, width, theme::hint());
+        }
         let ai = self.named.as_ref();
         let ai = ai.map(|ai| safe_text(&format!("{}, {}", ai.name(), ai.place())));
-        let goal = match (self.step, &ai, &with.contents) {
-            (AskStep::Asking(seconds), Some(ai), Ok(contents) | Err(contents)) => {
-                format!("Asking {ai}, with {contents}… {seconds} s")
-            }
-            (AskStep::Waiting(SendTo::Ai), Some(ai), Err(reading)) => {
-                format!("It goes to {ai}, as soon as this is done: {reading}")
-            }
-            (AskStep::Waiting(_), _, Err(reading)) => {
-                format!("It is copied as soon as this is done: {reading}")
-            }
-            (_, Some(ai), Err(reading)) => format!("Enter asks {ai}, after {reading}"),
-            (_, Some(ai), Ok(contents)) => format!("Enter asks {ai}, with {contents}."),
-            (_, None, Err(reading)) => format!("Enter copies it, after {reading}"),
-            (_, None, Ok(contents)) => format!("Enter copies it with {contents}."),
+        let ai = ai.unwrap_or_default();
+        let told = with.told();
+        let goal = match (self.step, self.goes_to()) {
+            (AskStep::Asking(seconds), _) => format!("Asking {ai}, {told}… {seconds} s"),
+            (AskStep::Waiting(_), SendTo::Ai) => format!("It goes to {ai}, {told}"),
+            (AskStep::Waiting(_), SendTo::Clipboard) => format!("It is copied {told}"),
+            (_, SendTo::Ai) => format!("Enter asks {ai}, {told}."),
+            (_, SendTo::Clipboard) => format!("Enter copies it {told}."),
         };
         let mut lines = paragraph(&goal, width, theme::hint());
-        if !self.takes_text() {
-            return lines;
-        }
         if with.is_cut {
-            let cut = "It has no room for more of them. Ctrl-Y copies all.";
+            let cut = match self.takes_text() {
+                true => "It has no room for more of them. Ctrl-Y copies all.",
+                false => "It has no room for more of them.",
+            };
             lines.extend(paragraph(cut, width, Tone::Warning.style()));
         }
-        if let Some(next) = self.next_ai() {
+        if let (AskStep::Question, Some(next)) = (self.step, self.next_ai()) {
             let next = safe_text(&format!("Tab: {} instead.", next.name()));
             lines.extend(paragraph(&next, width, theme::hint()));
-        } else if self.is_looking && ai.is_none() {
-            let looking = "Looking for an AI to ask from here…";
-            lines.extend(paragraph(looking, width, theme::hint()));
         }
         lines
     }

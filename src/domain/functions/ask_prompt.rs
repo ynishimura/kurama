@@ -13,9 +13,10 @@ use crate::domain::types::limits::{ASK, SHAPE};
 const SQL_TASK: &str = "Write one SQL statement that answers a question about my data.";
 const JQ_TASK: &str = "Write one jq filter that answers a question about a JSON response.";
 
-/// Else an AI asks back, or a condition finds nothing and nobody knows why.
-const NO_VALUES: &str = "I give no values. Where you compare with one, take the likely one and say \
-                         below the block what I have to check.";
+/// Else an AI asks back, leaves the condition out, or it finds nothing and nobody
+/// knows why. What is beside the code is not seen where the answer comes by itself.
+const NO_VALUES: &str = "I give no values. Where the question needs one, compare with the likely \
+                         one, and name it in a comment on the first line, for me to check.";
 
 pub fn is_prompt(pasted: &str) -> bool {
     [SQL_TASK, JQ_TASK]
@@ -312,6 +313,7 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
          - Use only the paths below. They are those of the fullest of the first {} items of a list, \
          and of one value of an object whose keys I leave out: in another one, a field can be null, \
          missing or of another type.\n\
+         - `-` is for numbers: for a text or a date, sort_by(...) | reverse has the last one first.\n\
          - Answer with the filter in one ```jq code block, without the jq command around it.\n\
          - {NO_VALUES}\n\n\
          The paths of the response and their types:\n\n",

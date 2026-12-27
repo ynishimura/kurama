@@ -4,14 +4,21 @@ use super::super::messages::ExplorerMessage;
 use super::super::testing::fixtures;
 use super::super::update::update;
 use super::*;
+use crate::domain::types::asked_ai::AskedAi;
+use crate::domain::types::limits::ASK;
 use crate::shell::tui::ask_box::{AskStep, NO_FILTER, PASTED_PROMPT};
 use crate::shell::tui::testing::{claude_code, codex};
 
 const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
 const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
 
+/// Where the box opens, there is no AI, until the test finds one.
 fn key(model: &mut ExplorerModel, key: impl Into<KeyEvent>) -> Vec<ExplorerEffect> {
-    update(model, ExplorerMessage::Key(key.into()))
+    let effects = update(model, ExplorerMessage::Key(key.into()));
+    if effects == [ExplorerEffect::Ai(AskEffect::Find)] && model.ask.named().is_none() {
+        found(model, &[]);
+    }
+    effects
 }
 
 /// The filter whose preview a paste asks for: it never applies one.

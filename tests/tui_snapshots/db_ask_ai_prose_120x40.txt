@@ -12,12 +12,12 @@
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  What do you want to know?                               ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
-┃                             ┃  件数。プロジェクトごとの件数。プロジェクトごとの件数。  ┃                             ┃
 ┃                             ┃  プロジェクトごとの件数。プロジェクトごとの件数。プロジ  ┃                             ┃
 ┃                             ┃  ェクトごとの件数。▏                                     ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  Enter asks gemma4:12b in Ollama, on this computer,      ┃                             ┃
-┃                             ┃  with 3 tables, 6 columns, 1 more by name, no rows.      ┃                             ┃
+┃                             ┃  with the failed statement, its error, 3 tables, 6       ┃                             ┃
+┃                             ┃  columns, 1 more by name, no rows.                       ┃                             ┃
 ┃                             ┃  Tab: Claude Code instead.                               ┃                             ┃
 ┃                             ┃                                                          ┃                             ┃
 ┃                             ┃  gemma4:12b in Ollama says:                              ┃                             ┃

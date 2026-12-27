@@ -9,9 +9,7 @@ use super::update::ask;
 use crate::domain::functions::ask_prompt::{
     AskedTable, FailedCode, Prompt, SqlQuestion, sql_prompt,
 };
-use crate::domain::functions::model_context::{FittedPrompt, fit_prompt};
 use crate::domain::functions::pasted_answer::AnswerLanguage;
-use crate::domain::types::asked_ai::AskedAi;
 use crate::domain::types::limits::ASK;
 use crate::shell::tui::ask_box::{
     ANSWERED, AskAction, AskEffect, AskNews, AskStep, AskedWith, NO_QUESTION, PASTED, Paste,
@@ -88,17 +86,12 @@ pub fn on_key(model: &mut DbModel, key: KeyEvent) -> Vec<DbEffect> {
 }
 
 pub fn send(model: &mut DbModel, to: SendTo) -> Vec<DbEffect> {
-    match to {
-        SendTo::Clipboard => {
-            let text = prompt(model, ASK.schema_chars).text;
-            vec![DbEffect::CopyToClipboard { text }]
-        }
-        SendTo::Ai => {
-            let prompt = fitted(model).prompt.text;
-            let send = model.ask.send(prompt);
-            send.map(DbEffect::Ai).into_iter().collect()
-        }
-    }
+    let fitted = model.ask.fit(to, |chars| prompt(model, chars));
+    let text = fitted.prompt.text;
+    vec![match to {
+        SendTo::Clipboard => DbEffect::CopyToClipboard { text },
+        SendTo::Ai => DbEffect::Ai(model.ask.send(text)),
+    }]
 }
 
 /// The answer of an AI goes where a pasted one does.
@@ -144,12 +137,6 @@ fn tables_in_order(model: &DbModel) -> TablesInOrder {
     }
 }
 
-/// As much as the AI that Enter asks has room for.
-fn fitted(model: &DbModel) -> FittedPrompt {
-    let context = model.ask.named().and_then(AskedAi::context);
-    fit_prompt(context, |schema_chars| prompt(model, schema_chars))
-}
-
 fn prompt(model: &DbModel, schema_chars: usize) -> Prompt {
     let TablesInOrder {
         columns_of,
@@ -188,7 +175,8 @@ pub fn asked_with(model: &DbModel) -> AskedWith {
     let not_listed = model.more_tables.is_some();
     let not_listed =
         not_listed.then(|| "Tables the list has not fetched are not in it.".to_owned());
-    let fitted = fitted(model);
+    let to = model.ask.goes_to();
+    let fitted = model.ask.fit(to, |chars| prompt(model, chars));
     AskedWith {
         contents: match &model.running {
             Some(running) => Err(reading(running)),

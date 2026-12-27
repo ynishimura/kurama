@@ -23,12 +23,12 @@
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┃  accounts without a project▏                             ┃                                                 ┃
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
-┃                              ┃┃                 ┃  It goes to gemma4:12b in Ollama, on this computer, as   ┃                                                 ┃
-┃                              ┃┃                 ┃  soon as this is done: reading the columns of 4 tables…  ┃                                                 ┃
-┃                              ┃┃                 ┃  2 s                                                     ┃                                                 ┃
+┃                              ┃┃                 ┃  It goes to gemma4:12b in Ollama, on this computer,      ┃                                                 ┃
+┃                              ┃┃                 ┃  after reading the columns of 4 tables… 2 s              ┃                                                 ┃
 ┃                              ┃┃                 ┃  Tables the list has not fetched are not in it.          ┃                                                 ┃
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
+┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃

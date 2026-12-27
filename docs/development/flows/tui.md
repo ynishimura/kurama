@@ -91,7 +91,9 @@ killed when it has ended, after `ASK.answer_secs`, and when the thread is droppe
 paste, the end of the screen). Ollama cuts a prompt that is longer than the context of the
 model without a word, so `domain/functions/model_context.rs` writes a shorter one and asks
 for a context that has room for it and the answer. The box keeps the AI that it named: one
-that is found later does not take its place while it is open.
+that is found later does not take its place while it is open, and Enter does nothing
+before one is named or none is found. `AskBox::goes_to` is where the question goes in each
+step, so what the box tells is what is sent there, or copied.
 `domain/functions/ask_prompt.rs` writes the text from names and types alone (a
 `JsonShape` has samples of the response, which it leaves out; `describe_rejection` keeps
 of the message of a database only the words of the statement and those that it knows),

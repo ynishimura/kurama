@@ -33,8 +33,9 @@ pub fn context_for(prompt: &str, of_model: usize) -> Option<usize> {
     (needed <= of_model).then_some(asked)
 }
 
-/// The tokens of a prompt and its answer, at most: a name with digits has a token
-/// for two characters, and a character that is not ASCII can be two.
+/// The tokens of a prompt and its answer, by a high estimate: a token for two
+/// characters, where a name has one for three or four, and two for each character
+/// that is not ASCII.
 fn needed_tokens(prompt: &str) -> usize {
     let ascii = prompt.chars().filter(char::is_ascii).count();
     let others = prompt.chars().count() - ascii;

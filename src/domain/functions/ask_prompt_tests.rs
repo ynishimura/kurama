@@ -55,6 +55,7 @@ fn ask_prompt_has_the_engine_the_tables_and_the_limits() {
         "only the name; ask for the columns of one you need: public.customers\n",
         "one ```sql code block",
         "I give no values",
+        "in a comment on the first line",
     ] {
         assert!(text.contains(part), "{part:?} is not in\n{text}");
     }
@@ -242,6 +243,8 @@ fn ask_prompt_of_a_response_has_paths_and_no_value() {
         text.contains("jq 1.7, but without input, inputs, "),
         "{text}"
     );
+    // A local model writes `sort_by(-.updated_at)` else.
+    assert!(text.contains("sort_by(...) | reverse"), "{text}");
     assert!(!text.contains("hana") && !text.contains("vip"), "{text}");
     assert_eq!(contents, "13 paths: the names of fields and their types");
     // The first item of a response that is a list.

@@ -10,7 +10,7 @@ use tokio::process::Command;
 use crate::domain::types::limits::ASK;
 
 /// What the program gets of the environment: enough to find itself, its sign-in
-/// and a proxy. None of them is a credential of a shell or of kurama.
+/// and a proxy, whose URL can have a password. No other one is a credential.
 const ENVIRONMENT: [&str; 16] = [
     "PATH",
     "HOME",

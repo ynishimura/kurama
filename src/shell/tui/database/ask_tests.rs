@@ -8,14 +8,20 @@ use super::super::messages::{Answer, Answered, DbMessage, Failure};
 use super::super::testing::fixtures;
 use super::super::update::update;
 use super::*;
+use crate::domain::types::asked_ai::AskedAi;
 use crate::shell::tui::ask_box::{NO_STATEMENT, PASTED_PROMPT};
 use crate::shell::tui::testing::claude_code;
 
 const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
 const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
 
+/// Where the box opens, there is no AI, until the test finds one.
 fn key(model: &mut DbModel, key: impl Into<KeyEvent>) -> Vec<DbEffect> {
-    update(model, DbMessage::Key(key.into()))
+    let effects = update(model, DbMessage::Key(key.into()));
+    if let Some(DbEffect::Ai(AskEffect::Find)) = effects.last() {
+        found(model, &[]);
+    }
+    effects
 }
 
 fn paste(model: &mut DbModel, text: &str) {
@@ -521,6 +527,9 @@ fn db_tui_a_model_with_little_room_gets_fewer_columns() {
     key(&mut model, KeyCode::Esc);
     let copy = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
     assert!(copied(&key(&mut model, copy)).contains("c199 bigint)"));
+    update(&mut model, DbMessage::Copied(Ok(())));
+    let with = asked_with(&model);
+    assert_eq!((with.contents, with.is_cut), (all.contents, false));
 }
 
 /// The question stays for the next try, and a paste is still the answer.

@@ -25,7 +25,7 @@ pub async fn find_models() -> Vec<OllamaModel> {
     }
 }
 
-/// `OLLAMA_HOST` as Ollama reads it: a port, a host, both, or a URL.
+/// `OLLAMA_HOST` in the forms that people write: a port, a host, both, or a URL.
 fn read_address(host: &str) -> Option<Url> {
     let host = host.trim();
     if host.contains("://") {
@@ -150,7 +150,8 @@ pub async fn ask_model(model: &OllamaModel, prompt: &str) -> Result<String, Stri
         "prompt": prompt,
         "stream": false,
         "think": false,
-        "options": {"num_ctx": context},
+        // Without chance a model of this size makes up fewer names.
+        "options": {"num_ctx": context, "temperature": 0},
     });
     let mut answer = ollama
         .call("POST", "/api/generate", Some(request.clone()))
@@ -201,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn ask_ai_ollama_host_is_read_as_ollama_reads_it() {
+    fn ask_ai_ollama_host_is_read_in_its_forms() {
         for (host, address, is_here) in [
             ("", "http://127.0.0.1:11434/", true),
             ("localhost", "http://localhost:11434/", true),
@@ -308,7 +309,7 @@ mod tests {
         let server = MockServer::start().await;
         let asked = json!({
             "model": "gemma4:12b", "prompt": "How many?", "stream": false, "think": false,
-            "options": {"num_ctx": 4096},
+            "options": {"num_ctx": 4096, "temperature": 0},
         });
         let said = json!({"response": "SELECT 1", "done_reason": "stop"});
         answer(&server, "/api/generate", asked, json(said)).await;
@@ -326,7 +327,7 @@ mod tests {
         let server = MockServer::start().await;
         let mut asked = json!({
             "model": "gemma4:12b", "prompt": "x", "stream": false, "think": false,
-            "options": {"num_ctx": 4096},
+            "options": {"num_ctx": 4096, "temperature": 0},
         });
         let refused = json!({"error": "\"gemma4:12b\" does not support think value \"false\""});
         let refused = ResponseTemplate::new(400).set_body_json(refused);

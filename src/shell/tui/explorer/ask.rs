@@ -10,11 +10,9 @@ use super::jq_input::{JqInputModel, Preview};
 use super::model::{ExplorerModal, ExplorerModel, Screen};
 use super::update::preview_effect;
 use crate::domain::functions::ask_prompt::{FailedCode, JqQuestion, Prompt, jq_prompt};
-use crate::domain::functions::model_context::{FittedPrompt, fit_prompt};
+use crate::domain::functions::model_context::FittedPrompt;
 use crate::domain::functions::pasted_answer::AnswerLanguage;
-use crate::domain::types::asked_ai::AskedAi;
 use crate::domain::types::json_shape::JsonShape;
-use crate::domain::types::limits::ASK;
 use crate::shell::tui::ask_box::{
     ANSWERED, AskAction, AskEffect, AskNews, AskedWith, NO_QUESTION, PASTED, Paste, SendTo,
     read_paste,
@@ -92,23 +90,12 @@ pub fn on_key(model: &mut ExplorerModel, asked: AskModal, key: KeyEvent) -> Vec<
 }
 
 fn send(model: &mut ExplorerModel, asked: &AskModal, to: SendTo) -> Vec<ExplorerEffect> {
-    match to {
-        SendTo::Clipboard => {
-            let text = prompt(model, asked, ASK.schema_chars).text;
-            vec![ExplorerEffect::CopyToClipboard { text }]
-        }
-        SendTo::Ai => {
-            let prompt = fitted(model, asked).prompt.text;
-            let send = model.ask.send(prompt);
-            send.map(ExplorerEffect::Ai).into_iter().collect()
-        }
-    }
-}
-
-/// As much as the AI that Enter asks has room for.
-fn fitted(model: &ExplorerModel, asked: &AskModal) -> FittedPrompt {
-    let context = model.ask.named().and_then(AskedAi::context);
-    fit_prompt(context, |schema_chars| prompt(model, asked, schema_chars))
+    let fitted = model.ask.fit(to, |chars| prompt(model, asked, chars));
+    let text = fitted.prompt.text;
+    vec![match to {
+        SendTo::Clipboard => ExplorerEffect::CopyToClipboard { text },
+        SendTo::Ai => ExplorerEffect::Ai(model.ask.send(text)),
+    }]
 }
 
 fn prompt(model: &ExplorerModel, asked: &AskModal, schema_chars: usize) -> Prompt {
@@ -122,7 +109,8 @@ fn prompt(model: &ExplorerModel, asked: &AskModal, schema_chars: usize) -> Promp
 
 /// What the box says of it.
 pub fn asked_with(model: &ExplorerModel, asked: &AskModal) -> AskedWith {
-    let FittedPrompt { prompt, is_cut } = fitted(model, asked);
+    let to = model.ask.goes_to();
+    let FittedPrompt { prompt, is_cut } = model.ask.fit(to, |chars| prompt(model, asked, chars));
     AskedWith {
         contents: Ok(prompt.contents),
         is_cut,

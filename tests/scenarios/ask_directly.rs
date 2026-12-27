@@ -155,7 +155,7 @@ fn tui_db_ollama_answers_and_its_statement_waits_for_enter() {
         *asked
             == json!({
                 "model": "gemma4:12b", "prompt": prompt, "stream": false, "think": false,
-                "options": {"num_ctx": 4096},
+                "options": {"num_ctx": 4096, "temperature": 0},
             }),
         asked.to_string(),
     );
@@ -187,7 +187,7 @@ fn tui_db_claude_code_corrects_a_failed_statement() {
         .wait_for("no such column: state")
         .key(Key::Char('a'))
         .wait_for("Enter asks Claude Code, which sends it to Anthropic,")
-        .wait_for("with 3 tables, 12 columns, no rows.")
+        .wait_for("with the failed statement, its error, 3 tables, 12")
         .expect_text("Enter alone asks for the correction")
         .snapshot("question")
         .key(Key::Enter)
@@ -513,7 +513,7 @@ fn tui_db_a_model_with_little_room_gets_fewer_columns() {
     let prompt = asked["prompt"].as_str().unwrap_or_default();
     v.check(
         "all that the model has room for is asked for",
-        asked["options"] == json!({"num_ctx": 2440}),
+        asked["options"] == json!({"num_ctx": 2440, "temperature": 0}),
         asked["options"].to_string(),
     );
     // Two characters a token, and 2048 tokens for the answer.

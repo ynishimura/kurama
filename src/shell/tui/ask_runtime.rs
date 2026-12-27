@@ -51,22 +51,53 @@ impl AskRuntime {
         }
     }
 
-    /// What has come: the AIs, the answer, or that another second went by without
-    /// one. A key comes first where it was pressed first, an `Esc` too.
+    /// What has come: that another second went by, or the AIs and the answer. The
+    /// answer has its own event, as an `Esc` that was pressed before it comes first.
     pub fn news(&mut self, event: &Event) -> Vec<AskNews> {
-        if !matches!(event, Event::Tick | Event::Answered) {
-            return Vec::new();
+        match event {
+            Event::Tick => {
+                let waited = self.asking.as_mut().and_then(Asking::next_second);
+                waited.into_iter().collect()
+            }
+            Event::Answered => {
+                let found = self.looking.as_mut().and_then(RequestThread::answer);
+                self.looking.take_if(|_| found.is_some());
+                let answer = self.asking.as_mut();
+                let answer = answer.and_then(|asking| asking.request.answer());
+                self.asking.take_if(|_| answer.is_some());
+                found.into_iter().chain(answer).collect()
+            }
+            _ => Vec::new(),
         }
-        let found = self.looking.as_mut().and_then(RequestThread::answer);
-        self.looking.take_if(|_| found.is_some());
-        let answer = self.asking.as_mut().and_then(|asking| {
-            let seconds = asking.started.elapsed().as_secs();
-            let is_new = std::mem::replace(&mut asking.shown, seconds) != seconds;
-            let waited = is_new.then_some(AskNews::Waited(seconds));
-            asking.request.answer().or(waited)
-        });
-        let is_answered = matches!(answer, Some(AskNews::Answered(_)));
-        self.asking.take_if(|_| is_answered);
-        found.into_iter().chain(answer).collect()
+    }
+}
+
+impl Asking {
+    fn next_second(&mut self) -> Option<AskNews> {
+        let seconds = self.started.elapsed().as_secs();
+        let is_new = std::mem::replace(&mut self.shown, seconds) != seconds;
+        is_new.then_some(AskNews::Waited(seconds))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::types::asked_ai::AskedAi;
+
+    /// An `Esc` can wait between the tick and the event of the answer.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ask_ai_an_answer_comes_with_its_own_event() {
+        let mut runtime = AskRuntime::new(&TuiConfig::default());
+        let (waker, events) = mpsc::channel();
+        let ai = AskedAi::Command(vec!["cat".into()]);
+        let prompt = "SELECT 1".to_owned();
+        runtime.execute(AskEffect::Send { ai, prompt }, waker);
+        assert!(matches!(events.recv(), Ok(Event::Answered)));
+        let is_answer = |news: &AskNews| matches!(news, AskNews::Answered(_));
+        assert!(!runtime.news(&Event::Tick).iter().any(is_answer));
+        let answer = AskNews::Answered(Ok("SELECT 1".into()));
+        assert_eq!(runtime.news(&Event::Answered), [answer]);
+        assert_eq!(runtime.news(&Event::Answered), []);
     }
 }

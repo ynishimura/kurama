@@ -19,7 +19,6 @@ pub struct Ollama {
     /// The tokens it has room for.
     pub context: u64,
     pub says: &'static str,
-    pub after: std::time::Duration,
 }
 
 impl Ollama {
@@ -28,7 +27,6 @@ impl Ollama {
             model: "gemma4:12b",
             context: 131_072,
             says,
-            after: Default::default(),
         }
     }
 
@@ -58,7 +56,6 @@ impl Ollama {
             mock.respond_with(answer).mount(server).await;
         }
         let answer = ResponseTemplate::new(200).set_body_json(said);
-        let answer = answer.set_delay(self.after);
         let generate = post().and(path("/ollama/api/generate"));
         generate.respond_with(answer).mount(server).await;
     }
