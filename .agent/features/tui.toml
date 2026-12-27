@@ -23,7 +23,7 @@ files = [
   "tests/scenarios/ask_directly.rs",
   "tests/tui_snapshots/",
 ]
-tests = ["tui", "ask_", "asked_ai", "model_context"]
+tests = ["tui", "ask_"]
 scenarios = [
   "tui_home_lists_profiles_with_session_state_and_quits",
   "tui_terminal_initialization_failure_restores_terminal",
