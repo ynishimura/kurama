@@ -40,8 +40,8 @@ async page => {
     }
   }
 
-  await open("en", cover(640));
-  await page.locator("#hero").screenshot({ path: "social.png" });
+  await page.goto("http://127.0.0.1:8138/assets/kurama-social.svg");
+  await page.locator("svg").screenshot({ path: "social.png" });
 
   // The screens of the guide are the terminal alone.
   await open("en", ".tabs, .caption { display: none !important } .console { border-radius: 0; box-shadow: none; border: 0 }");
