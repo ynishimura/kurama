@@ -48,6 +48,7 @@ scenarios = [
   "preset_setup_as_reuses_the_default_auth_without_renaming_it",
   "config_remove_api_keeps_a_shared_auth",
   "preset_setup_without_a_store_asks_where_the_secret_is",
+  "preset_setup_is_complete_once_its_first_read_was_allowed",
   "secrets_a_pasted_key_is_kept_in_the_keychain",
   "secrets_a_refused_key_is_not_kept",
   "tui_adds_a_provider_from_a_preset",

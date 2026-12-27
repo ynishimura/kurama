@@ -1,0 +1,63 @@
+# The login is good, and the person who signed in does not have the role: the
+# name of the permission set is wrong in `role`, the account in `account`, which
+# `dev` signs with. Identity Center says `No access` to both, so the message
+# names the two settings, and nothing speaks of the trust policy of a role.
+id = "profile_loading_a_role_that_is_not_assigned_is_named_with_its_account"
+feature = "profile-loading"
+
+[combination]
+command = "exec"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["exec", "role", "--", "/usr/bin/true"]
+then_run = [["exec", "dev", "--", "/usr/bin/true"]]
+aws_config = """
+[profile role]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Admin
+region = ap-northeast-1
+
+[profile account]
+sso_session = corp
+sso_account_id = 999988887777
+sso_role_name = Reader
+region = ap-northeast-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/Dev
+source_profile = account
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+error = { code = "STS_ACCESS_DENIED", exit = 4 }
+stderr_contains = [
+    "the person who is signed in does not have the permission set Reader of account 999988887777, which profile account names",
+    "No access",
+    "`sso_role_name`",
+    "`sso_account_id`",
+    "press `a` on the home screen of `kurama`",
+]
+stderr_excludes = ["trust policy", "kurama login", "aws configure"]
+sso_role_calls = ["999988887777/Reader"]
+sts_actions = []
+
+[[expect.runs]]
+run = 0
+error = { code = "STS_ACCESS_DENIED", exit = 4 }
+stderr_contains = [
+    "the person who is signed in does not have the permission set Admin of account 111122223333, which profile role names",
+    "`sso_role_name`",
+]
+stderr_excludes = ["trust policy", "kurama login", "aws configure"]
+sso_role_calls = ["111122223333/Admin"]

@@ -2,17 +2,21 @@
 //! the MFA device ARN.
 
 use crate::adapters::credential_store;
+use crate::adapters::keychain::Dialogs;
 use crate::domain::types::CachedSession;
 use crate::ports::session_cache::{SessionCache, SessionCacheError};
 
 const SERVICE: &str = "kurama-session";
 
-pub struct KeyringSessionCache;
+pub struct KeyringSessionCache {
+    /// Of `load`.
+    pub dialogs: Dialogs,
+}
 
 #[async_trait::async_trait]
 impl SessionCache for KeyringSessionCache {
     async fn load(&self, key: &str) -> Result<Option<CachedSession>, SessionCacheError> {
-        credential_store::load_json(SERVICE, key).map_err(SessionCacheError)
+        credential_store::load_json(SERVICE, key, self.dialogs).map_err(SessionCacheError)
     }
     async fn store(&self, key: &str, session: &CachedSession) -> Result<(), SessionCacheError> {
         credential_store::store_json(SERVICE, key, session).map_err(SessionCacheError)
@@ -61,7 +65,9 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         );
-        let cache = KeyringSessionCache;
+        let cache = KeyringSessionCache {
+            dialogs: Dialogs::Allowed,
+        };
         struct Cleanup(String);
         impl Drop for Cleanup {
             fn drop(&mut self) {

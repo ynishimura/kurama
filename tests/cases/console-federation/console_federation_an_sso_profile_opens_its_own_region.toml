@@ -1,0 +1,51 @@
+# The console opens in the region of the profile, not in the one of its Identity
+# Center, and a profile without a region leaves the choice to the console.
+id = "console_federation_an_sso_profile_opens_its_own_region"
+feature = "console-federation"
+
+[combination]
+command = "console"
+source = "aws-profile"
+role = "sso"
+federation = "ok"
+
+[input]
+args = ["console", "corp"]
+then_run = [["console", "anywhere"]]
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[profile anywhere]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"{sso_token}","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[fakes]
+browser = true
+
+[expect]
+exit_code = 0
+sso_role_calls = ["111122223333/Reader"]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+open_calls_containing = [["Action=login", "Destination=https%3A%2F%2Fconsole.aws.amazon.com%2F&", "SigninToken={signin_token}"]]
+stdout = "empty"
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+sso_role_calls = ["111122223333/Reader"]
+federation_calls = [{ action = "getSigninToken", session_access_key = "{result_access_key}" }]
+open_calls_containing = [["Action=login", "Destination=https%3A%2F%2Fap-northeast-1.console.aws.amazon.com%2Fconsole%2Fhome%3Fregion%3Dap-northeast-1&", "SigninToken={signin_token}"]]
+stdout = "empty"

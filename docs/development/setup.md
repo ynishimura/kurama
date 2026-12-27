@@ -466,7 +466,9 @@ the OAuth token store and the pasted keys next to it (services `kurama-token`
 and `kurama-secret`).
 macOS grants access per binary code signature: the entry stores the designated
 requirement of the binary that created it. The linker ad-hoc signs every build
-with a new hash, so each new build prompts once on its first cache read. Click
+with a new hash, so each new build prompts once per entry, when it uses it. The home
+screen and `kurama status` read every entry with the dialogs off (`Dialogs::Off` in
+`src/adapters/keychain.rs`) and show `stored, macOS asks` for the ones refused. Click
 **Allow** (or **Always Allow**, which only lasts until the next rebuild).
 `kurama logout --all` removes the cached sessions if you want to start from a
 clean state.

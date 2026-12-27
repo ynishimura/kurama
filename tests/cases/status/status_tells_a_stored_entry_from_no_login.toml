@@ -1,0 +1,65 @@
+# macOS refuses this build an entry another one wrote, as after an upgrade: the
+# session, the token and the pasted key are there, which is neither "not logged
+# in" nor "expired". Only what nobody else has waits for a person, and `kurama
+# login` is what that person runs. The table says the same and what to do.
+id = "status_tells_a_stored_entry_from_no_login"
+feature = "status"
+
+[combination]
+command = "status"
+session_cache = "denied"
+output = "json"
+
+[input]
+args = ["status"]
+then_run = [["status", "--json"], ["status", "--ready", "--json"]]
+aws_config = """
+[default]
+region = us-east-1
+
+[profile ops-mfa]
+role_arn = arn:aws:iam::123456789012:role/Ops
+source_profile = default
+mfa_serial = arn:aws:iam::123456789012:mfa/agent
+region = ap-northeast-1
+"""
+config = """
+[auth.github]
+kind = "oauth"
+grant_type = "authorization_code"
+auth_url = "{server}/oauth/authorize"
+token_url = "{server}/oauth/token"
+client_id = "gh-client"
+
+[auth.machine]
+kind = "oauth"
+grant_type = "client_credentials"
+token_url = "{server}/oauth/token"
+client_id = "machine-client"
+
+[auth.own]
+kind = "token"
+token = "keychain://own"
+"""
+
+[fakes]
+op = "disabled"
+keychain_denied = -25308
+
+[expect]
+exit_code = 0
+sts_actions = []
+token_grants = []
+stderr_empty = true
+stdout_json = { "/sources/1/name" = "ops-mfa", "/sources/1/state" = "needs_human", "/sources/1/next_actions" = ["kurama login ops-mfa"], "/sources/2/name" = "github", "/sources/2/state" = "needs_human", "/sources/2/next_actions" = ["kurama login github"], "/sources/2/reason" = "macOS asks a person before this build of kurama reads the stored token; the authorization_code grant needs a person to log in", "/sources/3/name" = "machine", "/sources/3/state" = "ready", "/sources/4/name" = "own", "/sources/4/state" = "needs_human", "/sources/4/reason" = "macOS asks a person before this build of kurama reads the pasted key", "/sources/4/next_actions" = ["kurama login own"] }
+
+[[expect.runs]]
+run = 0
+stdout = { line_containing = [["aws", "ops-mfa", "stored, macOS asks"], ["auth", "github", "stored, macOS asks"], ["auth", "own", "stored, macOS asks"]] }
+stdout_excludes = ["unreadable"]
+stderr_lines_containing = { "# stored, macOS asks: " = 1, "Always Allow" = 1, "# unreadable" = 0 }
+
+[[expect.runs]]
+run = 1
+stderr_empty = true
+stdout_json = { "/1/name" = "ops-mfa", "/1/session" = "stored_unreadable", "/1/logged_in" = false, "/1/expires_at" = "<null>", "/1/needs_human" = true, "/2/name" = "github", "/2/token" = "stored_unreadable", "/2/logged_in" = false, "/2/needs_human" = true, "/3/token" = "stored_unreadable", "/3/needs_human" = false, "/4/name" = "own", "/4/token" = "stored_unreadable", "/4/needs_human" = true }

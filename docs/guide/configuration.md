@@ -296,8 +296,9 @@ With `token = "keychain://<source>"` the key is the one you paste:
   Enter alone leaves the one that is there;
 - `kurama logout <source>` removes it, also when its section is gone. `kurama logout
   --all` leaves it and says so;
-- `kurama status` shows `stored`, `none` or `unreadable`, and `--ready` the command
-  that asks for it;
+- `kurama status` shows `stored`, `none`, `stored, macOS asks` (after an upgrade, until
+  you [allow the read](aws.md#keychain-prompts-and-unattended-use)) or `unreadable`, and
+  `--ready` the command that asks for it;
 - in an agent's run, `kurama api` and `kurama exec` use it, and `kurama token`
   and `kurama env`, which would print it, and `kurama logout`, which would remove
   it, are refused.

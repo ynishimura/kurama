@@ -23,6 +23,11 @@ pub enum StsError {
     #[error("Role not found: {0}")]
     RoleNotFound(String),
 
+    /// IAM Identity Center took the login and gave no keys of the role the
+    /// profile names: the person who signed in does not have it.
+    #[error("{0}")]
+    RoleNotAssigned(String),
+
     #[error("STS service error: {0}")]
     ServiceError(String),
 

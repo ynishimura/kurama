@@ -400,8 +400,7 @@ async fn a_configuration_that_does_not_load_is_a_failure() {
     }
 }
 
-/// Pasting one would replace it, and macOS may only need a click for it: said
-/// before the question.
+/// Pasting one would replace it, so it is said before the question.
 #[tokio::test]
 #[serial_test::serial]
 async fn a_key_that_cannot_be_read_is_an_error_before_one_is_asked_for() {

@@ -33,23 +33,26 @@ impl Ollama {
     }
 
     pub async fn mount(&self, server: &MockServer) {
-        let models = json!({"models": [
-            {"name": "nomic-embed-text:latest", "capabilities": ["embedding"]},
-            {"name": self.model, "capabilities": ["completion", "tools", "thinking"]},
-        ]});
-        let shown = json!({"model_info": {"gemma4.context_length": self.context}});
+        const EMBEDS: &str = "nomic-embed-text:latest";
+        let models = json!({"models": [{"name": EMBEDS}, {"name": self.model}]});
+        let embeds = json!({"capabilities": ["embedding"]});
+        let writes = json!({
+            "capabilities": ["completion", "tools", "thinking"],
+            "model_info": {"gemma4.context_length": self.context},
+        });
         let said = json!({"response": self.says, "done": true, "done_reason": "stop"});
-        let of_the_model = body_partial_json(json!({"model": self.model}));
         let post = || Mock::given(method("POST"));
+        let show = |model| {
+            let asked = body_partial_json(json!({"model": model}));
+            post().and(path("/ollama/api/show")).and(asked)
+        };
         for (mock, answer) in [
             (
                 Mock::given(method("GET")).and(path("/ollama/api/tags")),
                 models,
             ),
-            (
-                post().and(path("/ollama/api/show")).and(of_the_model),
-                shown,
-            ),
+            (show(EMBEDS), embeds),
+            (show(self.model), writes),
         ] {
             let answer = ResponseTemplate::new(200).set_body_json(answer);
             mock.respond_with(answer).mount(server).await;

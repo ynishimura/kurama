@@ -104,24 +104,14 @@ impl Ollama {
         }
     }
 
-    /// The model of an entry of the list, if it can write a text. The list has no
-    /// context, and that of an older Ollama does not say what a model can.
+    /// The model of an entry of the list, if it can write a text. The list itself
+    /// has no context.
     async fn describe(&self, listed: &Value) -> Option<OllamaModel> {
         let name = listed["name"].as_str()?;
-        let completes = |of: &Value| {
-            let can = of["capabilities"].as_array()?;
-            Some(can.iter().any(|can| can == "completion"))
-        };
-        if completes(listed) == Some(false) {
-            return None;
-        }
-        let shown = self
-            .call("POST", "/api/show", Some(json!({"model": name})))
-            .await;
-        let shown = shown.ok()?;
-        completes(listed)
-            .or(completes(&shown))
-            .filter(|completes| *completes)?;
+        let shown = self.call("POST", "/api/show", Some(json!({"model": name})));
+        let shown = shown.await.ok()?;
+        let can = shown["capabilities"].as_array()?;
+        can.iter().find(|can| *can == "completion")?;
         let info = shown["model_info"].as_object();
         let mut info = info.into_iter().flatten();
         let context = info.find(|(key, _)| key.ends_with(".context_length"));
@@ -249,24 +239,21 @@ mod tests {
         let server = MockServer::start().await;
         let writes = json!(["completion", "tools"]);
         let models = json!({"models": [
-            {"name": "embed:1", "capabilities": ["embedding"]},
-            {"name": "b:7b", "capabilities": writes},
+            {"name": "embed:1"},
+            {"name": "b:7b"},
             {"name": "a:7b"},
-            {"name": "old-embed:1"},
-            {"name": "far:7b", "capabilities": writes,
-             "remote_host": "https://cloud.example.com", "remote_model": "far"},
-            {"name": "big:120b-cloud", "capabilities": writes},
+            {"name": "gone:1"},
+            {"name": "far:7b", "remote_host": "https://cloud.example.com", "remote_model": "far"},
+            {"name": "big:120b-cloud"},
         ]});
         answer(&server, "/api/tags", Value::Null, json(models)).await;
+        let info = json!({"b.context_length": 8192, "b.block_count": 1});
         for (name, shown) in [
-            (
-                "b:7b",
-                json!({"model_info": {"b.context_length": 8192, "b.block_count": 1}}),
-            ),
+            ("embed:1", json!({"capabilities": ["embedding"]})),
+            ("b:7b", json!({"capabilities": writes, "model_info": info})),
             ("a:7b", json!({"capabilities": writes})),
-            ("old-embed:1", json!({"capabilities": ["embedding"]})),
-            ("far:7b", json!({})),
-            ("big:120b-cloud", json!({})),
+            ("far:7b", json!({"capabilities": writes})),
+            ("big:120b-cloud", json!({"capabilities": writes})),
         ] {
             answer(&server, "/api/show", json!({"model": name}), json(shown)).await;
         }

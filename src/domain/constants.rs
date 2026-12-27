@@ -13,5 +13,5 @@ pub const FEDERATION_ISSUER: &str = "kurama";
 /// AWS console federation endpoint.
 pub const FEDERATION_ENDPOINT: &str = "https://signin.aws.amazon.com/federation";
 
-/// Console URL opened when no destination is requested.
+/// Console URL opened for a profile without a region.
 pub const DEFAULT_CONSOLE_URL: &str = "https://console.aws.amazon.com/";

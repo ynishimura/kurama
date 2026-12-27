@@ -30,6 +30,8 @@ reports and the names of the files here, and `build_rows` makes a `HomeRow` of e
 (`tea/rows.rs`), whatever its kind: its name, state and details, and what Enter does
 to it as an `Enter`. The state is one of the plain words of `tea/row_state.rs`, or
 nothing where kurama does not know; what `kurama status` calls it is in the details.
+The keychain is read with `Dialogs::Off`: macOS refuses an entry that this build may
+not read yet, where it would ask the person, and Enter, which uses the entry, asks.
 A new kind of thing to use is one more `Kind` with its tab's
 title, and one more constructor; the keys act on the `Enter`. After what
 there is come the rows of `tea/connect_rows.rs`: AWS while there is no profile, and

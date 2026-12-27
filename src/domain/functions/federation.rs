@@ -18,6 +18,7 @@
 //! Console URL (String)
 //! ```
 
+use super::signing_target::is_region;
 use crate::domain::constants::{DEFAULT_CONSOLE_URL, FEDERATION_ENDPOINT, FEDERATION_ISSUER};
 use serde_json::{Value, json};
 
@@ -27,24 +28,30 @@ use serde_json::{Value, json};
 ///
 /// # Arguments
 /// * `signin_token` - The signin token received from AWS federation endpoint
-/// * `destination` - Optional destination URL (defaults to AWS Console home)
+/// * `region` - The `region` of the profile, whose console home opens; without one, or with
+///   a value that is no region and would name another host, the console chooses
 ///
 /// # Returns
 /// The complete federation URL for console login
 ///
 /// # Example
 /// ```ignore
-/// let url = build_console_url("token123", None);
-/// assert!(url.contains("Action=login"));
+/// let url = build_console_url("token123", Some("ap-northeast-1"));
+/// assert!(url.contains("region%3Dap-northeast-1"));
 /// ```
-pub fn build_console_url(signin_token: &str, destination: Option<&str>) -> String {
-    let destination_url = destination.unwrap_or(DEFAULT_CONSOLE_URL);
+pub fn build_console_url(signin_token: &str, region: Option<&str>) -> String {
+    let destination = match region.filter(|region| is_region(region)) {
+        Some(region) => {
+            format!("https://{region}.console.aws.amazon.com/console/home?region={region}")
+        }
+        None => DEFAULT_CONSOLE_URL.to_owned(),
+    };
 
     let mut url = url::Url::parse(FEDERATION_ENDPOINT).expect("valid federation endpoint URL");
     url.query_pairs_mut().extend_pairs([
         ("Action", "login"),
         ("Issuer", FEDERATION_ISSUER),
-        ("Destination", destination_url),
+        ("Destination", &destination),
         ("SigninToken", signin_token),
     ]);
     url.into()
@@ -92,17 +99,23 @@ mod tests {
         use super::*;
 
         #[rstest::rstest]
-        #[case("plain-token", None)]
+        #[case("plain-token", None, "https://console.aws.amazon.com/")]
         #[case(
-            "token+with/slashes==",
-            Some("https://console.aws.amazon.com/s3?prefix=a+b%20c&region=ap-northeast-1")
+            "token+with/slashes==&part=value#fragment",
+            Some("ap-northeast-1"),
+            "https://ap-northeast-1.console.aws.amazon.com/console/home?region=ap-northeast-1"
         )]
-        #[case(
-            "token&part=value#fragment",
-            Some("https://console.aws.amazon.com/s3?prefix=日本語 folder#objects")
-        )]
-        fn preserves_console_query_values(#[case] token: &str, #[case] destination: Option<&str>) {
-            let url = reqwest::Url::parse(&build_console_url(token, destination)).unwrap();
+        #[case("t", Some(""), "https://console.aws.amazon.com/")]
+        #[case("t", Some("evil.example/x?"), "https://console.aws.amazon.com/")]
+        #[case("t", Some("ap-northeast-1 # Tokyo"), "https://console.aws.amazon.com/")]
+        fn opens_the_console_of_the_region(
+            #[case] token: &str,
+            #[case] region: Option<&str>,
+            #[case] destination: &str,
+        ) {
+            let url = build_console_url(token, region);
+            assert!(url.starts_with(FEDERATION_ENDPOINT), "{url}");
+            let url = reqwest::Url::parse(&url).unwrap();
             let query: Vec<_> = url.query_pairs().collect();
 
             assert_eq!(
@@ -110,43 +123,11 @@ mod tests {
                 vec![
                     ("Action".into(), "login".into()),
                     ("Issuer".into(), FEDERATION_ISSUER.into()),
-                    (
-                        "Destination".into(),
-                        destination.unwrap_or(DEFAULT_CONSOLE_URL).into()
-                    ),
+                    ("Destination".into(), destination.into()),
                     ("SigninToken".into(), token.into()),
                 ]
             );
             assert!(url.fragment().is_none());
-        }
-
-        #[test]
-        fn builds_url_with_default_destination() {
-            let url = build_console_url("test-token", None);
-
-            assert!(url.contains(FEDERATION_ENDPOINT));
-            assert!(url.contains("Action=login"));
-            assert!(url.contains("SigninToken=test-token"));
-            assert!(url.contains("Issuer=kurama"));
-            assert!(url.contains("Destination=https%3A%2F%2Fconsole.aws.amazon.com%2F"));
-        }
-
-        #[test]
-        fn builds_url_with_custom_destination() {
-            let destination = "https://console.aws.amazon.com/s3";
-            let url = build_console_url("test-token", Some(destination));
-
-            assert!(url.contains("Destination=https%3A%2F%2Fconsole.aws.amazon.com%2Fs3"));
-        }
-
-        #[test]
-        fn url_encodes_special_characters() {
-            let destination = "https://console.aws.amazon.com/s3?prefix=foo&bar=baz";
-            let url = build_console_url("token", Some(destination));
-
-            // Should be URL encoded
-            assert!(url.contains("%3F")); // ?
-            assert!(url.contains("%26")); // &
         }
     }
 

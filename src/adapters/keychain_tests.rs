@@ -258,7 +258,7 @@ fn keychain_remove_accepts_a_missing_entry_and_reports_other_failures() {
 fn keychain_an_empty_service_or_account_is_refused_without_an_entry() {
     for (service, key) in [("", "account"), ("kurama-session", ""), ("", "")] {
         let reached = std::cell::Cell::new(false);
-        let result = with_entry(service, key, |_| {
+        let result = with_entry(service, key, Dialogs::Allowed, |_| {
             reached.set(true);
             Ok(())
         });
@@ -267,5 +267,45 @@ fn keychain_an_empty_service_or_account_is_refused_without_an_entry() {
             "{service:?} {key:?}: {result:?}"
         );
         assert!(!reached.get(), "{service:?} {key:?}");
+    }
+}
+
+/// The switch of the dialogs is the process's: a list that is read while a
+/// command waits for its dialog must not refuse it, and neither must a quiet
+/// read see the dialogs on again because another one ended.
+#[test]
+fn keychain_a_quiet_read_and_one_that_may_ask_never_run_at_once() {
+    use security_framework::os::macos::keychain::SecKeychain;
+    use std::sync::{Mutex, mpsc};
+    use std::time::Duration;
+
+    let dialogs_are_on = || SecKeychain::user_interaction_allowed().unwrap();
+    for (first, second) in [
+        (Dialogs::Off, Dialogs::Allowed),
+        (Dialogs::Allowed, Dialogs::Off),
+        (Dialogs::Off, Dialogs::Off),
+    ] {
+        let ended = Mutex::new(Vec::new());
+        let (started, first_has_started) = mpsc::channel();
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                with_dialogs(first, || {
+                    started.send(()).unwrap();
+                    // What would let the second in does so by now.
+                    std::thread::sleep(Duration::from_millis(100));
+                    assert_eq!(dialogs_are_on(), first == Dialogs::Allowed);
+                    ended.lock().unwrap().push("first");
+                    Ok(())
+                })
+            });
+            first_has_started.recv().unwrap();
+            let read = with_dialogs(second, || {
+                assert_eq!(dialogs_are_on(), second == Dialogs::Allowed);
+                ended.lock().unwrap().push("second");
+                Ok(())
+            });
+            assert_eq!(read, Ok(()));
+        });
+        assert_eq!(*ended.lock().unwrap(), ["first", "second"], "{first:?}");
     }
 }

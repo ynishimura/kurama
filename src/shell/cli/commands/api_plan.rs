@@ -800,6 +800,8 @@ mod tests {
         let own = || ProfileAuth::SdkRole("arn:aws:iam::123456789012:role/Dev".into());
         let login = || SigningKeys::Sso {
             profile: "corp".into(),
+            account_id: String::new(),
+            role_name: String::new(),
             portal: Default::default(),
             login: crate::domain::types::SsoLogin::Missing,
         };

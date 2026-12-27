@@ -1,23 +1,56 @@
 //! One macOS keychain entry per `(service, key)` with a JSON value in the
 //! password field. The session cache (service `kurama-session`), the
 //! token store (`kurama-token`) and the pasted keys (`kurama-secret`) share
-//! it. Headless callers get an error instead of waiting for a Keychain
-//! dialog. Runtime scenarios read raw secrets from a directory instead
+//! it. Headless callers, and a read for a list, get an error instead of a
+//! Keychain dialog. Runtime scenarios read raw secrets from a directory instead
 //! (`--features test-fakes` plus `KURAMA_TEST_KEYCHAIN_SECRET_DIR`, one file
 //! per `<service>/<key>`, byte for byte as the keychain would return it).
 //! Other platforms report that native keychain reads are unavailable; the
 //! file-backed secret fake remains available for their runtime scenarios.
 
 use crate::console::progress_once;
+#[cfg(any(target_os = "macos", feature = "test-fakes"))]
+use crate::domain::functions::agent_policy::find_agent_mark;
 use crate::ports::{KeychainDenied, StoreError};
 #[cfg(target_os = "macos")]
 use serde::Serialize;
 #[cfg(target_os = "macos")]
 use serde::de::DeserializeOwned;
+#[cfg(target_os = "macos")]
+use std::sync::{PoisonError, RwLock};
+
+/// Whether macOS may ask the person here before it lets this build read an
+/// entry another one wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialogs {
+    /// To use the entry. Nobody is asked without a terminal on stdin, nor in
+    /// an agent's run.
+    Allowed,
+    /// To list what is there: such an entry is refused at once.
+    Off,
+}
+
+#[cfg(any(target_os = "macos", feature = "test-fakes"))]
+impl Dialogs {
+    fn or_off_without_a_person(self) -> Self {
+        let is_an_agents = find_agent_mark(|name| std::env::var_os(name)).is_some();
+        if is_an_agents || !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            Self::Off
+        } else {
+            self
+        }
+    }
+}
 
 #[cfg(target_os = "macos")]
-pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option<T>, StoreError> {
-    with_entry(service, key, |entry| decode_found(entry.password()))
+pub fn load_json<T: DeserializeOwned>(
+    service: &str,
+    key: &str,
+    dialogs: Dialogs,
+) -> Result<Option<T>, StoreError> {
+    with_entry(service, key, dialogs, |entry| {
+        decode_found(entry.password())
+    })
 }
 
 /// The password field as it was stored, for an entry whose value is not JSON
@@ -25,6 +58,7 @@ pub fn load_json<T: DeserializeOwned>(service: &str, key: &str) -> Result<Option
 pub fn load_secret(
     service: &str,
     key: &str,
+    dialogs: Dialogs,
 ) -> Result<Option<zeroize::Zeroizing<String>>, StoreError> {
     #[cfg(feature = "test-fakes")]
     if let Some(dir) = std::env::var_os("KURAMA_TEST_KEYCHAIN_SECRET_DIR") {
@@ -32,18 +66,22 @@ pub fn load_secret(
         // stored, so a scenario must be able to see a stray newline too.
         let entry = std::path::Path::new(&dir).join(service).join(key);
         return match std::fs::read_to_string(entry) {
-            Ok(value) => Ok(Some(zeroize::Zeroizing::new(value))),
+            Ok(_) if let Some(denied) = fake_denial() => Err(StoreError::Denied(denied)),
+            Ok(value) => {
+                ask_the_fake_person(service, key, dialogs)?;
+                Ok(Some(zeroize::Zeroizing::new(value)))
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(StoreError::Backend(error.to_string())),
         };
     }
     #[cfg(target_os = "macos")]
     {
-        with_entry(service, key, |entry| read_text(entry.password()))
+        with_entry(service, key, dialogs, |entry| read_text(entry.password()))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (service, key);
+        let _ = (service, key, dialogs);
         Err(StoreError::Backend(
             "the keychain is only available on macOS; export OP_SERVICE_ACCOUNT_TOKEN instead"
                 .into(),
@@ -55,7 +93,7 @@ pub fn load_secret(
 /// would never write.
 #[cfg(all(test, target_os = "macos"))]
 pub fn store_text(service: &str, key: &str, text: &str) -> Result<(), StoreError> {
-    with_entry(service, key, |entry| {
+    with_entry(service, key, Dialogs::Allowed, |entry| {
         entry.set_password(text).map_err(backend_error)
     })
 }
@@ -115,7 +153,7 @@ impl Entry<'_> {
 pub fn store_json<T: Serialize>(service: &str, key: &str, value: &T) -> Result<(), StoreError> {
     let json =
         zeroize::Zeroizing::new(serde_json::to_string(value).map_err(|_| StoreError::InvalidData)?);
-    with_entry(service, key, |entry| {
+    with_entry(service, key, Dialogs::Allowed, |entry| {
         write_replacing(|| entry.set_password(&json), || entry.delete())
     })
 }
@@ -148,7 +186,9 @@ fn replaces_the_entry(error: &security_framework::base::Error) -> bool {
 /// Removing an absent entry is not an error.
 #[cfg(target_os = "macos")]
 pub fn remove(service: &str, key: &str) -> Result<(), StoreError> {
-    with_entry(service, key, |entry| accept_missing(entry.delete()))
+    with_entry(service, key, Dialogs::Allowed, |entry| {
+        accept_missing(entry.delete())
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -164,8 +204,8 @@ fn accept_missing(deleted: Status<()>) -> Result<(), StoreError> {
 /// ad-hoc signed with a new hash, so a rebuilt kurama is not on an existing
 /// entry's access list. Reading it then fails with `errSecAuthFailed` (the
 /// grant is missing or someone denied the dialog) or
-/// `errSecInteractionNotAllowed` (`with_entry` disabled the dialog that
-/// would grant it, because nobody is at the terminal). macOS words the first
+/// `errSecInteractionNotAllowed` (the dialog that would grant it was off, as
+/// `Dialogs` says, or the keychain is locked). macOS words the first
 /// one as a wrong password, which it is not: both mean the same thing to a
 /// caller, and both are fixed the same way.
 #[cfg(target_os = "macos")]
@@ -193,6 +233,27 @@ pub fn fake_denial() -> Option<KeychainDenied> {
     })
 }
 
+/// What a rebuilt kurama is answered for an entry that is there
+/// (`KURAMA_TEST_KEYCHAIN_DIALOGS=<file>`): a run that may ask opens a dialog,
+/// which the file names, and the person there chooses Always Allow.
+#[cfg(feature = "test-fakes")]
+pub fn ask_the_fake_person(service: &str, key: &str, dialogs: Dialogs) -> Result<(), StoreError> {
+    let Some(file) = std::env::var_os("KURAMA_TEST_KEYCHAIN_DIALOGS") else {
+        return Ok(());
+    };
+    let entry = format!("{service}/{key}");
+    let mut allowed = std::fs::read_to_string(&file).unwrap_or_default();
+    if allowed.lines().any(|line| line == entry) {
+        return Ok(());
+    }
+    if dialogs.or_off_without_a_person() == Dialogs::Off {
+        return Err(StoreError::Denied(KeychainDenied { code: -25308 }));
+    }
+    allowed.push_str(&entry);
+    allowed.push('\n');
+    std::fs::write(&file, allowed).map_err(|error| StoreError::Backend(error.to_string()))
+}
+
 /// A keychain entry this build was refused, which the caller treats as
 /// absent. A refused build is refused every entry, so one line per process
 /// says it, with what to do; the entries themselves are named at debug.
@@ -212,14 +273,45 @@ pub fn log_denied(entry: &str, denied: KeychainDenied) {
     );
 }
 
+/// Keychain Services has one switch for its dialogs, for the whole process.
+/// Whoever turns it off holds this alone: the dialog of an entry that another
+/// thread is using is not refused, and the end of one quiet read does not
+/// turn the dialogs on under the next. What may ask shares it.
+#[cfg(target_os = "macos")]
+static DIALOG_SWITCH: RwLock<()> = RwLock::new(());
+
+#[cfg(target_os = "macos")]
+fn with_dialogs<T>(
+    dialogs: Dialogs,
+    action: impl FnOnce() -> Result<T, StoreError>,
+) -> Result<T, StoreError> {
+    use security_framework::os::macos::keychain::SecKeychain;
+    match dialogs {
+        Dialogs::Allowed => {
+            let _shared = DIALOG_SWITCH.read().unwrap_or_else(PoisonError::into_inner);
+            action()
+        }
+        Dialogs::Off => {
+            let _alone = DIALOG_SWITCH
+                .write()
+                .unwrap_or_else(PoisonError::into_inner);
+            // Dropped first: the switch is on again before the next one has
+            // the lock.
+            let _off = SecKeychain::disable_user_interaction()
+                .map_err(|error| StoreError::Backend(error.to_string()))?;
+            action()
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn with_entry<T>(
     service: &str,
     key: &str,
+    dialogs: Dialogs,
     action: impl FnOnce(Entry) -> Result<T, StoreError>,
 ) -> Result<T, StoreError> {
     use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
-    use std::io::IsTerminal;
     // Keychain Services reads an empty attribute as "any": an empty service
     // or account would find, overwrite or delete some other entry.
     if service.is_empty() || key.is_empty() {
@@ -227,20 +319,14 @@ fn with_entry<T>(
             "a keychain entry needs a service and an account, and one of them is empty".into(),
         ));
     }
-    let _interaction_lock = if std::io::stdin().is_terminal() {
-        None
-    } else {
-        Some(
-            SecKeychain::disable_user_interaction()
-                .map_err(|error| StoreError::Backend(error.to_string()))?,
-        )
-    };
-    let keychain =
-        SecKeychain::default_for_domain(SecPreferencesDomain::User).map_err(backend_error)?;
-    action(Entry {
-        keychain,
-        service,
-        key,
+    with_dialogs(dialogs.or_off_without_a_person(), || {
+        let keychain =
+            SecKeychain::default_for_domain(SecPreferencesDomain::User).map_err(backend_error)?;
+        action(Entry {
+            keychain,
+            service,
+            key,
+        })
     })
 }
 
@@ -290,7 +376,7 @@ mod tests {
     fn native_keychain_reads_report_the_platform_limit() {
         let fake_dir = std::env::var_os("KURAMA_TEST_KEYCHAIN_SECRET_DIR");
         test_env::remove("KURAMA_TEST_KEYCHAIN_SECRET_DIR");
-        let result = load_secret("kurama-unused", "unused");
+        let result = load_secret("kurama-unused", "unused", Dialogs::Allowed);
         test_env::set_or_remove("KURAMA_TEST_KEYCHAIN_SECRET_DIR", fake_dir);
         let Err(StoreError::Backend(message)) = result else {
             panic!("native keychain reads must report the unsupported platform");

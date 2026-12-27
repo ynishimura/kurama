@@ -126,7 +126,7 @@ console on), `scrolled` (selection below the first page), `searching`,
 (the console URL opener failed), `mfa`, `help`,
 `assuming`, `opening_console`, `success`, `session_soon` and `session_expired` (the
 selected profile's MFA session in the header, under 15 minutes and gone),
-`signed_out_api` (Enter logs in first), `key_needed` (Enter asks for the key first), `sso`, `iam_user` (a profile without a role), `aws_tab`, `auth_tab`, `api_tab` (an API without a description), `explanation` (Enter on it), `db_tab`, `data_tab` (no
+`signed_out_api` (Enter logs in first), `key_needed` (Enter asks for the key first), `stored_unreadable` (after an upgrade, macOS asks before an entry is read), `sso`, `iam_user` (a profile without a role), `aws_tab`, `auth_tab`, `api_tab` (an API without a description), `explanation` (Enter on it), `db_tab`, `data_tab` (no
 section), `s3_tab`, `provider_palette` (`a`), `add_provider_secret` (the
 question with the longest help), `add_provider_key` (a pasted key, as dots), `add_provider_trying` (the
 provider is asked), `add_provider_refused` (it refused the key), `add_provider_no_store` (only a reference

@@ -1,5 +1,5 @@
 [console-federation]
-summary = "Open the AWS console through the federation endpoint with the assumed credentials"
+summary = "Open the AWS console through the federation endpoint with the assumed credentials, in the region of the profile"
 entry = "src/domain/functions/federation.rs"
 docs = ["docs/development/flows/cli.md"]
 files = [
@@ -14,6 +14,7 @@ scenarios = [
   "tui_opening_a_console_shows_the_mfa_session_it_cached",
   "tui_console_toggle_generates_and_opens_federated_session",
   "tui_console_browser_failure_shows_an_error_and_keeps_the_credentials",
+  "tui_console_of_an_sso_profile_opens_in_its_region",
 ]
 notes = "The sign-in URL signs its holder in, so it goes to the browser, or to stdout with --no-browser, and never to stderr, a log or the terminal the TUI leaves. KURAMA_FEDERATION_ENDPOINT points the sign-in token request at the fake in a test-fakes build only (ARCH-048); tests/fakes/open records the login URL instead of opening a browser, and exits with KURAMA_FAKE_OPEN_EXIT (default 0)"
 

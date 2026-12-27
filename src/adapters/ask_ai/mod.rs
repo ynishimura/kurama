@@ -135,6 +135,12 @@ fn codex_arguments() -> [&'static str; 30] {
 mod tests {
     use super::*;
 
+    /// The scenarios set a shorter one, and it is there that an AI is ended by it.
+    #[test]
+    fn ask_ai_an_answer_has_the_seconds_of_the_guide() {
+        assert_eq!(answer_limit(), Duration::from_secs(ASK.answer_secs));
+    }
+
     #[tokio::test]
     async fn ask_ai_a_command_is_alone_and_copy_is_none() {
         let words = vec!["llm".to_owned(), "-m".to_owned()];

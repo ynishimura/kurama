@@ -10,10 +10,10 @@ use serde::Serialize;
 
 use super::source::check_name_collisions;
 use super::status::{first_step, gather_auth_statuses, gather_profile_statuses};
+use crate::adapters::auth::op_cli::has_service_account;
 use crate::adapters::config::{Config, db::DbAuth, db::DbConnection};
 use crate::adapters::profile::{listed_profiles, load_profiles, named_profiles};
 use crate::adapters::program_path::find_program;
-use crate::adapters::token_store::create_token_store;
 use crate::console::progress;
 use crate::domain::functions::source_readiness::{
     OnePassword, Readiness, SourceReadiness, auth_readiness, aws_readiness, dependent_readiness,
@@ -22,9 +22,6 @@ use crate::domain::functions::source_readiness::{
 use crate::domain::types::{CellValue, DbUser};
 use crate::shell::cli::client::tab_separated;
 use crate::stdout::print_json;
-
-/// The environment variable the 1Password CLI reads a service account from.
-const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
 
 #[derive(Serialize)]
 struct ReadyOutput {
@@ -68,11 +65,9 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let sources = config.auth_sources();
     let apis = config.api_profiles();
     let now = crate::adapters::clock::now();
-    let has_account = std::env::var(SERVICE_ACCOUNT_VAR).is_ok_and(|v| !v.is_empty())
-        || config.onepassword.service_account_keychain.is_some();
     let one_password = &match &config.onepassword.cli_path {
         path if find_program(path).is_err() => OnePassword::NoCli(path.clone()),
-        _ if has_account => OnePassword::Headless,
+        _ if has_service_account(&config.onepassword) => OnePassword::Headless,
         _ => OnePassword::Prompts,
     };
 
@@ -87,7 +82,7 @@ pub(super) async fn readiness_rows(config: &Config) -> Result<Vec<SourceReadines
     let aws = |name: &str| named(&aws_rows, "aws", name);
     let mut rows = aws_rows.clone();
     rows.retain(|row| listed.iter().any(|profile| profile.name() == row.name));
-    let statuses = gather_auth_statuses(&sources, create_token_store().as_ref(), now).await;
+    let statuses = gather_auth_statuses(&sources, now).await;
     for source in &sources {
         let status = &statuses[source.name()];
         rows.push(auth_readiness(source, status, one_password, &aws, now));

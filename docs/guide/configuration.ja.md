@@ -1,5 +1,5 @@
 # 設定
-<!-- en: c3cd7ce20e18 -->
+<!-- en: 911cf0cc1853 -->
 
 [ガイド](README.ja.md) · [English](configuration.md)
 
@@ -191,7 +191,7 @@ OpenID Connect Discovery を使う場合は、パスや末尾のスラッシュ�
 
 - `kurama login <source>` は、config.toml に書かれた送り先のホストを示してから、キーを画面に出さずに尋ね、ログインキーチェーンに保存します。すでにあるキーはそのまま残ります。`--force` を付けると新しいキーを尋ねるので、プロバイダーがキーを拒否したときはこれを使います。何も入力せずに Enter を押すと、今のキーが残ります。
 - `kurama logout <source>` は、セクションがなくなっていてもキーを削除します。`kurama logout --all` は削除せず、残したことを知らせます。
-- `kurama status` は `stored`、`none`、`unreadable` のいずれかを示します。`--ready` を付けると、キーを尋ねるコマンドも示します。
+- `kurama status` は `stored`、`none`、`stored, macOS asks`（アップグレード後、[読み取りを許可](aws.ja.md#キーチェーンのプロンプトと無人実行)するまで）、`unreadable` のいずれかを示します。`--ready` を付けると、キーを尋ねるコマンドも示します。
 - エージェントの実行では、`kurama api` と `kurama exec` はキーを使えます。キーを出力することになる `kurama token` と `kurama env`、キーを削除する `kurama logout` は拒否されます。
 
 `kind = "secrets"` のソースは、複数のシークレットを環境変数で受け取るコマンドのためのものです。たとえば、ブラウザー自動化ツールがログイン画面を通過する場合に使います。`kurama exec` か `kurama env` の実行時に `env` 配下の参照をすべて読み、すべて読めてからコマンドを起動します。読めない参照があれば、最初の 1 つの `SECRET_*` コードで失敗します。1 つの 1Password アイテムのフィールドは 1 回の `op` 呼び出しで読み、`?attribute=otp` の参照は実行のたびに新しく読みます。このソースでは次のようになります。

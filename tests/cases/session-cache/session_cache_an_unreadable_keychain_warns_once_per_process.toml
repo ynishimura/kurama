@@ -1,8 +1,8 @@
 # A build the keychain refuses (every ad-hoc build is signed with a new hash)
-# warns once per process, whichever entries it could not read -- here two MFA
-# sessions and an OAuth token -- and names `cargo xtask install-signed`, but
-# not the entries. What it could not read still counts as absent: `status`
-# reports them unreadable, and `env` gets a new MFA session.
+# says so once per process, whichever entries it could not read -- here two MFA
+# sessions and an OAuth token -- without naming them. `status`, which only lists
+# them, says that macOS asks once they are used. `env` counts its session as
+# absent, warns with `cargo xtask install-signed` and gets a new one.
 id = "session_cache_an_unreadable_keychain_warns_once_per_process"
 feature = "session-cache"
 
@@ -59,5 +59,5 @@ op_calls = 2
 run = 0
 exit_code = 0
 sts_actions = []
-stderr_lines_containing = { "macOS denied this build access" = 1, "install-signed" = 1, "mfa/" = 0, "github" = 0 }
-stdout = { line_containing = [["ops-mfa", "unreadable"], ["audit-mfa", "unreadable"], ["github", "unreadable"]] }
+stderr_lines_containing = { "# stored, macOS asks: " = 1, "macOS denied this build access" = 0, "mfa/" = 0, "github" = 0 }
+stdout = { line_containing = [["ops-mfa", "stored, macOS asks"], ["audit-mfa", "stored, macOS asks"], ["github", "stored, macOS asks"]] }

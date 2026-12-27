@@ -408,6 +408,7 @@ pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
         StsError::MfaRequired => StsErrorKind::MfaRequired,
         StsError::InvalidMfaToken => StsErrorKind::InvalidMfaToken,
         StsError::RoleNotFound(_) => StsErrorKind::RoleNotFound,
+        StsError::RoleNotAssigned(_) => StsErrorKind::RoleNotAssigned,
         StsError::ServiceError(_) | StsError::SignInFailed(_) | StsError::LoginNotKept(_) => {
             StsErrorKind::ServiceError
         }

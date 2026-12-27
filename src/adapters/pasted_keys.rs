@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::credential_store::{self, Kept};
+use super::keychain::Dialogs;
 use crate::domain::types::{Secret, Timestamp};
 use crate::ports::PastedKeyError;
 
@@ -51,8 +52,17 @@ pub fn load(name: &str) -> Result<Secret, PastedKeyError> {
 
 /// The key of `name`, or `None` where there is none for sure.
 pub fn find(name: &str) -> Result<Option<Secret>, PastedKeyError> {
+    read(name, Dialogs::Allowed)
+}
+
+/// Whether `name` has a key, for a list: nobody is asked for it.
+pub fn look_up(name: &str) -> Result<bool, PastedKeyError> {
+    read(name, Dialogs::Off).map(|key| key.is_some())
+}
+
+fn read(name: &str, dialogs: Dialogs) -> Result<Option<Secret>, PastedKeyError> {
     let store = find_store(name)?;
-    match credential_store::load_json::<StoredEntry>(SERVICE, name) {
+    match credential_store::load_json::<StoredEntry>(SERVICE, name, dialogs) {
         Ok(entry) => Ok(entry.map(|entry| Secret::new(entry.key))),
         Err(why) => Err(PastedKeyError::Unreadable {
             name: name.to_owned(),
@@ -64,7 +74,10 @@ pub fn find(name: &str) -> Result<Option<Secret>, PastedKeyError> {
 
 /// Whether there is a key for `name`, one that cannot be read included.
 pub fn is_kept(name: &str) -> bool {
-    !matches!(find(name), Ok(None) | Err(PastedKeyError::NoStore { .. }))
+    !matches!(
+        look_up(name),
+        Ok(false) | Err(PastedKeyError::NoStore { .. })
+    )
 }
 
 /// Keep the key a person just gave, in place of the one that was there.

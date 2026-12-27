@@ -144,11 +144,11 @@ fn tui_db_ollama_answers_and_its_statement_waits_for_enter() {
     let calls = v.observed.runs[0].ollama_calls.clone();
     let paths: Vec<_> = calls.iter().map(|call| call.path.as_str()).collect();
     v.check(
-        "Ollama is asked for its models, for one of them, and once for an answer",
-        paths == ["/api/tags", "/api/show", "/api/generate"],
+        "Ollama is asked for its models, for each of the two, and once for an answer",
+        paths == ["/api/tags", "/api/show", "/api/show", "/api/generate"],
         format!("{paths:?}"),
     );
-    let asked = &calls[2].body;
+    let asked = &calls[3].body;
     let prompt = asked["prompt"].as_str().unwrap_or_default();
     v.check(
         "the request has these fields and no other",

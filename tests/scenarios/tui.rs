@@ -543,7 +543,8 @@ fn tui_opens_two_consoles_without_exporting_shell_credentials() {
         ..assume_dev.clone()
     };
     let signin_token = format!("SigninToken={SIGNIN_TOKEN}");
-    let login_url = ["Action=login", signin_token.as_str()];
+    let region = "Destination=https%3A%2F%2Fap-northeast-1.console.aws.amazon.com%2Fconsole%2Fhome%3Fregion%3Dap-northeast-1&";
+    let login_url = ["Action=login", region, signin_token.as_str()];
     v.expect_exit_code(0)
         .expect_sts_calls(&[assume_dev, assume_ops])
         .expect_federation_calls(&[("getSigninToken", RESULT_ACCESS_KEY); 2])

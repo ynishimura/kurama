@@ -381,7 +381,7 @@ pub mod fixtures {
     use super::*;
     use crate::adapters::config::Config;
     use crate::adapters::working_directory::{FoundFile, FoundFiles, WorkingDirectory};
-    use crate::domain::functions::auth_status::{PastedKey, TokenLookup, auth_status};
+    use crate::domain::functions::auth_status::{PastedKey, TokenLookup, TokenState, auth_status};
     use crate::domain::functions::found_file::found_kind;
     use crate::domain::functions::profile_status::{ProfileStatus, SessionState};
     use crate::domain::types::preset::find_preset;
@@ -608,6 +608,8 @@ region = 'us-east-1'
             mfa_serial: None,
             keys: SigningKeys::Sso {
                 profile: name.into(),
+                account_id: String::new(),
+                role_name: String::new(),
                 portal: Default::default(),
                 login,
             },
@@ -839,6 +841,40 @@ graphql = '/graphql'
 auth = 'linear'
 ";
         at(home(LINEAR, sources(LINEAR, "")), Kind::Api, "linear")
+    }
+
+    /// After an upgrade of kurama: a session, a token and a key are there, and
+    /// macOS asks before this build reads one.
+    pub fn stored_unreadable() -> TuiModel {
+        const CONFIG: &str = "
+[auth.github]
+kind = 'oauth'
+grant_type = 'authorization_code'
+auth_url = 'https://github.com/login/oauth/authorize'
+token_url = 'https://github.com/login/oauth/access_token'
+client_id = 'kurama'
+[api.github]
+base_url = 'https://api.github.com'
+openapi = 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json'
+
+[auth.linear]
+kind = 'token'
+token = 'keychain://linear'
+";
+        let mut facts = sources(CONFIG, "");
+        for source in facts.sources.values_mut() {
+            source.token = TokenState::StoredUnreadable;
+            source.pasted = source.pasted.take().map(|_| PastedKey::StoredUnreadable);
+        }
+        facts.profiles = vec![
+            profile("dev", SessionState::NotRequired),
+            ProfileStatus {
+                needs_code: true,
+                ..profile("ops-mfa", SessionState::StoredUnreadable)
+            },
+            profile("sandbox-mfa", SessionState::Missing),
+        ];
+        at(home(CONFIG, facts), Kind::Api, "github")
     }
 
     pub fn db_tab() -> TuiModel {
@@ -1132,6 +1168,7 @@ auth = 'linear'
             ("explanation", explanation()),
             ("signed_out_api", signed_out_api()),
             ("key_needed", key_needed()),
+            ("stored_unreadable", stored_unreadable()),
             ("db_tab", db_tab()),
             ("data_tab", data_tab()),
             ("found_here", found_here()),

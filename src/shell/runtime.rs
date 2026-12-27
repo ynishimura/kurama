@@ -15,6 +15,7 @@ use std::sync::Arc;
 use crate::adapters::auth::OnePasswordManager;
 use crate::adapters::aws::sts::service::StsService;
 use crate::adapters::config::{Config, OnePasswordConfig};
+use crate::adapters::keychain::Dialogs;
 use crate::domain::types::{KeysLack, Profile, SigningKeys};
 use crate::ports::sts::StsError;
 use crate::ports::{MfaProvider, StsOperations};
@@ -62,6 +63,7 @@ impl Runtime {
             no_browser: false,
             session_cache: crate::adapters::session_cache::create_session_cache(
                 config.aws.session_cache.enabled,
+                Dialogs::Allowed,
             ),
             mfa_sources: mfa_sources(&config.onepassword, sts.clone()),
             sts,

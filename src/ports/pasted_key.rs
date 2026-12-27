@@ -66,7 +66,7 @@ impl PastedKeyError {
             Self::Unreadable { name, .. } => {
                 let name = shell_quote(name);
                 format!(
-                    "run the command again in a terminal and allow kurama when macOS asks, or remove the key with `kurama logout {name}` and paste it again"
+                    "run the command again in a terminal of your own and choose Always Allow when macOS asks, or remove the key with `kurama logout {name}` and paste it again"
                 )
             }
             Self::NoStore { name, .. } => format!(

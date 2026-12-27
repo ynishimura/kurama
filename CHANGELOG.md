@@ -109,9 +109,23 @@ skips it.
   - `API_PARAMETER_MISSING`, the Skill of `--skill` and the MCP server use the new form.
     For a Skill that is installed, run `kurama api <API> --skill` and `kurama agent
     install` again.
+- The home screen and `kurama status` open no keychain dialog. After an upgrade macOS
+  asked for every stored session, token and pasted key, one dialog after the other,
+  before the list was there. Now it asks when an entry is used, for that entry alone.
+  Until then its row says `stored, macOS asks`, and `kurama status --json`
+  `stored_unreadable` in `session` or `token`, where it said `unreadable`: that is a
+  keychain error now, such as an entry that is no JSON. An agent's run opens no dialog
+  either, also in a terminal: the hint is for the person.
+- `kurama console`, and <kbd>o</kbd> on the home screen, open the console in the `region`
+  of the profile, or in that of `[default]`. The console chose one before.
 
 ### Fixed
 
+- Where IAM Identity Center refuses the role of a profile, the error names the permission
+  set and the account, and the hint says to correct them or to ask for the assignment. It
+  spoke of the trust policy of a role, which has no part in it.
+- `kurama status --ready` says `will_prompt` where 1Password needs the service account and
+  the keychain has no token for it, or does not give it to this build. It said `ready`.
 - `kurama api` refuses a method that is no word of HTTP, in `-X` or in a header such as
   `X-HTTP-Method`, as `API_ARGUMENT_INVALID`.
 - On macOS kurama opens the browser with `/usr/bin/open` and no longer with the first
