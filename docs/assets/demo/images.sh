@@ -25,4 +25,4 @@ done
 for screen in home db first-run explorer chart audit; do
   cwebp -quiet -lossless -z 9 "$screen.png" -o "$assets/kurama-$screen.webp"
 done
-magick social.png -resize 1280x640 -quality 90 "$assets/kurama-social.jpg"
+magick social.png -resize 1280x640 -strip "$assets/kurama-social.png"
