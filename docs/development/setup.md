@@ -105,9 +105,11 @@ Every pull request and every push to `main` runs `.github/workflows/pr.yml`
 on Ubuntu: rustfmt, clippy, the unit tests, the architecture rules and the few
 scenarios of `.github/scripts/linux-runtime.sh`, followed by a smoke test of
 the binary. The `main` ruleset requires `rustfmt` and `clippy and unit tests`.
-On a pull request three jobs run the bundled checks in parallel. The latter
-required check passes only when all three succeed. The four development
-jobs run independently. When adding a step, include its group and `all` so
+On a pull request four jobs run the bundled checks in parallel. The latter
+required check passes only when all four succeed. One unit test job runs
+`adapters::duckdb::`, the other runs its complement. On `main` they run
+together without filters. The five development jobs run independently.
+When adding a step, include its group and `all` so
 that pushes to `main` run it too.
 
 The full gate below is manual. For another OS, the minimum Rust version, or

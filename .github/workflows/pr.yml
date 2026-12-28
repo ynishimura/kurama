@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["light-build","light-unit","default-build","default-unit"]') }}
+        group: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["light-build","light-unit","default-build","default-cases","default-unit"]') }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
@@ -87,16 +87,19 @@ jobs:
       run: cargo test --locked --no-default-features --lib
 
     - name: Prepare the pinned DuckDB library
-      if: matrix.group == 'all' || matrix.group == 'default-build' || matrix.group == 'default-unit'
+      if: matrix.group == 'all' || startsWith(matrix.group, 'default-')
       run: scripts/dev-analytics.sh env
 
-    - name: Plain cargo build and data cases
+    - name: Plain cargo build
       if: matrix.group == 'all' || matrix.group == 'default-build'
       run: |
         time cargo build --locked
         du -sh target/debug target/dev-duckdb
         ls -l target/debug/kurama
-        cargo test --locked --features test-fakes --test cases -- data_
+
+    - name: Data cases with test fakes
+      if: matrix.group == 'all' || matrix.group == 'default-cases'
+      run: cargo test --locked --features test-fakes --test cases -- data_
 
     - name: Test the file engine against the downloaded library
       if: matrix.group == 'all' || matrix.group == 'default-unit'
@@ -122,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["lint","unit","runtime"]') }}
+        group: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["lint","unit","duckdb","runtime"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -159,21 +162,33 @@ jobs:
         cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes -- -D warnings
         cargo test --locked -p xtask --bin xtask
 
+    # Exactly complementary filters. New modules run in the general group.
+    # On main the same binary runs once with no filter.
     - name: Library unit tests
-      if: matrix.group == 'all' || matrix.group == 'unit'
-      run: cargo test --locked --features bundled-duckdb,test-fakes --lib
+      if: matrix.group == 'all' || matrix.group == 'unit' || matrix.group == 'duckdb'
+      env:
+        GROUP: ${{ matrix.group }}
+      run: |
+        selector=adapters::duckdb::
+        case "$GROUP" in
+          all)    set -- ;;
+          duckdb) set -- -- "$selector" ;;
+          unit)   set -- -- --skip "$selector" ;;
+          *)      exit 1 ;;
+        esac
+        cargo test --locked --features bundled-duckdb,test-fakes --lib "$@"
 
     # Integration tests build the CLI the smoke test exercises on this runner.
-    - name: Architecture rules and Linux runtime scenarios
+    - name: Architecture rules, Linux runtime scenarios and smoke test
       if: matrix.group == 'all' || matrix.group == 'runtime'
+      shell: bash
       run: |
+        # Install zsh while Cargo builds the CLI. A failed install fails the job.
+        (sudo apt-get update && sudo apt-get install -y zsh) &
+        install_pid=$!
         cargo test --locked --features bundled-duckdb,test-fakes --test architecture
+        wait "$install_pid"
         bash .github/scripts/linux-runtime.sh
-
-    - name: Smoke test of the built binary
-      if: matrix.group == 'all' || matrix.group == 'runtime'
-      run: |
-        sudo apt-get update && sudo apt-get install -y zsh
         bash .github/scripts/linux-smoke.sh target/debug/kurama
 
     # Keep workspace binaries and old scenario reports out of the next run.
