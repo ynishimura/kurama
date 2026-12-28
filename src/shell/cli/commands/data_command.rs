@@ -128,6 +128,8 @@ pub fn command() -> Command {
             .long(name)
             .value_name(value)
             .value_hint(hint)
+            // SQL can start with a comment.
+            .allow_hyphen_values(name == "query")
             .help(help);
         if name == "aws-profile" {
             arg = arg
