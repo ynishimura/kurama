@@ -220,9 +220,10 @@ jobs:
       id: deps
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
+        # All of target/: DuckDB's headers are unpacked beside debug/.
         path: &msrv |
           ~/.cargo/registry/
-          target/debug/
+          target/
         key: msrv-${{ runner.os }}-1.95.0-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
         restore-keys: msrv-${{ runner.os }}-1.95.0-
 
