@@ -90,10 +90,9 @@ to act, and a scenario.
 
 `cargo xtask check` is the gate: formatting, `clippy -D warnings`, the
 dead-code audit, every test and every runtime scenario. On a feature branch the
-pre-push hook runs a part of it, `cargo xtask branch-check`: the static checks,
-the architecture rules and the tests of the features you changed. The checks of
-the pull request run every test and scenario, on Ubuntu. Where macOS may answer
-otherwise (the keychain, a terminal, a process), run `cargo xtask verify
+pre-push hook runs a part of it, `cargo xtask branch-check`: the static checks
+and the architecture rules. The checks of the pull request run every test and
+scenario, on Ubuntu. Where macOS may answer otherwise (the keychain, a terminal, a process), run `cargo xtask verify
 affected` on a Mac and say in the description how it ended. Two things may come
 up:
 

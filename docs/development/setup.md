@@ -65,9 +65,9 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask check` and then `mise run sweep`: formatting, clippy, all tests
 (including runtime and TUI scenarios), unused dependencies, and the 12GB
 `target/` cap. A push from a feature branch runs
-`cargo xtask branch-check` instead -- the static checks, the
-architecture rules and the tests of the affected features, nothing outside the machine -- so parallel branches
-do not each pay for the full gate. The checks of the pull request run every
+`cargo xtask branch-check` instead, the static checks and the
+architecture rules, so parallel branches do not each pay for the full gate. The
+checks of the pull request run every
 test, case and scenario, on Ubuntu. Mutation testing
 (`cargo xtask mutate`) runs only when asked for: locally, or on a pull
 request with the `mutants` label. `main` takes changes only through a pull
