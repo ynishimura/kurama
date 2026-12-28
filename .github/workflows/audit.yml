@@ -37,7 +37,15 @@ jobs:
         toolchain: stable
 
     - name: Install cargo-audit
-      run: cargo install --locked cargo-audit --version 0.22.2
+      # The SHA-256 of the official RustSec x86_64 Linux release.
+      working-directory: ${{ runner.temp }}
+      run: |
+        archive=cargo-audit-x86_64-unknown-linux-gnu-v0.22.2
+        curl --fail --silent --show-error --location --retry 3 \
+          "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/$archive.tgz" -o "$archive.tgz"
+        echo "ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39  $archive.tgz" | sha256sum --check
+        tar -xzf "$archive.tgz" "$archive/cargo-audit"
+        echo "$PWD/$archive" >> "$GITHUB_PATH"
 
     # One lockfile: fuzz/ is a member of the workspace.
     - name: Audit Cargo.lock

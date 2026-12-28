@@ -49,6 +49,7 @@ jobs:
         persist-credentials: false
 
     - name: Install Rust
+      id: rust
       uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
       with:
         # The toolchain developers run locally, so clippy -D warnings reads
@@ -73,7 +74,14 @@ jobs:
           ~/.cargo/registry/src/
           ~/.cargo/git/db/
           target/
-        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        # A release branch can reuse the bundled dependencies built on main.
+        restore-keys: |
+          pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+          ${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-
+          pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-
+          pr-${{ runner.os }}-cargo-
+          ${{ runner.os }}-cargo-
 
     - name: Install cargo-machete
       # The version mise.toml pins for the local gate.
@@ -123,6 +131,15 @@ jobs:
       uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
       with:
         toolchain: "1.95.0"
+
+    - name: Cache MSRV dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/
+          target/debug/
+        key: msrv-${{ runner.os }}-1.95.0-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: msrv-${{ runner.os }}-1.95.0-
 
     - name: Check
       run: cargo check --locked --features bundled-duckdb

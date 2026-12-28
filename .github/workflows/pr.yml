@@ -1,15 +1,6 @@
-# The light checks every pull request and every push to main runs: formatting,
-# clippy, unit tests, the architecture rules and Linux runtime scenarios.
-# Those two jobs are required,
-# so a pull request shows them before anyone reads it, and they build what
-# ships: DuckDB compiled in (`--features bundled-duckdb`). `development-builds`
-# checks the development builds (without DuckDB, and the default one linking
-# the downloaded library) and is not required. Nothing here waits for a macOS
-# runner, of which GitHub often has none free: `cargo xtask branch-check` runs
-# on the author's machine, and ci.yml runs `cargo xtask check` on macOS before
-# a release, or when a maintainer dispatches it. Mutants run only on request:
-# mutants.yml. Like ci.yml it uses no secrets and a read-only token; a pull
-# request from a fork gets no more than that.
+# Pull requests split the checks across runners. On main one runner per
+# build mode runs the same steps and saves a complete dependency cache.
+# Forks have read-only repository access. The full gate is manual (ci.yml).
 name: PR checks
 
 on:
@@ -48,27 +39,36 @@ jobs:
       run: cargo fmt --all --check
 
   development-builds:
-    name: Development builds on Linux
+    name: Development builds on Linux (${{ matrix.group }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["light-build","light-unit","default-build","default-cases","default-unit"]') }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+    - id: rust
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
       with:
         toolchain: stable
         components: clippy
-    - name: Cache development dependencies separately from the bundle
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore development dependencies
+      id: deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
+        path: &development |
           ~/.cargo/registry/
           target/debug/
-        key: development-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-        restore-keys: development-${{ runner.os }}-
+        key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
+          development-${{ runner.os }}-
     - name: Build without DuckDB or httpfs
+      if: matrix.group == 'all' || matrix.group == 'light-build'
       env:
         KURAMA_HTTPFS_ARCHIVE: /does/not/exist
       run: |
@@ -79,38 +79,70 @@ jobs:
         ls -l target/debug/kurama
         bash .github/scripts/check-lightweight.sh target/debug/kurama
         cargo clippy --locked --no-default-features --all-targets -- -D warnings
-        cargo test --locked --no-default-features --lib
-    # What `mise run setup` gives a clone: the library fetched once, then
-    # plain cargo builds and tests against it.
-    - name: Plain cargo, linking the downloaded library
+
+    - name: Test without DuckDB or httpfs
+      if: matrix.group == 'all' || matrix.group == 'light-unit'
+      env:
+        KURAMA_HTTPFS_ARCHIVE: /does/not/exist
+      run: cargo test --locked --no-default-features --lib
+
+    - name: Prepare the pinned DuckDB library
+      if: matrix.group == 'all' || startsWith(matrix.group, 'default-')
+      run: scripts/dev-analytics.sh env
+
+    - name: Plain cargo build
+      if: matrix.group == 'all' || matrix.group == 'default-build'
       run: |
-        scripts/dev-analytics.sh env
         time cargo build --locked
         du -sh target/debug target/dev-duckdb
         ls -l target/debug/kurama
-        cargo test --locked --lib data_engine_
-        cargo test --locked --features test-fakes --test cases -- data_
 
-  lint-and-test:
-    name: clippy and unit tests
+    - name: Data cases with test fakes
+      if: matrix.group == 'all' || matrix.group == 'default-cases'
+      run: cargo test --locked --features test-fakes --test cases -- data_
+
+    - name: Test the file engine against the downloaded library
+      if: matrix.group == 'all' || matrix.group == 'default-unit'
+      run: cargo test --locked --lib data_engine_
+
+    # Keep workspace binaries and old scenario reports out of the next run.
+    - name: Remove workspace outputs before caching
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      run: |
+        cargo clean --locked -p kurama -p xtask -p kurama-fuzz
+        rm -rf target/agent
+
+    - name: Save development dependencies
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: *development
+        key: ${{ steps.deps.outputs.cache-primary-key }}
+
+  bundled:
+    name: Bundled DuckDB (${{ matrix.group }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["lint","unit","duckdb","runtime"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
     - name: Install Rust
+      id: rust
       uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
       with:
         toolchain: stable
         components: clippy
 
-    # Its own key: ci.yml's cache holds the whole gate's target/, this one
-    # only what clippy and the unit tests build.
-    - name: Cache cargo dependencies
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore bundled dependencies
+      id: deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
+        path: &bundled |
           ~/.cargo/registry/index/
           ~/.cargo/registry/cache/
           # The unpacked sources too: libduckdb-sys reruns its build (the
@@ -119,24 +151,70 @@ jobs:
           ~/.cargo/registry/src/
           ~/.cargo/git/db/
           target/
-        key: pr-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-        # A Cargo.lock change keeps the build of everything it did not touch
-        # (DuckDB above all) instead of starting from nothing.
-        restore-keys: pr-${{ runner.os }}-cargo-
+        key: pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-
+          pr-${{ runner.os }}-cargo-
 
-    - name: Clippy
-      run: cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes -- -D warnings
-
-    - name: Unit tests and architecture rules
+    - name: Clippy and xtask tests
+      if: matrix.group == 'all' || matrix.group == 'lint'
       run: |
-        cargo test --locked --features bundled-duckdb,test-fakes --lib --test architecture
+        cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes -- -D warnings
         cargo test --locked -p xtask --bin xtask
 
-    - name: Linux runtime scenarios
-      run: bash .github/scripts/linux-runtime.sh
-
-    # linux-smoke.yml runs this on a release, where a difference is found too late.
-    - name: Smoke test of the built binary
+    # Exactly complementary filters. New modules run in the general group.
+    # On main the same binary runs once with no filter.
+    - name: Library unit tests
+      if: matrix.group == 'all' || matrix.group == 'unit' || matrix.group == 'duckdb'
+      env:
+        GROUP: ${{ matrix.group }}
       run: |
-        sudo apt-get update && sudo apt-get install -y zsh
+        selector=adapters::duckdb::
+        case "$GROUP" in
+          all)    set -- ;;
+          duckdb) set -- -- "$selector" ;;
+          unit)   set -- -- --skip "$selector" ;;
+          *)      exit 1 ;;
+        esac
+        cargo test --locked --features bundled-duckdb,test-fakes --lib "$@"
+
+    # Integration tests build the CLI the smoke test exercises on this runner.
+    - name: Architecture rules, Linux runtime scenarios and smoke test
+      if: matrix.group == 'all' || matrix.group == 'runtime'
+      shell: bash
+      run: |
+        # Install zsh while Cargo builds the CLI. A failed install fails the job.
+        (sudo apt-get update && sudo apt-get install -y zsh) &
+        install_pid=$!
+        cargo test --locked --features bundled-duckdb,test-fakes --test architecture
+        wait "$install_pid"
+        bash .github/scripts/linux-runtime.sh
         bash .github/scripts/linux-smoke.sh target/debug/kurama
+
+    # Keep workspace binaries and old scenario reports out of the next run.
+    - name: Remove workspace outputs before caching
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      run: |
+        cargo clean --locked -p kurama -p xtask -p kurama-fuzz
+        rm -rf target/agent
+
+    - name: Save bundled dependencies
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: *bundled
+        key: ${{ steps.deps.outputs.cache-primary-key }}
+
+  # The main ruleset requires this exact name. A skipped job can satisfy
+  # branch protection, so run even on failure and accept only success.
+  lint-and-test:
+    name: clippy and unit tests
+    needs: bundled
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+    - name: Require every bundled check
+      env:
+        RESULT: ${{ needs.bundled.result }}
+      run: test "$RESULT" = success
