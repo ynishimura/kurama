@@ -121,8 +121,9 @@ fail is in [docs/development/prevention-layers.md](docs/development/prevention-l
 CI runs in two parts. Every pull request, forks included, and every push to
 `main` runs `.github/workflows/pr.yml`: `cargo fmt --check`, clippy with
 `-D warnings`, the unit tests (the library and xtask), the architecture rules
-and a few scenarios, on Ubuntu, in the two jobs the `main` ruleset requires
-before a merge. A third job tries the development builds and is not required.
+and a few scenarios on Ubuntu. The `main` ruleset requires `rustfmt` and
+`clippy and unit tests`. The latter waits for every bundled DuckDB job to
+succeed, including the Linux smoke test. Development builds run separately.
 They are a subset of the local gate, not a replacement: the other scenarios and
 the TUI checks run only there and in the full gate.
 

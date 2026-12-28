@@ -55,6 +55,7 @@ Push from the
 branch's own worktree after committing: the gate checks the current working
 tree. On GitHub, `pr.yml` runs rustfmt, clippy, the unit tests, the
 architecture rules and a few scenarios on Ubuntu for every pull request, in the
-two jobs the `main` ruleset requires; the full gate, `ci.yml`, is manual only
+two checks the `main` ruleset requires. One of them, `clippy and unit tests`,
+collects the results of the bundled jobs. The full gate, `ci.yml`, is manual only
 (`workflow_dispatch`), with a platform choice and optional coverage. See `docs/development/setup.md` for setup and
 manual CI commands.

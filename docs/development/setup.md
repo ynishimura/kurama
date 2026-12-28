@@ -103,9 +103,14 @@ mise exec -- lefthook run pre-push
 
 Every pull request and every push to `main` runs `.github/workflows/pr.yml`
 on Ubuntu: rustfmt, clippy, the unit tests, the architecture rules and the few
-scenarios of `.github/scripts/linux-runtime.sh`, in the two jobs the `main`
-ruleset requires, and the development builds in a third that it does not. The
-full gate below is manual. For another OS, the minimum Rust version, or
+scenarios of `.github/scripts/linux-runtime.sh`, followed by a smoke test of
+the binary. The `main` ruleset requires `rustfmt` and `clippy and unit tests`.
+On a pull request three jobs run the bundled checks in parallel. The latter
+required check passes only when all three succeed. The four development
+jobs run independently. When adding a step, include its group and `all` so
+that pushes to `main` run it too.
+
+The full gate below is manual. For another OS, the minimum Rust version, or
 coverage, open **Actions > CI > Run workflow**, select the branch, and choose
 `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the coverage
 checkbox only when needed; it runs an additional Ubuntu job.
@@ -136,12 +141,14 @@ run artifact (`coverage-lcov`). A pull request from a fork is dispatched from
 a `ci/pr-<N>` copy of its branch: [CONTRIBUTING.md](../../CONTRIBUTING.md#ci)
 has the steps.
 
-The cache is keyed on `Cargo.lock` alone and holds `target/` after
-`cargo xtask check` has capped it at 12GB; `CARGO_INCREMENTAL=0` keeps the
-incremental caches out of it. A cache saved by a run on `ci/pr-<N>` is visible
-only to that branch, so a pull request's build never seeds the one `main`
-restores. CI never sets `KURAMA_HTTPFS_ARCHIVE`: `build.rs` downloads httpfs
-into `target/`, so a run that restores no cache is the plain online build.
+On `main`, one runner per build mode runs all its steps so it can save one
+complete dependency cache. Pull requests only restore those caches. CHANGELOG
+uses the development cache and builds both revisions. Manual CI can reuse the
+bundled cache on Linux. Keep the paths identical for each pair of workflows.
+Keys include the OS, compiler and `Cargo.lock`. Cargo checks restored artifacts
+again after a lockfile change. The minimum Rust version has a separate cache.
+No job caches a passing verdict. A cold run still builds DuckDB from source
+where required and can take much longer, especially with several runners.
 
 #### Manual CI record
 
@@ -262,9 +269,8 @@ After an edit to one file every mode rebuilds in 5 to 8 seconds, so the
 difference is the first build and the disk it leaves. DuckDB's C++ is most
 of the bundled build, and it slows the AWS SDK crates compiling beside it
 (`aws-sdk-ssm` takes 115 s next to it and 56 s without it in a release
-build). The `Development builds on Linux` pull request job prints its build
-times and `target/` sizes, but it builds the prebuilt mode on top of the
-lightweight one in a cached `target/`, so they are increments, not these.
+build). The `Development builds on Linux` jobs print build times and
+`target/` sizes. Those numbers depend on the restored cache.
 
 `scripts/dev-analytics.sh env` (which `mise run setup` runs, with Bash,
 curl, tar and a SHA-256 utility) downloads the official shared library
@@ -292,12 +298,12 @@ drops `DYLD_*` variables on macOS. Moving or deleting that directory stops
 those binaries from starting.
 On musl use dynamic linking as described below.
 
-The `Development builds on Linux` pull request job, which is not a required
-check, builds without DuckDB, runs that executable without configuration or
-credentials, queries a SQLite file, runs clippy with warnings denied and the
-unit tests, then fetches the prebuilt library as `mise run setup` does and
-runs plain `cargo build` and `cargo test` against it: the file engine tests
-and every `data_` case. The required checks build what ships.
+The optional `Development builds on Linux` checks build without DuckDB, run
+that executable without configuration or credentials, query a SQLite file,
+run clippy with warnings denied and run the unit tests. Two more groups
+fetch the prebuilt library as `mise run setup` does and run plain `cargo build`
+and `cargo test` against it, including the file engine tests and every `data_`
+case. The required checks build what ships.
 
 ## Build artifacts and disk space
 
