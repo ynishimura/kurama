@@ -14,6 +14,8 @@ skips it.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-28
+
 ### Added
 
 - `kurama data` reads SQLite files, and several inputs in one command:
