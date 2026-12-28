@@ -242,9 +242,13 @@ a terminal, or an agent's, opens nothing: it exits 3 and names `kurama login
 NAME`. `kurama status` shows the account, the role and how long the login lasts.
 
 The login is a file in `~/.aws/sso/cache` that the AWS CLI and the AWS SDKs read
-and write too. `aws sso login` and kurama use the login of each other, and
-`kurama logout` leaves it alone. With an `sso_session` kurama renews it without
-you, until IAM Identity Center ends the session. Settings the AWS SDK
+and write too. `aws sso login` and kurama use the login of each other. With an
+`sso_session` kurama renews it without you, until IAM Identity Center ends the
+session or you run `kurama logout NAME`. That ends the session and removes the
+login for every profile that uses it, in the AWS CLI too. Role credentials that a
+program got before stay valid until they expire, and the AWS CLI keeps some in
+`~/.aws/cli/cache`. `kurama logout --all` leaves these logins and names the
+command that ends each. Settings the AWS SDK
 refuses, such as an `sso_region` beside an `sso_session`, are named with the
 reason by `kurama status --ready` and by the run. Nothing else signs
 for such a profile, and nothing narrows its role: `--readonly` is refused here too.

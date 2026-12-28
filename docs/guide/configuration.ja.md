@@ -1,5 +1,5 @@
 # 設定
-<!-- en: 911cf0cc1853 -->
+<!-- en: 945f6a587a2d -->
 
 [ガイド](README.ja.md) · [English](configuration.md)
 
@@ -172,7 +172,7 @@ STS へのリクエストは、選んだプロファイルが得るリージョ�
 
 `sso_account_id` と `sso_role_name` のあるプロファイルは、IAM Identity Center からロールを得ます。`sso_session` を使う形と、`sso_start_url` を自分で持つ形のどちらにも対応します。このようなプロファイルは、[ホーム画面](tui.ja.md)で開始 URL から作れます。ログインがないか期限が切れているとき、端末で実行したコマンドはブラウザーを開き、そこで承認されると続きを実行します。数分たっても承認がなければ終了します。`kurama login NAME` で先にサインインしておくこともできます。`--force` を付けると、ログインがまだ有効でも取り直します。`--no-browser` を付けると、別のマシンで入力するためのページとコードを表示します。端末のない実行とエージェントの実行は何も開かず、終了コード 3 で終わって `kurama login NAME` を示します。`kurama status` はアカウント、ロール、ログインの残り時間を表示します。
 
-ログインは `~/.aws/sso/cache` のファイルで、AWS CLI と AWS SDK も読み書きします。`aws sso login` と kurama は互いのログインを使い、`kurama logout` はこのファイルに触れません。`sso_session` のログインは、IAM Identity Center がセッションを終わらせるまで、人の操作なしで更新します。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
+ログインは `~/.aws/sso/cache` のファイルで、AWS CLI と AWS SDK も読み書きします。`aws sso login` と kurama は互いのログインを使います。`sso_session` のログインは、IAM Identity Center がセッションを終わらせるか、`kurama logout NAME` を実行するまで、人の操作なしで更新します。`kurama logout NAME` はセッションを終わらせ、そのログインを使うすべてのプロファイルからログアウトします。AWS CLI でもログアウトした状態になります。それまでに渡したロールの認証情報は、期限が来るまで有効です。AWS CLI も `~/.aws/cli/cache` に保存しています。`kurama logout --all` はこのログインを残し、ログアウトするコマンドを表示します。`sso_session` と `sso_region` を同じプロファイルに書くなど、AWS SDK が受け付けない設定は、`kurama status --ready` と実行時のエラーが理由を示します。このようなプロファイルにほかのキーで署名することはなく、ロールの権限を絞り込む手段もないため、`--readonly` はここでも拒否されます。
 
 AWS プロファイルは `~/.aws/config` と `~/.aws/credentials` にあるものです。リージョンと、認証情報の取得元に関する設定（`role_arn`、`source_profile`、SSO の設定など）が両方にあるときは、AWS CLI と同じく `~/.aws/credentials` の値を使います。`mfa_serial`、`duration_seconds` と、kurama が送る `external_id` は、`~/.aws/config` のものだけを使います。`~/.aws/credentials` にだけある名前に、1Password のアイテムで署名することはありません。`source_profile` に指定したプロファイルがロールで、アクセスキーも持つ場合は、そのキーで署名します。先にそのロールを引き受けることはありません。`role_arn` のないプロファイルは IAM ユーザーとして使います。AssumeRole はせず、そのプロファイルが署名に使う長期キー（`[onepassword]` / `[onepassword.mappings]` の 1Password アイテム、なければ `~/.aws/credentials` にあるそのプロファイル自身のエントリ）を、セッショントークンなしで `env` がエクスポートし、`exec` が渡します。`mfa_serial` があれば代わりに MFA セッション（MFA コードで GetSessionToken）を取得し、ほかの MFA セッションと同じくキャッシュして再利用します。このようなプロファイルには絞り込む対象のロールセッションも、コンソールにサインインするためのロールセッションもないため、`--readonly` は拒否され（`PROFILE_INVALID`）、`console` も拒否されます（`KIND_UNSUPPORTED`）。`kurama status` では `"auth": "iam_user"` として表示されます。
 

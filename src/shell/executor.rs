@@ -409,9 +409,10 @@ pub(crate) fn sts_error_kind(error: &StsError) -> StsErrorKind {
         StsError::InvalidMfaToken => StsErrorKind::InvalidMfaToken,
         StsError::RoleNotFound(_) => StsErrorKind::RoleNotFound,
         StsError::RoleNotAssigned(_) => StsErrorKind::RoleNotAssigned,
-        StsError::ServiceError(_) | StsError::SignInFailed(_) | StsError::LoginNotKept(_) => {
-            StsErrorKind::ServiceError
-        }
+        StsError::ServiceError(_)
+        | StsError::SignInFailed(_)
+        | StsError::LoginNotKept(_)
+        | StsError::LoginNotRemoved(_) => StsErrorKind::ServiceError,
         StsError::CredentialsMissing(_) => StsErrorKind::CredentialsMissing,
         StsError::KeysLacking(lack) => StsErrorKind::KeysLacking {
             remedy: lack.remedy.clone(),

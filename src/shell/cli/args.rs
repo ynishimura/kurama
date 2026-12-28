@@ -271,7 +271,7 @@ fn build_status_command() -> Command {
 
 fn build_logout_command() -> Command {
     Command::new("logout")
-        .about("Remove the cached MFA session (AWS), or the stored token and pasted key ([auth.*])")
+        .about("Remove the cached MFA session or end the IAM Identity Center login (AWS), or remove the stored token and pasted key ([auth.*])")
         .arg(
             Arg::new("profile")
                 .value_name("PROFILE")
@@ -285,7 +285,7 @@ fn build_logout_command() -> Command {
         .arg(
             Arg::new("all")
                 .long("all")
-                .help("Remove the MFA session of every profile and the token of every source; pasted keys stay and are named")
+                .help("Remove the MFA session of every profile and the token of every source; pasted keys and logins of IAM Identity Center stay and are named")
                 .action(ArgAction::SetTrue),
         )
 }
@@ -403,6 +403,22 @@ mod tests {
             !cfg!(feature = "analytics")
         );
         assert!(!command.find_subcommand("db").unwrap().is_hide_set());
+    }
+
+    /// An option that a parameter took for its value would not hold: without
+    /// its `--dry-run` this change is kept.
+    #[test]
+    fn a_parameter_is_a_negative_number_and_no_option() {
+        let parse = |value: &'static str| {
+            let change = ["kurama", "db", "app", "--execute", "-- x", "--commit"];
+            build_command().try_get_matches_from(change.into_iter().chain(["--param", value]))
+        };
+        for value in ["-5", "-1.5e3"] {
+            assert!(parse(value).is_ok(), "{value}");
+        }
+        for option in ["--dry-run", "--max-affected-rows=1", "-x"] {
+            assert!(parse(option).is_err(), "{option}");
+        }
     }
 
     #[test]

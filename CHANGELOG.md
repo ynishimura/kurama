@@ -56,6 +56,12 @@ skips it.
 
 ### Changed
 
+- `kurama logout <profile>` ends the login of IAM Identity Center that gives the profile
+  its keys: the session at IAM Identity Center, and the login in `~/.aws/sso/cache`. It
+  said that there was nothing to log out. This logs out every profile that uses the login,
+  and the AWS CLI. Where IAM Identity Center does not answer, the login goes from this
+  machine and a warning says that the session may go on. `--all` leaves these logins and
+  names the command that ends each.
 - **Breaking:** what an agent may not do on its own, a person at the Mac allows with Touch
   ID or the login password, where the agent's `--confirm` said that you had. macOS shows
   what kurama would do, where, with whose credential, and what the agent wrote, with a
@@ -123,6 +129,9 @@ skips it.
 
 ### Fixed
 
+- `--query` and `--execute` of `kurama db`, and `--query` of `kurama data`, take a
+  statement that starts with a comment (`-- open orders`), and `--param` takes a negative
+  number. They were refused as an unknown argument.
 - Where IAM Identity Center refuses the role of a profile, the error names the permission
   set and the account, and the hint says to correct them or to ask for the assignment. It
   spoke of the trust policy of a role, which has no part in it.
