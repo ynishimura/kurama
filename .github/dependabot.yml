@@ -21,6 +21,10 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    # From 1.2 on it is ICU4X, 20 crates (Cargo.toml has the reason).
+    ignore:
+      - dependency-name: idna_adapter
+        versions: [">=1.2"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

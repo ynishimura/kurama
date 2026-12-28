@@ -98,6 +98,7 @@ fonts to the letters it uses.
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
 | `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
+| `tests/support/tui/pty.rs` | Opens the pseudo terminal, starts the program on it as the leader of a session, and resizes it. |
 | `tests/support/tui/signals.rs` | `t.end_by_sigterm()`: the screen is left and the exit code is the signal's, as a shell has it. |
 | `tests/support/hanging_lookup.rs` | `Scenario::with_hanging_lookups()`: a C library in front of the system's name lookup, which writes the name down and never answers. |
 | `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, nothing, or dark with mouse reports sent until the release (`Scenario::in_terminal`). |
