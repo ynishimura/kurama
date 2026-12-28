@@ -60,7 +60,7 @@ Preserve the engineering and verification rules in this file.
 | `cargo xtask impact [--base REF]` | changed files -> features -> filters -> scenarios |
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
-| `cargo xtask branch-check` | the branch gate, which pre-push runs: static checks, architecture rules, on a Mac the unit tests of code for macOS alone; the PR runs the rest |
+| `cargo xtask branch-check` | the branch gate, which pre-push runs: static checks, architecture rules, on a Mac the unit tests of code for macOS alone; the PR runs the tests on Ubuntu |
 | `cargo xtask worktree add <ISSUE\|BRANCH>` / `remove` | your session's checkout, its `target/` cloned from this one's |
 
 Every command, with its options: `cargo xtask --help`, or

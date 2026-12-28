@@ -136,6 +136,7 @@ jobs:
       id: builds
       if: ${{ !cancelled() && github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true' }}
       run: |
+        cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes
         cargo test --locked --features bundled-duckdb,test-fakes --test cases --no-run
         cargo test --locked -p xtask --no-run
         cargo clean --locked -p kurama -p xtask -p kurama-fuzz
@@ -249,6 +250,9 @@ jobs:
       with:
         toolchain: stable
         components: llvm-tools-preview
+
+    - name: Install zsh
+      run: sudo apt-get update --quiet && sudo apt-get install --yes --quiet zsh
 
     - name: Install cargo-llvm-cov
       run: cargo install --locked cargo-llvm-cov

@@ -88,8 +88,8 @@ bundled engine in `check`), `cargo machete` when it is installed -- and stops
 at the first failure: they take seconds to a couple of
 minutes, and a lint found after half an hour of tests is half an hour lost.
 Commit your changes and push from the branch's own worktree: the hook checks the
-current working tree, including any uncommitted changes. Results are written to
-`target/agent/verification-report.md` and `.json`.
+current working tree, including any uncommitted changes. `check` writes its
+results to `target/agent/verification-report.md` and `.json`.
 
 To run the same hook without pushing:
 
