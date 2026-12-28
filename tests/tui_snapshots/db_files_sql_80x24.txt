@@ -3,7 +3,7 @@
 ┃ ▏                                                                            ┃
 ┃                                                                              ┃
 ┃ Enter or F5 runs one read-only SELECT over the tables.                       ┃
-┃ ^G (or a from the list) asks an AI for it: paste the answer here.            ┃
+┃ ^G (or a from the list) asks an AI for it; an answer can be pasted here.     ┃
 ┃ For example: SELECT * FROM "orders" LIMIT 10                                 ┃
 ┃                                                                              ┃
 ┃                                                                              ┃

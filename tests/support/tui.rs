@@ -561,6 +561,12 @@ impl Tui {
         self
     }
 
+    /// The fake server got no request for `path` until now.
+    pub fn expect_no_request(&mut self, path: &str) -> &mut Self {
+        let is_asked = self.sandbox.received(path);
+        self.check(&format!("no request for {path} yet"), !is_asked, "")
+    }
+
     /// Wait until 1Password was asked `count` times with `needle` in the call.
     pub fn wait_for_op_calls(&mut self, needle: &str, count: usize) -> &mut Self {
         let calls = || std::fs::read_to_string(&self.sandbox.op_log).unwrap_or_default();
@@ -577,6 +583,23 @@ impl Tui {
     /// The process ids of the programs that kurama started.
     pub fn children(&self) -> Vec<String> {
         children_of(self.child.0.process_id().expect("kurama runs"))
+    }
+
+    /// Wait until the fakes have written down `count` process ids, of their own
+    /// and of what they started.
+    pub fn wait_for_process_ids(&mut self, count: usize) -> Vec<String> {
+        let read = || {
+            let ids = std::fs::read_to_string(&self.sandbox.pid_log).unwrap_or_default();
+            ids.lines().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let limit = deadline_of(WAIT_TIMEOUT);
+        if !poll_until(limit, || read().len() >= count) {
+            self.fail(&format!(
+                "{count} process ids: {:?} after {limit:?}",
+                read()
+            ));
+        }
+        read()
     }
 
     /// Wait up to `limit` until `count` programs that kurama started run.

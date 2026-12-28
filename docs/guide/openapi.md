@@ -172,7 +172,7 @@ The explorer opens on a terminal. In it you can:
 - press `e` or `Ctrl-E` on the body row to edit the body in `$EDITOR`;
 - press Enter to send the request, through the same code path as the CLI;
 - press `a` on the result to ask an AI for a jq filter, with the paths of the response
-  and their types, and paste its answer (see [Terminal UI](tui.md));
+  and their types (see [Terminal UI](tui.md));
 - press `j` to run a jq filter on the result, and `h` to show the headers;
 - press `c` (or `Ctrl-Y` in the form) to copy the `kurama api ...` command
   that repeats the call.
@@ -209,8 +209,9 @@ In the jq input, Tab completes field names from the actual response,
 including nested objects and array items. Enter inserts the selected
 candidate before the filter is applied. F1 opens runnable examples, and
 Up/Down recalls the filters applied in this session when no choice list is
-open; in a filter of several lines it goes through the lines first. `Ctrl-G` asks an AI for the filter, a paste of its answer takes the place of the one
-there, on several lines and with comments too, and `Ctrl-Z` brings the last one back.
+open; in a filter of several lines it goes through the lines first. `Ctrl-G` asks an AI for
+the filter. Its answer, or a paste of one, takes the place of the filter there, on several
+lines and with comments too, and `Ctrl-Z` brings the last one back.
 Esc closes one panel at a time. A live preview shows the first few
 outputs or an inline error, using the same jq engine as the CLI. Responses
 over 1 MiB and non-JSON responses get no preview, but Enter still applies

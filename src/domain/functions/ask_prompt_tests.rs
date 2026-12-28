@@ -23,6 +23,7 @@ fn question<'a>(dialect: &'a Dialect, tables: Vec<AskedTable<'a>>) -> SqlQuestio
         max_rows: 1000,
         tables,
         more_tables: false,
+        schema_chars: ASK.schema_chars,
     }
 }
 
@@ -54,6 +55,7 @@ fn ask_prompt_has_the_engine_the_tables_and_the_limits() {
         "only the name; ask for the columns of one you need: public.customers\n",
         "one ```sql code block",
         "I give no values",
+        "in a comment on the first line",
     ] {
         assert!(text.contains(part), "{part:?} is not in\n{text}");
     }
@@ -158,6 +160,7 @@ fn ask_prompt_is_bounded() {
         question: "x",
         failed: None,
         shape: &shape,
+        schema_chars: ASK.schema_chars,
     };
     let Prompt { text, contents } = jq_prompt(&asked);
     assert!(text.len() < ASK.schema_chars + 2000);
@@ -214,6 +217,7 @@ fn ask_prompt_of_a_response_has_paths_and_no_value() {
         question: "全員のメールは?",
         failed: Some(&failed),
         shape: &shape,
+        schema_chars: ASK.schema_chars,
     };
     let Prompt { text, contents } = jq_prompt(&asked);
     let (_, paths) = text.split_once("their types:\n\n").expect("the paths");
@@ -239,6 +243,8 @@ fn ask_prompt_of_a_response_has_paths_and_no_value() {
         text.contains("jq 1.7, but without input, inputs, "),
         "{text}"
     );
+    // A local model writes `sort_by(-.updated_at)` else.
+    assert!(text.contains("sort_by(...) | reverse"), "{text}");
     assert!(!text.contains("hana") && !text.contains("vip"), "{text}");
     assert_eq!(contents, "13 paths: the names of fields and their types");
     // The first item of a response that is a list.
@@ -247,6 +253,7 @@ fn ask_prompt_of_a_response_has_paths_and_no_value() {
         question: "",
         failed: None,
         shape: &shape,
+        schema_chars: ASK.schema_chars,
     };
     let text = jq_prompt(&asked).text;
     assert!(
@@ -372,6 +379,7 @@ fn ask_prompt_counts_the_keys_that_are_data() {
             question: "x",
             failed: None,
             shape: &shape,
+            schema_chars: ASK.schema_chars,
         })
     };
     let users = |count: usize| -> serde_json::Map<String, serde_json::Value> {

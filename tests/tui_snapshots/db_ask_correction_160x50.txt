@@ -3,7 +3,7 @@
 ┃ ▸ aws_accounts               ┃┃ SELECT status, count(*) FROM orders GROUP BY status▏                                                                         ┃
 ┃   aws_account_addresses      ┃┃                                                                                                                              ┃
 ┃   projects                   ┃┃ Enter or F5 runs it in a read-only transaction; one statement a run.                                                         ┃
-┃   open_projects (view)       ┃┃ ^G (or a from the list) asks an AI for it: paste the answer here.                                                            ┃
+┃   open_projects (view)       ┃┃ ^G (or a from the list) asks an AI for it; an answer can be pasted here.                                                     ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
@@ -21,16 +21,16 @@
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┃  orders by status▏                                       ┃                                                 ┃
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
-┃                              ┃┃                 ┃  The statement that failed goes with it, and its error:  ┃                                                 ┃
+┃                              ┃┃                 ┃  Enter copies it with the failed statement, its error,   ┃                                                 ┃
+┃                              ┃┃                 ┃  3 tables, 6 columns, 1 more by name, no rows.           ┃                                                 ┃
 ┃                              ┃┃                 ┃  Enter alone asks for the correction.                    ┃                                                 ┃
-┃                              ┃┃                 ┃  Enter copies it with 3 tables, 6 columns, 1 more by     ┃                                                 ┃
-┃                              ┃┃                 ┃  name, no rows.                                          ┃                                                 ┃
 ┃                              ┃┃                 ┃  Without the columns of open_projects: the database      ┃                                                 ┃
 ┃                              ┃┃                 ┃  rejected the statement (42000): SHOW VIEW command       ┃                                                 ┃
 ┃                              ┃┃                 ┃  denied                                                  ┃                                                 ┃
 ┃                              ┃┃                 ┃  Tables the list has not fetched are not in it.          ┃                                                 ┃
 ┃                              ┃┃                 ┃                                                          ┃                                                 ┃
 ┃                              ┃┃                 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                 ┃
+┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃
 ┃                              ┃┃                                                                                                                              ┃

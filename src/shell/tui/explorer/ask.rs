@@ -10,10 +10,12 @@ use super::jq_input::{JqInputModel, Preview};
 use super::model::{ExplorerModal, ExplorerModel, Screen};
 use super::update::preview_effect;
 use crate::domain::functions::ask_prompt::{FailedCode, JqQuestion, Prompt, jq_prompt};
+use crate::domain::functions::model_context::FittedPrompt;
 use crate::domain::functions::pasted_answer::AnswerLanguage;
 use crate::domain::types::json_shape::JsonShape;
 use crate::shell::tui::ask_box::{
-    AskAction, AskStep, AskedWith, NO_QUESTION, PASTED, Paste, read_paste,
+    ANSWERED, AskAction, AskEffect, AskNews, AskedWith, NO_QUESTION, PASTED, Paste, SendTo,
+    read_paste,
 };
 
 pub const NO_JSON: &str = "the response is not JSON";
@@ -27,14 +29,14 @@ pub struct AskModal {
     from: Option<JqInputModel>,
 }
 
-pub fn open(model: &mut ExplorerModel, mut from: Option<JqInputModel>) {
+pub fn open(model: &mut ExplorerModel, mut from: Option<JqInputModel>) -> Vec<ExplorerEffect> {
     let Screen::Result(result) = &model.screen else {
-        return;
+        return Vec::new();
     };
     let Some(body) = &result.parsed_body else {
         model.notice = Some(NO_JSON.into());
         model.modal = from.map(ExplorerModal::JqInput);
-        return;
+        return Vec::new();
     };
     let last = match (&from, &result.jq_output) {
         (Some(input), _) => match &input.preview {
@@ -51,12 +53,12 @@ pub fn open(model: &mut ExplorerModel, mut from: Option<JqInputModel>) {
     if let Some(input) = &mut from {
         input.input.settle();
     }
-    model.ask.step = AskStep::Question;
     model.modal = Some(ExplorerModal::Ask(AskModal {
         shape: Arc::new(JsonShape::from_value(body)),
         failed,
         from,
     }));
+    vec![ExplorerEffect::Ai(model.ask.open())]
 }
 
 /// What is wrong with a filter, without the filter that the engine repeats: it
@@ -77,33 +79,52 @@ pub fn on_key(model: &mut ExplorerModel, asked: AskModal, key: KeyEvent) -> Vec<
             model.modal = asked.from.map(ExplorerModal::JqInput);
             return effects;
         }
-        AskAction::Copy if model.ask.is_empty() && asked.failed.is_none() => {
+        AskAction::Stop => return vec![ExplorerEffect::Ai(AskEffect::Stop)],
+        AskAction::Send(_) if model.ask.is_empty() && asked.failed.is_none() => {
             model.notice = Some(NO_QUESTION.into());
         }
-        AskAction::Copy => {
-            let text = prompt(model, &asked).text;
-            return vec![ExplorerEffect::CopyToClipboard { text }];
-        }
+        AskAction::Send(to) => return send(model, &asked, to),
         AskAction::Stay => {}
     }
     Vec::new()
 }
 
-fn prompt(model: &ExplorerModel, asked: &AskModal) -> Prompt {
+fn send(model: &mut ExplorerModel, asked: &AskModal, to: SendTo) -> Vec<ExplorerEffect> {
+    let fitted = model.ask.fit(to, |chars| prompt(model, asked, chars));
+    let text = fitted.prompt.text;
+    vec![match to {
+        SendTo::Clipboard => ExplorerEffect::CopyToClipboard { text },
+        SendTo::Ai => ExplorerEffect::Ai(model.ask.send(text)),
+    }]
+}
+
+fn prompt(model: &ExplorerModel, asked: &AskModal, schema_chars: usize) -> Prompt {
     jq_prompt(&JqQuestion {
         question: model.ask.question.as_str(),
         failed: asked.failed.as_ref(),
         shape: &asked.shape,
+        schema_chars,
     })
 }
 
 /// What the box says of it.
 pub fn asked_with(model: &ExplorerModel, asked: &AskModal) -> AskedWith {
+    let to = model.ask.goes_to();
+    let FittedPrompt { prompt, is_cut } = model.ask.fit(to, |chars| prompt(model, asked, chars));
     AskedWith {
-        contents: Ok(prompt(model, asked).contents),
+        contents: Ok(prompt.contents),
+        is_cut,
         notes: Vec::new(),
         code: "filter",
         has_failed: asked.failed.is_some(),
+    }
+}
+
+/// The answer of an AI goes where a pasted one does.
+pub fn on_news(model: &mut ExplorerModel, news: AskNews) -> Vec<ExplorerEffect> {
+    match model.ask.take_news(news, AnswerLanguage::Jq) {
+        Some(filter) => write_filter(model, Paste::Answer(filter), ANSWERED),
+        None => Vec::new(),
     }
 }
 
@@ -125,6 +146,16 @@ pub fn on_paste(model: &mut ExplorerModel, pasted: &str) -> Vec<ExplorerEffect> 
         model.notice = Some(why.into());
         return Vec::new();
     }
+    let mut effects = write_filter(model, read, PASTED);
+    effects.extend(model.ask.stop_asking().map(ExplorerEffect::Ai));
+    effects
+}
+
+/// Open the box of the filter with what `paste` does to the one that is there.
+fn write_filter(model: &mut ExplorerModel, paste: Paste, notice: &str) -> Vec<ExplorerEffect> {
+    let Screen::Result(result) = &model.screen else {
+        return Vec::new();
+    };
     let mut input = match model.modal.take() {
         Some(ExplorerModal::JqInput(input)) => input,
         Some(ExplorerModal::Ask(AskModal {
@@ -132,8 +163,8 @@ pub fn on_paste(model: &mut ExplorerModel, pasted: &str) -> Vec<ExplorerEffect> 
         })) => input,
         _ => result.filter_box(result.jq.clone().unwrap_or_default()),
     };
-    model.notice = matches!(read, Paste::Answer(_)).then(|| PASTED.into());
-    input.paste(|line| match read {
+    model.notice = matches!(paste, Paste::Answer(_)).then(|| notice.into());
+    input.paste(|line| match paste {
         Paste::Answer(filter) => line.replace(filter, 0),
         Paste::Text(text) => line.insert_paste(&text),
         Paste::Refused(_) => {}

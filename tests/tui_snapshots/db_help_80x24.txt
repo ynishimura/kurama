@@ -5,7 +5,7 @@
 ┃   projec┃  / then n     filter the tables; find a column, next     ┃         ┃
 ┃   open_p┃  Enter        list the tables; columns of one; a cell    ┃         ┃
 ┃         ┃  p            first rows of the table                    ┃         ┃
-┃         ┃  a or Ctrl-G  ask an AI for SQL, then paste its answer   ┃         ┃
+┃         ┃  a or Ctrl-G  ask an AI for SQL, or paste its answer     ┃         ┃
 ┃         ┃  Ctrl-Z       the statement that a paste replaced        ┃         ┃
 ┃         ┃  s            type one statement; Enter or F5 runs it    ┃         ┃
 ┃         ┃  e or Ctrl-E  edit the statement in $EDITOR              ┃         ┃

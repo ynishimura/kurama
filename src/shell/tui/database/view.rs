@@ -433,7 +433,7 @@ fn render_sql(frame: &mut Frame, area: Rect, model: &DbModel) {
     });
     let notes = [
         Some(guard.to_owned()),
-        Some("^G (or a from the list) asks an AI for it: paste the answer here.".to_owned()),
+        Some("^G (or a from the list) asks an AI for it; an answer can be pasted here.".to_owned()),
         example.filter(|_| model.sql.is_empty()),
     ];
     for note in notes.iter().flatten() {
@@ -500,7 +500,7 @@ fn modal(model: &DbModel, width: usize) -> Option<Modal<'static>> {
             ("/ then n", "filter the tables; find a column, next"),
             ("Enter", "list the tables; columns of one; a cell"),
             ("p", "first rows of the table"),
-            ("a or Ctrl-G", "ask an AI for SQL, then paste its answer"),
+            ("a or Ctrl-G", "ask an AI for SQL, or paste its answer"),
             ("Ctrl-Z", "the statement that a paste replaced"),
             ("s", "type one statement; Enter or F5 runs it"),
             ("e or Ctrl-E", "edit the statement in $EDITOR"),

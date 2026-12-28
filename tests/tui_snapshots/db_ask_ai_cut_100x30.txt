@@ -1,0 +1,30 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234def567890              READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ [Columns]  Preview  SQL  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ aws_accounts               ┃┃ Enter on a table shows its columns.                              ┃
+┃   aws_account_addresses      ┃┃                                                                  ┃
+┃   projects                   ┃┃                                                                  ┃
+┃   open_projects (view)       ┃┃                                                                  ┃
+┃                   ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┃  What do you want to know?                               ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┃  プロジェクトごとに登録されているAWSアカウントの数を多   ┃                   ┃
+┃                   ┃  い順に知りたい。アカウントが1つもないプロジェクトも0件  ┃                   ┃
+┃                   ┃  として一覧に入れてほしい▏                               ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┃  Enter asks gemma4:12b in Ollama, on this computer,      ┃                   ┃
+┃                   ┃  with 2 tables, 3 columns, no rows.                      ┃                   ┃
+┃                   ┃  It has no room for more of them. Ctrl-Y copies all.     ┃                   ┃
+┃                   ┃  Without the columns of open_projects: the database      ┃                   ┃
+┃                   ┃  rejected the statement (42000): SHOW VIEW command       ┃                   ┃
+┃                   ┃  denied                                                  ┃                   ┃
+┃                   ┃  Tables the list has not fetched are not in it.          ┃                   ┃
+┃                   ┃                                                          ┃                   ┃
+┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┃                              ┃┃                                                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type question  Enter ask  ^Y copy  Esc cancel

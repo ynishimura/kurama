@@ -18,6 +18,25 @@ use super::tea::home_list::Tab;
 use super::tea::update::{ErrorModel, MfaInputModel, Screen, SuccessModel, TuiModel};
 use super::tea::view::{hints, render};
 use super::theme::{self, Tone};
+use crate::domain::types::asked_ai::{AskedAi, ModelPlace, OllamaModel};
+
+/// A model in Ollama, for the box of a question to an AI.
+pub fn ollama(name: &str, context: usize, place: ModelPlace) -> AskedAi {
+    AskedAi::Ollama(OllamaModel {
+        name: name.into(),
+        address: "http://127.0.0.1:11434".into(),
+        place,
+        context,
+    })
+}
+
+pub fn claude_code() -> AskedAi {
+    AskedAi::ClaudeCode("/opt/bin/claude".into())
+}
+
+pub fn codex() -> AskedAi {
+    AskedAi::Codex("/opt/bin/codex".into())
+}
 
 /// The terminal sizes every screen is verified at.
 pub const SIZES: [(u16, u16); 4] = [(80, 24), (100, 30), (120, 40), (160, 50)];

@@ -95,8 +95,9 @@ Body: {"body":"Fixed in 1.4."}
 - A call through `kurama mcp` asks nobody and is refused.
 - `kurama config` asks too, before it saves, when an agent changes the rules for agents:
   `[agent]`, an `[api.<name>]` that has rules of its own, `allow_write = true` of a
-  database, what is logged (`[audit]`), what `kurama mcp` offers (`[mcp]`) and which notes
-  it reads (`[obsidian]`). The dialog has a line for each key that changes, such as
+  database, what is logged (`[audit]`), what `kurama mcp` offers (`[mcp]`), which notes
+  it reads (`[obsidian]`) and which AI or command gets your questions (`[tui] ask`). The
+  dialog has a line for each key that changes, such as
   `+agent.allow_methods = ["GET","POST"]`. A change that does not fit is refused and nobody
   is asked: the agent changes fewer keys at once, or you run the command. A `--dry-run`
   says whether you would be asked.

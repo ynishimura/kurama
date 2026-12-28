@@ -1,0 +1,50 @@
+ 鞍馬 kurama db  answered; look at it, then Enter runs it                                                                                            READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ Columns  Preview  [SQL]  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ aws_accounts               ┃┃ ▏SELECT project_id, count(*)                                                                                                 ┃
+┃   aws_account_addresses      ┃┃ FROM open_projects                                                                                                           ┃
+┃   projects                   ┃┃ GROUP BY project_id                                                                                                          ┃
+┃   open_projects (view)       ┃┃                                                                                                                              ┃
+┃                              ┃┃ Enter or F5 runs it in a read-only transaction; one statement a run.                                                         ┃
+┃                              ┃┃ ^G (or a from the list) asks an AI for it; an answer can be pasted here.                                                     ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┃                              ┃┃                                                                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Enter run  ^G ask AI  ^E $EDITOR  Tab result  Esc tables  F1 help

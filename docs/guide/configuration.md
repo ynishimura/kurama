@@ -11,7 +11,8 @@ another file. Every key is optional. This page covers these sections:
 - `[auth.<name>]`: credential sources that are not AWS profiles, such as
   OAuth clients and API keys issued elsewhere;
 - `[api.<name>]`: the APIs those sources are used with;
-- `[tui]`: whether the screens [take the mouse](tui.md).
+- `[tui]`: whether the screens take the mouse, and which AI they ask for SQL and jq
+  ([Terminal UI](tui.md)).
 
 `[openapi]` is in [OpenAPI explorer](openapi.md), `[agent]` and `[audit]` in
 [Coding agents](agents.md), `[mcp]` and `[obsidian]` in [MCP server](mcp.md),

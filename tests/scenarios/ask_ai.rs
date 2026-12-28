@@ -7,7 +7,7 @@ use super::api_explorer::PETSTORE_FILE_CONFIG;
 use crate::support::tui::{self, Key, Tui};
 use crate::support::{Scenario, Verification};
 
-const APP_CONFIG: &str = concat!(
+pub(super) const APP_CONFIG: &str = concat!(
     "[db.app]\nengine = \"sqlite\"\npath = \"",
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/db/app.sqlite3\"\n"
@@ -115,11 +115,11 @@ fn tui_db_a_failed_statement_is_asked_again_with_its_error() {
         .expect_footer_contains("a ask AI to correct it")
         .snapshot("refused")
         .key(Key::Char('a'))
-        .wait_for("Enter copies it with 3 tables")
+        .wait_for("Enter copies it with the failed statement, its error,")
         .expect_text("Enter alone asks for the correction")
         .snapshot("question")
         .key(Key::Enter)
-        .wait_for("Copied with 3 tables")
+        .wait_for("Copied with the failed statement, its error, 3 tables")
         .paste_text("```\nSELECT status, count(*) FROM orders GROUP BY status;\n```")
         .wait_for("▏SELECT status, count(*)")
         .expect_footer_contains("^Z last one")
@@ -256,7 +256,8 @@ fn tui_data_a_failed_cast_is_asked_again_beside_a_file_that_is_gone() {
         .wait_for("Without the columns of customers: ")
         .snapshot("question")
         .key(Key::Enter)
-        .wait_for("Copied with 1 table, 3 columns, 1 more by name")
+        .wait_for("Copied with the failed statement, its error, 1 table,")
+        .expect_text("3 columns, 1 more by name, no rows.")
         .snapshot("copied")
         .write_home_file("customers.csv", customers)
         .paste_text("```sql\nSELECT sum(TRY_CAST(amount AS DOUBLE)) AS total FROM orders\n```")
@@ -352,7 +353,7 @@ fn tui_explorer_a_question_about_a_response_becomes_a_filter() {
         .wait_for("octocat at /api/pets/p1")
         .snapshot("preview")
         .key(Key::Enter)
-        .wait_for("jq: # who # and where [.login")
+        .wait_for("jq: [.login, # the name .path] # the path")
         .wait_until("the filter's lines arrive", |screen| {
             !screen.contains("jq: running")
         })

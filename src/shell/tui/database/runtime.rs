@@ -24,6 +24,7 @@ use super::model::{DbModel, KeyReader};
 use super::update::update;
 use crate::adapters::aws::ssm_tunnel::OpenTunnel;
 use crate::adapters::clipboard::copy_to_clipboard;
+use crate::adapters::config::tui::TuiConfig;
 use crate::adapters::database::{DbSession, DbTarget, Page};
 use crate::adapters::editor::edit_text;
 use crate::adapters::error::CoreError;
@@ -33,6 +34,7 @@ use crate::domain::types::database::{DbError, DbFailure, DbLimits, DbResult};
 use crate::domain::types::dataset::DataError;
 use crate::domain::types::limits;
 use crate::shell::db_connection::{Waited, wait_for_statement};
+use crate::shell::tui::ask_runtime::AskRuntime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
 use crate::shell::tui::session::{StopSignal, TuiApplication};
@@ -46,6 +48,7 @@ pub struct DbRuntime {
     answers: mpsc::UnboundedReceiver<Answer>,
     /// When the running request was sent; the update gets whole seconds.
     started: Option<Instant>,
+    ai: AskRuntime,
 }
 
 /// The ends of the channels the task that reads the tables holds.
@@ -55,7 +58,7 @@ pub struct WorkerChannels {
 }
 
 impl DbRuntime {
-    pub fn new(model: DbModel) -> (Self, WorkerChannels) {
+    pub fn new(model: DbModel, config: &TuiConfig) -> (Self, WorkerChannels) {
         let (asks, ask_rx) = mpsc::unbounded_channel();
         let (answer_tx, answers) = mpsc::unbounded_channel();
         (
@@ -65,6 +68,7 @@ impl DbRuntime {
                 running: None,
                 answers,
                 started: None,
+                ai: AskRuntime::new(config),
             },
             WorkerChannels {
                 asks: ask_rx,
@@ -79,12 +83,13 @@ impl DbRuntime {
         &mut self,
         message: DbMessage,
         terminal: &mut Terminal,
+        events: &mut EventHandler,
     ) -> Result<(), CoreError> {
         let mut pending = vec![message];
         while let Some(message) = pending.pop() {
             let effects = update(&mut self.model, message);
             for effect in effects {
-                if let Some(next) = self.execute(effect, terminal)? {
+                if let Some(next) = self.execute(effect, terminal, events)? {
                     pending.push(next);
                 }
             }
@@ -96,6 +101,7 @@ impl DbRuntime {
         &mut self,
         effect: DbEffect,
         terminal: &mut Terminal,
+        events: &mut EventHandler,
     ) -> Result<Option<DbMessage>, CoreError> {
         Ok(match effect {
             DbEffect::Ask(ask) => {
@@ -123,6 +129,10 @@ impl DbRuntime {
                 Some(DbMessage::SqlEdited(
                     edited.map_err(|error| error.to_string()),
                 ))
+            }
+            DbEffect::Ai(effect) => {
+                self.ai.execute(effect, events.waker());
+                None
             }
         })
     }
@@ -164,11 +174,11 @@ impl TuiApplication for DbRuntime {
     async fn initialize(
         &mut self,
         terminal: &mut Terminal,
-        _events: &mut EventHandler,
+        events: &mut EventHandler,
     ) -> Result<(), CoreError> {
         if let Some(first) = &self.model.running {
             let ask = first.ask.clone();
-            self.execute(DbEffect::Ask(ask), terminal)?;
+            self.execute(DbEffect::Ask(ask), terminal, events)?;
         }
         Ok(())
     }
@@ -177,21 +187,27 @@ impl TuiApplication for DbRuntime {
         &mut self,
         event: Event,
         terminal: &mut Terminal,
-        _events: &mut EventHandler,
+        events: &mut EventHandler,
     ) -> Result<(), CoreError> {
         // Each arrived message is handled and drawn; an idle tick draws
         // nothing.
         for message in self.arrived() {
-            self.handle(message, terminal).await?;
+            self.handle(message, terminal, events).await?;
+        }
+        for news in self.ai.news(&event) {
+            self.handle(DbMessage::Ai(news), terminal, events).await?;
         }
         match event {
-            Event::Key(key) => self.handle(DbMessage::Key(key), terminal).await,
+            Event::Key(key) => self.handle(DbMessage::Key(key), terminal, events).await,
             Event::Mouse(mouse) => match terminal.target_of(mouse) {
-                Some(target) => self.handle(DbMessage::Clicked(target), terminal).await,
+                Some(target) => {
+                    self.handle(DbMessage::Clicked(target), terminal, events)
+                        .await
+                }
                 None => Ok(()),
             },
-            Event::Resize => self.handle(DbMessage::Resize, terminal).await,
-            Event::Paste(text) => self.handle(DbMessage::Pasted(text), terminal).await,
+            Event::Resize => self.handle(DbMessage::Resize, terminal, events).await,
+            Event::Paste(text) => self.handle(DbMessage::Pasted(text), terminal, events).await,
             Event::Tick | Event::Answered => Ok(()),
         }
     }

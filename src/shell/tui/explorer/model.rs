@@ -302,9 +302,14 @@ pub(super) fn text_lines(text: &str) -> impl Iterator<Item = String> {
     })
 }
 
-/// A filter of several lines, where there is one for it.
+/// A filter of several lines, where there is one for it: without the comments
+/// that an AI writes over it, which would leave no room for the filter.
 pub(super) fn one_line(filter: &str) -> String {
-    filter.split_whitespace().collect::<Vec<_>>().join(" ")
+    let lines = filter
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'));
+    let words = lines.flat_map(str::split_whitespace);
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// The lines of the outputs of a filter: one that is empty is a line too.

@@ -23,6 +23,7 @@ use crate::domain::types::request_history::HistoryEntry;
 use crate::shell::api_runtime::ApiRuntime;
 use crate::shell::cli::commands::api_spec::print_warnings;
 use crate::shell::spec_loader::load_spec_verbose;
+use crate::shell::tui::ask_runtime::AskRuntime;
 use crate::shell::tui::event::{Event, EventHandler};
 use crate::shell::tui::failure::describe;
 use crate::shell::tui::layout::MAX_JQ_PREVIEW_ROWS;
@@ -40,6 +41,7 @@ pub struct ExplorerRuntime {
     /// Each runs beside the loop and ends when the next one takes its place.
     applied: Option<RunningFilter>,
     preview: Option<RunningFilter>,
+    ai: AskRuntime,
 }
 
 impl ExplorerRuntime {
@@ -54,6 +56,7 @@ impl ExplorerRuntime {
         // The first frame already counts from now, not from the first tick.
         model.now = crate::adapters::clock::now();
         Self {
+            ai: AskRuntime::new(runtime.tui_config()),
             model,
             api,
             runtime,
@@ -227,6 +230,10 @@ impl ExplorerRuntime {
                     Err(error) => ExplorerMessage::Notice(format!("history: {error}")),
                 }
             }
+            ExplorerEffect::Ai(effect) => {
+                self.ai.execute(effect, events.waker());
+                return Ok(None);
+            }
             ExplorerEffect::Exit => return Ok(None),
         };
         Ok(Some(message))
@@ -271,6 +278,10 @@ impl TuiApplication for ExplorerRuntime {
         if let Some(outcome) = self.preview.as_mut().and_then(RunningFilter::poll) {
             self.preview = None;
             self.handle(ExplorerMessage::JqPreviewed(outcome), terminal, events)
+                .await?;
+        }
+        for news in self.ai.news(&event) {
+            self.handle(ExplorerMessage::Ai(news), terminal, events)
                 .await?;
         }
         let message = match event {

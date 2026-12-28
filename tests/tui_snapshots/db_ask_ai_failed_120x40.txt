@@ -1,0 +1,40 @@
+ 鞍馬 kurama db  cmp-dev  mysql 8.4.3  portnoy  via ssm i-0abc1234def567890                                  READ ONLY
+┏ Tables (4+) ━━━━━━━━━━━━━━━━━┓┏ [Columns]  Preview  SQL  Result ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▸ aws_accounts               ┃┃ Enter on a table shows its columns.                                                  ┃
+┃   aws_account_addresses      ┃┃                                                                                      ┃
+┃   projects                   ┃┃                                                                                      ┃
+┃   open_projects (view)       ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                             ┏ Ask an AI ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  What do you want to know?                               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  い順に知りたい。アカウントが1つもないプロジェクトも0件  ┃                             ┃
+┃                             ┃  として一覧に入れてほしい▏                               ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Enter asks Claude Code, which sends it to Anthropic,    ┃                             ┃
+┃                             ┃  with 3 tables, 6 columns, 1 more by name, no rows.      ┃                             ┃
+┃                             ┃  Tab: gemma4:12b in Ollama instead.                      ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┃  Claude Code failed. Ctrl-Y copies the question.         ┃                             ┃
+┃                             ┃  Not logged in · Please run /login                       ┃                             ┃
+┃                             ┃                                                          ┃                             ┃
+┃                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┃                              ┃┃                                                                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ type question  Enter ask  Tab next AI  ^Y copy  Esc cancel

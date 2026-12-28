@@ -80,7 +80,20 @@ Where a paste is not typed (`TuiApplication::types_pastes`) it comes whole, as
 `Event::Paste`: its characters would be keys, and one of them quits. The explorers of
 tables and of an API take it as the answer of an AI, and the other screens drop it.
 `ask_box.rs` is the box of the question, which both share: `database/ask.rs` and
-`explorer/ask.rs` say what goes with it and what a paste changes, both pure.
+`explorer/ask.rs` say what goes with it and what an answer changes, both pure. The box
+asks for an `AskEffect` (look for the AIs, give one the prompt, stop), which
+`ask_runtime.rs` runs on a request thread beside the loop of either explorer; its
+`AskNews` are the AIs, each second, and the answer. `src/adapters/ask_ai/` looks for the
+AIs when the box opens and asks one: `ollama.rs` over HTTP, `program.rs` for `claude`,
+`codex` and the command of `[tui] ask`, whose arguments `mod.rs` has. A program gets the
+prompt on stdin, a few named variables, an empty directory and a process group, which is
+killed when it has ended, after `ASK.answer_secs`, and when the thread is dropped (`Esc`, a
+paste, the end of the screen). Ollama cuts a prompt that is longer than the context of the
+model without a word, so `domain/functions/model_context.rs` writes a shorter one and asks
+for a context that has room for it and the answer. The box keeps the AI that it named: one
+that is found later does not take its place while it is open, and Enter does nothing
+before one is named or none is found. `AskBox::goes_to` is where the question goes in each
+step, so what the box tells is what is sent there, or copied.
 `domain/functions/ask_prompt.rs` writes the text from names and types alone (a
 `JsonShape` has samples of the response, which it leaves out; `describe_rejection` keeps
 of the message of a database only the words of the statement and those that it knows),

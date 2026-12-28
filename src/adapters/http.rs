@@ -19,12 +19,25 @@ impl ReqwestHttpClient {
     /// `accept_invalid_certs` is `kurama api -k`; never set it for OAuth
     /// token requests.
     pub fn new(timeout: Duration, accept_invalid_certs: bool) -> Result<Self, HttpError> {
-        let client = reqwest::Client::builder()
+        let builder = reqwest::Client::builder();
+        Self::build(
+            builder.danger_accept_invalid_certs(accept_invalid_certs),
+            timeout,
+        )
+    }
+
+    /// For a server on this computer: the proxy of the environment is another one,
+    /// and would get what is sent.
+    pub fn without_proxy(timeout: Duration) -> Result<Self, HttpError> {
+        Self::build(reqwest::Client::builder().no_proxy(), timeout)
+    }
+
+    fn build(builder: reqwest::ClientBuilder, timeout: Duration) -> Result<Self, HttpError> {
+        let client = builder
             .timeout(timeout)
             // reqwest adds this one to the clock without a look at its end.
             .read_timeout(timeout.min(Duration::from_secs(u32::MAX.into())))
             .redirect(reqwest::redirect::Policy::none())
-            .danger_accept_invalid_certs(accept_invalid_certs)
             .user_agent(concat!("kurama/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|error| HttpError::Other(format!("HTTP client: {error}")))?;

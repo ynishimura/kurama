@@ -105,6 +105,11 @@ Use the private reporting channel above if you suspect disclosure.
   something other than the export script kurama wrote.
 - A request, AWS call or 1Password read that kurama makes without the
   configuration or the command asking for it.
+- A question to an AI (`a` in the explorers) that goes out before you press Enter, to
+  another AI than the box names, or with a credential, a host, a path or a value of a row,
+  where the [guide](docs/guide/tui.md) does not say so; and a program that kurama starts
+  for the answer and that gets a credential of your environment (but for one in the URL of
+  a proxy), runs a tool, or stays behind.
 - `kurama mcp --listen`, the one mode that serves requests from outside the
   machine: a request
   served without a matching token or outside its scope, a listener on an address other than

@@ -13,12 +13,12 @@
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┃  ▏                                                       ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
-┃                   ┃  The filter that failed goes with it, and its error:     ┃                   ┃
+┃                   ┃  Enter copies it with the failed filter, its error, 7    ┃                   ┃
+┃                   ┃  paths: the names of fields and their types.             ┃                   ┃
 ┃                   ┃  Enter alone asks for the correction.                    ┃                   ┃
-┃                   ┃  Enter copies it with 7 paths: the names of fields and   ┃                   ┃
-┃                   ┃  their types.                                            ┃                   ┃
 ┃                   ┃                                                          ┃                   ┃
 ┃                   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                   ┃
+┃                                                                                                  ┃
 ┃                                                                                                  ┃
 ┃                                                                                                  ┃
 ┃                                                                                                  ┃

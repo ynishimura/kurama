@@ -38,11 +38,16 @@ pub(crate) const ADAPTER_DATA_ON_SCREENS: [&str; 3] = [
     "crate::adapters::working_directory::FoundFile",
 ];
 
-pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 20] = [
+pub(crate) const SCREEN_FILES_WITH_IO: [Allowed; 21] = [
     (
         "src/shell/tui/mod.rs",
         "opens the home screen and runs the command it hands off to",
         "tui_home_api_tab_opens_the_explorer",
+    ),
+    (
+        "src/shell/tui/ask_runtime.rs",
+        "looks for the AIs and asks one of them beside the event loop",
+        "tui_db_an_ai_that_is_stopped_ends_with_its_children",
     ),
     (
         "src/shell/tui/data.rs",

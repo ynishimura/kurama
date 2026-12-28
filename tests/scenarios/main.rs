@@ -21,6 +21,7 @@ mod agent_policy;
 mod api_client;
 mod api_explorer;
 mod ask_ai;
+mod ask_directly;
 mod audit;
 mod cli_entry;
 mod config;

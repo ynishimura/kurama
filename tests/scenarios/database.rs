@@ -312,8 +312,8 @@ fn tui_db_an_unreachable_database_exits_without_opening_the_screen() {
 }
 
 /// Nobody answers the prompt. SIGINT reaches only kurama, as from a program
-/// that runs it: `op` and the tunnel end with it (`no op and no
-/// session-manager-plugin outlives its run`, which every scenario checks).
+/// that runs it: `op` and the tunnel end with it (`no op,
+/// session-manager-plugin or AI outlives its run`, which every scenario checks).
 #[test]
 fn db_sigint_ends_the_wait_for_1password() {
     let scenario = Scenario::new("db_sigint_ends_the_wait_for_1password", "database", &[])

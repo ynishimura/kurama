@@ -1,0 +1,38 @@
+#!/usr/bin/perl
+# Fake `claude`, `codex` or command of the person for tests/scenarios/.
+#
+# kurama starts it with few variables, so nothing tells it where to write:
+# `tests/support/asked_ai.rs` puts a link to it into a directory of the sandbox,
+# under the name of the program, and what it was started with goes beside that
+# link, into calls.log, one JSON object a line. It then does what the script
+# `<name>.sh` there says, with the prompt read. `$PIDS` is for the script: a
+# file for the process ids of the children it leaves behind.
+use strict;
+use warnings;
+use Cwd qw(getcwd);
+use File::Basename qw(basename dirname);
+use JSON::PP;
+
+my $here = dirname($0);
+my $name = basename($0);
+my $prompt = do { local $/; <STDIN> };
+opendir my $directory, '.' or die "cannot list: $!";
+my %call = (
+    program   => $name,
+    arguments => [@ARGV],
+    # The perl of macOS sets these itself.
+    variables => { map { $_ => $ENV{$_} } grep { !/^VERSIONER_/ } keys %ENV },
+    directory => getcwd(),
+    files     => [grep { !/^\.\.?$/ } readdir $directory],
+    prompt    => $prompt // '',
+);
+sub note {
+    my ($file, $line) = @_;
+    open my $log, '>>', $file or die "cannot log: $!";
+    print $log "$line\n";
+    close $log;
+}
+note("$here/calls.log", JSON::PP->new->canonical->ascii->encode(\%call));
+$ENV{PIDS} = "$here/../pids.log";
+note($ENV{PIDS}, $$);
+exec '/bin/sh', "$here/$name.sh" or die "cannot answer: $!";

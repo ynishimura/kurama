@@ -104,9 +104,12 @@ pub mod fixtures {
     use super::*;
     use crate::domain::functions::openapi::normalize_spec;
     use crate::domain::types::api_spec::{ApiSpec, Operation};
+    use crate::domain::types::asked_ai::{AskedAi, ModelPlace};
     use crate::domain::types::base_url::BaseUrl;
+    use crate::shell::tui::ask_box::AskNews;
     use crate::shell::tui::explorer::messages::ResponseInfo;
     use crate::shell::tui::explorer::model::{ApiSummary, FormModel};
+    use crate::shell::tui::testing::{claude_code, ollama};
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
     const PETSTORE: &str = include_str!("../../../../tests/fixtures/openapi/petstore.json");
@@ -295,7 +298,7 @@ pub mod fixtures {
         key(form(), KeyCode::Enter)
     }
 
-    fn response(model: ExplorerModel, status: u16, body: &str) -> ExplorerModel {
+    pub fn response(model: ExplorerModel, status: u16, body: &str) -> ExplorerModel {
         update(
             model,
             ExplorerMessage::ResponseReceived(Ok(ResponseInfo {
@@ -612,12 +615,34 @@ pub mod fixtures {
         key(model, KeyCode::Char('h'))
     }
 
+    fn found(model: ExplorerModel, ais: &[AskedAi]) -> ExplorerModel {
+        update(model, ExplorerMessage::Ai(AskNews::Found(ais.to_vec()))).0
+    }
+
     /// The question to an AI about a response.
     pub fn asked() -> ExplorerModel {
         type_text(
-            key(result(), KeyCode::Char('a')),
+            found(key(result(), KeyCode::Char('a')), &[]),
             "タグの名前だけを一覧にしたい",
         )
+    }
+
+    /// The same where there are AIs to ask.
+    pub fn ask_ai() -> ExplorerModel {
+        let model = key(key(asked(), KeyCode::Esc), KeyCode::Char('a'));
+        let local = ollama("gemma4:12b", 131_072, ModelPlace::ThisComputer);
+        found(model, &[local, claude_code()])
+    }
+
+    pub fn ask_ai_asking() -> ExplorerModel {
+        let model = key(ask_ai(), KeyCode::Enter);
+        update(model, ExplorerMessage::Ai(AskNews::Waited(7))).0
+    }
+
+    pub fn jq_answered() -> ExplorerModel {
+        let answer = AskNews::Answered(Ok("```jq\n.tags[]\n```".into()));
+        let model = update(ask_ai_asking(), ExplorerMessage::Ai(answer)).0;
+        update(model, ExplorerMessage::JqPreviewed(Ok(vec!["dog".into()]))).0
     }
 
     pub fn ask_copied() -> ExplorerModel {
@@ -636,7 +661,7 @@ pub mod fixtures {
 
     /// The filter failed, and goes back with its error.
     pub fn ask_correction() -> ExplorerModel {
-        key(result_jq_error(), KeyCode::Char('a'))
+        found(key(result_jq_error(), KeyCode::Char('a')), &[])
     }
 
     pub fn all() -> Vec<(&'static str, ExplorerModel)> {
@@ -691,6 +716,9 @@ pub mod fixtures {
             ("ask_copied", ask_copied()),
             ("jq_pasted", jq_pasted()),
             ("ask_correction", ask_correction()),
+            ("ask_ai", ask_ai()),
+            ("ask_ai_asking", ask_ai_asking()),
+            ("jq_answered", jq_answered()),
         ]
     }
 }

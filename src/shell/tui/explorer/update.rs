@@ -27,7 +27,7 @@ use crate::domain::functions::operation_command::{example_body, example_command}
 use crate::domain::functions::operation_request::{OperationRequestError, build_operation_request};
 use crate::domain::types::api_spec::Operation;
 use crate::domain::types::http::HttpRequest;
-use crate::shell::tui::ask_box::{AskBox, AskStep, asks_ai};
+use crate::shell::tui::ask_box::{AskStep, asks_ai};
 use crate::shell::tui::clicks::ClickTarget;
 use crate::shell::tui::components::line_input::typed;
 use crate::shell::tui::components::list_navigation::{PAGE, moved_selection};
@@ -125,7 +125,7 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
         ExplorerMessage::Copied(result) => {
             model.notice = match result {
                 Ok(()) if matches!(model.modal, Some(ExplorerModal::Ask(_))) => {
-                    model.ask.step = AskStep::Copied;
+                    model.ask.step = AskStep::Sent;
                     None
                 }
                 Ok(()) => Some("command copied to the clipboard".into()),
@@ -134,6 +134,7 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
             Vec::new()
         }
         ExplorerMessage::Pasted(text) => ask::on_paste(model, text.expose()),
+        ExplorerMessage::Ai(news) => ask::on_news(model, news),
         ExplorerMessage::PathCopied(result) => {
             model.notice = Some(match result {
                 Ok(path) => format!("{path} copied to the clipboard"),
@@ -153,7 +154,7 @@ pub fn update(model: &mut ExplorerModel, message: ExplorerMessage) -> Vec<Explor
             if model.waits_for_a_filter()
                 && let Screen::Result(current) = &mut model.screen
             {
-                let was_asked = model.ask.step == AskStep::Copied
+                let was_asked = model.ask.step == AskStep::Sent
                     && !matches!(model.modal, Some(ExplorerModal::Ask(_)));
                 if result.is_ok() && was_asked {
                     // It is answered; the next one is another.
@@ -204,7 +205,7 @@ fn on_response(model: &mut ExplorerModel, info: ResponseInfo) {
     let body =
         indent_json(&info.body).unwrap_or_else(|| String::from_utf8_lossy(&info.body).into_owned());
     let body = text_lines(&body).collect();
-    model.ask = AskBox::default();
+    model.ask.forget_question();
     model.screen = Screen::Result(Box::new(ResultModel {
         values: form_values(form),
         body_sent: form_body(form).map(str::to_string),
@@ -484,8 +485,7 @@ fn build_request(
 
 fn on_result_key(model: &mut ExplorerModel, key: KeyEvent) -> Vec<ExplorerEffect> {
     if asks_ai(key, false) {
-        ask::open(model, None);
-        return Vec::new();
+        return ask::open(model, None);
     }
     let Screen::Result(result) = &mut model.screen else {
         return Vec::new();
@@ -604,7 +604,9 @@ fn on_modal_key(
             }
         },
         ExplorerModal::Ask(asked) => return ask::on_key(model, asked, key),
-        ExplorerModal::JqInput(input) if asks_ai(key, true) => ask::open(model, Some(input)),
+        ExplorerModal::JqInput(input) if asks_ai(key, true) => {
+            return ask::open(model, Some(input));
+        }
         ExplorerModal::JqInput(mut input) => match input.handle_key(key, &model.jq_history) {
             InputAction::Close => model.modal = None,
             InputAction::Apply(filter) => {

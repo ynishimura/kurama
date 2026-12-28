@@ -13,9 +13,10 @@ use crate::domain::types::limits::{ASK, SHAPE};
 const SQL_TASK: &str = "Write one SQL statement that answers a question about my data.";
 const JQ_TASK: &str = "Write one jq filter that answers a question about a JSON response.";
 
-/// Else an AI asks back, or a condition finds nothing and nobody knows why.
-const NO_VALUES: &str = "I give no values. Where you compare with one, take the likely one and say \
-                         below the block what I have to check.";
+/// Else an AI asks back, leaves the condition out, or it finds nothing and nobody
+/// knows why. What is beside the code is not seen where the answer comes by itself.
+const NO_VALUES: &str = "I give no values. Where the question needs one, compare with the likely \
+                         one, and name it in a comment on the first line, for me to check.";
 
 pub fn is_prompt(pasted: &str) -> bool {
     [SQL_TASK, JQ_TASK]
@@ -143,6 +144,9 @@ pub struct SqlQuestion<'a> {
     pub tables: Vec<AskedTable<'a>>,
     /// The list goes on where it was not read yet.
     pub more_tables: bool,
+    /// Characters that the tables may have: `ASK.schema_chars`, or fewer for an
+    /// AI that has less room.
+    pub schema_chars: usize,
 }
 
 pub fn sql_prompt(asked: &SqlQuestion) -> Prompt {
@@ -169,7 +173,7 @@ pub fn sql_prompt(asked: &SqlQuestion) -> Prompt {
              TRY_CAST makes one a number.\n",
         );
     }
-    let mut left = ASK.schema_chars;
+    let mut left = asked.schema_chars;
     let mut described = Vec::new();
     let mut named = Vec::new();
     let mut unnamed = 0;
@@ -280,6 +284,8 @@ pub struct JqQuestion<'a> {
     pub question: &'a str,
     pub failed: Option<&'a FailedCode>,
     pub shape: &'a JsonShape,
+    /// Characters that the paths may have.
+    pub schema_chars: usize,
 }
 
 /// What the engine of kurama has of jq, and what it has not, of what an AI
@@ -307,6 +313,7 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
          - Use only the paths below. They are those of the fullest of the first {} items of a list, \
          and of one value of an object whose keys I leave out: in another one, a field can be null, \
          missing or of another type.\n\
+         - `-x` is for numbers: for a text or a date, sort_by(...) | reverse has the last one first.\n\
          - Answer with the filter in one ```jq code block, without the jq command around it.\n\
          - {NO_VALUES}\n\n\
          The paths of the response and their types:\n\n",
@@ -315,7 +322,7 @@ pub fn jq_prompt(asked: &JqQuestion) -> Prompt {
     ));
     let mut paths = Vec::new();
     list_paths(asked.shape, ".", &mut paths);
-    let mut left = ASK.schema_chars;
+    let mut left = asked.schema_chars;
     let mut shown = 0;
     for (path, kind) in &paths {
         let line = format!("{path}  {kind}\n");

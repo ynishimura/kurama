@@ -43,6 +43,7 @@
 //! `tui` drives the binary through a pseudo terminal (keys, resize, screen
 //! capture) inside the same sandbox; `png` draws a captured screen.
 
+pub mod asked_ai;
 pub mod cases;
 pub mod configs;
 pub mod data;
@@ -454,6 +455,9 @@ pub struct Scenario {
     completion_session: Option<CompletionSession>,
     home_files: Vec<(&'static str, &'static [u8])>,
     home_links: Vec<(&'static str, &'static str)>,
+    /// See [`Scenario::with_ai`].
+    ai_programs: Vec<(&'static str, &'static str)>,
+    ollama: Option<asked_ai::Ollama>,
     /// Set through `with_env` so completion cannot bypass its session marker.
     env: Vec<(&'static str, &'static str)>,
     pub stdin: Option<String>,
@@ -538,6 +542,8 @@ impl Scenario {
             completion_session: None,
             home_files: Vec::new(),
             home_links: Vec::new(),
+            ai_programs: Vec::new(),
+            ollama: None,
             stdin: None,
             oauth: OAuthFake::Success,
             api: ApiFake::Ok,
@@ -737,6 +743,19 @@ impl Scenario {
     /// [`Scenario::with_home_file`] for content that is not UTF-8.
     pub fn with_home_bytes(mut self, path: &'static str, content: &'static [u8]) -> Self {
         self.home_files.push((path, content));
+        self
+    }
+
+    /// Put the program `name` on PATH, which answers a question with the shell
+    /// script `answers`.
+    pub fn with_ai(mut self, name: &'static str, answers: &'static str) -> Self {
+        self.ai_programs.push((name, answers));
+        self
+    }
+
+    /// `OLLAMA_HOST` is on the fake server. Without one nothing listens there.
+    pub fn with_ollama(mut self, ollama: asked_ai::Ollama) -> Self {
+        self.ollama = Some(ollama);
         self
     }
 
@@ -1191,6 +1210,10 @@ pub struct Run {
     pub asked: Vec<String>,
     /// The Obsidian CLI argv of each call, its arguments joined by a tab.
     pub obsidian_calls: Vec<String>,
+    /// The programs that were asked a question, and what each was given.
+    pub asked_programs: Vec<asked_ai::AskedProgram>,
+    /// The requests to the fake Ollama, in order.
+    pub ollama_calls: Vec<asked_ai::AskedOllama>,
     /// Texts handed to the fake clipboard.
     pub clipboard_calls: Vec<String>,
     /// The file contents handed to the fake `$EDITOR`.
@@ -1202,8 +1225,8 @@ pub struct Run {
     /// For a server that listened: whether it was still serving when the
     /// harness stopped it after the last answer.
     pub stopped_while_serving: Option<bool>,
-    /// The `op` and the `session-manager-plugin` of the run that were still
-    /// there a while after it had ended.
+    /// The `op`, the `session-manager-plugin` and the AI of the run, with what
+    /// it started, that were still there a while after the run had ended.
     pub programs_left: Vec<String>,
 }
 
@@ -1318,7 +1341,8 @@ pub struct Verification {
 
 /// Files the harness itself owns: their writes are the record, not a leak.
 /// `completion-stderr.log` has its own check, which prints what landed in it.
-const FAKE_LOGS: [&str; 10] = [
+const FAKE_LOGS: [&str; 11] = [
+    asked_ai::LOG,
     "op.log",
     "pids.log",
     "lookup.log",
@@ -1391,6 +1415,8 @@ pub struct Sandbox {
     seen_open: usize,
     seen_asked: usize,
     seen_obsidian: usize,
+    seen_asked_programs: usize,
+    has_ollama: bool,
     seen_pbcopy: usize,
     seen_editor: usize,
     /// The statuses the fake description endpoint answered, in order.
@@ -1535,6 +1561,14 @@ impl Sandbox {
         } else {
             "/usr/bin:/bin".to_string()
         };
+        let path_env = match scenario.ai_programs.as_slice() {
+            [] => path_env,
+            programs => {
+                asked_ai::install(dir.path(), programs);
+                let directory = dir.path().join(asked_ai::DIRECTORY);
+                format!("{}:{path_env}", directory.display())
+            }
+        };
         for (path, target) in &scenario.home_links {
             let path = home.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1612,6 +1646,8 @@ impl Sandbox {
             seen_open: 0,
             seen_asked: 0,
             seen_obsidian: 0,
+            seen_asked_programs: 0,
+            has_ollama: scenario.ollama.is_some(),
             seen_pbcopy: 0,
             seen_editor: 0,
             spec_statuses,
@@ -1701,6 +1737,13 @@ impl Sandbox {
                 self.lookup_log.clone().into(),
             ),
             ("KURAMA_FAKE_OPEN_LOG".into(), self.open_log.clone().into()),
+            (
+                "OLLAMA_HOST".into(),
+                match self.has_ollama {
+                    true => format!("{}/ollama", self.server.uri()).into(),
+                    false => "127.0.0.1:1".into(),
+                },
+            ),
             ("KURAMA_TEST_PERSON".into(), self.person.into()),
             (
                 "KURAMA_TEST_PERSON_LOG".into(),
@@ -2207,6 +2250,10 @@ impl Sandbox {
         // The fake answers the description requests in order; pair them up.
         let statuses: Vec<u16> = self.spec_statuses.lock().unwrap()[self.seen_spec..].to_vec();
         let is_spec = |request: &&wiremock::Request| request.url.path().starts_with("/spec/");
+        let ollama_calls = new_requests
+            .iter()
+            .filter_map(asked_ai::AskedOllama::of)
+            .collect();
         let unlisted_calls = new_requests
             .iter()
             .filter(|request| {
@@ -2219,6 +2266,7 @@ impl Sandbox {
                     || is_oauth(request)
                     || is_api(request)
                     || is_spec(request)
+                    || asked_ai::AskedOllama::of(request).is_some()
                     || identity_center::role_asked_for(request).is_some())
             })
             .map(|request| format!("{} {}", request.method, request.url.path()))
@@ -2260,6 +2308,11 @@ impl Sandbox {
             .map(|line| serde_json::from_str(line).expect("the stand-in logs JSON strings"))
             .collect();
         let obsidian_calls = new_lines(&self.obsidian_log, &mut self.seen_obsidian);
+        let ai_log = self.dir.path().join(asked_ai::LOG);
+        let asked_programs = new_lines(&ai_log, &mut self.seen_asked_programs)
+            .iter()
+            .map(|line| serde_json::from_str(line).expect("the fake writes JSON"))
+            .collect();
         let exported_variables = exported_variables(&stdout);
         Run {
             command,
@@ -2282,6 +2335,8 @@ impl Sandbox {
             open_calls,
             asked,
             obsidian_calls,
+            asked_programs,
+            ollama_calls,
             clipboard_calls,
             editor_calls,
             exported_variables,
@@ -2406,7 +2461,7 @@ impl Sandbox {
             .collect();
         let detail = format!("process ids: {programs_left:?}");
         verification.check(
-            "no op and no session-manager-plugin outlives its run",
+            "no op, session-manager-plugin or AI outlives its run",
             programs_left.is_empty(),
             detail,
         );
@@ -2459,6 +2514,7 @@ impl Sandbox {
                         || !run.open_calls.is_empty()
                         || !run.asked.is_empty()
                         || !run.obsidian_calls.is_empty()
+                        || !run.asked_programs.is_empty()
                         || !run.clipboard_calls.is_empty()
                         || !run.editor_calls.is_empty()
                 })
@@ -4480,6 +4536,9 @@ fn paged_response(request: &Request) -> ResponseTemplate {
 
 async fn start_fakes(scenario: &Scenario, spec_statuses: Arc<Mutex<Vec<u16>>>) -> MockServer {
     let server = MockServer::start().await;
+    if let Some(ollama) = &scenario.ollama {
+        ollama.mount(&server).await;
+    }
     if scenario.feature == "local-analytics" {
         data::mount(&server).await;
     }

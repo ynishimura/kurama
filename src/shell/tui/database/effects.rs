@@ -4,6 +4,7 @@
 //! and SQL is never logged.
 
 use crate::domain::functions::operation_command::option_words;
+use crate::shell::tui::ask_box::AskEffect;
 
 /// One request to the task that reads the tables. At most one runs.
 #[derive(Clone, PartialEq, Eq)]
@@ -73,6 +74,8 @@ pub enum DbEffect {
     EditSql {
         text: String,
     },
+    /// Of the box of a question.
+    Ai(AskEffect),
 }
 
 #[cfg(test)]

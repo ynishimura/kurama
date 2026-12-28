@@ -1,0 +1,19 @@
+# `ask = "copy"` turns asking off, and nothing is said of an AI that is absent.
+id = "config_check_takes_a_question_that_is_only_copied"
+feature = "config"
+
+[combination]
+command = "config-check"
+"tui.ask" = "copy"
+
+[input]
+args = ["config", "check"]
+replace_config = """
+[tui]
+ask = "copy"
+"""
+
+[expect]
+exit_code = 0
+stdout = { contains = ["0 errors, 0 warnings"] }
+files_written = []

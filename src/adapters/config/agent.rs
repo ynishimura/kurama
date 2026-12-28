@@ -103,6 +103,7 @@ impl ApiAgentToml {
 /// The sections where `after` has other rules for agents than `before`: what a run
 /// may do without a person, which notes it reads, what a client of `kurama mcp`
 /// reaches and what is logged of it. Rules that are gone and rules that only tighten count.
+/// So does who gets a question to an AI: it can be a program, which the person then runs.
 pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
     let mut changed = Vec::new();
     for (name, differs) in [
@@ -110,6 +111,7 @@ pub fn changed_rules(before: &Config, after: &Config) -> Vec<String> {
         ("audit", before.audit != after.audit),
         ("mcp", before.mcp != after.mcp),
         ("obsidian", before.obsidian != after.obsidian),
+        ("tui", before.tui.ask != after.tui.ask),
     ] {
         if differs {
             changed.push(name.to_owned());
@@ -181,6 +183,8 @@ mod tests {
         let notes = "[obsidian]\nvault = \"v\"\nallow_paths = [\"Wiki/\"]\n";
         let more = notes.replace("Wiki", "Private");
         assert_eq!(changed(notes, &more), ["obsidian"]);
+        assert_eq!(changed("", "[tui]\nask = [\"sh\"]\n"), ["tui"]);
+        assert!(changed("", "[tui]\nmouse = false\n").is_empty());
         // The keys as the defaults have them.
         assert!(changed("", "[agent]\nallow_methods = [\"GET\", \"HEAD\"]\n").is_empty());
         assert!(!changed("", "[agent.step_functions]\nuid = 1\nprofile = \"dev\"\nrole_arn = \"arn:aws:iam::123456789012:role/Dev\"\nstate_machine_arn = \"arn:aws:states:ap-northeast-1:123456789012:stateMachine:Orders\"\n").is_empty());

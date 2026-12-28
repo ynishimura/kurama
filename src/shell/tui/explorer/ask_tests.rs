@@ -4,13 +4,21 @@ use super::super::messages::ExplorerMessage;
 use super::super::testing::fixtures;
 use super::super::update::update;
 use super::*;
-use crate::shell::tui::ask_box::{NO_FILTER, PASTED_PROMPT};
+use crate::domain::types::asked_ai::AskedAi;
+use crate::domain::types::limits::ASK;
+use crate::shell::tui::ask_box::{AskStep, NO_FILTER, PASTED_PROMPT};
+use crate::shell::tui::testing::{claude_code, codex};
 
 const CTRL_G: KeyEvent = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
 const CTRL_Z: KeyEvent = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
 
+/// Where the box opens, there is no AI, until the test finds one.
 fn key(model: &mut ExplorerModel, key: impl Into<KeyEvent>) -> Vec<ExplorerEffect> {
-    update(model, ExplorerMessage::Key(key.into()))
+    let effects = update(model, ExplorerMessage::Key(key.into()));
+    if effects == [ExplorerEffect::Ai(AskEffect::Find)] && model.ask.named().is_none() {
+        found(model, &[]);
+    }
+    effects
 }
 
 /// The filter whose preview a paste asks for: it never applies one.
@@ -66,7 +74,7 @@ fn explorer_a_question_is_copied_with_the_paths_of_the_response() {
             assert!(!text.contains(absent), "{absent:?} is in {text}");
         }
         update(&mut model, ExplorerMessage::Copied(Ok(())));
-        assert_eq!(model.ask.step, AskStep::Copied);
+        assert_eq!(model.ask.step, AskStep::Sent);
         assert_eq!(paste(&mut model, ".tags[]").as_deref(), Some(".tags[]"));
     }
 }
@@ -173,7 +181,7 @@ fn explorer_a_paste_that_is_no_answer_changes_nothing() {
     let Some(ExplorerModal::Ask(asked)) = &model.modal else {
         panic!("the box is open");
     };
-    let question = prompt(&model, asked).text;
+    let question = prompt(&model, asked, ASK.schema_chars).text;
     assert_eq!(paste(&mut model, &question), None);
     assert_eq!(model.notice.as_deref(), Some(PASTED_PROMPT));
     for sentence in [
@@ -237,4 +245,74 @@ fn explorer_the_arrows_go_through_a_long_filter() {
     assert_eq!(filter(&model), last);
     key(&mut model, KeyCode::Down);
     assert_eq!(filter(&model), ".tags\n| length");
+}
+
+fn found(model: &mut ExplorerModel, ais: &[AskedAi]) {
+    update(model, ExplorerMessage::Ai(AskNews::Found(ais.to_vec())));
+}
+
+/// Its filter is in the box, with its preview, and a failed one goes back with
+/// two keys.
+#[test]
+fn explorer_an_ai_writes_the_filter_and_corrects_it() {
+    let mut model = fixtures::result();
+    let effects = key(&mut model, KeyCode::Char('a'));
+    assert_eq!(effects, [ExplorerEffect::Ai(AskEffect::Find)]);
+    found(&mut model, &[claude_code(), codex()]);
+    key(&mut model, KeyCode::Char('x'));
+    let effects = key(&mut model, KeyCode::Enter);
+    let [ExplorerEffect::Ai(AskEffect::Send { ai, prompt })] = effects.as_slice() else {
+        panic!("an AI is asked: {effects:?}");
+    };
+    assert_eq!(ai, &claude_code());
+    assert!(prompt.contains("\n.tags[]  string\n"), "{prompt}");
+    let answer = AskNews::Answered(Ok("```jq\n.tag[]\n```".into()));
+    let effects = update(&mut model, ExplorerMessage::Ai(answer));
+    let previews = |effects: &[ExplorerEffect], wanted: &str| matches!(effects, [ExplorerEffect::PreviewJq { filter, .. }] if filter == wanted);
+    assert!(previews(&effects, ".tag[]"));
+    assert_eq!((filter(&model), cursor(&model)), (".tag[]", 0));
+    assert_eq!(model.notice.as_deref(), Some(ANSWERED));
+    key(&mut model, KeyCode::Enter);
+    let error = "cannot iterate over null".to_owned();
+    update(&mut model, ExplorerMessage::JqApplied(Err(error)));
+    key(&mut model, KeyCode::Char('a'));
+    let effects = key(&mut model, KeyCode::Enter);
+    let [ExplorerEffect::Ai(AskEffect::Send { prompt, .. })] = effects.as_slice() else {
+        panic!("an AI is asked: {effects:?}");
+    };
+    assert!(prompt.contains("```jq\n.tag[]\n```\n\nThe error: cannot iterate over null\n"));
+    // A paste ends it, and `Esc` too.
+    let effects = update(&mut model, ExplorerMessage::Pasted(".tags[]".into()));
+    assert!(previews(&effects[..1], ".tags[]"));
+    assert_eq!(effects[1..], [ExplorerEffect::Ai(AskEffect::Stop)]);
+    key(&mut model, CTRL_G);
+    key(&mut model, KeyCode::Enter);
+    let effects = key(&mut model, KeyCode::Esc);
+    assert_eq!(effects, [ExplorerEffect::Ai(AskEffect::Stop)]);
+    assert!(matches!(model.modal, Some(ExplorerModal::Ask(_))));
+}
+
+/// The one that `Tab` named is for the screen, and the question for a response.
+#[test]
+fn explorer_the_next_response_is_asked_about_by_the_same_ai() {
+    let mut model = fixtures::result();
+    key(&mut model, KeyCode::Char('a'));
+    found(&mut model, &[claude_code(), codex()]);
+    key(&mut model, KeyCode::Tab);
+    key(&mut model, KeyCode::Char('x'));
+    for _ in 0..2 {
+        key(&mut model, KeyCode::Esc);
+    }
+    let mut model = fixtures::response(model, 200, "{\"id\": 1}");
+    assert!(model.ask.is_empty());
+    key(&mut model, KeyCode::Char('a'));
+    assert_eq!(model.ask.named(), Some(&codex()));
+}
+
+/// The title and the line that says it runs have one line for a filter.
+#[test]
+fn explorer_a_filter_is_told_without_the_comments_over_it() {
+    let filter = "# state is \"open\"\n.[]\n  # all\n| select(.state == \"open\") # a guess";
+    let told = super::super::model::one_line(filter);
+    assert_eq!(told, ".[] | select(.state == \"open\") # a guess");
 }

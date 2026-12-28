@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::history::HistoryEntry;
 use crate::domain::types::http::HttpRequest;
+use crate::shell::tui::ask_box::AskEffect;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExplorerEffect {
@@ -45,5 +46,7 @@ pub enum ExplorerEffect {
     LoadHistory,
     /// Append one line to the API's request history.
     AppendHistory(HistoryEntry),
+    /// Of the box of a question.
+    Ai(AskEffect),
     Exit,
 }
