@@ -271,7 +271,7 @@ fn build_status_command() -> Command {
 
 fn build_logout_command() -> Command {
     Command::new("logout")
-        .about("Remove the cached MFA session (AWS), or the stored token and pasted key ([auth.*])")
+        .about("Remove the cached MFA session or end the IAM Identity Center login (AWS), or remove the stored token and pasted key ([auth.*])")
         .arg(
             Arg::new("profile")
                 .value_name("PROFILE")
@@ -285,7 +285,7 @@ fn build_logout_command() -> Command {
         .arg(
             Arg::new("all")
                 .long("all")
-                .help("Remove the MFA session of every profile and the token of every source; pasted keys stay and are named")
+                .help("Remove the MFA session of every profile and the token of every source; pasted keys and logins of IAM Identity Center stay and are named")
                 .action(ArgAction::SetTrue),
         )
 }

@@ -1,9 +1,10 @@
-//! A login of IAM Identity Center that a run can use: the valid one that is there, that one renewed, or a new one, for which a person signs in. `kurama login` and every run that needs the keys of an SSO profile come here.
+//! A login of IAM Identity Center that a run can use: the valid one that is there, that one renewed, or a new one, for which a person signs in. `kurama login` and every run that needs the keys of an SSO profile come here, and `kurama logout` to end one.
 
 use std::time::Duration;
 
+use crate::adapters::aws::sso_accounts::SsoAccounts;
 use crate::adapters::aws::sso_cache::{
-    LoginFile, read_login_file, read_sso_login, write_login_file,
+    LoginFile, portal_of, read_login_file, read_sso_login, remove_login_file, write_login_file,
 };
 use crate::adapters::aws::sso_oidc::{DevicePoll, REDIRECT_PATH, SsoOidc};
 use crate::adapters::browser::open_url;
@@ -125,6 +126,52 @@ fn keep(portal: &SsoPortal, file: LoginFile) -> Result<Timestamp, StsError> {
     }
 }
 
+/// A login that is gone from this machine.
+pub struct EndedLogin {
+    /// Why the session behind it may go on.
+    pub untold: Option<StsError>,
+}
+
+/// End the login of `portal`, which gives the SSO profile `profile` its keys;
+/// `None` where there was none. The file goes whatever IAM Identity Center says.
+pub async fn end_sso_login(
+    profile: &str,
+    portal: &SsoPortal,
+) -> Result<Option<EndedLogin>, StsError> {
+    // A run that is renewing the login writes it before the removal, not after.
+    let _lock = lock_login(portal, "", || {}).await;
+    let ended = match read_login_file(portal) {
+        Some(login) => end_session(profile, portal, login).await,
+        None => Err(StsError::SignInFailed("the login cannot be read".into())),
+    };
+    let was_there =
+        remove_login_file(portal).map_err(|error| StsError::LoginNotRemoved(error.into()))?;
+    Ok(was_there.then(|| EndedLogin {
+        untold: ended.err(),
+    }))
+}
+
+/// A token that has ended says nothing about the session behind it, which gives
+/// the AWS tools new ones: it takes such a token to end it.
+async fn end_session(
+    profile: &str,
+    portal: &SsoPortal,
+    mut login: LoginFile,
+) -> Result<(), StsError> {
+    let is_renewable =
+        read_sso_login(portal, clock::now()) == (SsoLogin::Expired { renewable: true });
+    let portal = portal_of(&login, portal);
+    if is_renewable {
+        let oidc = SsoOidc::new(Some(profile), &portal).await;
+        match oidc.renew(login).await? {
+            Some(renewed) => login = renewed,
+            None => return Ok(()),
+        }
+    }
+    let session = SsoAccounts::with_token(Some(profile), &portal, login.access_token).await;
+    session.log_out().await
+}
+
 /// `None` where no lock can be made: it only saves work, so the run goes on.
 async fn lock_login(
     portal: &SsoPortal,
@@ -132,8 +179,7 @@ async fn lock_login(
     on_wait: impl FnOnce() + Send + 'static,
 ) -> Option<ProfileLock> {
     let directory = get_locks_dir().ok()?;
-    let login = portal.session.as_ref().unwrap_or(&portal.start_url);
-    let name = format!("sso {login}{step}");
+    let name = format!("sso {}{step}", portal.login_name());
     let locked = move || ProfileLock::acquire(&directory, &name, on_wait);
     tokio::task::spawn_blocking(locked).await.ok()?.ok()
 }

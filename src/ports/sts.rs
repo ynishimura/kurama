@@ -39,6 +39,10 @@ pub enum StsError {
     #[error("the login could not be written to ~/.aws/sso/cache: {0}")]
     LoginNotKept(std::sync::Arc<std::io::Error>),
 
+    /// The file of a login that is to end.
+    #[error("the login could not be removed from ~/.aws/sso/cache: {0}")]
+    LoginNotRemoved(std::sync::Arc<std::io::Error>),
+
     /// Nothing to sign with, and why. No request was sent.
     #[error("{0}")]
     CredentialsMissing(String),

@@ -1,0 +1,31 @@
+# A login that stays is not one that is gone: here something else has its name.
+id = "assume_role_sso_a_login_that_cannot_be_removed_is_an_error"
+feature = "assume-role"
+
+[combination]
+command = "logout"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["logout", "corp"]
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json/other" = "x"
+
+[expect]
+error = { code = "STS_SERVICE_ERROR", exit = 1 }
+stderr_contains = ["the login could not be removed from ~/.aws/sso/cache: "]
+stderr_excludes = ["Logged out"]
+oauth_paths = []
