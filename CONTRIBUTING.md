@@ -9,8 +9,8 @@ tests. This page is the path from a clone to a pull request.
 - **Platform.** kurama targets macOS and zsh, and that is where the gate is
   run. Linux (glibc, x86_64 and aarch64) is a supported build target without
   the keychain-backed caches (MFA sessions, OAuth tokens, the 1Password
-  service account entry). The full gate passes on Ubuntu too, where it is run
-  by hand (see the [manual CI record](docs/development/setup.md#manual-ci-record)). Windows and musl are not supported.
+  service account entry). The full gate runs on Ubuntu too, after
+  every merge (see the [record](docs/development/setup.md#full-gate-record)). Windows and musl are not supported.
 - **Talk first for anything large.** Open an issue with the template before a
   change that adds a command, a configuration key or a dependency.
 - **Security issues** do not go in a public issue: see [SECURITY.md](SECURITY.md).
@@ -127,8 +127,9 @@ succeed, including the Linux smoke test. Development builds run separately.
 They are a subset of the local gate, not a replacement: the other scenarios and
 the TUI checks run only there and in the full gate.
 
-The full gate (`.github/workflows/ci.yml`) runs **only on manual dispatch**
-(`workflow_dispatch`): on macOS and Ubuntu before every release
+The full gate (`.github/workflows/ci.yml`) runs on Ubuntu after every merge, and
+**never on a pull request by itself**. A maintainer dispatches it
+(`workflow_dispatch`) before every release
 ([releasing.md](docs/development/releasing.md)), and before the merge of a pull
 request whose author could not run the local gate on macOS.
 A dispatch can only run a branch of this repository, so a pull request from a

@@ -42,7 +42,7 @@ cargo llvm-cov --locked --all-features    # coverage
 ```
 
 `cargo xtask check` is the integration gate: the pre-push hook runs it for a push
-from `main`, and manual CI on a chosen platform. It builds what ships, DuckDB
+from `main`, and `ci.yml` after every merge. It builds what ships, DuckDB
 compiled from source (`--features bundled-duckdb`); the other commands, and
 every default build, link the pinned library (see
 [Development builds](#development-builds)).
@@ -112,7 +112,10 @@ together without filters. The five development jobs run independently.
 When adding a step, include its group and `all` so
 that pushes to `main` run it too.
 
-The full gate below is manual. For another OS, the minimum Rust version, or
+The full gate, `.github/workflows/ci.yml`, runs on Ubuntu after every push to
+`main`, with `cargo xtask doctor` and the minimum Rust version in jobs beside it.
+No merge waits for it. It is where a test that holds on macOS alone fails, so
+look at it before a release. For another branch, another OS or
 coverage, open **Actions > CI > Run workflow**, select the branch, and choose
 `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the coverage
 checkbox only when needed; it runs an additional Ubuntu job.
@@ -135,9 +138,9 @@ gh workflow run ci.yml --ref main -f platform=all -f coverage=true
 
 Run the relevant OS checks before a release or after changing
 platform-specific code. The local hook tests only the current machine's OS and
-Rust toolchain; manual CI runs the gate on the latest stable Rust on the
+Rust toolchain; `ci.yml` runs the gate on the latest stable Rust on the
 selected runners and checks that the minimum, 1.95.0, still builds (`cargo
-check --locked`). Each check job uploads its verification report and captured
+check --locked`, with the downloaded DuckDB). Each check job uploads its verification report and captured
 TUI screens. Coverage uses the latest stable too and uploads `lcov.info` as a
 run artifact (`coverage-lcov`). A pull request from a fork is dispatched from
 a `ci/pr-<N>` copy of its branch: [CONTRIBUTING.md](../../CONTRIBUTING.md#ci)
@@ -145,17 +148,21 @@ has the steps.
 
 On `main`, one runner per build mode runs all its steps so it can save one
 complete dependency cache. Pull requests only restore those caches. CHANGELOG
-uses the development cache and builds both revisions. Manual CI can reuse the
-bundled cache on Linux. Keep the paths identical for each pair of workflows.
-Keys include the OS, compiler and `Cargo.lock`. Cargo checks restored artifacts
-again after a lockfile change. The minimum Rust version has a separate cache.
+reads the development cache, and the full gate reads both on Linux; neither saves
+one. Keep the paths identical for each pair of workflows.
+Keys include the OS, compiler, `Cargo.lock` and `Cargo.toml` (its profiles say
+how a dependency is built). Cargo checks restored artifacts
+again after a change of either. GitHub keeps 10 GB for a repository and drops the
+oldest first, so a cache that a pull request saves for itself costs `main` its own.
 No job caches a passing verdict. A cold run still builds DuckDB from source
 where required and can take much longer, especially with several runners.
 
-#### Manual CI record
+#### Full gate record
 
-The full gate stays manual; the light checks of `pr.yml` are what runs on
-every pull request (decided 2026-09-29, after the repository went public). A
+The light checks of `pr.yml` are what runs on every pull request (decided
+2026-09-29, after the repository went public), and the full gate was manual until
+2026-12-28. The runs for 0.5.0 and 0.6.0 failed on what was on `main`
+already, so it follows each merge now, on Ubuntu. A
 macOS job ran `branch-check` on them until 2026-12-24. On that day 4 of its 24
 runs finished, the others waited for a runner GitHub did not have or were
 replaced by a newer push, and the 3 that failed were tests that hung on timing.
@@ -165,9 +172,9 @@ decided on; fill a row in when the run is made.
 | Run | Date | Commit | Result | Duration |
 | --- | --- | --- | --- | --- |
 | `platform=ubuntu`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | 2026-12-25 | dcd1cc2c | passed, after six fixes to tests written for macOS (#324) | 21 minutes |
-| `platform=ubuntu`, warm cache | not run yet | | | |
+| `platform=ubuntu`, cold cache | 2026-12-28 | 9312bc38 | passed, after two fixes to tests written for macOS (#393) | 22 minutes |
 | `platform=macos`, cold cache (also the build without `KURAMA_HTTPFS_ARCHIVE`) | 2026-12-25 | 8c65e5e2 | `check` passed; the real evidence of `oauth` was out of date | 42 minutes |
-| `platform=macos`, warm cache | not run yet | | | |
+| `platform=macos`, cold cache | 2026-12-28 | 9312bc38 | one scenario failed on timing; `cargo xtask check` on a Mac passed in 13 minutes | 43 minutes |
 
 ### Runtime scenarios
 

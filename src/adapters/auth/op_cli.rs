@@ -318,11 +318,12 @@ mod tests {
     }
 
     /// The deadline is for a person who does not answer. This one did, and
-    /// only a descendant of `op` still holds the pipe.
+    /// only a descendant of `op` still holds the pipe. A shell that starts on a
+    /// busy machine has the deadline too, so it is not a short one.
     #[tokio::test]
     async fn an_answer_is_kept_when_a_descendant_holds_the_pipe_past_the_deadline() {
-        let output = cli(Some(Duration::from_millis(500)))
-            .run_with_token(&["-c", "sleep 1 & echo answer"], None)
+        let output = cli(Some(Duration::from_secs(2)))
+            .run_with_token(&["-c", "sleep 3 & echo answer"], None)
             .await
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), "answer\n");

@@ -127,6 +127,13 @@ mod tests {
         ask(Path::new("/bin/sh"), &["-c", script], prompt).await
     }
 
+    /// The shell makes a file before it writes the line.
+    async fn has_line(file: &Path) {
+        while !std::fs::read_to_string(file).unwrap().ends_with('\n') {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// Whether the process whose id is in `file` ends. A killed one is still
     /// there until its new parent has taken note.
     async fn ends(file: &Path) -> bool {
@@ -218,8 +225,10 @@ mod tests {
             own.path().display(),
             child.path().display(),
         );
-        let dropped = tokio::time::timeout(Duration::from_secs(1), sh(&script, "")).await;
-        assert!(dropped.is_err());
+        tokio::select! {
+            answer = sh(&script, "") => panic!("it answered: {answer:?}"),
+            () = has_line(child.path()) => {}
+        }
         assert!(ends(own.path()).await && ends(child.path()).await);
     }
 }
