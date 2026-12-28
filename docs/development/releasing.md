@@ -104,6 +104,8 @@ These happen once, when the repository is public:
    patch version.
 
 A fix that cannot wait for `main` is tagged on a branch from the last release.
+Name it `chore/release-<version>` and dispatch `ci.yml` on it: the check of the
+real evidence runs on such a branch only.
 When the workflows changed since then, the `host` job ends with `HTTP 403:
 Resource not accessible by integration`, as its token may not name a commit whose
 workflow files differ from those of `main` (0.4.1). The builds are fine; publish

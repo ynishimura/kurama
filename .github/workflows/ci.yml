@@ -32,9 +32,11 @@ permissions:
   contents: read
 
 # After several merges in a row, the run that goes on ends, and of those that
-# wait only the last one follows.
+# wait only the last one follows. A new dispatch for a branch ends the one of the
+# commit before.
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.platform }}
+  group: ci-${{ github.ref }}-${{ inputs.platform }}-${{ inputs.coverage }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -156,7 +158,6 @@ jobs:
       run: cargo xtask doctor
 
   # The minimum `rust-version` in Cargo.toml still builds; keep the two equal.
-  # With the downloaded DuckDB: the C++ of the bundled one says nothing of Rust.
   msrv:
     name: Rust 1.95.0 builds
     runs-on: ubuntu-24.04
@@ -170,8 +171,17 @@ jobs:
       with:
         toolchain: "1.95.0"
 
+    - name: Cache MSRV dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/
+          target/debug/
+        key: msrv-${{ runner.os }}-1.95.0-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
+        restore-keys: msrv-${{ runner.os }}-1.95.0-
+
     - name: Check
-      run: scripts/dev-analytics.sh check --locked
+      run: cargo check --locked --features bundled-duckdb
 
   coverage:
     name: Code Coverage

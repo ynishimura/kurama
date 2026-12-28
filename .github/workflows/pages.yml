@@ -1,4 +1,4 @@
-# Manual dispatch only, like CI: publishes the landing page and the command
+# Manual dispatch only: publishes the landing page and the command
 # reference (the files of site/) with the images of docs/assets, which
 # site/assets links to for a local preview, to GitHub Pages. Pages must first
 # be enabled with "GitHub Actions" as its source (docs/development/releasing.md);

@@ -71,7 +71,7 @@ do not each pay for the full gate. For a commit that a whole `branch-check`
 passed it runs nothing. The rest of `branch-check`
 (`cargo xtask verify affected`) is for its author to run before the pull
 request, whose checks run few of the scenarios, on Ubuntu; every scenario
-runs in the full gate before a release. Mutation testing
+runs in the full gate, after the merge and before a release. Mutation testing
 (`cargo xtask mutate`) runs only when asked for: locally, or on a pull
 request with the `mutants` label. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge
@@ -140,7 +140,7 @@ Run the relevant OS checks before a release or after changing
 platform-specific code. The local hook tests only the current machine's OS and
 Rust toolchain; `ci.yml` runs the gate on the latest stable Rust on the
 selected runners and checks that the minimum, 1.95.0, still builds (`cargo
-check --locked`, with the downloaded DuckDB). Each check job uploads its verification report and captured
+check --locked`). Each check job uploads its verification report and captured
 TUI screens. Coverage uses the latest stable too and uploads `lcov.info` as a
 run artifact (`coverage-lcov`). A pull request from a fork is dispatched from
 a `ci/pr-<N>` copy of its branch: [CONTRIBUTING.md](../../CONTRIBUTING.md#ci)
@@ -152,7 +152,7 @@ reads the development cache, and the full gate reads both on Linux; neither save
 one. Keep the paths identical for each pair of workflows.
 Keys include the OS, compiler, `Cargo.lock` and `Cargo.toml` (its profiles say
 how a dependency is built). Cargo checks restored artifacts
-again after a change of either. GitHub keeps 10 GB for a repository and drops the
+again after a change of either. The minimum Rust version has a cache of its own. GitHub keeps 10 GB for a repository and drops the
 oldest first, so a cache that a pull request saves for itself costs `main` its own.
 No job caches a passing verdict. A cold run still builds DuckDB from source
 where required and can take much longer, especially with several runners.
