@@ -56,6 +56,10 @@ pub fn write_login_file(portal: &SsoPortal, file: &LoginFile) -> std::io::Result
     output.keep()
 }
 
+pub fn remove_login_file(portal: &SsoPortal) -> std::io::Result<()> {
+    std::fs::remove_file(path_of(portal)?)
+}
+
 /// Whether the login the AWS tools have under the name of `portal` is one of it.
 pub fn is_login_of(file: &LoginFile, portal: &SsoPortal) -> bool {
     file.start_url.as_ref() == Some(&portal.start_url)
@@ -71,11 +75,9 @@ pub fn move_login_file(from: &SsoPortal, to: &SsoPortal) -> std::io::Result<()> 
     }
 }
 
-/// The AWS tools name the file after the SHA-1 of what names the login: the
-/// `[sso-session]`, or the start URL of the legacy form.
+/// The AWS tools name the file after the SHA-1 of what names the login.
 fn path_of(portal: &SsoPortal) -> std::io::Result<PathBuf> {
-    let name = portal.session.as_deref().unwrap_or(&portal.start_url);
-    let digest: String = Sha1::digest(name)
+    let digest: String = Sha1::digest(portal.login_name())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();

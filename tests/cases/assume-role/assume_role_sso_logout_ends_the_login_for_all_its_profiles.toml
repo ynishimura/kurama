@@ -1,0 +1,77 @@
+# `dev` gets its keys from `corp`: logging it out ends the session of `corp` at
+# IAM Identity Center and removes that login alone. A run of `corp` then needs a
+# person, `other` goes on, and a second logout has nothing to do.
+id = "assume_role_sso_logout_ends_the_login_for_all_its_profiles"
+feature = "assume-role"
+
+[combination]
+command = "logout"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["logout", "dev"]
+then_run = [
+  ["exec", "corp", "--", "/bin/sh", "-c", "echo started"],
+  ["exec", "other", "--", "/bin/sh", "-c", "echo started"],
+  ["logout", "corp"],
+]
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+
+[profile other]
+sso_session = other
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session other]
+sso_start_url = https://other.awsapps.com/start
+sso_region = eu-west-1
+
+[profile dev]
+role_arn = arn:aws:iam::123456789012:role/dev
+source_profile = corp
+region = ap-northeast-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"fake-sso-token","expiresAt":"2099-01-01T00:00:00Z","refreshToken":"going-on","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+".aws/sso/cache/d0941e68da8f38151ff86a61fc59f7c5cf9fcaa2.json" = '{"accessToken":"fake-sso-token","expiresAt":"2099-01-01T00:00:00Z","refreshToken":"going-on","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+exit_code = 0
+stdout = "empty"
+oauth_paths = []
+stderr_contains = ["# No login of IAM Identity Center is kept for 'corp'; nothing to log out"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = "empty"
+sts_actions = []
+oauth_paths = ["/logout"]
+oauth_params = [{ call = 0, params = { token = "fake-sso-token" } }]
+stderr_contains = ["# Logged out: the IAM Identity Center login 'corp' is gone, for every profile that uses it and for the AWS CLI", "# Role credentials that a program got before stay valid until they expire"]
+stderr_excludes = ["warning", "nothing to log out"]
+
+[[expect.runs]]
+run = 1
+error = { code = "AWS_CREDENTIALS_MISSING", exit = 3 }
+hint = "run `kurama login corp`"
+oauth_paths = []
+sso_role_calls = []
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+stdout = { contains = ["started"] }
+sso_role_calls = ["111122223333/Reader"]

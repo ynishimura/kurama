@@ -1,10 +1,13 @@
 //! `kurama logout <PROFILE> | --all`: remove cached MFA sessions and stored
-//! OAuth tokens.
+//! OAuth tokens, and end a login of IAM Identity Center.
 //!
 //! AWS sessions are keyed by MFA device, so logging out one profile also
 //! logs out every other profile that uses the same device. An `[auth.*]`
 //! source of kind `oauth` drops its token from the token store. A source of
 //! kind `token` stores nothing, and `--all` does not name it.
+//!
+//! The login of IAM Identity Center is the AWS CLI's too: `logout <PROFILE>`
+//! ends it for all its profiles, and `--all` leaves it and says so.
 //!
 //! `logout <NAME>` looks in the stores for the name, whatever config.toml says
 //! of it by now: with the section gone nothing else would reach what was kept.
@@ -16,12 +19,13 @@
 //! A run that keeps nothing has nothing to remove, and says so. A store the
 //! person asked for and that failed is an error.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::Result;
 
 use super::source::check_name_collisions;
+use crate::adapters::aws::sdk_files::read_signing_keys;
 use crate::adapters::config::Config;
 use crate::adapters::credential_store::choose_store;
 use crate::adapters::keychain::Dialogs;
@@ -33,19 +37,22 @@ use crate::adapters::utils::path::get_locks_dir;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::types::{AuthSource, NotKept};
+use crate::domain::functions::terminal_text::one_line;
+use crate::domain::types::{AuthSource, NotKept, SigningKeys, SsoLogin, SsoPortal};
 use crate::ports::{
     PastedKeyError, SessionCache, SessionCacheError, StoreError, TokenStore, TokenStoreError,
 };
 use crate::shell::agent_policy::{PastedKeyDenied, is_agent_run};
 use crate::shell::api_runtime::lock_or_open_login;
 use crate::shell::cli::executor::CliExecutorError;
+use crate::shell::executor::ExecutorError;
+use crate::shell::sso_login::end_sso_login;
 
 /// Which credentials to remove.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogoutTarget {
-    /// The session of this AWS profile's MFA device, or this source's token
-    /// and pasted key
+    /// The session of this AWS profile's MFA device and its login of IAM
+    /// Identity Center, or this source's token and pasted key
     Profile(String),
     /// Every MFA device of the AWS profiles and every `[auth.*]` token
     All,
@@ -62,7 +69,7 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             let token = if stored_token_sources(config).contains(name) {
                 Ok(true)
             } else {
-                find_token(name, create_token_store(Dialogs::Allowed).as_ref()).await
+                find_token(name, create_token_store(Dialogs::Off).as_ref()).await
             };
             let has_token = token == Ok(true);
             if profile.is_none() && !has_token {
@@ -86,6 +93,18 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             (profile.into_iter().collect(), token.into_iter().collect())
         }
     };
+    let mut sso_logins = find_sso_logins(&aws_profiles, config).await;
+    match target {
+        LogoutTarget::All => {
+            sso_logins.retain(|(_, _, login)| *login != SsoLogin::Missing);
+            name_sso_logins(&sso_logins);
+        }
+        LogoutTarget::Profile(_) => {
+            for (profile, portal, _) in &sso_logins {
+                log_out_of_portal(profile, portal).await?;
+            }
+        }
+    }
     if let Err(reason) = choose_store()
         && !reason.is_failure()
     {
@@ -110,9 +129,63 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             "# Left the keys a person pasted, which kurama cannot fetch again; to remove one: {}",
             left.join(", ")
         );
-    } else if removed.is_empty() {
+    } else if removed.is_empty() && sso_logins.is_empty() {
         progress!("# No MFA device or token configured; nothing to log out");
     }
+    Ok(())
+}
+
+/// Each login of IAM Identity Center that gives one of `profiles` its keys,
+/// with the profile that signs in for it.
+async fn find_sso_logins(
+    profiles: &[Profile],
+    config: &Config,
+) -> Vec<(String, SsoPortal, SsoLogin)> {
+    let find_keys = read_signing_keys(&config.onepassword).await;
+    let mut logins = BTreeMap::new();
+    for profile in profiles {
+        if let SigningKeys::Sso {
+            profile,
+            portal,
+            login,
+            ..
+        } = find_keys(profile)
+        {
+            let name = portal.login_name().to_owned();
+            logins.entry(name).or_insert((profile, *portal, login));
+        }
+    }
+    logins.into_values().collect()
+}
+
+fn name_sso_logins(logins: &[(String, SsoPortal, SsoLogin)]) {
+    let command =
+        |(profile, ..): &(String, _, _)| format!("`kurama logout {}`", shell_quote(profile));
+    let commands: Vec<_> = logins.iter().map(command).collect();
+    if !commands.is_empty() {
+        progress!(
+            "# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: {}",
+            commands.join(", ")
+        );
+    }
+}
+
+async fn log_out_of_portal(profile: &str, portal: &SsoPortal) -> Result<()> {
+    let name = one_line(portal.login_name());
+    let ended = end_sso_login(profile, portal)
+        .await
+        .map_err(ExecutorError::from)?;
+    let Some(ended) = ended else {
+        progress!("# No login of IAM Identity Center is kept for '{name}'; nothing to log out");
+        return Ok(());
+    };
+    progress!(
+        "# Logged out: the IAM Identity Center login '{name}' is gone, for every profile that uses it and for the AWS CLI"
+    );
+    if let Some(error) = ended.untold {
+        progress!("# warning: the session behind it may go on: {error}");
+    }
+    progress!("# Role credentials that a program got before stay valid until they expire");
     Ok(())
 }
 

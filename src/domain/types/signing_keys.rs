@@ -43,6 +43,11 @@ impl SsoPortal {
     /// The scope a login needs to list the accounts and to get the credentials
     /// of a role.
     pub const ACCOUNT_ACCESS: &str = "sso:account:access";
+
+    /// What the AWS tools know its login by: every profile of it has the same.
+    pub fn login_name(&self) -> &str {
+        self.session.as_deref().unwrap_or(&self.start_url)
+    }
 }
 
 /// The login of IAM Identity Center, which the AWS tools keep in a file.
