@@ -3,6 +3,10 @@
 # update fails the build does not hold back the rest (#83: one group of 32
 # updates failed clippy and none of them landed). Security updates are not
 # grouped: each advisory gets a pull request of its own.
+#
+# No package names a dependency with `workspace = true`: with one in the root
+# package, which is the root of the workspace too, every grouped update ends with
+# "No Cargo.toml!" (dependabot/dependabot-core#17352).
 version: 2
 updates:
   - package-ecosystem: cargo
