@@ -2,10 +2,11 @@
 //! machine, and the lock that turns the integration gate into a queue.
 //!
 //! The static checks and the architecture rules answer in seconds, and a change
-//! that breaks one is not worth a run on GitHub. Every test is run by the checks
+//! that breaks one is not worth a run on GitHub. The tests are run by the checks
 //! of the pull request (`pr.yml`), split across runners, in two minutes: this
 //! machine is shared by the sessions that work on it and takes longer for the
-//! tests of one feature. Mutation testing is `cargo xtask mutate`, run when
+//! tests of one feature. Those runners are Ubuntu, so code for macOS alone is
+//! tested here. Mutation testing is `cargo xtask mutate`, run when
 //! asked for (the `mutants` label on a pull request). The heavy gate
 //! (`cargo xtask check`) runs in CI after every merge and before a release, and
 //! on the push of its tag from `main`; `wait_for_gate_lock` is what makes two of
@@ -30,9 +31,12 @@ What the pre-push hook (`lefthook.yml`) runs for a push from any branch but
      that has a probe: stale evidence only warns, as it is taken against real
      services, which a push may not reach
   3. cargo test --locked --features test-fakes --test architecture
+  4. on a Mac, cargo test --locked --features test-fakes --lib, where a changed
+     file under src/ has code for macOS alone (it names `target_os`)
 
-The checks of the pull request (`pr.yml`) run every test, case and scenario, on
-Ubuntu; `cargo xtask verify affected` runs the scenarios of this branch here.
+The checks of the pull request (`pr.yml`) run the tests, the cases and the
+scenarios, on Ubuntu; `cargo xtask verify affected` runs the scenarios of this
+branch here.
 Mutation testing is `cargo xtask mutate`, which no gate runs: the `mutants` label
 on a pull request runs it in CI. `cargo xtask check` -- every test and the
 scenario coverage -- runs in CI (`ci.yml`) after every merge and before a
@@ -81,23 +85,35 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
     }
     gates.push(real_evidence_gate(real));
 
-    let args = [
-        &["test", "--locked"][..],
-        DuckDb::Prebuilt.test_features(),
-        &["--test", "architecture"],
-    ]
-    .concat();
-    eprintln!("==> architecture: cargo {}", args.join(" "));
     gates.push(Gate {
         name: "architecture".into(),
-        ok: run_cargo(&args)?,
+        ok: run_tests("architecture", &["--test", "architecture"])?,
         detail: "every rule of tests/architecture".into(),
     });
-    gates.push(Gate::not_run(
-        "tests",
-        "the checks of the pull request run every one",
-    ));
+    gates.push(
+        if cfg!(target_os = "macos") && has_code_for_macos_alone(&impact.changed_files) {
+            Gate {
+                name: "tests".into(),
+                ok: run_tests("tests", &["--lib"])?,
+                detail: "the unit tests, for a changed file with code for macOS alone".into(),
+            }
+        } else {
+            Gate::not_run(
+                "tests",
+                "the checks of the pull request run them, on Ubuntu",
+            )
+        },
+    );
     finish(&gates)
+}
+
+/// Whether one of the `changed` files of the program holds code that is built on
+/// macOS alone, which no runner of a pull request compiles.
+fn has_code_for_macos_alone(changed: &[String]) -> bool {
+    let sources = changed.iter().filter(|path| path.starts_with("src/"));
+    // A deleted file has none.
+    let mut texts = sources.filter_map(|path| std::fs::read_to_string(root().join(path)).ok());
+    texts.any(|text| text.contains(r#"target_os = "macos""#))
 }
 
 fn finish(gates: &[Gate]) -> Result<(), String> {
@@ -188,7 +204,10 @@ fn render_summary(gates: &[Gate]) -> String {
     out
 }
 
-fn run_cargo(args: &[&str]) -> Result<bool, String> {
+fn run_tests(step: &str, target: &[&str]) -> Result<bool, String> {
+    let features = DuckDb::Prebuilt.test_features();
+    let args = [&["test", "--locked"], features, target].concat();
+    eprintln!("==> {step}: cargo {}", args.join(" "));
     DuckDb::Prebuilt
         .cargo()?
         .args(args)
@@ -370,6 +389,21 @@ mod tests {
 
         let fresh = real_evidence_gate(Ok("database: verified".into()));
         assert_eq!(fresh.result(), "pass");
+    }
+
+    /// The keychain is the one: a pull request builds neither it nor its tests.
+    #[test]
+    fn a_change_of_code_for_macos_alone_is_seen() {
+        for (path, expected) in [
+            ("src/adapters/keychain.rs", true),
+            ("src/adapters/keychain_tests.rs", true),
+            ("src/lib.rs", false),
+            ("src/deleted.rs", false),
+            ("tests/support/mod.rs", false),
+        ] {
+            let changed = ["README.md".to_owned(), path.to_owned()];
+            assert_eq!(has_code_for_macos_alone(&changed), expected, "{path}");
+        }
     }
 
     #[test]

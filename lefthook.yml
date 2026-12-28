@@ -1,9 +1,10 @@
 min_version: 2.1.14
 
 # A push from a feature branch runs `cargo xtask branch-check`: fmt, clippy,
-# unused dependencies and the architecture rules. The checks of the pull request
-# run every test. Stale real-environment evidence only warns. A push from main (a
-# release tag) runs the full `cargo xtask check`.
+# unused dependencies, the architecture rules, and on a Mac the unit tests where
+# code for macOS alone changed. The checks of the pull request run the tests, on
+# Ubuntu. Stale real-environment evidence only warns. A push from main (a release
+# tag) runs the full `cargo xtask check`.
 pre-push:
   jobs:
     - name: rust

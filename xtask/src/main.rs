@@ -101,8 +101,9 @@ cargo xtask <command>
                         as ~/.cargo/bin/kurama so keychain grants survive a rebuild
                         [--as NAME (install as ~/.cargo/bin/NAME, same signature)]
                         [--identity NAME (kurama-dev)] [--identifier ID (dev.kurama.cli)]
-  branch-check          what a push of a branch waits for: the static checks and the
-                        architecture rules; the pull request runs every test, and
+  branch-check          what a push of a branch waits for: the static checks, the
+                        architecture rules, and on a Mac the unit tests of code for
+                        macOS alone; the pull request runs the tests on Ubuntu, and
                         `check` is the integration-side gate [--base REF]
   worktree <SUB>        add <ISSUE> [SLUG] | add <BRANCH> | list | remove <ISSUE|BRANCH>:
                         every session's own checkout, branched from the fetched

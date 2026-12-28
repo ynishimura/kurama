@@ -65,8 +65,7 @@ version:
    user-visible behavior changes. `cargo test --features test-fakes --test
    cases <id>` runs a case file as soon as it is saved.
 4. **Implement,** then run
-   `cargo test --features test-fakes -- <filters>` and
-   `cargo xtask verify affected`.
+   `cargo test --features test-fakes -- <filters>`.
 5. **Update the feature map** in `.agent/features/` when you add files or
    scenarios; `cargo xtask doctor` and the architecture tests name what is
    missing.
@@ -91,10 +90,11 @@ to act, and a scenario.
 `cargo xtask check` is the gate: formatting, `clippy -D warnings`, the
 dead-code audit, every test and every runtime scenario. On a feature branch the
 pre-push hook runs a part of it, `cargo xtask branch-check`: the static checks
-and the architecture rules. The checks of the pull request run every test and
-scenario, on Ubuntu. Where macOS may answer otherwise (the keychain, a terminal, a process), run `cargo xtask verify
-affected` on a Mac and say in the description how it ended. Two things may come
-up:
+and the architecture rules, and on a Mac the unit tests where you changed a file
+with code for macOS alone. The checks of the pull request run the tests and every
+scenario, on Ubuntu. Where macOS may answer otherwise (the keychain, a terminal,
+a process), run `cargo xtask verify affected` on a Mac and say in the description
+how it ended. Two things may come up:
 
 - **Real-environment evidence.** A feature that talks to a real service
   (AWS, 1Password, a database) keeps evidence of a run against that service
@@ -114,7 +114,7 @@ fail is in [docs/development/prevention-layers.md](docs/development/prevention-l
 
 CI runs in two parts. Every pull request, forks included, runs
 `.github/workflows/pr.yml` on Ubuntu: `cargo fmt --check`, clippy with
-`-D warnings`, every test, case and scenario, the build without DuckDB and a
+`-D warnings`, the tests, every case and scenario, the build without DuckDB and a
 smoke test, split across runners. The `main` ruleset requires `rustfmt` and
 `clippy and unit tests`, which passes when all of them did.
 

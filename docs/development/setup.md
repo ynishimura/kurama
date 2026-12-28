@@ -65,10 +65,11 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask check` and then `mise run sweep`: formatting, clippy, all tests
 (including runtime and TUI scenarios), unused dependencies, and the 12GB
 `target/` cap. A push from a feature branch runs
-`cargo xtask branch-check` instead, the static checks and the
-architecture rules, so parallel branches do not each pay for the full gate. The
-checks of the pull request run every
-test, case and scenario, on Ubuntu. Mutation testing
+`cargo xtask branch-check` instead: the static checks, the architecture rules,
+and on a Mac the unit tests where a changed file has code for macOS alone, which
+no runner of a pull request builds. So parallel branches do not each pay for the
+full gate. The checks of the pull request run the tests, every case and scenario,
+on Ubuntu. Mutation testing
 (`cargo xtask mutate`) runs only when asked for: locally, or on a pull
 request with the `mutants` label. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge
@@ -142,8 +143,9 @@ has the steps.
 
 On `main` the full gate saves the builds of the dependencies, one cache per
 build mode (`pr-` with DuckDB compiled in, `development-` for the others), when
-`Cargo.lock` or `Cargo.toml` changed. The pull requests and the CHANGELOG check
-restore them and save none. Keep the paths identical wherever a cache is named.
+`Cargo.lock` or `Cargo.toml` changed, also where a test failed. The pull requests
+and the CHANGELOG check restore them and save none. Keep the paths identical
+wherever a cache is named.
 Keys include the OS, compiler, `Cargo.lock` and `Cargo.toml` (its profiles say
 how a dependency is built). Cargo checks restored artifacts
 again after a change of either. The minimum Rust version has a cache of its own. GitHub keeps 10 GB for a repository and drops the
@@ -155,7 +157,7 @@ where required and can take much longer, especially with several runners.
 
 The full gate was manual until 2026-12-28. The runs for 0.5.0 and 0.6.0 failed
 on what was on `main` already, so it follows each merge now, on Ubuntu, and the
-checks of a pull request run every test. A
+checks of a pull request run the tests. A
 macOS job ran `branch-check` on them until 2026-12-24. On that day 4 of its 24
 runs finished, the others waited for a runner GitHub did not have or were
 replaced by a newer push, and the 3 that failed were tests that hung on timing.
@@ -299,12 +301,12 @@ drops `DYLD_*` variables on macOS. Moving or deleting that directory stops
 those binaries from starting.
 On musl use dynamic linking as described below.
 
-The optional `Development builds on Linux` checks build without DuckDB, run
+The `Development builds on Linux` checks build without DuckDB, run
 that executable without configuration or credentials, query a SQLite file,
-run clippy with warnings denied and run the unit tests. Two more groups
-fetch the prebuilt library as `mise run setup` does and run plain `cargo build`
-and `cargo test` against it, including the file engine tests and every `data_`
-case. The required checks build what ships.
+run clippy with warnings denied and run the unit tests. The others of that name
+fetch the prebuilt library as `mise run setup` does and run plain `cargo build`,
+the unit tests, those of the file engine among them, and the scenarios against
+it. The `Bundled DuckDB` checks build what ships.
 
 ## Build artifacts and disk space
 

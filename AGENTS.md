@@ -30,7 +30,7 @@ remove` it after the merge, which deletes the merged branch too.
    or `cargo clean`); `--features bundled-duckdb` compiles DuckDB, as it ships.
 5. `cargo test --features test-fakes -- <filters from map>`. The pre-push
    hook runs the branch gate, `cargo xtask branch-check`; the checks of the PR
-   run every test, case and scenario, on Ubuntu.
+   run the tests, every case and scenario, on Ubuntu.
 6. Update `.agent/features/<feature>.toml` for new files or scenarios;
    `tests/architecture/` and `doctor` name what is missing. The features a
    feature depends on are read off its imports.
@@ -60,7 +60,7 @@ Preserve the engineering and verification rules in this file.
 | `cargo xtask impact [--base REF]` | changed files -> features -> filters -> scenarios |
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
-| `cargo xtask branch-check` | the branch gate, which pre-push runs: static checks and architecture rules; the PR runs every test |
+| `cargo xtask branch-check` | the branch gate, which pre-push runs: static checks, architecture rules, on a Mac the unit tests of code for macOS alone; the PR runs the rest |
 | `cargo xtask worktree add <ISSUE\|BRANCH>` / `remove` | your session's checkout, its `target/` cloned from this one's |
 
 Every command, with its options: `cargo xtask --help`, or
