@@ -19,6 +19,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   entry:
@@ -33,21 +34,23 @@ jobs:
         fetch-depth: 0
 
     - name: Install Rust
+      id: rust
       uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
       with:
         toolchain: stable
 
-    - name: Cache cargo dependencies
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Use the plain build that pr.yml caches on main. Still build both revisions.
+    - name: Restore development dependencies
+      id: deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          ~/.cargo/registry/index/
-          ~/.cargo/registry/cache/
-          ~/.cargo/registry/src/
-          ~/.cargo/git/db/
-          target/
-        key: changelog-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-        restore-keys: changelog-${{ runner.os }}-cargo-
+          ~/.cargo/registry/
+          target/debug/
+        key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
+          development-${{ runner.os }}-
 
     - name: Compare the inventory with the base branch
       env:
