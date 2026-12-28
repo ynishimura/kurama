@@ -10,7 +10,7 @@
 exclude_re = [
   "xtask/src/mutate.rs:.*replace (mutate|execute|out_dir|diff_run|branch_runs|count|write_branch_diff|new_file_diff|require_mutants) ",
   "xtask/src/mutate.rs:.*delete ! in execute",
-  "xtask/src/branch_check.rs:.*replace (branch_check|run_cargo) ",
+  "xtask/src/branch_check.rs:.*replace (branch_check|run_tests) ",
   "xtask/src/branch_check.rs:.* in branch_check$",
   # `check` is the gate itself: it runs every test, so a test of it is a
   # gate inside a gate.

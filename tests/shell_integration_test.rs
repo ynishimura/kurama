@@ -34,7 +34,6 @@ fn init_zsh_ignores_broken_config_and_aws_environment() {
     assert!(stdout.contains(env!("CARGO_BIN_EXE_kurama")));
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn init_zsh_defines_function_and_completion_when_evaluated() {
     let script = String::from_utf8(init_zsh().output().unwrap().stdout).unwrap();
@@ -42,8 +41,9 @@ fn init_zsh_defines_function_and_completion_when_evaluated() {
     let output = Command::new("zsh")
         .args([
             "-fc",
-            // Some options of the person change how the script is parsed.
-            "autoload -Uz compinit; compinit -D; setopt sh_glob; eval \"$KURAMA_INIT\"; \
+            // Some options of the person change how the script is parsed. `-i`: a
+            // directory of the system that others may write to asks no question.
+            "autoload -Uz compinit; compinit -i -D; setopt sh_glob; eval \"$KURAMA_INIT\"; \
              whence -w kurama _kurama; print -r -- \"completer=${_comps[kurama]}\"",
         ])
         .env("KURAMA_INIT", script)

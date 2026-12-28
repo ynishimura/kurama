@@ -34,7 +34,7 @@ same GitHub account, so the pull request is what says who is on an issue.
 5. Do not refactor a hub file while others are running. A refactor goes on its
    own, checked by the report diff of `cargo xtask verify all`.
 6. The gate on a branch is `cargo xtask branch-check`, in the pre-push hook. The
-   checks of the pull request run every test and scenario on runners of their
+   checks of the pull request run the tests and every scenario on runners of their
    own, so branches do not wait for each other there. `cargo xtask check` is the
    integration-side one: in CI after every merge, on Ubuntu, and before a
    release.
