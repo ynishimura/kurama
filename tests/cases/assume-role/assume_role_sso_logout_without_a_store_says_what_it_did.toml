@@ -1,0 +1,96 @@
+# A login of IAM Identity Center is a file and needs no store: where this run
+# keeps nothing else, `logout` says that the login is gone, and not that nothing
+# was cleared. One that nobody can read goes too, and its session may go on.
+# With settings the AWS SDK refuses, and the AWS CLI takes, it says that it did
+# not look. `--all` clears nothing here, and says that as well.
+id = "assume_role_sso_logout_without_a_store_says_what_it_did"
+feature = "assume-role"
+
+[combination]
+command = "logout"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["logout", "corp"]
+then_run = [["logout", "torn"], ["logout", "both"], ["logout", "--all"]]
+env = { SSH_CONNECTION = "192.0.2.1 50000 192.0.2.2 22" }
+aws_config = """
+[profile corp]
+sso_session = corp
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session corp]
+sso_start_url = https://corp.awsapps.com/start
+sso_region = eu-west-1
+
+[profile torn]
+sso_session = torn
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session torn]
+sso_start_url = https://torn.awsapps.com/start
+sso_region = eu-west-1
+
+[profile both]
+sso_session = both
+sso_account_id = 111122223333
+sso_role_name = Reader
+sso_region = eu-west-1
+region = ap-northeast-1
+
+[sso-session both]
+sso_start_url = https://both.awsapps.com/start
+sso_region = eu-west-1
+
+[profile other]
+sso_session = other
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session other]
+sso_start_url = https://other.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/ee0bfd2552fbd840c02cc48b6e823320543c450f.json" = '{"accessToken":"fake-sso-token","expiresAt":"2099-01-01T00:00:00Z"}'
+".aws/sso/cache/cd2733220d61b113b88d647d000ac3c273ce5079.json" = '{"accessToken":"fake-sso'
+".aws/sso/cache/d0941e68da8f38151ff86a61fc59f7c5cf9fcaa2.json" = '{"accessToken":"fake-sso-token","expiresAt":"2099-01-01T00:00:00Z"}'
+
+[fakes]
+linux_store = "works"
+
+[expect]
+exit_code = 0
+stdout = "empty"
+oauth_paths = []
+stderr_lines = 2
+stderr_contains = ["# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: `kurama logout other`\n", "# Nothing was cleared: this run keeps no login"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+oauth_paths = ["/logout"]
+stderr_lines = 2
+stderr_contains = ["# Logged out: the IAM Identity Center login 'corp' is gone"]
+stderr_excludes = ["warning"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+oauth_paths = []
+stderr_lines = 3
+stderr_contains = ["# Logged out: the IAM Identity Center login 'torn' is gone", "# warning: the session behind it may go on: the login cannot be read"]
+
+[[expect.runs]]
+run = 2
+exit_code = 0
+oauth_paths = []
+stderr_lines = 1
+stderr_contains = ["# warning: a login of IAM Identity Center was not looked for, as the settings of this profile cannot be used: ", "sso_region"]

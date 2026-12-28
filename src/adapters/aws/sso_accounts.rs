@@ -34,11 +34,16 @@ impl SsoAccounts {
     pub async fn of_login(portal: &SsoPortal) -> Result<Self, StsError> {
         let login = read_login_file(portal)
             .ok_or_else(|| StsError::SignInFailed("the login is not there any more".into()))?;
-        Ok(Self::with_token(portal, login.access_token).await)
+        Ok(Self::with_token(None, portal, login.access_token).await)
     }
 
-    pub async fn with_token(portal: &SsoPortal, token: Zeroizing<String>) -> Self {
-        let settings = AwsConfigBuilder::of_portal(None, portal).build().await;
+    /// The requests of `profile`, where there is one yet.
+    pub async fn with_token(
+        profile: Option<&str>,
+        portal: &SsoPortal,
+        token: Zeroizing<String>,
+    ) -> Self {
+        let settings = AwsConfigBuilder::of_portal(profile, portal).build().await;
         let timeouts = TimeoutConfig::builder().operation_timeout(OPERATION_TIMEOUT);
         let config = aws_sdk_sso::config::Builder::from(&settings)
             .timeout_config(timeouts.build())

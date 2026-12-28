@@ -37,8 +37,7 @@ use crate::adapters::utils::path::get_locks_dir;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::functions::terminal_text::one_line;
-use crate::domain::types::{AuthSource, NotKept, SigningKeys, SsoLogin, SsoPortal};
+use crate::domain::types::{AuthSource, NotKept, SigningKeys, SsoLogin};
 use crate::ports::{
     PastedKeyError, SessionCache, SessionCacheError, StoreError, TokenStore, TokenStoreError,
 };
@@ -93,24 +92,21 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             (profile.into_iter().collect(), token.into_iter().collect())
         }
     };
-    let mut sso_logins = find_sso_logins(&aws_profiles, config).await;
-    match target {
-        LogoutTarget::All => {
-            sso_logins.retain(|(_, _, login)| *login != SsoLogin::Missing);
-            name_sso_logins(&sso_logins);
-        }
-        LogoutTarget::Profile(_) => {
-            for (profile, portal, _) in &sso_logins {
-                log_out_of_portal(profile, portal).await?;
-            }
-        }
-    }
+    let find_keys = read_signing_keys(&config.onepassword).await;
+    let is_all = *target == LogoutTarget::All;
+    let has_told_sso = match aws_profiles.first() {
+        _ if is_all => name_sso_logins(&aws_profiles, find_keys),
+        Some(profile) => end_login_of(find_keys(profile)).await?,
+        None => false,
+    };
     if let Err(reason) = choose_store()
         && !reason.is_failure()
     {
-        progress!(
-            "# Nothing was cleared: this run keeps no login ({reason}); what another run kept in a Linux keyring (KURAMA_SESSION_STORE) is still there"
-        );
+        if is_all || !has_told_sso {
+            progress!(
+                "# Nothing was cleared: this run keeps no login ({reason}); what another run kept in a Linux keyring (KURAMA_SESSION_STORE) is still there"
+            );
+        }
         return Ok(());
     }
     // Removing must work even when caching is disabled in configuration.
@@ -129,55 +125,35 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
             "# Left the keys a person pasted, which kurama cannot fetch again; to remove one: {}",
             left.join(", ")
         );
-    } else if removed.is_empty() && sso_logins.is_empty() {
+    } else if removed.is_empty() && !has_told_sso {
         progress!("# No MFA device or token configured; nothing to log out");
     }
     Ok(())
 }
 
-/// Each login of IAM Identity Center that gives one of `profiles` its keys,
-/// with the profile that signs in for it.
-async fn find_sso_logins(
-    profiles: &[Profile],
-    config: &Config,
-) -> Vec<(String, SsoPortal, SsoLogin)> {
-    let find_keys = read_signing_keys(&config.onepassword).await;
-    let mut logins = BTreeMap::new();
-    for profile in profiles {
-        if let SigningKeys::Sso {
-            profile,
-            portal,
-            login,
-            ..
-        } = find_keys(profile)
-        {
-            let name = portal.login_name().to_owned();
-            logins.entry(name).or_insert((profile, *portal, login));
+/// End the login of IAM Identity Center that gives a profile its `keys`.
+/// `false` where they do not come from one, and nothing was said.
+async fn end_login_of(keys: SigningKeys) -> Result<bool> {
+    let (profile, portal) = match keys {
+        SigningKeys::Sso {
+            profile, portal, ..
+        } => (profile, portal),
+        // The AWS CLI can take settings the SDK refuses.
+        SigningKeys::Unusable(why) => {
+            progress!(
+                "# warning: a login of IAM Identity Center was not looked for, as the settings of this profile cannot be used: {why}"
+            );
+            return Ok(true);
         }
-    }
-    logins.into_values().collect()
-}
-
-fn name_sso_logins(logins: &[(String, SsoPortal, SsoLogin)]) {
-    let command =
-        |(profile, ..): &(String, _, _)| format!("`kurama logout {}`", shell_quote(profile));
-    let commands: Vec<_> = logins.iter().map(command).collect();
-    if !commands.is_empty() {
-        progress!(
-            "# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: {}",
-            commands.join(", ")
-        );
-    }
-}
-
-async fn log_out_of_portal(profile: &str, portal: &SsoPortal) -> Result<()> {
-    let name = one_line(portal.login_name());
-    let ended = end_sso_login(profile, portal)
+        _ => return Ok(false),
+    };
+    let name = portal.login_name();
+    let ended = end_sso_login(&profile, &portal)
         .await
         .map_err(ExecutorError::from)?;
     let Some(ended) = ended else {
         progress!("# No login of IAM Identity Center is kept for '{name}'; nothing to log out");
-        return Ok(());
+        return Ok(true);
     };
     progress!(
         "# Logged out: the IAM Identity Center login '{name}' is gone, for every profile that uses it and for the AWS CLI"
@@ -186,7 +162,37 @@ async fn log_out_of_portal(profile: &str, portal: &SsoPortal) -> Result<()> {
         progress!("# warning: the session behind it may go on: {error}");
     }
     progress!("# Role credentials that a program got before stay valid until they expire");
-    Ok(())
+    Ok(true)
+}
+
+/// Name what ends each login of IAM Identity Center that is there, by the first
+/// of its profiles; `false` where there is none.
+fn name_sso_logins(profiles: &[Profile], find_keys: impl Fn(&Profile) -> SigningKeys) -> bool {
+    let mut profiles: Vec<_> = profiles.iter().collect();
+    profiles.sort_by_key(|profile| profile.name());
+    let mut commands = BTreeMap::new();
+    for profile in profiles {
+        if let SigningKeys::Sso {
+            profile,
+            portal,
+            login: SsoLogin::Valid { .. } | SsoLogin::Expired { .. },
+            ..
+        } = find_keys(profile)
+        {
+            let command = format!("`kurama logout {}`", shell_quote(&profile));
+            let login = portal.login_name().to_owned();
+            commands.entry(login).or_insert(command);
+        }
+    }
+    if commands.is_empty() {
+        return false;
+    }
+    let commands: Vec<_> = commands.into_values().collect();
+    progress!(
+        "# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: {}",
+        commands.join(", ")
+    );
+    true
 }
 
 /// Whether there was one.

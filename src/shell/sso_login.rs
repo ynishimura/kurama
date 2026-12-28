@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::adapters::aws::sso_accounts::SsoAccounts;
 use crate::adapters::aws::sso_cache::{
-    LoginFile, read_login_file, read_sso_login, remove_login_file, write_login_file,
+    LoginFile, portal_of, read_login_file, read_sso_login, remove_login_file, write_login_file,
 };
 use crate::adapters::aws::sso_oidc::{DevicePoll, REDIRECT_PATH, SsoOidc};
 use crate::adapters::browser::open_url;
@@ -140,12 +140,15 @@ pub async fn end_sso_login(
 ) -> Result<Option<EndedLogin>, StsError> {
     // A run that is renewing the login writes it before the removal, not after.
     let _lock = lock_login(portal, "", || {}).await;
-    let Some(login) = read_login_file(portal) else {
-        return Ok(None);
+    let ended = match read_login_file(portal) {
+        Some(login) => end_session(profile, portal, login).await,
+        None => Err(StsError::SignInFailed("the login cannot be read".into())),
     };
-    let untold = end_session(profile, portal, login).await.err();
-    remove_login_file(portal).map_err(|error| StsError::LoginNotRemoved(error.into()))?;
-    Ok(Some(EndedLogin { untold }))
+    let was_there =
+        remove_login_file(portal).map_err(|error| StsError::LoginNotRemoved(error.into()))?;
+    Ok(was_there.then(|| EndedLogin {
+        untold: ended.err(),
+    }))
 }
 
 /// A token that has ended says nothing about the session behind it, which gives
@@ -155,14 +158,17 @@ async fn end_session(
     portal: &SsoPortal,
     mut login: LoginFile,
 ) -> Result<(), StsError> {
-    if read_sso_login(portal, clock::now()) == (SsoLogin::Expired { renewable: true }) {
-        let oidc = SsoOidc::new(Some(profile), portal).await;
+    let is_renewable =
+        read_sso_login(portal, clock::now()) == (SsoLogin::Expired { renewable: true });
+    let portal = portal_of(&login, portal);
+    if is_renewable {
+        let oidc = SsoOidc::new(Some(profile), &portal).await;
         match oidc.renew(login).await? {
             Some(renewed) => login = renewed,
             None => return Ok(()),
         }
     }
-    let session = SsoAccounts::with_token(portal, login.access_token).await;
+    let session = SsoAccounts::with_token(Some(profile), &portal, login.access_token).await;
     session.log_out().await
 }
 
