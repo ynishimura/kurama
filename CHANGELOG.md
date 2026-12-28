@@ -129,6 +129,9 @@ skips it.
 
 ### Fixed
 
+- `--query` and `--execute` of `kurama db`, and `--query` of `kurama data`, take a
+  statement that starts with a comment (`-- open orders`), and `--param` takes a negative
+  number. They were refused as an unknown argument.
 - Where IAM Identity Center refuses the role of a profile, the error names the permission
   set and the account, and the hint says to correct them or to ask for the assignment. It
   spoke of the trust policy of a role, which has no part in it.

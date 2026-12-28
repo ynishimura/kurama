@@ -114,6 +114,8 @@ pub fn command() -> Command {
                 .long(name)
                 .value_name(value)
                 .value_hint(hint)
+                // SQL can start with a comment.
+                .allow_hyphen_values(matches!(name, "query" | "execute"))
                 .help(help),
         );
     }
@@ -135,6 +137,9 @@ pub fn command() -> Command {
                 .value_name(value)
                 .value_hint(ValueHint::Other)
                 .action(ArgAction::Append)
+                // An option in the place of a forgotten value stays an option: a
+                // `--dry-run` that is bound would let the change through.
+                .allow_negative_numbers(name == "param")
                 .help(help),
         );
     }

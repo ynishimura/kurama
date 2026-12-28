@@ -405,6 +405,22 @@ mod tests {
         assert!(!command.find_subcommand("db").unwrap().is_hide_set());
     }
 
+    /// An option that a parameter took for its value would not hold: without
+    /// its `--dry-run` this change is kept.
+    #[test]
+    fn a_parameter_is_a_negative_number_and_no_option() {
+        let parse = |value: &'static str| {
+            let change = ["kurama", "db", "app", "--execute", "-- x", "--commit"];
+            build_command().try_get_matches_from(change.into_iter().chain(["--param", value]))
+        };
+        for value in ["-5", "-1.5e3"] {
+            assert!(parse(value).is_ok(), "{value}");
+        }
+        for option in ["--dry-run", "--max-affected-rows=1", "-x"] {
+            assert!(parse(option).is_err(), "{option}");
+        }
+    }
+
     #[test]
     fn inventory_is_hidden_and_takes_nothing() {
         let command = build_command();
