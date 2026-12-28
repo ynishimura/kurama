@@ -137,8 +137,9 @@ pub fn command() -> Command {
                 .value_name(value)
                 .value_hint(ValueHint::Other)
                 .action(ArgAction::Append)
-                // A number can be negative.
-                .allow_hyphen_values(name == "param")
+                // An option in the place of a forgotten value stays an option: a
+                // `--dry-run` that is bound would let the change through.
+                .allow_negative_numbers(name == "param")
                 .help(help),
         );
     }

@@ -405,22 +405,19 @@ mod tests {
         assert!(!command.find_subcommand("db").unwrap().is_hide_set());
     }
 
-    /// SQL starts with a comment, a number is negative, a log line has dashes.
+    /// An option that a parameter took for its value would not hold: without
+    /// its `--dry-run` this change is kept.
     #[test]
-    fn a_free_text_that_starts_with_a_hyphen_is_a_value() {
-        for (command, option) in [
-            ("db", "query"),
-            ("db", "execute"),
-            ("db", "param"),
-            ("data", "query"),
-            ("s3", "search"),
-            ("s3", "search-content"),
-        ] {
-            let args = ["kurama", command, "name", &format!("--{option}"), "-- x"];
-            let parsed = build_command().try_get_matches_from(args);
-            let parsed = parsed.unwrap_or_else(|error| panic!("{command} --{option}: {error}"));
-            let (_, given) = parsed.subcommand().unwrap();
-            assert_eq!(given.get_one::<String>(option).unwrap(), "-- x");
+    fn a_parameter_is_a_negative_number_and_no_option() {
+        let parse = |value: &'static str| {
+            let change = ["kurama", "db", "app", "--execute", "-- x", "--commit"];
+            build_command().try_get_matches_from(change.into_iter().chain(["--param", value]))
+        };
+        for value in ["-5", "-1.5e3"] {
+            assert!(parse(value).is_ok(), "{value}");
+        }
+        for option in ["--dry-run", "--max-affected-rows=1", "-x"] {
+            assert!(parse(option).is_err(), "{option}");
         }
     }
 

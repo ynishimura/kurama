@@ -1,7 +1,7 @@
-# An AI starts its SQL with a comment, and a number can be negative: what
-# follows `--query`, `--execute` and `--param` is their value, whatever it
-# starts with. An option in the place of a statement is a comment to SQL, and
-# the error says that there is no statement.
+# An AI starts its SQL with a comment, and a number can be negative: both are
+# values. An option in the place of a statement is a comment to SQL, and the
+# error says that there is no statement; in the place of a parameter it stays an
+# option, so a `--dry-run` or a bound is never lost to one that was forgotten.
 id = "db_a_value_that_starts_with_a_hyphen_is_a_value"
 feature = "database"
 
@@ -15,6 +15,7 @@ db_op = "query"
 args = ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "-- a guess\nSELECT 1 + ? AS n", "--param", "-5", "--jq", ".rows"]
 then_run = [
   ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query", "--tables"],
+  ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--execute", "UPDATE orders SET status = ?", "--param", "--dry-run", "--commit"],
   ["db", "{repo}/tests/fixtures/db/app.sqlite3", "--query"],
 ]
 
@@ -32,4 +33,8 @@ stdout = { equals = "[[-4]]\n" }
 
 [[expect.runs]]
 run = 1
-error = { code = "DB_INVALID", exit = 2 }
+error = { code = "DB_INVALID", exit = 2, message = "the statement has no statement to run" }
+
+[[expect.runs]]
+run = 2
+error = { code = "DB_INVALID", exit = 2, message = "--param needs a value; consult kurama db --help" }
