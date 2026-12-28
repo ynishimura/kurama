@@ -1,0 +1,64 @@
+# `--all` leaves what the AWS CLI uses too and names what ends it, once for each
+# login. Where IAM Identity Center does not end the session, the login goes from
+# this machine all the same, and a warning says that the session may go on.
+id = "assume_role_sso_logout_all_leaves_the_login_and_a_failure_is_told"
+feature = "assume-role"
+
+[combination]
+command = "logout"
+source = "aws-profile"
+role = "sso"
+
+[input]
+args = ["logout", "--all"]
+then_run = [["logout", "failing"], ["logout", "--all"]]
+aws_config = """
+[profile failing]
+sso_session = failing
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session failing]
+sso_start_url = https://failing.awsapps.com/start
+sso_region = eu-west-1
+
+[profile failing-too]
+sso_session = failing
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[profile absent]
+sso_session = absent
+sso_account_id = 111122223333
+sso_role_name = Reader
+region = ap-northeast-1
+
+[sso-session absent]
+sso_start_url = https://absent.awsapps.com/start
+sso_region = eu-west-1
+"""
+
+[input.home_files]
+".aws/sso/cache/b6d73a4542a0ad6d79dbe3833eb40dfe6986353c.json" = '{"accessToken":"fake-sso-token-of-a-failure","expiresAt":"2099-01-01T00:00:00Z","refreshToken":"going-on","clientId":"fake-sso-client","clientSecret":"fake-sso-client-secret","registrationExpiresAt":"2099-01-01T00:00:00Z"}'
+
+[expect]
+exit_code = 0
+stdout = "empty"
+oauth_paths = []
+stderr_excludes = ["Left the logins"]
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = "empty"
+oauth_paths = []
+stderr_contains = ["# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: `kurama logout failing`\n"]
+stderr_excludes = ["nothing to log out"]
+
+[[expect.runs]]
+run = 1
+exit_code = 0
+oauth_paths = ["/logout"]
+stderr_contains = ["# Logged out: the IAM Identity Center login 'failing' is gone, for every profile that uses it and for the AWS CLI", "# warning: the session behind it may go on: IAM Identity Center did not end the session: try again", "# Role credentials that a program got before stay valid until they expire"]

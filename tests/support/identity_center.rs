@@ -1,4 +1,4 @@
-//! A fake IAM Identity Center: the sign-in (`/client/register`, `/device_authorization`, `/token`), which issues `SSO_TOKEN`, and the portal, which lists the accounts and roles and gives the credentials of a role for it.
+//! A fake IAM Identity Center: the sign-in (`/client/register`, `/device_authorization`, `/token`), which issues `SSO_TOKEN`, and the portal, which lists the accounts and roles and gives the credentials of a role for it, and ends a session (`/logout`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -36,16 +36,20 @@ pub const LOGINS: &str = "home/.aws/sso/cache/";
 pub const SSO_USER_CODE: &str = "WXYZ-1234";
 
 /// Where a sign-in and the lists of the portal send their requests.
-pub const PATHS: [&str; 5] = [
+pub const PATHS: [&str; 6] = [
     "/client/register",
     "/device_authorization",
     "/token",
     "/assignment/accounts",
     "/assignment/roles",
+    "/logout",
 ];
+/// The token of a login whose session the portal fails to end.
+const SSO_FAILING_TOKEN: &str = "fake-sso-token-of-a-failure";
 /// Where the credentials of a role are asked for. A run has these on a list of
 /// their own: they are the requests a plan must not make and a run makes once.
 const ROLE_CREDENTIALS: &str = "/federation/credentials";
+const BEARER: &str = "x-amz-sso_bearer_token";
 
 /// What the person who signs in finds.
 #[derive(Clone, Copy)]
@@ -147,7 +151,7 @@ async fn mount_lists(server: &MockServer, company: Company, logins: Arc<AtomicUs
         let logins = logins.clone();
         Mock::given(method("GET"))
             .and(path(at))
-            .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
+            .and(header(BEARER, SSO_TOKEN))
             .respond_with(move |request: &Request| {
                 let asked = param_of(request, "account_id");
                 let mut accounts = company.accounts.iter();
@@ -193,8 +197,12 @@ fn param_of(request: &Request, name: &str) -> Option<String> {
 }
 
 /// The members of a request, by the names OAuth gives them. A list is joined
-/// with spaces, as OAuth writes one.
+/// with spaces, as OAuth writes one. A logout has the token of the login alone.
 pub fn params_of(request: &Request) -> BTreeMap<String, String> {
+    if request.url.path() == PATHS[5] {
+        let token = request.headers.get(BEARER).and_then(|it| it.to_str().ok());
+        return BTreeMap::from([("token".into(), token.unwrap_or_default().into())]);
+    }
     if request.method == "GET" {
         return request.url.query_pairs().into_owned().collect();
     }
@@ -286,7 +294,7 @@ async fn mount_portal(server: &MockServer) {
     let portal = || Mock::given(method("GET")).and(path(ROLE_CREDENTIALS));
     // What AWS answers for a role and for an account the person does not have.
     portal()
-        .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
+        .and(header(BEARER, SSO_TOKEN))
         .respond_with(
             ResponseTemplate::new(403)
                 .insert_header("x-amzn-ErrorType", "ForbiddenException")
@@ -310,7 +318,7 @@ async fn mount_portal(server: &MockServer) {
             .await;
     }
     portal()
-        .and(header("x-amz-sso_bearer_token", SSO_TOKEN))
+        .and(header(BEARER, SSO_TOKEN))
         .and(query_param("account_id", "111122223333"))
         .and(query_param("role_name", "Reader"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -323,9 +331,22 @@ async fn mount_portal(server: &MockServer) {
         })))
         .mount(server)
         .await;
-    for at in [ROLE_CREDENTIALS, PATHS[3], PATHS[4]] {
-        Mock::given(method("GET"))
-            .and(path(at))
+    let failure = ResponseTemplate::new(400)
+        .insert_header("x-amzn-ErrorType", "InvalidRequestException")
+        .set_body_json(json!({ "message": "try again\u{1b}[2J" }));
+    for (token, answer) in [
+        (SSO_TOKEN, ResponseTemplate::new(200)),
+        (SSO_FAILING_TOKEN, failure),
+    ] {
+        Mock::given(method("POST"))
+            .and(path(PATHS[5]))
+            .and(header(BEARER, token))
+            .respond_with(answer)
+            .mount(server)
+            .await;
+    }
+    for at in [ROLE_CREDENTIALS, PATHS[3], PATHS[4], PATHS[5]] {
+        Mock::given(path(at))
             .respond_with(refuse_token())
             .with_priority(u8::MAX)
             .mount(server)

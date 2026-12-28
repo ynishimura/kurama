@@ -48,7 +48,7 @@ Use the private reporting channel above if you suspect disclosure.
 | --- | --- | --- |
 | MFA sessions and OAuth tokens | the login keychain, services `kurama-session` and `kurama-token` | they expire, or `kurama logout` |
 | An API key or OAuth client secret you pasted | the login keychain, service `kurama-secret` | `kurama logout <source>`; `--all` leaves it |
-| The login to IAM Identity Center that `kurama login` or a run got for you | `~/.aws/sso/cache` (mode 600), where the AWS CLI and the AWS SDKs keep and read theirs | it ends; `kurama logout` leaves it |
+| The login to IAM Identity Center that `kurama login` or a run got for you | `~/.aws/sso/cache` (mode 600), where the AWS CLI and the AWS SDKs keep and read theirs | it ends, or `kurama logout <profile>`; `--all` leaves it |
 | Role credentials, and secrets read from 1Password or AWS | nowhere: the memory of the run, and the environment of the command `exec` starts | the run ends |
 
 - On Linux nothing is kept until `KURAMA_SESSION_STORE` names a store, and a

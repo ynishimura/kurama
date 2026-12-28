@@ -56,6 +56,23 @@ pub fn write_login_file(portal: &SsoPortal, file: &LoginFile) -> std::io::Result
     output.keep()
 }
 
+/// Whether there was one, readable or not.
+pub fn remove_login_file(portal: &SsoPortal) -> std::io::Result<bool> {
+    match std::fs::remove_file(path_of(portal)?) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        removed => removed.map(|()| true),
+    }
+}
+
+/// The region that gave `file` and knows its token, where the settings name
+/// another one by now.
+pub fn portal_of(file: &LoginFile, portal: &SsoPortal) -> SsoPortal {
+    SsoPortal {
+        region: file.region.as_ref().unwrap_or(&portal.region).clone(),
+        ..portal.clone()
+    }
+}
+
 /// Whether the login the AWS tools have under the name of `portal` is one of it.
 pub fn is_login_of(file: &LoginFile, portal: &SsoPortal) -> bool {
     file.start_url.as_ref() == Some(&portal.start_url)
@@ -71,11 +88,9 @@ pub fn move_login_file(from: &SsoPortal, to: &SsoPortal) -> std::io::Result<()> 
     }
 }
 
-/// The AWS tools name the file after the SHA-1 of what names the login: the
-/// `[sso-session]`, or the start URL of the legacy form.
+/// The AWS tools name the file after the SHA-1 of what names the login.
 fn path_of(portal: &SsoPortal) -> std::io::Result<PathBuf> {
-    let name = portal.session.as_deref().unwrap_or(&portal.start_url);
-    let digest: String = Sha1::digest(name)
+    let digest: String = Sha1::digest(portal.login_name())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -196,6 +211,7 @@ mod tests {
         };
         let written = write_login_file(&portal, &file);
         let login = read_sso_login(&portal, crate::adapters::clock::now());
+        let asked = portal_of(&read_login_file(&other).unwrap(), &other);
         // Not the login of the portal it is asked to move.
         let kept = move_login_file(&other, &renamed).map(|()| read_login_file(&renamed).is_none());
         let moved = move_login_file(&portal, &renamed).map(|()| {
@@ -205,6 +221,7 @@ mod tests {
         let back = move_login_file(&renamed, &portal);
         test_env::set_or_remove("HOME", previous.as_ref());
         written.unwrap();
+        assert_eq!((asked, &other.region[..]), (portal.clone(), "us-east-1"));
         assert!(kept.unwrap());
         assert!(moved.unwrap());
         back.unwrap();
