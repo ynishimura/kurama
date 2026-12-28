@@ -39,7 +39,7 @@ jobs:
       with:
         toolchain: stable
 
-    # The plain build that pr.yml caches on main. The script builds two revisions.
+    # The plain build that ci.yml caches on main. The script builds two revisions.
     - name: Restore development dependencies
       id: deps
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

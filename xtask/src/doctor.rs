@@ -153,8 +153,8 @@ fn feature_map_checks(report: &mut impl FnMut(bool, &str, String)) {
     }
 }
 
-/// The test binaries `branch-check` does not run by a filter: every rule and
-/// the harness's own tests each time, and the scenarios by their names.
+/// The test binaries `branch-check` does not run by a filter: it runs every rule
+/// each time, and leaves the cases and the scenarios to the pull request.
 const RUN_WITHOUT_A_FILTER: [&str; 6] = [
     "--test",
     "architecture",
@@ -164,7 +164,7 @@ const RUN_WITHOUT_A_FILTER: [&str; 6] = [
     "cases",
 ];
 
-/// The tests `branch-check` runs for no change at all.
+/// The tests that no change makes `branch-check` run.
 fn unselected_tests<'a>(
     features: &FeatureMap,
     tests: &'a [String],

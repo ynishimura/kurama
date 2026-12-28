@@ -181,7 +181,7 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
 [ ] Existing implementation searched (map, search, scenarios); no duplicate capability added
 [ ] cargo check --all-targets --features test-fakes clean: every caller updated
 [ ] Tests written first; cargo test --features test-fakes -- <filters> passes
-[ ] User-visible change has a scenario; cargo xtask verify affected passes
+[ ] User-visible change has a scenario; cargo xtask verify affected passes on a Mac where macOS may answer otherwise (keychain, terminal, processes)
 [ ] Scenario checks confirm: no secrets on disk, no error logs, no extra STS/op/browser calls, clean stdout
 [ ] TUI change: cargo xtask tui-check passes, target/agent/tui-report.md screens read, snapshots accepted only after review
 [ ] New failure paths have an error code, exit code, hint and scenario
@@ -190,9 +190,8 @@ The full text, with the reasons, of what AGENTS.md lists in one line each.
 [ ] The regressions `cargo xtask mutate` cannot write are put in by hand and watched to fail: the value of a `const`, an argument swapped at a call site, one arm of a `match` whose other arms still read plausibly
 [ ] A check built only from `v.seeded` values is rewritten to compare against `v.observed`: it tests the harness, not the binary
 [ ] New CLI variants, DuckDB entry points and limit fields update the matching exhaustive checks and boundary tests
-[ ] cargo xtask check passes (fmt, clippy -D warnings, all tests, architecture rules, machete)
 [ ] .agent/features/, AGENTS.md, README.md, docs/guide/ and their `.ja.md` pages updated when structure or behavior changed (`cargo xtask doctor` warns about each English section a Japanese page has not caught up with and names the `<!-- en: ... -->` marker to set once it is translated; ARCH-045 fails only when the headings, code blocks or images differ, ARCH-051 when a link leads nowhere)
-[ ] cargo xtask branch-check passes on the head of the PR, whose text says so
+[ ] Every check of the PR passes on its head
 ```
 
 ## Runtime verification boundaries

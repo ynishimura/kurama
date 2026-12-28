@@ -14,17 +14,18 @@ Before starting, when another branch is already running:
    in `tests/scenarios/` whenever user-visible behavior changes.
 4. Implement. `cargo check --all-targets --features test-fakes` lists every
    caller to update.
-5. `cargo test --features test-fakes -- <filters>`, then
-   `cargo xtask verify affected`. On a feature branch `cargo xtask branch-check`
-   is the gate: the pre-push hook runs its quick part (`--quick`: static checks,
-   architecture rules and tests), and you run all of it before the pull request,
-   whose checks run few of the scenarios. `cargo xtask check` runs in CI
-   after the merge, on Ubuntu, and before a release.
+5. `cargo test --features test-fakes -- <filters>`, and `cargo xtask verify
+   affected` where macOS may answer otherwise than Ubuntu (the keychain, a
+   terminal, a process). On a feature branch `cargo xtask branch-check` is the
+   gate, which the pre-push hook runs: the static checks, the architecture rules
+   and the tests of the changed features. The checks of the pull request run
+   every test and scenario. `cargo xtask check` runs in CI after the merge, on
+   Ubuntu, and before a release.
 6. Update `.agent/features/` when you add files, tests or scenarios; the
    architecture test and `doctor` name the missing entries. A dependency on
    another feature's code needs no entry: `impact` reads it off the imports.
 7. Land it through a pull request: `main` takes no direct push (a ruleset
-   refuses it). Push the branch (the pre-push hook runs `branch-check --quick`),
+   refuses it). Push the branch (the pre-push hook runs `branch-check`),
    `gh pr create --base main` with `Closes #N` in the body (a PR that
    changes no behaviour -- dependencies, docs, CI -- needs no issue), then
    `gh pr merge --auto --merge`: GitHub merges it once the required checks

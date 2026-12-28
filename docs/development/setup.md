@@ -65,13 +65,10 @@ The gate has two stages. A `git push` from `main` runs
 `cargo xtask check` and then `mise run sweep`: formatting, clippy, all tests
 (including runtime and TUI scenarios), unused dependencies, and the 12GB
 `target/` cap. A push from a feature branch runs
-`cargo xtask branch-check --quick` instead -- the static checks, the
+`cargo xtask branch-check` instead -- the static checks, the
 architecture rules and the tests of the affected features, nothing outside the machine -- so parallel branches
-do not each pay for the full gate. For a commit that a whole `branch-check`
-passed it runs nothing. The rest of `branch-check`
-(`cargo xtask verify affected`) is for its author to run before the pull
-request, whose checks run few of the scenarios, on Ubuntu; every scenario
-runs in the full gate, after the merge and before a release. Mutation testing
+do not each pay for the full gate. The checks of the pull request run every
+test, case and scenario, on Ubuntu. Mutation testing
 (`cargo xtask mutate`) runs only when asked for: locally, or on a pull
 request with the `mutants` label. `main` takes changes only through a pull
 request (a ruleset refuses a direct push, and a merge commit is the only merge
@@ -101,21 +98,18 @@ mise exec -- lefthook run pre-push
 
 ### Manual GitHub Actions
 
-Every pull request and every push to `main` runs `.github/workflows/pr.yml`
-on Ubuntu: rustfmt, clippy, the unit tests, the architecture rules and the few
-scenarios of `.github/scripts/linux-runtime.sh`, followed by a smoke test of
-the binary. The `main` ruleset requires `rustfmt` and `clippy and unit tests`.
-On a pull request four jobs run the bundled checks in parallel. The latter
-required check passes only when all four succeed. One unit test job runs
-`adapters::duckdb::`, the other runs its complement. On `main` they run
-together without filters. The five development jobs run independently.
-When adding a step, include its group and `all` so
-that pushes to `main` run it too.
+Every pull request runs `.github/workflows/pr.yml` on Ubuntu. Each test runs
+once, and the slow ones are split: `.github/scripts/run-tests.sh` gives a job
+every second case or scenario, and one job everything else, so a new test needs
+no entry anywhere. The cases, clippy and a smoke test of the binary use the build
+that ships, DuckDB compiled in; the other jobs the pinned library, which is
+quicker to link and to run, and two of them build without DuckDB. The `main`
+ruleset requires `rustfmt` and `clippy and unit tests`, and the latter passes only
+when every job did.
 
 The full gate, `.github/workflows/ci.yml`, runs on Ubuntu after every push to
 `main`, with `cargo xtask doctor` and the minimum Rust version in jobs beside it.
-No merge waits for it. It is where a test that holds on macOS alone fails, so
-look at it before a release. For another branch, another OS or
+No merge waits for it. For another branch, another OS or
 coverage, open **Actions > CI > Run workflow**, select the branch, and choose
 `ubuntu`, `macos`, or `all`. Ubuntu alone is the default. Enable the coverage
 checkbox only when needed; it runs an additional Ubuntu job.
@@ -146,10 +140,10 @@ run artifact (`coverage-lcov`). A pull request from a fork is dispatched from
 a `ci/pr-<N>` copy of its branch: [CONTRIBUTING.md](../../CONTRIBUTING.md#ci)
 has the steps.
 
-On `main`, one runner per build mode runs all its steps so it can save one
-complete dependency cache. Pull requests only restore those caches. CHANGELOG
-reads the development cache, and the full gate reads both on Linux; neither saves
-one. Keep the paths identical for each pair of workflows.
+On `main` the full gate saves the builds of the dependencies, one cache per
+build mode (`pr-` with DuckDB compiled in, `development-` for the others), when
+`Cargo.lock` or `Cargo.toml` changed. The pull requests and the CHANGELOG check
+restore them and save none. Keep the paths identical wherever a cache is named.
 Keys include the OS, compiler, `Cargo.lock` and `Cargo.toml` (its profiles say
 how a dependency is built). Cargo checks restored artifacts
 again after a change of either. The minimum Rust version has a cache of its own. GitHub keeps 10 GB for a repository and drops the
@@ -159,15 +153,13 @@ where required and can take much longer, especially with several runners.
 
 #### Full gate record
 
-The light checks of `pr.yml` are what runs on every pull request (decided
-2026-09-29, after the repository went public), and the full gate was manual until
-2026-12-28. The runs for 0.5.0 and 0.6.0 failed on what was on `main`
-already, so it follows each merge now, on Ubuntu. A
+The full gate was manual until 2026-12-28. The runs for 0.5.0 and 0.6.0 failed
+on what was on `main` already, so it follows each merge now, on Ubuntu, and the
+checks of a pull request run every test. A
 macOS job ran `branch-check` on them until 2026-12-24. On that day 4 of its 24
 runs finished, the others waited for a runner GitHub did not have or were
 replaced by a newer push, and the 3 that failed were tests that hung on timing.
-These runs are what moving more of the gate onto pull requests would be
-decided on; fill a row in when the run is made.
+Fill a row in when a run says something new about the gate.
 
 | Run | Date | Commit | Result | Duration |
 | --- | --- | --- | --- | --- |
@@ -231,12 +223,12 @@ for a code that no scenario expects).
 Choose the smallest build that exercises the change. Run commands from the
 repository root. A default build (`cargo build`, `cargo test`, `cargo run`,
 rust-analyzer) links the pinned official DuckDB library, and so do the
-`cargo xtask` commands that build (the pre-push `branch-check --quick`,
+`cargo xtask` commands that build (the pre-push `branch-check`,
 `verify`, `tui-check`, `map`, `doctor` and `mutate`): a `target/` holds one
 build of each test binary, and a new worktree compiles no DuckDB. What
 ships compiles DuckDB from source with `--features bundled-duckdb`:
 releases (`dist-workspace.toml`), `cargo xtask install-signed`,
-`cargo xtask check`, the required pull request checks, and
+`cargo xtask check`, clippy and the cases on a pull request, and
 `verify --layer` and the `verify-real` probes, since their runs are
 evidence about it. ARCH-049 holds the release configuration to it.
 

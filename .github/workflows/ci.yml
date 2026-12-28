@@ -1,7 +1,9 @@
 # Every push to main starts it on Ubuntu, and a maintainer on the platform of
 # their choice. A pull request never does, on this repository or from a fork: it
-# runs the light checks of pr.yml. What is wrong on Linux alone is found right
-# after the merge that way, and not at the next release.
+# runs the checks of pr.yml, which are the tests and clippy. What this one adds is
+# the shipped DuckDB in every test, the scenario coverage, unused code and
+# dependencies, `doctor` and the minimum Rust version. On main it keeps the builds
+# of the dependencies, which every pull request starts from.
 # It runs the integration gate (`cargo xtask check`, which the Lefthook pre-push
 # hook runs for a push from main), not a different standard. A
 # maintainer dispatches it on a pull request's branch after reading the diff; a
@@ -44,6 +46,8 @@ env:
   # only make the cached folder bigger.
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
+  # As pr.yml has it, with the reason.
+  RUST_TEST_THREADS: "12"
 
 jobs:
   check:
@@ -73,12 +77,13 @@ jobs:
       if: runner.os == 'Linux'
       run: sudo apt-get update --quiet && sudo apt-get install --yes --quiet zsh
 
-    # What pr.yml keeps on main, which every branch can read. Nothing is saved
-    # here: a release branch could not be read by the next one.
+    # A cache of main is read by every branch, and one of a branch by no other:
+    # nothing is saved but on main.
     - name: Restore bundled dependencies
+      id: deps
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
+        path: &bundled |
           ~/.cargo/registry/index/
           ~/.cargo/registry/cache/
           # The unpacked sources too: libduckdb-sys reruns its build (the
@@ -123,13 +128,31 @@ jobs:
           target/agent/tui/
           tests/tui_snapshots/*.txt.new
 
+    # The builds of the checks of pr.yml, whose features cargo may join in another
+    # way than those of the whole workspace. The binaries and reports of kurama
+    # stay out: every run makes its own.
+    - name: Build what the pull requests start from
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      run: |
+        cargo test --locked --features bundled-duckdb,test-fakes --test cases --no-run
+        cargo test --locked -p xtask --no-run
+        cargo clean --locked -p kurama -p xtask -p kurama-fuzz
+        rm -rf target/agent
+
+    - name: Save bundled dependencies
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: *bundled
+        key: ${{ steps.deps.outputs.cache-primary-key }}
+
   # Doctor lists the tests from a build with the downloaded DuckDB library, as
   # every gate but `check` builds. In a job of its own nothing waits for that.
   doctor:
     name: cargo xtask doctor
     runs-on: ubuntu-24.04
     env:
-      # As the job of pr.yml has it that keeps these builds.
+      # As pr.yml has it, which starts from these builds.
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,9 +167,10 @@ jobs:
         components: rustfmt, clippy
 
     - name: Restore development dependencies
+      id: deps
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
+        path: &development |
           ~/.cargo/registry/
           target/debug/
         key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
@@ -156,6 +180,23 @@ jobs:
 
     - name: Doctor
       run: cargo xtask doctor
+
+    - name: Build what the pull requests start from
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      run: |
+        cargo clippy --locked --no-default-features --all-targets
+        cargo test --locked --no-default-features --lib --no-run
+        cargo build --locked
+        cargo test --locked --features test-fakes --no-run
+        cargo clean --locked -p kurama -p xtask -p kurama-fuzz
+        rm -rf target/agent
+
+    - name: Save development dependencies
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: *development
+        key: ${{ steps.deps.outputs.cache-primary-key }}
 
   # The minimum `rust-version` in Cargo.toml still builds; keep the two equal.
   msrv:
@@ -171,10 +212,11 @@ jobs:
       with:
         toolchain: "1.95.0"
 
-    - name: Cache MSRV dependencies
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore MSRV dependencies
+      id: deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
+        path: &msrv |
           ~/.cargo/registry/
           target/debug/
         key: msrv-${{ runner.os }}-1.95.0-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
@@ -182,6 +224,13 @@ jobs:
 
     - name: Check
       run: cargo check --locked --features bundled-duckdb
+
+    - name: Save MSRV dependencies
+      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: *msrv
+        key: ${{ steps.deps.outputs.cache-primary-key }}
 
   coverage:
     name: Code Coverage

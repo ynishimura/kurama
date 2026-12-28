@@ -1,13 +1,10 @@
 min_version: 2.1.14
 
-# A push from a feature branch runs `cargo xtask branch-check --quick`: fmt,
-# clippy, unused dependencies, the architecture rules and the tests of the
-# features that branch changed, all on this machine. The scenarios are left to
-# the full `branch-check`, which its author runs before the pull request: the
-# checks of a pull request run few of them. After a full `branch-check` that
-# passed on the commit pushed, `--quick` runs nothing. Stale real-environment
-# evidence only warns. A push from main (a release tag) runs the full
-# `cargo xtask check`.
+# A push from a feature branch runs `cargo xtask branch-check`: fmt, clippy,
+# unused dependencies, the architecture rules and the tests of the features that
+# branch changed, all on this machine. The checks of the pull request run the
+# scenarios. Stale real-environment evidence only warns. A push from main (a
+# release tag) runs the full `cargo xtask check`.
 pre-push:
   jobs:
     - name: rust
@@ -15,6 +12,6 @@ pre-push:
         piped: true
         jobs:
           - name: gate
-            run: 'branch=$(git rev-parse --abbrev-ref HEAD); case $branch in main) mise exec -- cargo xtask check ;; *) mise exec -- cargo xtask branch-check --quick ;; esac'
+            run: 'branch=$(git rev-parse --abbrev-ref HEAD); case $branch in main) mise exec -- cargo xtask check ;; *) mise exec -- cargo xtask branch-check ;; esac'
           - name: sweep
             run: mise run sweep
