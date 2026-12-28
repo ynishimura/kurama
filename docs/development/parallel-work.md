@@ -36,8 +36,8 @@ same GitHub account, so the pull request is what says who is on an issue.
 6. The gate on a branch is `cargo xtask branch-check`: `--quick` in the
    pre-push hook, and all of it by its author before the pull request, whose
    checks run few of the scenarios. `cargo xtask check` is the
-   integration-side one: in CI before a release, and on `main` when its tag is
-   pushed.
+   integration-side one: in CI after every merge, on Ubuntu, and before a
+   release.
 7. Turn a review finding into a rule in `tests/architecture/` (with an id in
    its `rules.toml` and its `main.rs` list) or a check in xtask before
    closing it; `docs/development/prevention-layers.md` lists the layers

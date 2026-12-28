@@ -10,8 +10,8 @@
 //! but `main`. All of it is the author's, before the pull request: the checks of
 //! a pull request run few scenarios, on Ubuntu. Mutation testing is
 //! `cargo xtask mutate`, run when asked for (the `mutants` label on a pull
-//! request), not part of any gate. The full gate runs before a release, in CI
-//! and on the push of its tag from `main`; `wait_for_gate_lock` is what makes
+//! request), not part of any gate. The full gate runs in CI after every merge
+//! and before a release, and on the push of its tag from `main`; `wait_for_gate_lock` is what makes
 //! two of those queue instead of competing. `wait_for_branch_slot` does the same for `branch-check` with
 //! N slots rather than one: four gates at once pushed a 12-core machine to a
 //! load of 40-50 and PTY scenarios past their deadline.
@@ -52,8 +52,8 @@ runs it in CI.
 
 The filters and the scenarios come from `cargo xtask impact --base REF`, so
 what runs is what this branch changed. `cargo xtask check` -- every test and the
-scenario coverage -- runs before a release: in CI (`ci.yml`), and `lefthook.yml`
-runs it for the push of the tag from `main`.
+scenario coverage -- runs in CI (`ci.yml`) after every merge and before a release, and
+`lefthook.yml` runs it for the push of the tag from `main`.
 
 At most KURAMA_XTASK_GATE_SLOTS (default 2) branch-checks of this clone run at
 once, the static checks included; another one waits for a slot and says which

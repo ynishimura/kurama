@@ -89,10 +89,10 @@ These happen once, when the repository is public:
    `CHANGELOG.md` (dist takes the release notes from that section), and
    `site/commands.json` from the new build, and prints the next commands.
 2. Push the branch, start the full gate on it with the `gh workflow run ci.yml`
-   it printed (macOS and Ubuntu; no pull request runs the scenarios on macOS),
-   and open the pull request. It lands like any other, once that run passed.
-   GitHub may have no macOS runner for a while; `cargo xtask check` on a Mac, on
-   the same commit, stands in for that half.
+   it printed (Ubuntu), run `cargo xtask check` on a Mac on the same commit (no
+   pull request runs the scenarios on macOS), and open the pull request. It lands
+   like any other, once both passed. `-f platform=macos` runs that half on GitHub,
+   which takes three times as long, after a wait for a runner.
 3. After the merge, tag `main`: `git switch main && git pull &&
    git tag v<version> && git push origin v<version>`. The tag starts
    `release.yml`. It stays a manual step: a tag pushed with the workflow's
@@ -104,6 +104,8 @@ These happen once, when the repository is public:
    patch version.
 
 A fix that cannot wait for `main` is tagged on a branch from the last release.
+Name it `chore/release-<version>` and dispatch `ci.yml` on it: the check of the
+real evidence runs on such a branch only.
 When the workflows changed since then, the `host` job ends with `HTTP 403:
 Resource not accessible by integration`, as its token may not name a commit whose
 workflow files differ from those of `main` (0.4.1). The builds are fine; publish

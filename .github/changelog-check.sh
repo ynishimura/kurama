@@ -6,10 +6,10 @@
 #
 # usage: .github/changelog-check.sh BASE
 #
-# It builds kurama at HEAD and at the merge base with BASE in this checkout,
-# so the working tree must be clean; it checks out the branch (or commit) it
-# started on again at the end.
-# The pull request label `no-changelog` skips the check in pr.yml.
+# Where that section did not change, it builds kurama at HEAD and at the merge
+# base with BASE in this checkout, so the working tree must be clean; it checks
+# out the branch (or commit) it started on again at the end.
+# The pull request label `no-changelog` skips the check in changelog.yml.
 set -euo pipefail
 
 base_ref=${1:?usage: .github/changelog-check.sh BASE}
@@ -48,16 +48,17 @@ unreleased() {
   git show "$1:CHANGELOG.md" | awk '/^## Unreleased/ { on = 1; next } /^## / { on = 0 } on'
 }
 
+if [ "$(unreleased "$base")" != "$(unreleased "$head")" ]; then
+  echo "changelog-check: Unreleased in CHANGELOG.md changed; nothing to compare"
+  exit 0
+fi
+
 inventory >"$scratch/head.txt"
 git checkout --quiet --detach "$base"
 inventory >"$scratch/base.txt"
 
 if cmp -s "$scratch/base.txt" "$scratch/head.txt"; then
   echo "changelog-check: the inventory is the same as at ${base:0:8}; no entry needed"
-  exit 0
-fi
-if [ "$(unreleased "$base")" != "$(unreleased "$head")" ]; then
-  echo "changelog-check: the inventory changed and so did Unreleased in CHANGELOG.md"
   exit 0
 fi
 echo "changelog-check: this change alters what \`kurama inventory\` enumerates, but CHANGELOG.md has no new entry under Unreleased." >&2

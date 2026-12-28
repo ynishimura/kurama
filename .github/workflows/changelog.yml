@@ -39,7 +39,7 @@ jobs:
       with:
         toolchain: stable
 
-    # Use the plain build that pr.yml caches on main. Still build both revisions.
+    # The plain build that pr.yml caches on main. The script builds two revisions.
     - name: Restore development dependencies
       id: deps
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -47,7 +47,7 @@ jobs:
         path: |
           ~/.cargo/registry/
           target/debug/
-        key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
         restore-keys: |
           development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
           development-${{ runner.os }}-

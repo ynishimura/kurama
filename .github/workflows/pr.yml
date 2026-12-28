@@ -1,6 +1,6 @@
 # Pull requests split the checks across runners. On main one runner per
 # build mode runs the same steps and saves a complete dependency cache.
-# Forks have read-only repository access. The full gate is manual (ci.yml).
+# Forks have read-only repository access. The full gate follows the merge (ci.yml).
 name: PR checks
 
 on:
@@ -63,7 +63,7 @@ jobs:
         path: &development |
           ~/.cargo/registry/
           target/debug/
-        key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        key: development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
         restore-keys: |
           development-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
           development-${{ runner.os }}-
@@ -151,7 +151,7 @@ jobs:
           ~/.cargo/registry/src/
           ~/.cargo/git/db/
           target/
-        key: pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+        key: pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
         restore-keys: |
           pr-${{ runner.os }}-cargo-${{ steps.rust.outputs.cachekey }}-
           pr-${{ runner.os }}-cargo-

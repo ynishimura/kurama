@@ -197,6 +197,24 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The unit tests draw every screen at many sizes, and most of that time goes to
+# these. DuckDB stays as it is: the level would be that of its C++ too, which then
+# builds for much longer.
+[profile.dev.package.compact_str]
+opt-level = 2
+
+[profile.dev.package.ratatui-core]
+opt-level = 2
+
+[profile.dev.package.ratatui-widgets]
+opt-level = 2
+
+[profile.dev.package.unicode-segmentation]
+opt-level = 2
+
+[profile.dev.package.unicode-width]
+opt-level = 2
+
 # The profile `dist` builds release archives with (dist-workspace.toml).
 # Stripped: the symbol table is a quarter of the binary (113 MB -> 86 MB on
 # aarch64-apple-darwin), and a panic backtrace loses its function names.
