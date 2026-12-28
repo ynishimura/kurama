@@ -27,7 +27,7 @@ pub fn ask(_question: &str) -> Answer {
 }
 
 /// The enum of `device_owner.m`. A code it does not have is no yes.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 fn answer_of(code: std::ffi::c_int) -> Answer {
     match code {
         0 => Answer::Yes,
@@ -40,7 +40,7 @@ fn answer_of(code: std::ffi::c_int) -> Answer {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -3,9 +3,9 @@
   "feature": "assume-role",
   "status": "verified",
   "reason": null,
-  "commit": "0093919da6e232bfcca4922d2e0fc43d50147233",
-  "feature_hash": "ffcead2877dc2c09",
-  "diff_hash": "fdf9f7a4a2b37d8d",
+  "commit": "c57e15e1ffa4926c28a79d3887cf3663f26fab71",
+  "feature_hash": "ae0dd2161b263c52",
+  "diff_hash": "dde1f493589cad0e",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,7 +16,7 @@
     "real",
     "assume-role"
   ],
-  "generated_at": "2026-12-25T15:15:34.244074+00:00",
+  "generated_at": "2026-12-28T04:31:05.525048+00:00",
   "observed": [
     {
       "test": "assume_role_iam_user_exec_runs_the_command_with_the_mapped_long_term_keys",
