@@ -31,12 +31,6 @@ struct Check {
 }
 
 pub(crate) fn verify(target: Option<&str>) -> Result<(), String> {
-    verify_against(target, &default_base())
-}
-
-/// `verify`, with `affected` measured against `base`: `branch-check --base`
-/// has to select its scenarios from the same diff as its tests.
-pub(crate) fn verify_against(target: Option<&str>, base: &str) -> Result<(), String> {
     let target = target.ok_or("usage: cargo xtask verify <all|affected|FEATURE|PREFIX>")?;
     let features = load_features()?;
     let known = list_scenarios(DuckDb::Prebuilt)?;
@@ -46,7 +40,7 @@ pub(crate) fn verify_against(target: Option<&str>, base: &str) -> Result<(), Str
     let (label, requested, filter_args): (String, Vec<String>, Vec<String>) = match target {
         "all" => ("all".into(), mapped_scenarios(&features), vec![]),
         "affected" => {
-            let impact = compute_impact(base)?;
+            let impact = compute_impact(&default_base())?;
             if impact.all_features {
                 (
                     "affected (unmapped changes: all scenarios)".into(),
@@ -505,10 +499,10 @@ mod tests {
     use super::*;
 
     /// Found surviving by the branch gate's mutants on #96: replacing
-    /// `verify_against` with `Ok(())` failed no test.
+    /// `verify` with `Ok(())` failed no test.
     #[test]
     fn verify_without_a_target_is_a_usage_error() {
-        let refused = verify_against(None, "main").unwrap_err();
+        let refused = verify(None).unwrap_err();
         assert!(
             refused.starts_with("usage: cargo xtask verify"),
             "{refused}"

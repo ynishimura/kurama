@@ -15,7 +15,7 @@ files = [
   ".github/workflows/pr.yml",
   ".github/workflows/changelog.yml",
   ".github/workflows/mutants.yml",
-  ".github/scripts/linux-runtime.sh",
+  ".github/scripts/run-tests.sh",
   ".github/scripts/check-lightweight.sh",
   ".github/workflows/scorecard.yml",
   ".github/workflows/fuzz.yml",

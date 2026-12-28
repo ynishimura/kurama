@@ -11,18 +11,16 @@
 
 ## Verification
 
-<!-- What you ran and what it showed: `cargo xtask branch-check` runs the
-     scenarios your changes select and writes
-     target/agent/verification-report.md. Say how it ended; do not paste the
-     report. -->
+<!-- What the checks below cannot show: a run against a real service, a run on
+     macOS (`cargo xtask verify affected`), a screen you looked at. Say how it
+     ended; do not paste a report. -->
 
 ## Definition of done
 
 - [ ] Existing implementation searched; no duplicate capability added
 - [ ] Tests written first; `cargo test --features test-fakes -- <filters>` passes
 - [ ] User-visible change has a scenario in `tests/scenarios/`
-- [ ] `cargo xtask verify affected` passes (no secrets on disk, no error logs, no extra STS/op calls, clean stdout)
-- [ ] `cargo xtask branch-check` passes
+- [ ] Every check of this pull request passes
 - [ ] `.agent/features/`, `AGENTS.md`, `README.md`, `docs/guide/` updated where structure or behavior changed
 
 ## Not verified

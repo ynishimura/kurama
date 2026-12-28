@@ -28,9 +28,9 @@ remove` it after the merge, which deletes the merged branch too.
    default build links the pinned DuckDB library `mise run setup` fetched
    (`scripts/dev-analytics.sh env` fetches it again after a DuckDB upgrade
    or `cargo clean`); `--features bundled-duckdb` compiles DuckDB, as it ships.
-5. `cargo test --features test-fakes -- <filters from map>`, then
-   `cargo xtask verify affected`. The branch gate is
-   `cargo xtask branch-check`.
+5. `cargo test --features test-fakes -- <filters from map>`. The pre-push
+   hook runs the branch gate, `cargo xtask branch-check`; the checks of the PR
+   run every test, case and scenario, on Ubuntu.
 6. Update `.agent/features/<feature>.toml` for new files or scenarios;
    `tests/architecture/` and `doctor` name what is missing. The features a
    feature depends on are read off its imports.
@@ -60,7 +60,7 @@ Preserve the engineering and verification rules in this file.
 | `cargo xtask impact [--base REF]` | changed files -> features -> filters -> scenarios |
 | `cargo xtask verify <affected\|FEATURE>` | run scenarios, write `target/agent/verification-report.md` |
 | `cargo xtask tui-check` | after a TUI change; read `target/agent/tui-report.md` |
-| `cargo xtask branch-check` | the branch gate (pre-push runs `--quick`; run all of it before the PR, as no check of GitHub does) |
+| `cargo xtask branch-check` | the branch gate, which pre-push runs: static checks, architecture rules, the tests of the changed features |
 | `cargo xtask worktree add <ISSUE\|BRANCH>` / `remove` | your session's checkout, its `target/` cloned from this one's |
 
 Every command, with its options: `cargo xtask --help`, or
@@ -118,12 +118,12 @@ Every command, with its options: `cargo xtask --help`, or
 
 ## Definition of Done
 
-- [ ] Tests written first and passing; `cargo xtask verify affected` passes.
+- [ ] Tests written first and passing. `cargo xtask verify affected` passes on a Mac where macOS may answer otherwise (keychain, terminal, processes).
 - [ ] A user-visible change has a scenario, seen to fail against a deliberate regression.
 - [ ] A new failure path has a code, an exit code, a hint and a scenario.
 - [ ] A TUI change passes `cargo xtask tui-check`, its screens read.
 - [ ] `.agent/features/`, `README.md`, `docs/guide/` and their `.ja.md` pages updated where structure or behavior changed.
-- [ ] `cargo xtask branch-check` passes on the head of the PR, whose text says so.
+- [ ] Every check of the PR passes on its head.
 
 The full checklist: `docs/development/conventions.md`.
 

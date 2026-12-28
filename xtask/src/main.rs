@@ -52,7 +52,7 @@ pub(crate) use impact::{
 };
 pub(crate) use verify::{
     clear_scenario_reports, conclude_in, coverage_gate_in, list_scenarios, qualify_scenarios,
-    verify_against, write_report_in,
+    write_report_in,
 };
 
 const HELP: &str = "\
@@ -101,8 +101,9 @@ cargo xtask <command>
                         as ~/.cargo/bin/kurama so keychain grants survive a rebuild
                         [--as NAME (install as ~/.cargo/bin/NAME, same signature)]
                         [--identity NAME (kurama-dev)] [--identifier ID (dev.kurama.cli)]
-  branch-check          the branch-side gate: the architecture rules, the tests of
-                        the affected features and their scenarios. `check` is the
+  branch-check          the branch-side gate, which the pre-push hook runs: the
+                        architecture rules and the tests of the affected features;
+                        the pull request runs the scenarios. `check` is the
                         integration-side one; at most KURAMA_XTASK_GATE_SLOTS
                         (default 2) run at once, the others wait for a slot
                         [--base REF]
@@ -287,11 +288,6 @@ fn variables(output: &str) -> Vec<(String, String)> {
 
 fn main() -> ExitCode {
     let args = with_the_layer_first(std::env::args().skip(1).collect());
-    if args.first().is_some_and(|name| name == "branch-check")
-        && branch_check::begin(&args[1..]) == branch_check::Begun::HasPassed
-    {
-        return ExitCode::SUCCESS;
-    }
     // The slot is held until the command returns: the static checks are part
     // of the load it bounds.
     let result = refuse_an_unread_argument(&args)
@@ -683,7 +679,7 @@ mod main_tests {
         assert_eq!(duckdb_of(&args(&["check"])), DuckDb::Bundled);
         for command in ["branch-check", "verify", "tui-check", "mutate"] {
             assert_eq!(
-                duckdb_of(&args(&[command, "--quick"])),
+                duckdb_of(&args(&[command, "--base"])),
                 DuckDb::Prebuilt,
                 "{command}"
             );

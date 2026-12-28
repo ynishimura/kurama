@@ -89,15 +89,13 @@ to act, and a scenario.
 ## The gate
 
 `cargo xtask check` is the gate: formatting, `clippy -D warnings`, the
-dead-code audit, every test and every runtime scenario. `cargo xtask
-branch-check` is the part of it that your changes select: run that before you
-open a pull request, and say in its description how it ended. No check on GitHub
-runs the scenarios on macOS for a pull request.
-
-The pre-push hook runs `cargo xtask branch-check --quick` on a feature
-branch: the static checks, the architecture rules and the tests of the
-features you changed. Without `--quick` it runs their scenarios too. Two things
-may come up:
+dead-code audit, every test and every runtime scenario. On a feature branch the
+pre-push hook runs a part of it, `cargo xtask branch-check`: the static checks,
+the architecture rules and the tests of the features you changed. The checks of
+the pull request run every test and scenario, on Ubuntu. Where macOS may answer
+otherwise (the keychain, a terminal, a process), run `cargo xtask verify
+affected` on a Mac and say in the description how it ended. Two things may come
+up:
 
 - **Real-environment evidence.** A feature that talks to a real service
   (AWS, 1Password, a database) keeps evidence of a run against that service
@@ -110,22 +108,16 @@ may come up:
   can take hours on a large change, and blocks neither the push nor the
   merge.
 
-In either case run `cargo xtask check` instead and push with
-`LEFTHOOK=0 git push`.
-
 What each layer of the gate catches, where it runs and how it was seen to
 fail is in [docs/development/prevention-layers.md](docs/development/prevention-layers.md).
 
 ## CI
 
-CI runs in two parts. Every pull request, forks included, and every push to
-`main` runs `.github/workflows/pr.yml`: `cargo fmt --check`, clippy with
-`-D warnings`, the unit tests (the library and xtask), the architecture rules
-and a few scenarios on Ubuntu. The `main` ruleset requires `rustfmt` and
-`clippy and unit tests`. The latter waits for every bundled DuckDB job to
-succeed, including the Linux smoke test. Development builds run separately.
-They are a subset of the local gate, not a replacement: the other scenarios and
-the TUI checks run only there and in the full gate.
+CI runs in two parts. Every pull request, forks included, runs
+`.github/workflows/pr.yml` on Ubuntu: `cargo fmt --check`, clippy with
+`-D warnings`, every test, case and scenario, the build without DuckDB and a
+smoke test, split across runners. The `main` ruleset requires `rustfmt` and
+`clippy and unit tests`, which passes when all of them did.
 
 The full gate (`.github/workflows/ci.yml`) runs on Ubuntu after every merge, and
 **never on a pull request by itself**. A maintainer dispatches it

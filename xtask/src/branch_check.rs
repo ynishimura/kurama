@@ -4,11 +4,11 @@
 //! The heavy gate (`cargo xtask check`) compiles the workspace, runs every test
 //! and sweeps `target/`. Charging it to every push means N parallel branches
 //! pay for the same answer N times, on one CPU and one disk. What a branch can
-//! answer alone is smaller: the architecture rules, the tests of the features
-//! it changed and the scenarios `impact` selects. That is `branch-check`.
-//! `lefthook.yml` runs it without step 4 (`--quick`) for a push from any branch
-//! but `main`. All of it is the author's, before the pull request: the checks of
-//! a pull request run few scenarios, on Ubuntu. Mutation testing is
+//! answer alone is smaller: the static checks, the architecture rules and the
+//! tests of the features it changed. That is `branch-check`, which
+//! `lefthook.yml` runs for a push from any branch but `main`. The scenarios are
+//! left to the checks of the pull request (`pr.yml`), which run every one of them
+//! sooner than this machine runs those of one feature. Mutation testing is
 //! `cargo xtask mutate`, run when asked for (the `mutants` label on a pull
 //! request), not part of any gate. The full gate runs in CI after every merge
 //! and before a release, and on the push of its tag from `main`; `wait_for_gate_lock` is what makes
@@ -24,10 +24,10 @@ use std::time::Duration;
 use crate::{DuckDb, Gate, compute_impact, default_base, git, root};
 
 const USAGE: &str = "\
-usage: cargo xtask branch-check [--quick] [--base REF]
+usage: cargo xtask branch-check [--base REF]
 
-The gate a feature branch runs, in this order. A failed static check ends it,
-and the scenarios run only when everything before them passed:
+What the pre-push hook (`lefthook.yml`) runs for a push from any branch but
+`main`, in this order. A failed static check ends it:
 
   1. the static checks every checking command runs first (cargo fmt --check,
      cargo clippy -D warnings, cargo machete); the `cargo xtask verify-real`
@@ -37,23 +37,17 @@ and the scenarios run only when everything before them passed:
   2. cargo test --locked --workspace --features test-fakes --test architecture,
      every rule: no filter selects one, whatever feature broke it
   3. cargo test --locked --workspace --features test-fakes with every test
-     target but those of steps 2 and 4 -- <filters>, linking the DuckDB library
-     scripts/dev-analytics.sh pins; then the tests of the scenario harness
-     (support::) and the doctests, which step 4 does not run
-  4. cargo xtask verify affected
+     target but that of step 2, the cases and the scenarios -- <filters>,
+     linking the DuckDB library scripts/dev-analytics.sh pins; then the doctests
 
---quick stops after step 3, and runs nothing for a tree that the whole gate
-passed: a commit with nothing beside it, which began at the same commit of the
-base. The pre-push hook (`lefthook.yml`) runs that for a push from any branch
-but `main`. Run every step before the pull request: its
-checks on GitHub run few of the scenarios, on Ubuntu. Mutation testing is
-`cargo xtask mutate`, which no gate runs: the `mutants` label on a pull request
-runs it in CI.
-
-The filters and the scenarios come from `cargo xtask impact --base REF`, so
-what runs is what this branch changed. `cargo xtask check` -- every test and the
-scenario coverage -- runs in CI (`ci.yml`) after every merge and before a release, and
-`lefthook.yml` runs it for the push of the tag from `main`.
+The filters come from `cargo xtask impact --base REF`, so what runs is what this
+branch changed. The checks of the pull request (`pr.yml`) run every test, the
+cases and the scenarios with them, on Ubuntu; `cargo xtask verify affected` runs
+those of this branch here. Mutation testing is `cargo xtask mutate`, which no
+gate runs: the `mutants` label on a pull request runs it in CI. `cargo xtask
+check` -- every test and the scenario coverage -- runs in CI (`ci.yml`) after
+every merge and before a release, and `lefthook.yml` runs it for the push of the
+tag from `main`.
 
 At most KURAMA_XTASK_GATE_SLOTS (default 2) branch-checks of this clone run at
 once, the static checks included; another one waits for a slot and says which
@@ -77,26 +71,16 @@ const SLOTS_VARIABLE: &str = "KURAMA_XTASK_GATE_SLOTS";
 #[derive(Debug, PartialEq)]
 enum Request {
     Help,
-    Run { base: Option<String>, depth: Depth },
-}
-
-/// How far a run goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Depth {
-    /// Steps 1 to 3, for the pre-push hook: nothing outside the machine,
-    /// minutes rather than tens of minutes.
-    Quick,
-    /// Every step, before the pull request.
-    Full,
+    Run { base: Option<String> },
 }
 
 pub fn branch_check(args: &[String]) -> Result<(), String> {
-    let (base, depth) = match parse(args)? {
+    let base = match parse(args)? {
         Request::Help => {
             print!("{USAGE}");
             return Ok(());
         }
-        Request::Run { base, depth } => (base.unwrap_or_else(default_base), depth),
+        Request::Run { base } => base.unwrap_or_else(default_base),
     };
     refuse_a_foreign_target_dir()?;
     let impact = compute_impact(&base)?;
@@ -143,112 +127,30 @@ pub fn branch_check(args: &[String]) -> Result<(), String> {
         ));
     } else {
         let targets = targets_beside_the_other_steps()?;
-        let harness = ["--test".to_owned(), "scenarios".to_owned()];
-        for (name, targets, filters) in [
-            ("tests", &targets[..], &impact.test_filters[..]),
-            ("harness", &harness, &["support::".to_owned()]),
-            ("doctests", &["--doc".to_owned()], &impact.test_filters),
-        ] {
+        for (name, targets) in [("tests", targets), ("doctests", vec!["--doc".to_owned()])] {
             let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
-            let args = test_args(&targets, filters);
+            let args = test_args(&targets, &impact.test_filters);
             eprintln!("==> {name}: cargo {}", args.join(" "));
             let ok = run_cargo(&args)?;
             gates.push(Gate {
                 name: name.into(),
                 ok,
-                detail: filters.join(" "),
+                detail: impact.test_filters.join(" "),
             });
         }
     }
 
-    // 4. The runtime scenarios `impact` selects.
-    let scenarios = scenarios_not_run(depth, &gates).unwrap_or_else(|| Gate {
-        name: "scenarios".into(),
-        ok: crate::verify_against(Some("affected"), &base).is_ok(),
-        detail: format!("affected ({scope})"),
-    });
-    gates.push(scenarios);
-
-    finish(&gates)?;
-    // An edit, a commit or another run since this one began makes it an answer
-    // about no tree.
-    match committed_tree(&base) {
-        Some(tree) if depth == Depth::Full && recorded() == running(&tree) => {
-            record(&format!("passed {tree}"))
-        }
-        _ => Ok(()),
-    }
+    gates.push(Gate::not_run(
+        "scenarios",
+        "the checks of the pull request run every one; here: `cargo xtask verify affected`",
+    ));
+    finish(&gates)
 }
 
-/// What a run begins with.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Begun {
-    /// `--quick` on a tree that the whole gate passed: the answer is known, and
-    /// a push after the gate waits for nothing.
-    HasPassed,
-    Runs,
-}
-
-/// Begin the run of `args`, before the static checks. A whole run takes back
-/// what an earlier one found, and names the tree that its answer is about.
-pub fn begin(args: &[String]) -> Begun {
-    let Ok(Request::Run { base, depth }) = parse(args) else {
-        return Begun::Runs;
-    };
-    let tree = committed_tree(&base.unwrap_or_else(default_base));
-    match (depth, tree) {
-        (Depth::Quick, Some(tree)) if recorded() == format!("passed {tree}") => {
-            eprintln!("==> branch-check: the whole gate passed on this tree; --quick runs nothing");
-            return Begun::HasPassed;
-        }
-        (Depth::Quick, _) => {}
-        (Depth::Full, tree) => {
-            if let Err(error) = record(&running(&tree.unwrap_or_default())) {
-                eprintln!("warning: a pass of this run will not be known to --quick: {error}");
-            }
-        }
-    }
-    Begun::Runs
-}
-
-/// What the gate judges, as one line: the tree of `HEAD` and the commit it left
-/// `base` at, which decides what is affected. None where the worktree holds
-/// anything else.
-fn committed_tree(base: &str) -> Option<String> {
-    let is_clean = git(&["status", "--porcelain", "--untracked-files=normal"])
-        .ok()?
-        .trim()
-        .is_empty();
-    let tree = git(&["rev-parse", "HEAD^{tree}"]).ok()?;
-    let start = git(&["merge-base", base, "HEAD"]).ok()?;
-    is_clean.then(|| format!("{} since {}", tree.trim(), start.trim()))
-}
-
-/// The last whole run of this worktree: `running` with the process or `passed`,
-/// and its tree.
-fn record_file() -> PathBuf {
-    crate::agent_dir().join("branch-check-run")
-}
-
-/// This run in the record: a second run in the same worktree writes another.
-fn running(tree: &str) -> String {
-    format!("running {} {tree}", std::process::id())
-}
-
-fn recorded() -> String {
-    std::fs::read_to_string(record_file()).unwrap_or_default()
-}
-
-fn record(run: &str) -> Result<(), String> {
-    let path = record_file();
-    std::fs::create_dir_all(crate::agent_dir())
-        .and_then(|()| std::fs::write(&path, run))
-        .map_err(|error| format!("{}: {error}", path.display()))
-}
-
-/// The test targets of step 3: step 2 runs every architecture rule, and step 4
-/// the scenarios, whose names the filters match too. `--bins` would start the
-/// fuzz targets as well, `test = false` or not, with the filters for inputs.
+/// The test targets of step 3: step 2 runs every architecture rule, and the
+/// pull request the scenarios, whose names the filters match too. `--bins` would
+/// start the fuzz targets as well, `test = false` or not, with the filters for
+/// inputs.
 fn targets_beside_the_other_steps() -> Result<Vec<String>, String> {
     let mut targets = ["--exclude", "kurama-fuzz", "--lib", "--bins"]
         .map(String::from)
@@ -276,18 +178,6 @@ fn target_name(path: &Path) -> Option<String> {
             .to_string_lossy()
             .into()
     })
-}
-
-/// Step 4 where it is left out, with the reason.
-fn scenarios_not_run(depth: Depth, gates: &[Gate]) -> Option<Gate> {
-    let reason = if depth == Depth::Quick {
-        "--quick leaves them out: run `cargo xtask branch-check` before the pull request"
-    } else if gates.iter().any(|gate| !gate.ok) {
-        "a step before them failed"
-    } else {
-        return None;
-    };
-    Some(Gate::not_run("scenarios", reason))
 }
 
 fn finish(gates: &[Gate]) -> Result<(), String> {
@@ -344,11 +234,9 @@ fn foreign_target_dir(value: Option<&std::ffi::OsStr>, root: &Path) -> Option<St
 
 fn parse(args: &[String]) -> Result<Request, String> {
     let mut base = None;
-    let mut depth = Depth::Full;
     let mut rest = args.iter().map(String::as_str);
     while let Some(arg) = rest.next() {
         match arg {
-            "--quick" => depth = Depth::Quick,
             "--base" => {
                 base = Some(
                     rest.next()
@@ -360,7 +248,7 @@ fn parse(args: &[String]) -> Result<Request, String> {
             other => return Err(format!("unknown argument `{other}`\n\n{USAGE}")),
         }
     }
-    Ok(Request::Run { base, depth })
+    Ok(Request::Run { base })
 }
 
 /// `--workspace`: some of the filters a feature declares name tests of the
@@ -595,31 +483,19 @@ mod tests {
     }
 
     #[test]
-    fn branch_check_takes_an_optional_base_and_quick() {
-        assert_eq!(
-            parse(&[]).unwrap(),
-            Request::Run {
-                base: None,
-                depth: Depth::Full
-            }
-        );
+    fn branch_check_takes_an_optional_base() {
+        assert_eq!(parse(&[]).unwrap(), Request::Run { base: None });
         assert_eq!(
             parse(&args(&["--base", "main"])).unwrap(),
             Request::Run {
-                base: Some("main".into()),
-                depth: Depth::Full
-            }
-        );
-        assert_eq!(
-            parse(&args(&["--quick", "--base", "main"])).unwrap(),
-            Request::Run {
-                base: Some("main".into()),
-                depth: Depth::Quick
+                base: Some("main".into())
             }
         );
         assert_eq!(parse(&args(&["--help"])).unwrap(), Request::Help);
         assert!(parse(&args(&["--base"])).is_err());
-        assert!(parse(&args(&["affected"])).is_err());
+        for refused in ["affected", "--quick"] {
+            assert!(parse(&args(&[refused])).is_err(), "{refused}");
+        }
     }
 
     /// A failed gate fails the run, a warning or a step that did not run
@@ -695,7 +571,7 @@ mod tests {
         assert_eq!(filters, ["--"]);
     }
 
-    /// A scenario runs once: the filters name it as well as `verify affected`.
+    /// The filters name the scenarios too, which the pull request runs.
     #[test]
     fn the_test_step_leaves_out_what_the_other_steps_run() {
         let targets = targets_beside_the_other_steps().unwrap();
@@ -738,25 +614,6 @@ mod tests {
             "{summary}"
         );
         assert!(!summary.contains("NOT_RUN: no"), "{summary}");
-    }
-
-    /// Neither way of leaving the scenarios out is silent.
-    #[test]
-    fn the_summary_says_why_the_scenarios_did_not_run() {
-        let ended = |ok| Gate {
-            name: "tests".into(),
-            ok,
-            detail: "conflicts::".into(),
-        };
-        let line = |depth, gates: &[Gate]| {
-            scenarios_not_run(depth, gates).map(|gate| render_summary(&[gate]))
-        };
-
-        let quick = line(Depth::Quick, &[ended(true)]).unwrap();
-        assert!(quick.contains("scenarios  NOT_RUN  --quick"), "{quick}");
-        let failed = line(Depth::Full, &[ended(false)]).unwrap();
-        assert!(failed.contains("scenarios  NOT_RUN  a step"), "{failed}");
-        assert_eq!(line(Depth::Full, &[ended(true)]), None);
     }
 
     /// Two `check` runs must not compile at the same time. The second caller
@@ -902,14 +759,12 @@ mod tests {
 
     /// `dev` is no longer an integration branch: a push from it is a feature
     /// branch's.
-    /// The hook runs the quick gate: the author runs the scenarios before the
-    /// pull request.
     #[test]
-    fn a_push_from_a_feature_branch_runs_the_quick_branch_gate() {
+    fn a_push_from_a_feature_branch_runs_the_branch_gate() {
         for branch in ["feat/53-two-stage-gate", "dev"] {
             let gate = gate_for_branch(branch);
             assert!(
-                gate.contains("cargo xtask branch-check --quick"),
+                gate.contains("cargo xtask branch-check"),
                 "{branch}: {gate}"
             );
         }
