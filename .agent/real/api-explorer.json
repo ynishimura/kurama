@@ -3,9 +3,9 @@
   "feature": "api-explorer",
   "status": "verified",
   "reason": null,
-  "commit": "0093919da6e232bfcca4922d2e0fc43d50147233",
-  "feature_hash": "1b050a8fa1e5a83a",
-  "diff_hash": "c82d00b79467298d",
+  "commit": "c57e15e1ffa4926c28a79d3887cf3663f26fab71",
+  "feature_hash": "2adcfadc7a7aa3c0",
+  "diff_hash": "30e9e7de49a058b0",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,7 +16,7 @@
     "real",
     "api-explorer"
   ],
-  "generated_at": "2026-12-25T15:13:27.307458+00:00",
+  "generated_at": "2026-12-28T04:32:45.975431+00:00",
   "observed": [
     {
       "test": "api_graphql_call_sends_the_default_selection",
