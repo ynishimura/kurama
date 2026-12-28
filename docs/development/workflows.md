@@ -17,9 +17,9 @@ Before starting, when another branch is already running:
 5. `cargo test --features test-fakes -- <filters>`, and `cargo xtask verify
    affected` where macOS may answer otherwise than Ubuntu (the keychain, a
    terminal, a process). On a feature branch `cargo xtask branch-check` is the
-   gate, which the pre-push hook runs: the static checks, the architecture rules
-   and the tests of the changed features. The checks of the pull request run
-   every test and scenario. `cargo xtask check` runs in CI after the merge, on
+   gate, which the pre-push hook runs: the static checks, the architecture
+   rules, and on a Mac the unit tests where a changed file has code for macOS
+   alone. The checks of the pull request run the tests and every scenario. `cargo xtask check` runs in CI after the merge, on
    Ubuntu, and before a release.
 6. Update `.agent/features/` when you add files, tests or scenarios; the
    architecture test and `doctor` name the missing entries. A dependency on

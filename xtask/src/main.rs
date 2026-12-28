@@ -101,12 +101,10 @@ cargo xtask <command>
                         as ~/.cargo/bin/kurama so keychain grants survive a rebuild
                         [--as NAME (install as ~/.cargo/bin/NAME, same signature)]
                         [--identity NAME (kurama-dev)] [--identifier ID (dev.kurama.cli)]
-  branch-check          the branch-side gate, which the pre-push hook runs: the
-                        architecture rules and the tests of the affected features;
-                        the pull request runs the scenarios. `check` is the
-                        integration-side one; at most KURAMA_XTASK_GATE_SLOTS
-                        (default 2) run at once, the others wait for a slot
-                        [--base REF]
+  branch-check          what a push of a branch waits for: the static checks, the
+                        architecture rules, and on a Mac the unit tests of code for
+                        macOS alone; the pull request runs the tests on Ubuntu, and
+                        `check` is the integration-side gate [--base REF]
   worktree <SUB>        add <ISSUE> [SLUG] | add <BRANCH> | list | remove <ISSUE|BRANCH>:
                         every session's own checkout, branched from the fetched
                         main, its target/ cloned from the main checkout's, with
@@ -203,21 +201,6 @@ fn prelude_of(args: &[String]) -> Prelude {
     }
 }
 
-/// A `branch-check` that will run waits for one of the N slots first;
-/// `--help` and every other command take none.
-fn branch_slot(args: &[String]) -> Result<Option<branch_check::GateLock>, String> {
-    if takes_a_branch_slot(args) {
-        branch_check::wait_for_branch_slot().map(Some)
-    } else {
-        Ok(None)
-    }
-}
-
-fn takes_a_branch_slot(args: &[String]) -> bool {
-    args.first().is_some_and(|name| name == "branch-check")
-        && prelude_of(args) == Prelude::StaticChecks
-}
-
 /// Where a test build xtask starts takes DuckDB from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DuckDb {
@@ -288,11 +271,9 @@ fn variables(output: &str) -> Vec<(String, String)> {
 
 fn main() -> ExitCode {
     let args = with_the_layer_first(std::env::args().skip(1).collect());
-    // The slot is held until the command returns: the static checks are part
-    // of the load it bounds.
     let result = refuse_an_unread_argument(&args)
-        .and_then(|()| branch_slot(&args))
-        .and_then(|_slot| prelude(&args).and_then(|()| dispatch(&args)));
+        .and_then(|()| prelude(&args))
+        .and_then(|()| dispatch(&args));
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -695,25 +676,6 @@ mod main_tests {
                 ("DUCKDB_INCLUDE_DIR".to_string(), "/t/osx-arm64".to_string()),
             ]
         );
-    }
-
-    /// Only a `branch-check` that runs takes a slot; `check` has its own lock.
-    #[test]
-    fn only_a_running_branch_check_takes_a_slot() {
-        assert!(takes_a_branch_slot(&args(&["branch-check"])));
-        assert!(takes_a_branch_slot(&args(&[
-            "branch-check",
-            "--base",
-            "dev"
-        ])));
-        for command in [
-            &["branch-check", "--help"][..],
-            &["check"],
-            &["verify", "affected"],
-            &[],
-        ] {
-            assert!(!takes_a_branch_slot(&args(command)), "{command:?}");
-        }
     }
 
     #[test]

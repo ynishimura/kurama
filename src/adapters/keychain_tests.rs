@@ -1,5 +1,6 @@
 //! Tests of the keychain adapter that need no keychain: what an answer of
-//! Keychain Services is turned into.
+//! Keychain Services is turned into. Built on macOS alone, as what they test is
+//! (`target_os = "macos"`).
 
 use super::*;
 

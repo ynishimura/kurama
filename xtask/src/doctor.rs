@@ -141,7 +141,7 @@ fn feature_map_checks(report: &mut impl FnMut(bool, &str, String)) {
                     unselected.is_empty(),
                     ".agent/features/ selected tests",
                     if unselected.is_empty() {
-                        "`branch-check` can run every test".to_string()
+                        "a filter of some feature selects every test".to_string()
                     } else {
                         format!("no filter of a feature selects: {unselected:?}")
                     },
@@ -153,8 +153,8 @@ fn feature_map_checks(report: &mut impl FnMut(bool, &str, String)) {
     }
 }
 
-/// The test binaries `branch-check` does not run by a filter: it runs every rule
-/// each time, and leaves the cases and the scenarios to the pull request.
+/// The test binaries no filter has to select: `branch-check` runs every rule, and
+/// the scenarios are selected by their names.
 const RUN_WITHOUT_A_FILTER: [&str; 6] = [
     "--test",
     "architecture",
@@ -164,7 +164,7 @@ const RUN_WITHOUT_A_FILTER: [&str; 6] = [
     "cases",
 ];
 
-/// The tests that no change makes `branch-check` run.
+/// The tests that `impact` and `map` name for no change at all.
 fn unselected_tests<'a>(
     features: &FeatureMap,
     tests: &'a [String],

@@ -46,8 +46,6 @@ env:
   # only make the cached folder bigger.
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
-  # As pr.yml has it, with the reason.
-  RUST_TEST_THREADS: "12"
 
 jobs:
   check:
@@ -58,6 +56,9 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platform == 'all' && '["ubuntu-24.04", "macos-latest"]' || inputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-24.04"]') }}
+    env:
+      # pr.yml has the reason for 12. A macOS runner keeps one for each of its cores.
+      RUST_TEST_THREADS: ${{ startsWith(matrix.os, 'ubuntu') && '12' || '3' }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -130,17 +131,19 @@ jobs:
 
     # The builds of the checks of pr.yml, whose features cargo may join in another
     # way than those of the whole workspace. The binaries and reports of kurama
-    # stay out: every run makes its own.
+    # stay out: every run makes its own. A test that failed changes none of it.
     - name: Build what the pull requests start from
-      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      id: builds
+      if: ${{ !cancelled() && github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true' }}
       run: |
+        cargo clippy --locked --workspace --all-targets --features bundled-duckdb,test-fakes
         cargo test --locked --features bundled-duckdb,test-fakes --test cases --no-run
         cargo test --locked -p xtask --no-run
         cargo clean --locked -p kurama -p xtask -p kurama-fuzz
         rm -rf target/agent
 
     - name: Save bundled dependencies
-      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: *bundled
@@ -182,7 +185,8 @@ jobs:
       run: cargo xtask doctor
 
     - name: Build what the pull requests start from
-      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      id: builds
+      if: ${{ !cancelled() && github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true' }}
       run: |
         cargo clippy --locked --no-default-features --all-targets
         cargo test --locked --no-default-features --lib --no-run
@@ -192,7 +196,7 @@ jobs:
         rm -rf target/agent
 
     - name: Save development dependencies
-      if: github.event_name == 'push' && steps.deps.outputs.cache-hit != 'true'
+      if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: *development
@@ -216,9 +220,10 @@ jobs:
       id: deps
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
+        # All of target/: DuckDB's headers are unpacked beside debug/.
         path: &msrv |
           ~/.cargo/registry/
-          target/debug/
+          target/
         key: msrv-${{ runner.os }}-1.95.0-${{ hashFiles('**/Cargo.lock', 'Cargo.toml') }}
         restore-keys: msrv-${{ runner.os }}-1.95.0-
 
@@ -246,6 +251,9 @@ jobs:
       with:
         toolchain: stable
         components: llvm-tools-preview
+
+    - name: Install zsh
+      run: sudo apt-get update --quiet && sudo apt-get install --yes --quiet zsh
 
     - name: Install cargo-llvm-cov
       run: cargo install --locked cargo-llvm-cov

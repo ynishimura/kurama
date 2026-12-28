@@ -161,7 +161,7 @@ agents other than Claude Code and Codex. An assistant outside the terminal can u
 ## Development
 
 <p align="center">
-  <a href="https://github.com/ynishimura/kurama/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/ci.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="PR checks on main"></a>
+  <a href="https://github.com/ynishimura/kurama/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ynishimura/kurama/ci.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=38a1db&amp;labelColor=222d3d&amp;color=384557" alt="full gate on main"></a>
   <a href="https://www.bestpractices.dev/projects/15111"><img src="https://img.shields.io/cii/level/15111?style=flat-square&amp;label=OpenSSF%20Best%20Practices&amp;labelColor=222d3d&amp;color=384557" alt="OpenSSF Best Practices: passing"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95.0%2B-384557?style=flat-square&amp;logo=rust&amp;logoColor=38a1db&amp;labelColor=222d3d" alt="Rust 1.95.0 or newer"></a>
 </p>
