@@ -114,6 +114,8 @@ pub fn command() -> Command {
                 .long(name)
                 .value_name(value)
                 .value_hint(hint)
+                // SQL can start with a comment.
+                .allow_hyphen_values(matches!(name, "query" | "execute"))
                 .help(help),
         );
     }
@@ -135,6 +137,8 @@ pub fn command() -> Command {
                 .value_name(value)
                 .value_hint(ValueHint::Other)
                 .action(ArgAction::Append)
+                // A number can be negative.
+                .allow_hyphen_values(name == "param")
                 .help(help),
         );
     }

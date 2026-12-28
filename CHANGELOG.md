@@ -123,6 +123,10 @@ skips it.
 
 ### Fixed
 
+- `--query`, `--execute` and `--param` of `kurama db`, `--query` of `kurama data`, and
+  `--search` and `--search-content` of `kurama s3` take a value that starts with a hyphen:
+  a statement under a comment (`-- open orders`), `--param -5`. They were refused as an
+  unknown argument.
 - Where IAM Identity Center refuses the role of a profile, the error names the permission
   set and the account, and the hint says to correct them or to ask for the assignment. It
   spoke of the trust policy of a role, which has no part in it.

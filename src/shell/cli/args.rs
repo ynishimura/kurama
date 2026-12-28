@@ -405,6 +405,25 @@ mod tests {
         assert!(!command.find_subcommand("db").unwrap().is_hide_set());
     }
 
+    /// SQL starts with a comment, a number is negative, a log line has dashes.
+    #[test]
+    fn a_free_text_that_starts_with_a_hyphen_is_a_value() {
+        for (command, option) in [
+            ("db", "query"),
+            ("db", "execute"),
+            ("db", "param"),
+            ("data", "query"),
+            ("s3", "search"),
+            ("s3", "search-content"),
+        ] {
+            let args = ["kurama", command, "name", &format!("--{option}"), "-- x"];
+            let parsed = build_command().try_get_matches_from(args);
+            let parsed = parsed.unwrap_or_else(|error| panic!("{command} --{option}: {error}"));
+            let (_, given) = parsed.subcommand().unwrap();
+            assert_eq!(given.get_one::<String>(option).unwrap(), "-- x");
+        }
+    }
+
     #[test]
     fn inventory_is_hidden_and_takes_nothing() {
         let command = build_command();

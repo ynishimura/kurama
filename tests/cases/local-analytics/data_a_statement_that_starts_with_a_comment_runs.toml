@@ -1,0 +1,28 @@
+# An AI starts its SQL with a comment: what follows `--query` is its value,
+# whatever it starts with. An option there is a comment to SQL, and no statement.
+id = "data_a_statement_that_starts_with_a_comment_runs"
+feature = "local-analytics"
+
+[combination]
+command = "data"
+client = "data"
+data_op = "query"
+data_source = "local"
+format = "csv"
+
+[input]
+args = ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "-- a guess\nSELECT count(*) AS n FROM orders", "--jq", ".rows"]
+then_run = [
+  ["data", "{repo}/tests/fixtures/data/orders.csv", "--query", "--tables"],
+]
+
+[expect]
+error = { code = "DATA_INVALID", exit = 2 }
+sts_actions = []
+op_calls = 0
+no_files_written = true
+
+[[expect.runs]]
+run = 0
+exit_code = 0
+stdout = { equals = "[[3]]\n" }

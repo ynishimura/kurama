@@ -68,6 +68,7 @@ pub fn command() -> Command {
                 .long("search")
                 .value_name("TEXT")
                 .value_hint(ValueHint::Other)
+                .allow_hyphen_values(true)
                 .help("Keep the keys under the prefix that contain TEXT (case-sensitive literal)"),
         )
         .group(
@@ -138,6 +139,7 @@ pub fn command() -> Command {
                 .long("search-content")
                 .value_name("TEXT")
                 .value_hint(ValueHint::Other)
+                .allow_hyphen_values(true)
                 .help("Report the lines of the objects under the prefix that contain TEXT (case-sensitive literal)"),
         )
         .arg(
