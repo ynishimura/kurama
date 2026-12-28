@@ -3,9 +3,9 @@
   "feature": "api-client",
   "status": "verified",
   "reason": null,
-  "commit": "c57e15e1ffa4926c28a79d3887cf3663f26fab71",
+  "commit": "5acca61c7d19dc88c4ffd0b0129ce48484301263",
   "feature_hash": "e77defbe2c66ee64",
-  "diff_hash": "d80a95d180caa1b3",
+  "diff_hash": "afa91154e5790798",
   "environment": "real-services",
   "access": "read-only",
   "command": [
@@ -16,7 +16,7 @@
     "real",
     "api-client"
   ],
-  "generated_at": "2026-12-28T04:32:06.011399+00:00",
+  "generated_at": "2026-12-28T08:41:34.911072+00:00",
   "observed": [
     {
       "test": "api_real_github_header_reaches_the_server",

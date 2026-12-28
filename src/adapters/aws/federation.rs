@@ -6,6 +6,7 @@ use super::config_builder::SILENCE;
 use crate::adapters::config::constants::aws::FEDERATION_ENDPOINT;
 use crate::domain::functions::federation::{build_console_url, build_session_credentials};
 use serde::Deserialize;
+use url::Url;
 
 /// Why the federation endpoint gave no sign-in token.
 #[derive(Debug, thiserror::Error)]
@@ -79,11 +80,12 @@ impl FederationService {
             ("SessionType", "json"),
             ("Session", &session.to_string()),
         ];
+        let url = Url::parse_with_params(&self.endpoint, &params)
+            .map_err(|error| FederationError::NetworkError(error.to_string()))?;
 
         let response = self
             .client
-            .get(&self.endpoint)
-            .query(&params)
+            .get(url)
             .send()
             .await
             .map_err(|e| FederationError::NetworkError(describe(e)))?;
@@ -95,10 +97,13 @@ impl FederationService {
             )));
         }
 
-        let token: FederationToken = response
-            .json()
+        let body = response
+            .bytes()
             .await
             .map_err(|e| FederationError::InvalidResponse(describe(e)))?;
+        // The parser's own message can quote the answer, which holds the token.
+        let token: FederationToken = serde_json::from_slice(&body)
+            .map_err(|_| FederationError::InvalidResponse("it has no sign-in token".into()))?;
         Ok(build_console_url(&token.signin_token, region))
     }
 }
@@ -143,6 +148,24 @@ mod tests {
         let request = &server.received_requests().await.unwrap()[0];
         let names: Vec<_> = request.url.query_pairs().map(|(name, _)| name).collect();
         assert_eq!(names, ["Action", "SessionType", "Session"]);
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_a_token_is_not_repeated() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_string(r#""a-token""#))
+            .mount(&server)
+            .await;
+        let service = FederationService {
+            endpoint: server.uri(),
+            ..FederationService::new()
+        };
+        let error = service.console_url("ASIAKEY", "s", "t", None).await;
+        assert_eq!(
+            error.unwrap_err().to_string(),
+            "Invalid response: it has no sign-in token"
+        );
     }
 
     /// The clock is paused, so it jumps to the next limit when nothing moves.

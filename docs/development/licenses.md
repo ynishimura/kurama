@@ -2,7 +2,7 @@
 
 kurama itself is MIT ([LICENSE](../../LICENSE)). This page is the inventory
 of what else ends up in the source tree and in a built binary, and what each
-needs. Taken on 2026-09-26 from `Cargo.lock` with
+needs. Taken on 2026-12-28 from `Cargo.lock` with
 `cargo metadata --locked --filter-platform aarch64-apple-darwin`; rerun it
 when a dependency is added.
 
@@ -12,12 +12,11 @@ Every crate is under a permissive license; none is copyleft-only.
 
 | License expression (as declared) | Crates |
 | --- | --- |
-| MIT and/or Apache-2.0 (any spelling) | about 460, and `linux-keyutils` in the Linux builds |
-| Unicode-3.0 / Unicode-DFS-2016 | the ICU4X crates (`icu_*`, `zerovec`, `yoke`, `tinystr`, ...), `unicode-ident`, `finl_unicode`, `wezterm-bidi` |
+| MIT and/or Apache-2.0 (any spelling) | about 420, and `linux-keyutils` in the Linux builds |
+| Unicode-3.0 / Unicode-DFS-2016 | `idna_mapping`, `unicode-ident`, `finl_unicode`, `wezterm-bidi` |
 | ISC, BSD-3-Clause | `ring`, `aws-lc-rs`, `aws-lc-sys` (TLS), `subtle`, `encoding_rs` |
 | Zlib | `foldhash`, `zlib-rs` |
 | CDLA-Permissive-2.0 | `webpki-roots` (the Mozilla root certificates) |
-| CC0-1.0 | `tiny-keccak` |
 | WTFPL | `terminfo` |
 | A choice that includes a copyleft option | `self_cell` (Apache-2.0 OR GPL-2.0-only), `termina` (MIT OR MPL-2.0): kurama takes the permissive side |
 

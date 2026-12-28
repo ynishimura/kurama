@@ -268,7 +268,7 @@ embedded screen text in the report are for.
 ## PTY scenarios
 
 `tests/support/tui.rs` runs the real `target/debug/kurama` on a pseudo
-terminal (`portable-pty`) inside the same sandbox as the CLI scenarios: fake
+terminal (`tests/support/tui/pty.rs`) inside the same sandbox as the CLI scenarios: fake
 STS and federation endpoint, fake 1Password, isolated HOME and config, the
 file-backed session cache. Output is fed into a terminal emulator (`vt100`),
 so the harness sees exactly the cells a terminal would show.
@@ -369,7 +369,7 @@ system font, no tmux, no external tool, so the image is identical everywhere.
 
 ## Decisions
 
-- **PTY harness: `portable-pty` + `vt100` in `tests/support/tui.rs`**
+- **PTY harness: a pseudo terminal of our own + `vt100` in `tests/support/tui.rs`**
   instead of a terminal testing library. The harness must share the scenario
   sandbox, the fakes, the invariant checks and the JSON report of the CLI
   scenarios; a library (`terminal-testlib`, `ratatui-testlib`) brings its

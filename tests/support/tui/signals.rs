@@ -1,17 +1,17 @@
 //! Ends a screen by SIGTERM, and reads how a signal ended one.
 
-use std::process::Command;
+use std::os::unix::process::ExitStatusExt;
+use std::process::{Command, ExitStatus};
 
 use super::{Tui, Verification};
 
 /// The exit code; 128 + the signal, as a shell has it, for a process that one
-/// ended. The PTY crate gives the signal by its name in the C library.
-pub(super) fn exit_code(status: &portable_pty::ExitStatus) -> i32 {
-    let signals = [("Hangup", 1), ("Interrupt", 2), ("Terminated", 15)];
-    status.signal().map_or(status.exit_code() as i32, |name| {
-        let known = signals.iter().find(|(known, _)| name.starts_with(known));
-        128 + known.unwrap_or_else(|| panic!("ended by {name}")).1
-    })
+/// ended.
+pub(super) fn exit_code(status: ExitStatus) -> i32 {
+    status
+        .code()
+        .or_else(|| status.signal().map(|signal| 128 + signal))
+        .expect("a process ends with a code or by a signal")
 }
 
 impl Tui {
@@ -28,8 +28,7 @@ impl Tui {
 
     /// Signal kurama: the process on the terminal, or the one its zsh runs.
     pub fn send_sigterm(&mut self) -> &mut Self {
-        let process = self.child.0.process_id().expect("the child has an id");
-        let process = process.to_string();
+        let process = self.child.0.id().to_string();
         let run_by_zsh = Command::new("/usr/bin/pgrep")
             .args(["-P", &process, "-x", "kurama"])
             .output()

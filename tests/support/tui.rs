@@ -10,14 +10,15 @@
 //! result and the fake services' records into the same report as a CLI run.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use rustix::termios::{LocalModes, tcgetattr};
 use unicode_width::UnicodeWidthStr;
 
 use super::terminal_replies::{TerminalKind, TerminalReplies};
@@ -27,6 +28,7 @@ use super::{
 };
 
 mod mouse;
+mod pty;
 mod signals;
 pub use mouse::Mouse;
 
@@ -180,7 +182,7 @@ impl Key {
 }
 
 /// Kills the process when a scenario panics before `exit`.
-struct ChildGuard(Box<dyn Child + Send + Sync>);
+struct ChildGuard(Child);
 
 impl Drop for ChildGuard {
     fn drop(&mut self) {
@@ -200,8 +202,9 @@ pub struct Tui {
     /// The program label and arguments recorded in the scenario report.
     command: Vec<String>,
     child: ChildGuard,
-    master: Box<dyn MasterPty + Send>,
-    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    /// This end of the terminal; `writer` is a second handle of it.
+    master: File,
+    writer: Arc<Mutex<File>>,
     parser: Arc<Mutex<vt100::Parser<TerminalReplies>>>,
     raw_output: Arc<Mutex<Vec<u8>>>,
     terminal: TerminalKind,
@@ -315,10 +318,7 @@ fn launch_program(
     let _ = std::fs::remove_dir_all(&artifact_dir);
     std::fs::create_dir_all(&artifact_dir).unwrap();
 
-    let pty = native_pty_system()
-        .openpty(pty_size(size))
-        .expect("open a pseudo terminal");
-    let mut command = CommandBuilder::new(binary);
+    let mut command = Command::new(binary);
     command.args(args);
     command.env_clear();
     command.env("TERM", "xterm-256color");
@@ -331,14 +331,10 @@ fn launch_program(
         command.env("ZDOTDIR", &sandbox.home);
         command.env("PROMPT", "BOOT> ");
     }
-    command.cwd(&sandbox.home);
-    let child = pty
-        .slave
-        .spawn_command(command)
-        .expect("spawn on the pseudo terminal");
-    drop(pty.slave);
-    let mut reader = pty.master.try_clone_reader().expect("pty reader");
-    let writer = Arc::new(Mutex::new(pty.master.take_writer().expect("pty writer")));
+    command.current_dir(&sandbox.home);
+    let (master, child) = pty::spawn(command, size).expect("spawn on a pseudo terminal");
+    let mut reader = master.try_clone().expect("pty reader");
+    let writer = Arc::new(Mutex::new(master.try_clone().expect("pty writer")));
 
     let (rows, cols) = size.rows_cols();
     let parser = Arc::new(Mutex::new(vt100::Parser::new_with_callbacks(
@@ -384,7 +380,7 @@ fn launch_program(
             .chain(args.iter().map(|arg| arg.to_string()))
             .collect(),
         child: ChildGuard(child),
-        master: pty.master,
+        master,
         writer,
         parser,
         raw_output,
@@ -397,15 +393,13 @@ fn launch_program(
     }
 }
 
-fn write_to(writer: &Mutex<Box<dyn Write + Send>>, bytes: &[u8]) -> std::io::Result<()> {
-    let mut writer = writer.lock().unwrap();
-    writer.write_all(bytes)?;
-    writer.flush()
+fn write_to(writer: &Mutex<File>, bytes: &[u8]) -> std::io::Result<()> {
+    writer.lock().unwrap().write_all(bytes)
 }
 
 /// Answer the program, each piece after its wait, while its output is still
 /// read. It may have ended meanwhile, and then nobody waits for the answer.
-fn send_later(writer: &Arc<Mutex<Box<dyn Write + Send>>>, replies: Vec<(Duration, String)>) {
+fn send_later(writer: &Arc<Mutex<File>>, replies: Vec<(Duration, String)>) {
     let writer = Arc::clone(writer);
     std::thread::spawn(move || {
         for (wait, piece) in replies {
@@ -413,15 +407,6 @@ fn send_later(writer: &Arc<Mutex<Box<dyn Write + Send>>>, replies: Vec<(Duration
             let _ = write_to(&writer, piece.as_bytes());
         }
     });
-}
-
-fn pty_size(size: Size) -> PtySize {
-    PtySize {
-        rows: size.rows,
-        cols: size.cols,
-        pixel_width: 0,
-        pixel_height: 0,
-    }
 }
 
 impl Tui {
@@ -582,7 +567,7 @@ impl Tui {
 
     /// The process ids of the programs that kurama started.
     pub fn children(&self) -> Vec<String> {
-        children_of(self.child.0.process_id().expect("kurama runs"))
+        children_of(self.child.0.id())
     }
 
     /// Wait until the fakes have written down `count` process ids, of their own
@@ -698,7 +683,7 @@ impl Tui {
     /// Resize the terminal; the process receives SIGWINCH and redraws.
     /// Scenarios `wait_for` the layout they expect afterwards.
     pub fn resize(&mut self, size: Size) -> &mut Self {
-        self.master.resize(pty_size(size)).expect("resize the pty");
+        pty::resize(&self.master, size).expect("resize the pty");
         let (rows, cols) = size.rows_cols();
         self.parser
             .lock()
@@ -837,34 +822,28 @@ impl Tui {
 
     /// What is typed now is shown, and read by the line.
     pub fn expect_echo(&mut self) -> &mut Self {
-        let flags = self.local_flags();
-        let has = |name: &str| flags.iter().any(|flag| flag == name);
+        let modes = self.local_modes();
         self.check(
             "the terminal reads lines and echoes them again (ICANON and ECHO set)",
-            has("ICANON") && has("ECHO"),
-            format!("{flags:?}"),
+            modes.contains(LocalModes::ICANON | LocalModes::ECHO),
+            format!("{modes:?}"),
         )
     }
 
     /// What is typed now is not shown (`ECHO` cleared).
     pub fn expect_no_echo(&mut self) -> &mut Self {
-        let flags = self.local_flags();
+        let modes = self.local_modes();
         self.check(
             "the terminal does not echo what is typed",
-            !flags.is_empty() && !flags.iter().any(|flag| flag == "ECHO"),
-            format!("{flags:?}"),
+            !modes.contains(LocalModes::ECHO),
+            format!("{modes:?}"),
         )
     }
 
-    /// The names of the local modes the line discipline has set.
-    fn local_flags(&self) -> Vec<String> {
-        let termios = self.master.get_termios();
-        let flags = termios.map(|termios| format!("{:?}", termios.local_flags));
-        flags
-            .unwrap_or_default()
-            .split(['|', '(', ')', ' '])
-            .map(str::to_owned)
-            .collect()
+    /// The local modes the line discipline has set.
+    fn local_modes(&self) -> LocalModes {
+        let settings = tcgetattr(&self.master).expect("the settings of the terminal");
+        settings.local_modes
     }
 
     pub fn pasted_keys_path(&self) -> PathBuf {
@@ -1051,7 +1030,7 @@ impl Tui {
             status.is_some()
         });
         let (exit_code, timed_out) = match status {
-            Some(status) => (Some(signals::exit_code(&status)), false),
+            Some(status) => (Some(signals::exit_code(status)), false),
             None => {
                 let _ = self.child.0.kill();
                 let _ = self.child.0.wait();
