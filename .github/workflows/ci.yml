@@ -258,8 +258,10 @@ jobs:
     - name: Install cargo-llvm-cov
       run: cargo install --locked cargo-llvm-cov
 
+    # Some tests kill kurama on purpose, and a killed process may leave a profile
+    # cut short: one that cannot be read is passed over.
     - name: Generate coverage report
-      run: cargo llvm-cov --locked --features bundled-duckdb,test-fakes --workspace --lcov --output-path lcov.info
+      run: cargo llvm-cov --locked --features bundled-duckdb,test-fakes --workspace --failure-mode all --lcov --output-path lcov.info
 
     # Kept as a run artifact: no third-party upload and no token to hold.
     - name: Upload coverage report
