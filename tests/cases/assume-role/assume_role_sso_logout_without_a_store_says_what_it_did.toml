@@ -2,7 +2,7 @@
 # keeps nothing else, `logout` says that the login is gone, and not that nothing
 # was cleared. One that nobody can read goes too, and its session may go on.
 # With settings the AWS SDK refuses, and the AWS CLI takes, it says that it did
-# not look. `--all` clears nothing here, and says that as well.
+# not look. `--all` says that as well, and clears nothing here.
 id = "assume_role_sso_logout_without_a_store_says_what_it_did"
 feature = "assume-role"
 
@@ -70,8 +70,8 @@ linux_store = "works"
 exit_code = 0
 stdout = "empty"
 oauth_paths = []
-stderr_lines = 2
-stderr_contains = ["# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: `kurama logout other`\n", "# Nothing was cleared: this run keeps no login"]
+stderr_lines = 3
+stderr_contains = ["# warning: a login of IAM Identity Center was not looked for, as the settings of profile 'both' cannot be used: ", "# Left the logins of IAM Identity Center, which the AWS CLI uses too; to end one: `kurama logout other`\n", "# Nothing was cleared: this run keeps no login"]
 
 [[expect.runs]]
 run = 0
@@ -93,4 +93,4 @@ run = 2
 exit_code = 0
 oauth_paths = []
 stderr_lines = 1
-stderr_contains = ["# warning: a login of IAM Identity Center was not looked for, as the settings of this profile cannot be used: ", "sso_region"]
+stderr_contains = ["# warning: a login of IAM Identity Center was not looked for, as the settings of profile 'both' cannot be used: ", "sso_region"]

@@ -143,6 +143,33 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::utils::test_env;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
+
+    /// Another endpoint does not know the token, and says that it is over.
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn a_logout_goes_where_the_settings_of_its_profile_say() {
+        let server = MockServer::start().await;
+        let answer = ResponseTemplate::new(200);
+        Mock::given(any()).respond_with(answer).mount(&server).await;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let settings = format!("[profile corp]\nendpoint_url = {}\n", server.uri());
+        std::fs::write(&file, settings).unwrap();
+        let before = std::env::var_os("AWS_CONFIG_FILE");
+        test_env::set("AWS_CONFIG_FILE", file.path());
+        let portal = SsoPortal {
+            region: "eu-west-1".into(),
+            ..SsoPortal::default()
+        };
+        let token = Zeroizing::new("token".into());
+        let session = SsoAccounts::with_token(Some("corp"), &portal, token).await;
+        test_env::set_or_remove("AWS_CONFIG_FILE", before);
+        session.log_out().await.unwrap();
+        let asked = server.received_requests().await.unwrap();
+        let asked: Vec<_> = asked.iter().map(|request| request.url.path()).collect();
+        assert_eq!(asked, ["/logout"]);
+    }
 
     #[test]
     fn a_name_that_could_add_a_line_to_a_file_is_no_role() {

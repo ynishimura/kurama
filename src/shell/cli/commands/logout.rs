@@ -37,7 +37,7 @@ use crate::adapters::utils::path::get_locks_dir;
 use crate::console::progress;
 use crate::domain::Profile;
 use crate::domain::functions::operation_command::shell_quote;
-use crate::domain::types::{AuthSource, NotKept, SigningKeys, SsoLogin};
+use crate::domain::types::{AuthSource, NotKept, ProfileAuth, SigningKeys, SsoLogin};
 use crate::ports::{
     PastedKeyError, SessionCache, SessionCacheError, StoreError, TokenStore, TokenStoreError,
 };
@@ -96,7 +96,7 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     let is_all = *target == LogoutTarget::All;
     let has_told_sso = match aws_profiles.first() {
         _ if is_all => name_sso_logins(&aws_profiles, find_keys),
-        Some(profile) => end_login_of(find_keys(profile)).await?,
+        Some(profile) => end_login_of(profile, find_keys(profile)).await?,
         None => false,
     };
     if let Err(reason) = choose_store()
@@ -131,21 +131,14 @@ pub async fn handle_logout_command(target: &LogoutTarget, config: &Config) -> Re
     Ok(())
 }
 
-/// End the login of IAM Identity Center that gives a profile its `keys`.
+/// End the login of IAM Identity Center that gives `profile` its `keys`.
 /// `false` where they do not come from one, and nothing was said.
-async fn end_login_of(keys: SigningKeys) -> Result<bool> {
-    let (profile, portal) = match keys {
-        SigningKeys::Sso {
-            profile, portal, ..
-        } => (profile, portal),
-        // The AWS CLI can take settings the SDK refuses.
-        SigningKeys::Unusable(why) => {
-            progress!(
-                "# warning: a login of IAM Identity Center was not looked for, as the settings of this profile cannot be used: {why}"
-            );
-            return Ok(true);
-        }
-        _ => return Ok(false),
+async fn end_login_of(profile: &Profile, keys: SigningKeys) -> Result<bool> {
+    let SigningKeys::Sso {
+        profile, portal, ..
+    } = keys
+    else {
+        return Ok(warn_of_refused_settings(profile, &keys));
     };
     let name = portal.login_name();
     let ended = end_sso_login(&profile, &portal)
@@ -165,27 +158,42 @@ async fn end_login_of(keys: SigningKeys) -> Result<bool> {
     Ok(true)
 }
 
+/// The AWS CLI takes some settings that the SDK refuses, and can have a login.
+fn warn_of_refused_settings(profile: &Profile, keys: &SigningKeys) -> bool {
+    let (ProfileAuth::Sso(_), SigningKeys::Unusable(why)) = (profile.auth(), keys) else {
+        return false;
+    };
+    progress!(
+        "# warning: a login of IAM Identity Center was not looked for, as the settings of profile '{}' cannot be used: {why}",
+        profile.name()
+    );
+    true
+}
+
 /// Name what ends each login of IAM Identity Center that is there, by the first
-/// of its profiles; `false` where there is none.
+/// of its profiles; `false` where nothing was said.
 fn name_sso_logins(profiles: &[Profile], find_keys: impl Fn(&Profile) -> SigningKeys) -> bool {
     let mut profiles: Vec<_> = profiles.iter().collect();
     profiles.sort_by_key(|profile| profile.name());
+    let mut has_warned = false;
     let mut commands = BTreeMap::new();
     for profile in profiles {
-        if let SigningKeys::Sso {
-            profile,
-            portal,
-            login: SsoLogin::Valid { .. } | SsoLogin::Expired { .. },
-            ..
-        } = find_keys(profile)
-        {
-            let command = format!("`kurama logout {}`", shell_quote(&profile));
-            let login = portal.login_name().to_owned();
-            commands.entry(login).or_insert(command);
+        match find_keys(profile) {
+            SigningKeys::Sso {
+                profile,
+                portal,
+                login: SsoLogin::Valid { .. } | SsoLogin::Expired { .. },
+                ..
+            } => {
+                let command = format!("`kurama logout {}`", shell_quote(&profile));
+                let login = portal.login_name().to_owned();
+                commands.entry(login).or_insert(command);
+            }
+            keys => has_warned |= warn_of_refused_settings(profile, &keys),
         }
     }
     if commands.is_empty() {
-        return false;
+        return has_warned;
     }
     let commands: Vec<_> = commands.into_values().collect();
     progress!(
