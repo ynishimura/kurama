@@ -98,6 +98,7 @@ fonts to the letters it uses.
 | `src/console.rs` | Progress lines and log records; held in memory while the TUI owns the terminal and printed after it is restored. |
 | `tests/support/tui.rs` | PTY harness: launch the binary, keys, resize, wait for text, checks, screen capture. |
 | `tests/support/tui/mouse.rs` | `t.mouse(Mouse::Click, "text")` and the wheel, reported only while the program asks for it, and the check of when it asked. |
+| `tests/support/tui/pty.rs` | Opens the pseudo terminal, starts the program on it as the leader of a session, and resizes it. |
 | `tests/support/tui/signals.rs` | `t.end_by_sigterm()`: the screen is left and the exit code is the signal's, as a shell has it. |
 | `tests/support/hanging_lookup.rs` | `Scenario::with_hanging_lookups()`: a C library in front of the system's name lookup, which writes the name down and never answers. |
 | `tests/support/terminal_replies.rs` | What the emulated terminal answers about itself: dark, light, nothing, or dark with mouse reports sent until the release (`Scenario::in_terminal`). |
@@ -268,7 +269,7 @@ embedded screen text in the report are for.
 ## PTY scenarios
 
 `tests/support/tui.rs` runs the real `target/debug/kurama` on a pseudo
-terminal (`portable-pty`) inside the same sandbox as the CLI scenarios: fake
+terminal (`tests/support/tui/pty.rs`) inside the same sandbox as the CLI scenarios: fake
 STS and federation endpoint, fake 1Password, isolated HOME and config, the
 file-backed session cache. Output is fed into a terminal emulator (`vt100`),
 so the harness sees exactly the cells a terminal would show.
@@ -369,7 +370,7 @@ system font, no tmux, no external tool, so the image is identical everywhere.
 
 ## Decisions
 
-- **PTY harness: `portable-pty` + `vt100` in `tests/support/tui.rs`**
+- **PTY harness: a pseudo terminal of our own + `vt100` in `tests/support/tui.rs`**
   instead of a terminal testing library. The harness must share the scenario
   sandbox, the fakes, the invariant checks and the JSON report of the CLI
   scenarios; a library (`terminal-testlib`, `ratatui-testlib`) brings its
